@@ -747,7 +747,7 @@
   "key": "clock",
   "title": "Clock 服务与工作日历纯函数",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-09"
   ],
@@ -779,7 +779,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 2,
+  "review": "deepseek-self",
+  "costUSD": 0.0674
  },
  {
   "id": "TK-19",
