@@ -1,0 +1,17 @@
+# Redocly 配置：契约 lint 门槛为 0 error。
+# 说明：paths 目前为空（各模块路径随任务逐步加入），因此关闭与空 paths 相关的规则；
+# 同时关闭对内部项目过严的规则（license、每个操作必须声明 4xx 响应等）。
+extends:
+  - recommended
+rules:
+  # 暂无 paths，关闭空 paths 相关规则，待路径补齐后可重新开启。
+  no-empty-servers: off
+  paths-kebab-case: off
+  operation-4xx-response: off
+  # 内部项目，不要求 license 与联系信息。
+  info-license: off
+  info-contact: off
+  # 允许在 components 中保留尚未被引用的通用组件（如 PageMeta）。
+  no-unused-components: off
+  # 中文描述较长，不限制描述长度。
+  operation-description: off

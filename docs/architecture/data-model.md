@@ -1,0 +1,83 @@
+# 数据模型（研发工作台）
+
+> 本文件是数据结构的权威说明。**先改本文件，再写迁移**；迁移文件 `apps/api/migrations/NNNN_<说明>.sql` **只新增、不修改旧文件**（执行器校验和，改动即失败）。破坏性变更走「扩展 → 迁移数据 → 收缩」三步；每个迁移文件一个事务；上线迁移需用户批准。
+
+## 1. 数据模型约定
+
+- 表名**单数 snake_case**（`app_user` 避开保留字 `user`），字段 snake_case；主键 `id bigint generated always as identity`；业务编号另设唯一列（如 `task_no`）。
+- 时间 `timestamptz`（以 Asia/Shanghai 展示）；日期 `date`，经类型解析器以 `YYYY-MM-DD` 字符串进出，避免时区漂移；月份 `YYYY-MM` 以 `text` 存储并加 CHECK。
+- 分值/人天 `numeric(8,2)`，解析为 number；**人天按 0.5 颗粒**（CHECK）；**跨月预分每月四舍五入到 0.1，验收补足月使合计恰好等于任务分 P**（手册未规定舍入，本规则为总管补充）。
+- 枚举用 `text` + CHECK（比 PG enum 好迁移）；JSON 快照用 `jsonb`。
+- 所有表有 `created_at`、`updated_at`；需乐观并发的表有 `version int`；软删除仅用于有历史引用的主数据（`is_active`），业务数据不物理删除。
+- 审计在同一事务内写入（失败则整个业务回滚），敏感字段脱敏；`audit_log` 由触发器禁止 UPDATE/DELETE。
+- 迁移规则：`apps/api/migrations/NNNN_<说明>.sql` 只新增、不修改旧文件；先改本文件再写迁移。
+
+## 2. 表清单（初稿，随任务细化；列只列关键项）
+
+### 2.1 身份与权限（迁移 0002）
+
+- `app_user`：username(unique)、display_name、email、phone、password_hash、status(active/disabled)、primary_role_id、kpi_role_id、org_unit_id、wecom_userid(预留)、token_version、failed_login_count、locked_until、must_change_password、assess_adjust(jsonb，新人/请假/免考核)。
+- `role`：code(unique)、name、description、data_scope、is_default、is_immutable、is_active。
+- `permission`：code(unique)、menu_key、action_key、manual_code(手册权限码别名)、group_name、sensitive。
+- `role_permission`：(role_id, permission_id)。
+- `user_role`：(user_id, role_id, is_primary)。
+- `user_permission_override`：(user_id, permission_id, effect grant/revoke, reason, granted_by)。
+- `user_scope_override`：(user_id, scope, reason, confirmed_by)。
+- `org_unit`：type(team/group)、name、parent_id、leader_user_id。
+- `kpi_role`：code、floor/cap(A、B、C、D 各两列)、redeemable_total、band_json、is_active。
+
+### 2.2 审计（迁移 0003）
+
+- `audit_log`：actor_id、action、target_type、target_id、before jsonb、after jsonb、reason、result、request_id、created_at；**触发器禁止 UPDATE/DELETE**。
+
+### 2.3 配置（迁移 0004）
+
+- `work_type`：code、category、name、fixed_points、default_days、accept_mode(full/sample/…)、is_system、is_active。
+- `dod_template`：work_type_code、name、deliverables、criteria、evidence_req、is_default。
+- `rule_version`：version_no、effective_month、status、created_by、approved_by、snapshot jsonb。
+- `rule_param`：key、value jsonb、effective_month、rule_version_id；unique(key, effective_month)。
+- `calendar_day`：day date PK、kind work/rest/adjust_work、note。
+- `notification_template`：event、title_tpl、body_tpl、channel、enabled。
+- `suggestion_rule`：code、name、priority、scope、condition jsonb、prompt、output_constraint jsonb、enabled、is_preset。
+- `system_setting`：key、value jsonb。
+- `init_baseline`：kind、payload jsonb、version。
+
+### 2.4 计划、任务、验收（迁移 0005）
+
+- `period`：month 'YYYY-MM' unique、status、timeline jsonb。
+- `monthly_plan`：user_id、period_id、status draft/confirmed/locked、confirmed_at、locked_at、locked_by、auto_locked。
+- `plan_objection`：plan_id、scope、reason、resolution、resolved_by。
+- `task`：task_no unique、title、owner_id、project_id null、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id。
+- `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool。
+- `task_change_log`：任务变更记录。
+- `task_evidence`：task_id、version、text、links jsonb、submitted_at、is_late。
+- `attachment`：owner_type、owner_id、stored_name uuid、original_name、mime、size、sha256、uploaded_by。
+- `acceptance`：task_id、reviewer_id、result pass/fail/auto_pass、reason、mode full/sample、decided_at、is_self_review_exception。
+- `cycle_change_request`：task_id、applicant_id、approver_id、before jsonb、after jsonb、reason、status、count_no、decided_at。
+- `notification`：user_id、event、title、body、link、read_at。
+
+### 2.5 结算（迁移 0006）
+
+- `settlement_batch`：period_id、status draft/published、version、published_by、published_at。
+- `settlement_row`：batch_id、user_id、a/b/c/d points、total、a_rate、a_share、feedback、kpi_raw/capped/score、rule_version_no、detail jsonb；已发布行不可更新。
+- `appeal`：type(结算/验收/调分/计算/程序)、applicant_id、target jsonb、status、handler_id、result、escalated。
+
+### 2.6 销售侧（迁移 0007）
+
+- `support_ticket`：ticket_no、customer、model、fw_version、issue、repro、expected_at、contact、submitter_id、priority、tier S1/S2/S2L/project、status、assignee_id、root_cause、action、verification、confirmed_at、task_id。
+- `support_ticket_event`：支持单事件。
+- `content_demand`：demand_no、title、audience、expected_at、kind、refs、format、submitter_id、status、reviewer_id、claimer_id、task_id。
+- `content_demand_event`：内容需求事件。
+- `content_topic`：团队池选题（P1 页面）。
+
+### 2.7 AI（迁移 0008，P0b）
+
+- `ai_provider`：name、protocol、base_url、api_key_ciphertext、key_last4、timeout_ms、retries、enabled。
+- `ai_model`：provider_id、model_id、capability、context_window、is_default。
+- `ai_route`：feature、primary_model_id、fallback_model_id、enabled default false。
+- `suggestion_run`：user_id、rule_ids、source rule/ai、prompt_version、input_hash、output jsonb、fallback_reason。
+
+### 2.8 P1 预留（不在本轮迁移）
+
+- `project`、`project_member`、`milestone`、`project_risk`、`community_log`、`exception_record`。
+- pg-boss 自建 `pgboss` schema。

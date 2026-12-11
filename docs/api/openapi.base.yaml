@@ -1,0 +1,167 @@
+# OpenAPI 3.1 基础文件（研发工作台 API）
+# 说明：本文件只放全局信息与通用组件；各模块的路径放 docs/api/paths/<模块>.yaml，
+# 通用组件可拆分到 docs/api/components/*.yaml。最终由 scripts/openapi-merge.mjs 合并生成
+# docs/api/openapi.yaml（生成物，勿手改）。
+openapi: 3.1.0
+info:
+  title: 研发工作台 API
+  version: 0.1.0
+  description: |
+    研发部「月度工作与积分管理」后端接口契约。
+    业务权威为手册 V6.1；契约先行，先改本目录再写代码。
+    响应约定：成功单个资源直接返回对象；无内容返回 204；创建返回 201 + 资源；
+    列表返回 items、page、pageSize、total 四个字段；错误统一返回 Error 结构。
+servers:
+  - url: /api
+security:
+  - cookieAuth: []
+paths: {}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: rdw_session
+      description: "JWT 会话放在 httpOnly Cookie 中；非 GET 请求需带 X-Requested-With: rdw。"
+  schemas:
+    ErrorCode:
+      type: string
+      description: 统一错误码枚举（单一来源，新增错误码必须先改本契约）。
+      enum:
+        - VALIDATION_FAILED
+        - AUTH_UNAUTHENTICATED
+        - AUTH_INVALID_CREDENTIALS
+        - AUTH_LOCKED
+        - AUTH_PASSWORD_WEAK
+        - AUTH_MUST_CHANGE_PASSWORD
+        - PERM_FORBIDDEN
+        - PERM_SCOPE_DENIED
+        - PERM_SELF_REVIEW
+        - NOT_FOUND
+        - CONFLICT_DUPLICATE
+        - CONFLICT_CLAIMED
+        - CONFLICT_VERSION
+        - FILE_TOO_LARGE
+        - FILE_TYPE_NOT_ALLOWED
+        - RULE_DOD_REQUIRED
+        - RULE_EVIDENCE_TOO_SHORT
+        - RULE_CYCLE_REASON_TOO_SHORT
+        - RULE_CYCLE_LIMIT_REACHED
+        - RULE_CYCLE_LOCKED
+        - RULE_TASK_STATE_INVALID
+        - RULE_PERIOD_LOCKED
+        - RULE_SETTLEMENT_PUBLISHED
+        - RULE_LAST_BOSS
+        - RULE_ROLE_IMMUTABLE
+        - RULE_PLAN_NOT_CONFIRMED
+        - RULE_INIT_REQUIRED
+        - RULE_APPEAL_WINDOW_CLOSED
+        - RATE_LIMITED
+        - AI_DISABLED
+        - AI_PROVIDER_ERROR
+        - INTERNAL_ERROR
+    Error:
+      type: object
+      description: 统一错误体；message 为中文、可直接展示；details 可选。
+      required:
+        - code
+        - message
+        - requestId
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        requestId:
+          type: string
+    PageMeta:
+      type: object
+      description: 列表分页元信息；列表响应包含 items、page、pageSize、total 四个字段。
+      required:
+        - page
+        - pageSize
+        - total
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 页码，从 1 起。
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: 每页条数，默认 20，最大 100。
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: "排序字段，'-' 前缀表示降序；字段走各接口白名单。"
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: 字段校验失败（VALIDATION_FAILED）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 未认证或会话失效（AUTH_*）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 无权限或数据范围不足（PERM_*）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源不存在或无权看到（NOT_FOUND）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 冲突（CONFLICT_*）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: 业务规则不满足（RULE_*）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: 服务器内部错误（INTERNAL_ERROR），不返回堆栈，只给 requestId。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

@@ -54,7 +54,7 @@
   "key": "contract",
   "title": "契约基线：OpenAPI 基础文件+合并脚本、通用组件、数据模型约定",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-01"
   ],
@@ -90,9 +90,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 2,
   "review": "deepseek-self",
-  "costUSD": 0.0475
+  "costUSD": 0.0299
  },
  {
   "id": "TK-03",
