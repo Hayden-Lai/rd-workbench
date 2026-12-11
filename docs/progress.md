@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-02 | blocked | DeepSeek 自审 | 3 | 契约基线内容基本符合要求，但 openapi.yaml 生成物与脚本输出不一致（检查失败），且 data-model.md 表清单与 plan-db 参考资料存在多处偏差，需修正后重新生成。 | $0.0475 | common.yaml 仅含空 schemas: {}，作为占位文件意义不大，且可能引起混淆。；关闭 no-unused-components 规则的理由不充分，且该规则在 recommended 中默认开启，关闭可 |
 | TK-01 | done | DeepSeek 自审 | 0 | TK-01 脚手架搭建符合任务卡要求，四项检查全部通过，DoD 全部满足，无 P0/P1 问题。 | $0.0062 | env.d.ts 中声明了 *.vue 模块，但 tsconfig.json 已配置 types: ["vite/cli；globals.node 应用于所有 js/ts 文件，包括 apps/web 下的文件，但 apps/web 的 ts |
 | TK-10 | blocked | DeepSeek 自审（总管编写） | 3 | 工具链主体可用，selftest 通过，但存在一个会导致运行时报错的 P0（ds_client 使用未导入的 re 模块）以及若干 P1 流程缺陷，需修复后再合入。 | $0.0242 | PRICES 注释称来源为 _standards 调研，但该目录未在仓库中，价格估算依据不可追溯。；SECRET 正则中 `(api[_-]?key/secret/password)\s*[:=]\s*['\"][^'\ |
 

@@ -1,0 +1,681 @@
+diff --git a/.redocly.yaml b/.redocly.yaml
+new file mode 100644
+index 0000000..666d83c
+--- /dev/null
++++ b/.redocly.yaml
+@@ -0,0 +1,11 @@
++# Redocly 配置：契约 lint 规则
++# 说明：当前 paths 为空（契约基线阶段），recommended 规则集对空 paths 不报错，故无需关闭空 paths 相关规则。
++# 同时关闭对 MVP 阶段过严的规则（info-license、operation-4xx-response 等），待各模块路径补齐后再逐步收紧。
++extends:
++  - recommended
++rules:
++  # 过严规则：MVP 阶段不要求 license 与每个操作都声明 4xx 响应
++  info-license: off
++  operation-4xx-response: off
++  # 允许 components 中暂未引用的组件（后续任务逐步引用）
++  no-unused-components: off
+diff --git a/docs/api/components/common.yaml b/docs/api/components/common.yaml
+new file mode 100644
+index 0000000..1fc2191
+--- /dev/null
++++ b/docs/api/components/common.yaml
+@@ -0,0 +1,4 @@
++# 通用组件补充文件：本文件是一个部分 components 对象，由 scripts/openapi-merge.mjs 深合并到 base 的 components。
++# 后续任务可新增 docs/api/components/<模块>.yaml，同样只写需要合并的部分。
++# 目前通用组件（ErrorCode/Error/PageMeta/parameters/responses）已全部放在 openapi.base.yaml，本文件留作扩展占位。
++schemas: {}
+diff --git a/docs/api/openapi.base.yaml b/docs/api/openapi.base.yaml
+new file mode 100644
+index 0000000..513a1aa
+--- /dev/null
++++ b/docs/api/openapi.base.yaml
+@@ -0,0 +1,172 @@
++# OpenAPI 基础文件：由 scripts/openapi-merge.mjs 与 components/*.yaml、paths/*.yaml 合并生成 docs/api/openapi.yaml
++# 本文件只放全局信息与通用组件；各模块的路径放 docs/api/paths/<模块>.yaml，可复用的组件放 docs/api/components/*.yaml
++openapi: 3.1.0
++info:
++  title: 研发工作台 API
++  version: 0.1.0
++  description: |
++    研发部「月度工作与积分管理」后端接口契约。
++    业务权威为手册 V6.1；契约先行，新增错误码必须先改本文件。
++    成功响应：单个资源直接返回对象；无内容返回 204；创建返回 201 + 资源。
++    列表响应统一为 { items: [...], page, pageSize, total }。
++    错误响应统一为 { code, message, details?, requestId }。
++servers:
++  - url: /api
++security:
++  - cookieAuth: []
++paths: {}
++components:
++  securitySchemes:
++    cookieAuth:
++      type: apiKey
++      in: cookie
++      name: rdw_session
++      description: 'JWT 会话放在 httpOnly Cookie 中；非 GET 请求需带 X-Requested-With: rdw。'
++  schemas:
++    ErrorCode:
++      type: string
++      description: 统一错误码枚举，单一来源为本文件；新增错误码必须先改契约。
++      enum:
++        - VALIDATION_FAILED
++        - AUTH_UNAUTHENTICATED
++        - AUTH_INVALID_CREDENTIALS
++        - AUTH_LOCKED
++        - AUTH_PASSWORD_WEAK
++        - AUTH_MUST_CHANGE_PASSWORD
++        - PERM_FORBIDDEN
++        - PERM_SCOPE_DENIED
++        - PERM_SELF_REVIEW
++        - NOT_FOUND
++        - CONFLICT_DUPLICATE
++        - CONFLICT_CLAIMED
++        - CONFLICT_VERSION
++        - FILE_TOO_LARGE
++        - FILE_TYPE_NOT_ALLOWED
++        - RULE_DOD_REQUIRED
++        - RULE_EVIDENCE_TOO_SHORT
++        - RULE_CYCLE_REASON_TOO_SHORT
++        - RULE_CYCLE_LIMIT_REACHED
++        - RULE_CYCLE_LOCKED
++        - RULE_TASK_STATE_INVALID
++        - RULE_PERIOD_LOCKED
++        - RULE_SETTLEMENT_PUBLISHED
++        - RULE_LAST_BOSS
++        - RULE_ROLE_IMMUTABLE
++        - RULE_PLAN_NOT_CONFIRMED
++        - RULE_INIT_REQUIRED
++        - RULE_APPEAL_WINDOW_CLOSED
++        - RATE_LIMITED
++        - AI_DISABLED
++        - AI_PROVIDER_ERROR
++        - INTERNAL_ERROR
++    Error:
++      type: object
++      description: 统一错误响应体；message 为中文、可直接展示。
++      required:
++        - code
++        - message
++        - requestId
++      properties:
++        code:
++          $ref: '#/components/schemas/ErrorCode'
++        message:
++          type: string
++          description: 中文错误提示，可直接展示给用户。
++        details:
++          type: object
++          additionalProperties: true
++          description: 可选的字段级或规则级细节。
++        requestId:
++          type: string
++          description: 服务端生成的请求 ID，同时回传 X-Request-Id 响应头。
++    PageMeta:
++      type: object
++      description: '列表分页元信息；列表响应为 { items: [...], page, pageSize, total }。'
++      required:
++        - page
++        - pageSize
++        - total
++      properties:
++        page:
++          type: integer
++          minimum: 1
++          description: 当前页码，从 1 起。
++        pageSize:
++          type: integer
++          minimum: 1
++          maximum: 100
++          description: 每页条数，默认 20，最大 100。
++        total:
++          type: integer
++          minimum: 0
++          description: 总条数。
++  parameters:
++    Page:
++      name: page
++      in: query
++      required: false
++      description: 页码，从 1 起，默认 1。
++      schema:
++        type: integer
++        minimum: 1
++        default: 1
++    PageSize:
++      name: pageSize
++      in: query
++      required: false
++      description: 每页条数，默认 20，最大 100。
++      schema:
++        type: integer
++        minimum: 1
++        maximum: 100
++        default: 20
++    Sort:
++      name: sort
++      in: query
++      required: false
++      description: 排序字段，`-` 前缀表示降序；字段走各接口白名单。
++      schema:
++        type: string
++  responses:
++    BadRequest:
++      description: 字段校验失败（VALIDATION_FAILED）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    Unauthorized:
++      description: 未认证或会话失效（AUTH_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    Forbidden:
++      description: 无权限或数据范围不足（PERM_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    NotFound:
++      description: 资源不存在或无权看到（NOT_FOUND）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    Conflict:
++      description: 冲突（CONFLICT_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    UnprocessableEntity:
++      description: 业务规则不满足（RULE_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    InternalError:
++      description: 服务器内部错误（INTERNAL_ERROR），不返回堆栈，只给 requestId。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+new file mode 100644
+index 0000000..4f7e23c
+--- /dev/null
++++ b/docs/api/openapi.yaml
+@@ -0,0 +1,171 @@
++# 生成文件，勿手改：node scripts/openapi-merge.mjs
++openapi: 3.1.0
++info:
++  title: 研发工作台 API
++  version: 0.1.0
++  description: |
++    研发部「月度工作与积分管理」后端接口契约。
++    业务权威为手册 V6.1；契约先行，新增错误码必须先改本文件。
++    成功响应：单个资源直接返回对象；无内容返回 204；创建返回 201 + 资源。
++    列表响应统一为 { items: [...], page, pageSize, total }。
++    错误响应统一为 { code, message, details?, requestId }。
++servers:
++  - url: /api
++security:
++  - cookieAuth: []
++paths: {}
++components:
++  securitySchemes:
++    cookieAuth:
++      type: apiKey
++      in: cookie
++      name: rdw_session
++      description: 'JWT 会话放在 httpOnly Cookie 中；非 GET 请求需带 X-Requested-With: rdw。'
++  schemas:
++    ErrorCode:
++      type: string
++      description: 统一错误码枚举，单一来源为本文件；新增错误码必须先改契约。
++      enum:
++        - VALIDATION_FAILED
++        - AUTH_UNAUTHENTICATED
++        - AUTH_INVALID_CREDENTIALS
++        - AUTH_LOCKED
++        - AUTH_PASSWORD_WEAK
++        - AUTH_MUST_CHANGE_PASSWORD
++        - PERM_FORBIDDEN
++        - PERM_SCOPE_DENIED
++        - PERM_SELF_REVIEW
++        - NOT_FOUND
++        - CONFLICT_DUPLICATE
++        - CONFLICT_CLAIMED
++        - CONFLICT_VERSION
++        - FILE_TOO_LARGE
++        - FILE_TYPE_NOT_ALLOWED
++        - RULE_DOD_REQUIRED
++        - RULE_EVIDENCE_TOO_SHORT
++        - RULE_CYCLE_REASON_TOO_SHORT
++        - RULE_CYCLE_LIMIT_REACHED
++        - RULE_CYCLE_LOCKED
++        - RULE_TASK_STATE_INVALID
++        - RULE_PERIOD_LOCKED
++        - RULE_SETTLEMENT_PUBLISHED
++        - RULE_LAST_BOSS
++        - RULE_ROLE_IMMUTABLE
++        - RULE_PLAN_NOT_CONFIRMED
++        - RULE_INIT_REQUIRED
++        - RULE_APPEAL_WINDOW_CLOSED
++        - RATE_LIMITED
++        - AI_DISABLED
++        - AI_PROVIDER_ERROR
++        - INTERNAL_ERROR
++    Error:
++      type: object
++      description: 统一错误响应体；message 为中文、可直接展示。
++      required:
++        - code
++        - message
++        - requestId
++      properties:
++        code:
++          $ref: '#/components/schemas/ErrorCode'
++        message:
++          type: string
++          description: 中文错误提示，可直接展示给用户。
++        details:
++          type: object
++          additionalProperties: true
++          description: 可选的字段级或规则级细节。
++        requestId:
++          type: string
++          description: 服务端生成的请求 ID，同时回传 X-Request-Id 响应头。
++    PageMeta:
++      type: object
++      description: '列表分页元信息；列表响应为 { items: [...], page, pageSize, total }。'
++      required:
++        - page
++        - pageSize
++        - total
++      properties:
++        page:
++          type: integer
++          minimum: 1
++          description: 当前页码，从 1 起。
++        pageSize:
++          type: integer
++          minimum: 1
++          maximum: 100
++          description: 每页条数，默认 20，最大 100。
++        total:
++          type: integer
++          minimum: 0
++          description: 总条数。
++  parameters:
++    Page:
++      name: page
++      in: query
++      required: false
++      description: 页码，从 1 起，默认 1。
++      schema:
++        type: integer
++        minimum: 1
++        default: 1
++    PageSize:
++      name: pageSize
++      in: query
++      required: false
++      description: 每页条数，默认 20，最大 100。
++      schema:
++        type: integer
++        minimum: 1
++        maximum: 100
++        default: 20
++    Sort:
++      name: sort
++      in: query
++      required: false
++      description: 排序字段，`-` 前缀表示降序；字段走各接口白名单。
++      schema:
++        type: string
++  responses:
++    BadRequest:
++      description: 字段校验失败（VALIDATION_FAILED）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    Unauthorized:
++      description: 未认证或会话失效（AUTH_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    Forbidden:
++      description: 无权限或数据范围不足（PERM_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    NotFound:
++      description: 资源不存在或无权看到（NOT_FOUND）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    Conflict:
++      description: 冲突（CONFLICT_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    UnprocessableEntity:
++      description: 业务规则不满足（RULE_*）。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
++    InternalError:
++      description: 服务器内部错误（INTERNAL_ERROR），不返回堆栈，只给 requestId。
++      content:
++        application/json:
++          schema:
++            $ref: '#/components/schemas/Error'
+diff --git a/docs/api/paths/.gitkeep b/docs/api/paths/.gitkeep
+new file mode 100644
+index 0000000..8b13789
+--- /dev/null
++++ b/docs/api/paths/.gitkeep
+@@ -0,0 +1 @@
++
+diff --git a/docs/architecture/data-model.md b/docs/architecture/data-model.md
+new file mode 100644
+index 0000000..a205942
+--- /dev/null
++++ b/docs/architecture/data-model.md
+@@ -0,0 +1,84 @@
++# 数据模型
++
++> 本文件是数据模型的权威说明。**先改本文件，再写迁移**；迁移文件只新增、不修改旧文件。
++
++## 1. 数据模型约定
++
++- 表名**单数 snake_case**（`app_user` 避开保留字 `user`），字段 snake_case；主键 `id bigint generated always as identity`；业务编号另设唯一列（如 `task_no`）。
++- 时间 `timestamptz`（以 Asia/Shanghai 展示）；日期 `date`，经类型解析器以 `YYYY-MM-DD` 字符串进出，避免时区漂移。
++- 分值/人天 `numeric(8,2)`，解析为 number；**人天按 0.5 颗粒**（CHECK）；**跨月预分每月四舍五入到 0.1，验收补足月使合计恰好等于任务分 P**（手册未规定舍入，本规则为总管补充，见 requirements 与 plan §16 备注）。
++- 枚举用 `text` + CHECK（比 PG enum 好迁移）；JSON 快照用 `jsonb`。
++- 所有表有 `created_at`、`updated_at`；需乐观并发的表有 `version int`；软删除仅用于有历史引用的主数据（`is_active`），业务数据不物理删除。
++- **迁移规则**：`apps/api/migrations/NNNN_<说明>.sql` **只新增、不修改旧文件**（执行器校验和，改动即失败）；先改 `data-model.md` 再写迁移；破坏性变更走「扩展→迁移数据→收缩」三步；每个迁移文件一个事务；上线迁移需用户批准。
++
++## 2. 表清单（初稿）
++
++> 随任务细化；列只列关键项。按迁移分组。
++
++### 身份与权限（迁移 0002）
++
++- `app_user`：username(unique)、display_name、email、phone、password_hash、status(active/disabled)、primary_role_id、kpi_role_id、org_unit_id、wecom_userid(预留)、token_version、failed_login_count、locked_until、must_change_password、assess_adjust(jsonb，新人/请假/免考核)。
++- `role`：code(unique)、name、description、data_scope、is_default、is_immutable、is_active。
++- `permission`：code(unique)、menu_key、action_key、manual_code(手册权限码别名)、group_name、sensitive。
++- `role_permission`：(role_id, permission_id)。
++- `user_role`：(user_id, role_id, is_primary)。
++- `user_permission_override`：(user_id, permission_id, effect grant/revoke, reason, granted_by)。
++- `user_scope_override`：(user_id, scope, reason, confirmed_by)。
++- `org_unit`：type(team/group)、name、parent_id、leader_user_id。
++- `kpi_role`：code、floor/cap(A、B、C、D 各两列)、redeemable_total、band_json、is_active。
++
++### 审计（迁移 0003）
++
++- `audit_log`：actor_id、action、target_type、target_id、before jsonb、after jsonb、reason、result、request_id、created_at；**触发器禁止 UPDATE/DELETE**。
++
++### 配置（迁移 0004）
++
++- `work_type`：code、category、name、fixed_points、default_days、accept_mode full/sample/…、is_system、is_active。
++- `dod_template`：work_type_code、name、deliverables、criteria、evidence_req、is_default。
++- `rule_version`：version_no、effective_month、status、created_by、approved_by、snapshot jsonb。
++- `rule_param`：key、value jsonb、effective_month、rule_version_id；unique(key, effective_month)。
++- `calendar_day`：day date PK、kind work/rest/adjust_work、note。
++- `notification_template`：event、title_tpl、body_tpl、channel、enabled。
++- `suggestion_rule`：code、name、priority、scope、condition jsonb、prompt、output_constraint jsonb、enabled、is_preset。
++- `system_setting`：key、value jsonb。
++- `init_baseline`：kind、payload jsonb、version。
++
++### 计划、任务、验收（迁移 0005）
++
++- `period`：month 'YYYY-MM' unique、status、timeline jsonb。
++- `monthly_plan`：user_id、period_id、status draft/confirmed/locked、confirmed_at、locked_at、locked_by、auto_locked。
++- `plan_objection`：plan_id、scope、reason、resolution、resolved_by。
++- `task`：task_no unique、title、owner_id、project_id null、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id。
++- `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool。
++- `task_change_log`。
++- `task_evidence`：task_id、version、text、links jsonb、submitted_at、is_late。
++- `attachment`：owner_type、owner_id、stored_name uuid、original_name、mime、size、sha256、uploaded_by。
++- `acceptance`：task_id、reviewer_id、result pass/fail/auto_pass、reason、mode full/sample、decided_at、is_self_review_exception。
++- `cycle_change_request`：task_id、applicant_id、approver_id、before jsonb、after jsonb、reason、status、count_no、decided_at。
++- `notification`：user_id、event、title、body、link、read_at。
++
++### 结算（迁移 0006）
++
++- `settlement_batch`：period_id、status draft/published、version、published_by、published_at。
++- `settlement_row`：batch_id、user_id、a/b/c/d points、total、a_rate、a_share、feedback、kpi_raw/capped/score、rule_version_no、detail jsonb；已发布行不可更新。
++- `appeal`：type 结算/验收/调分/计算/程序、applicant_id、target jsonb、status、handler_id、result、escalated。
++
++### 销售侧（迁移 0007）
++
++- `support_ticket`：ticket_no、customer、model、fw_version、issue、repro、expected_at、contact、submitter_id、priority、tier S1/S2/S2L/project、status、assignee_id、root_cause、action、verification、confirmed_at、task_id。
++- `support_ticket_event`。
++- `content_demand`：demand_no、title、audience、expected_at、kind、refs、format、submitter_id、status、reviewer_id、claimer_id、task_id。
++- `content_demand_event`。
++- `content_topic`：团队池选题（P1 页面）。
++
++### AI（迁移 0008，P0b）
++
++- `ai_provider`：name、protocol、base_url、api_key_ciphertext、key_last4、timeout_ms、retries、enabled。
++- `ai_model`：provider_id、model_id、capability、context_window、is_default。
++- `ai_route`：feature、primary_model_id、fallback_model_id、enabled default false。
++- `suggestion_run`：user_id、rule_ids、source rule/ai、prompt_version、input_hash、output jsonb、fallback_reason。
++
++### P1 预留（不在本轮迁移）
++
++- `project`、`project_member`、`milestone`、`project_risk`、`community_log`、`exception_record`。
++- pg-boss 自建 `pgboss` schema。
+diff --git a/docs/glossary.md b/docs/glossary.md
+new file mode 100644
+index 0000000..b9c491d
+--- /dev/null
++++ b/docs/glossary.md
+@@ -0,0 +1,23 @@
++# 术语表
++
++> 同一概念只用一个词。术语以本文件为准；新增术语先改本文件。
++
++| 术语 | 定义 | 手册出处 |
++|---|---|---|
++| A / B / C / D / W4 | A=核心专业研发交付；B=客户支持；C=技术文档；D=社区互动；W4=协作运营（非计分，只占容量） | §3.1 |
++| 固定分 | 工作类型预设的分值，同一类型谁做都一样 | §5.1.1 |
++| DoD | 完成定义：交付物+验收标准+证据要求；没有 DoD 不计分 | §5.1.1，§15.6 |
++| 开发周期 | 开始日期+截止日期+计划人天+跨月各月计划人天 D_m；任务生效即锁定 | §9.3 |
++| 考核月 | 以自然月为单位的月度周期（本文假设=自然月，Q08/Q28） | §3.3 |
++| 二值验收 | 通过=100%，不通过=0% | §0，§7.2 |
++| 两档反馈 | 正常 / 关注（「异常」档手册自己标注需补设计，本期不做） | §8.2 |
++| 实时分数四层 | 已结算 settled / 已确认 confirmed / 待确认 pending / 预计上限 estimated_max | §8.3 |
++| KPI 角色 | 能力评价档位（初/中/高级），**不是权限角色** | §3.7 |
++| 建议规则 | 系统设置里的「结构化条件+提示词+输出约束」，AI 与规则回退共用 | §8.4 |
++| 团队池 | C 文档选题池，全团队共享配额 | §5.3.1 |
++| RuleVersion | 规则版本，按生效月生效，不追溯 | §12.5 |
++
++## 称谓统一
++
++- BOSS（总经理）、研发经理、研发组长、工程师、销售。
++- 文中「经理」= 研发经理 `[原文 §15.6]`。
+diff --git a/scripts/openapi-merge.mjs b/scripts/openapi-merge.mjs
+new file mode 100644
+index 0000000..bd44f53
+--- /dev/null
++++ b/scripts/openapi-merge.mjs
+@@ -0,0 +1,167 @@
++#!/usr/bin/env node
++// 合并 OpenAPI 契约：openapi.base.yaml + components/*.yaml + paths/*.yaml → docs/api/openapi.yaml
++// 用法：
++//   node scripts/openapi-merge.mjs           生成 docs/api/openapi.yaml
++//   node scripts/openapi-merge.mjs --check   只比较生成结果与现有文件是否一致，不一致退出码 1
++// 约定：
++//   - docs/api/components/*.yaml 每个文件是一个部分 components 对象（如 {schemas:{...}}），深合并到 components。
++//   - docs/api/paths/*.yaml 每个文件是 {"/路径": PathItem} 映射，合并到 paths。
++//   - 路径或组件重名直接报错退出码 1。
++import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
++import { join, dirname } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
++
++const scriptDir = dirname(fileURLToPath(import.meta.url));
++const repoRoot = join(scriptDir, '..');
++const apiDir = join(repoRoot, 'docs', 'api');
++const basePath = join(apiDir, 'openapi.base.yaml');
++const componentsDir = join(apiDir, 'components');
++const pathsDir = join(apiDir, 'paths');
++const outPath = join(apiDir, 'openapi.yaml');
++
++const HEADER = '# 生成文件，勿手改：node scripts/openapi-merge.mjs\n';
++
++/** 判断是否为普通对象（非数组、非 null）。 */
++function isPlainObject(value) {
++  return typeof value === 'object' && value !== null && !Array.isArray(value);
++}
++
++/**
++ * 深合并 source 到 target，返回新对象。
++ * 对象递归合并；数组与标量由 source 覆盖 target；同一键在两侧都是对象时递归。
++ * 冲突检测由调用方按顶层键负责，这里只做合并。
++ */
++function deepMerge(target, source) {
++  const result = { ...target };
++  for (const [key, value] of Object.entries(source)) {
++    if (isPlainObject(value) && isPlainObject(result[key])) {
++      result[key] = deepMerge(result[key], value);
++    } else {
++      result[key] = value;
++    }
++  }
++  return result;
++}
++
++/** 读取目录下所有 .yaml 文件（按文件名排序），返回 [{file, data}]。 */
++function readYamlDir(dir) {
++  if (!existsSync(dir)) {
++    return [];
++  }
++  const files = readdirSync(dir)
++    .filter((name) => name.endsWith('.yaml') || name.endsWith('.yml'))
++    .sort();
++  return files.map((name) => {
++    const full = join(dir, name);
++    const text = readFileSync(full, 'utf8');
++    let data;
++    try {
++      data = parseYaml(text);
++    } catch (err) {
++      const message = err instanceof Error ? err.message : String(err);
++      throw new Error(`解析 YAML 失败：${full}：${message}`);
++    }
++    return { file: full, data: data ?? {} };
++  });
++}
++
++/** 合并 paths：顶层键为路径，重名报错。 */
++function mergePaths(basePaths, entries) {
++  const result = { ...basePaths };
++  for (const { file, data } of entries) {
++    if (!isPlainObject(data)) {
++      throw new Error(`paths 文件必须是对象映射：${file}`);
++    }
++    for (const [pathKey, pathItem] of Object.entries(data)) {
++      if (Object.prototype.hasOwnProperty.call(result, pathKey)) {
++        throw new Error(`路径重名：${pathKey}（来自 ${file}）`);
++      }
++      result[pathKey] = pathItem;
++    }
++  }
++  return result;
++}
++
++/** 合并 components：顶层键为组件类别（schemas/parameters/...），类别内重名报错。 */
++function mergeComponents(baseComponents, entries) {
++  const result = { ...baseComponents };
++  for (const { file, data } of entries) {
++    if (!isPlainObject(data)) {
++      throw new Error(`components 文件必须是对象映射：${file}`);
++    }
++    for (const [category, categoryValue] of Object.entries(data)) {
++      if (!isPlainObject(categoryValue)) {
++        throw new Error(`components 类别必须是对象：${category}（来自 ${file}）`);
++      }
++      const existing = isPlainObject(result[category]) ? result[category] : {};
++      for (const name of Object.keys(categoryValue)) {
++        if (Object.prototype.hasOwnProperty.call(existing, name)) {
++          throw new Error(`组件重名：components.${category}.${name}（来自 ${file}）`);
++        }
++      }
++      result[category] = deepMerge(existing, categoryValue);
++    }
++  }
++  return result;
++}
++
++/** 生成合并后的 OpenAPI 文档对象。 */
++function buildDocument() {
++  const baseText = readFileSync(basePath, 'utf8');
++  const base = parseYaml(baseText);
++  if (!isPlainObject(base)) {
++    throw new Error(`基础文件必须是对象：${basePath}`);
++  }
++
++  const componentEntries = readYamlDir(componentsDir);
++  const pathEntries = readYamlDir(pathsDir);
++
++  const baseComponents = isPlainObject(base.components) ? base.components : {};
++  const basePaths = isPlainObject(base.paths) ? base.paths : {};
++
++  const mergedComponents = mergeComponents(baseComponents, componentEntries);
++  const mergedPaths = mergePaths(basePaths, pathEntries);
++
++  const doc = { ...base };
++  doc.components = mergedComponents;
++  doc.paths = mergedPaths;
++  return doc;
++}
++
++/** 序列化为带文件头的 YAML 文本。 */
++function serialize(doc) {
++  const body = stringifyYaml(doc, { lineWidth: 0 });
++  return HEADER + body;
++}
++
++function main() {
++  const checkMode = process.argv.includes('--check');
++  const doc = buildDocument();
++  const output = serialize(doc);
++
++  if (checkMode) {
++    if (!existsSync(outPath)) {
++      console.error(`未找到生成文件：${outPath}，请先运行 node scripts/openapi-merge.mjs`);
++      process.exit(1);
++    }
++    const current = readFileSync(outPath, 'utf8');
++    if (current !== output) {
++      console.error('docs/api/openapi.yaml 与合并结果不一致，请运行 node scripts/openapi-merge.mjs 重新生成。');
++      process.exit(1);
++    }
++    console.log('docs/api/openapi.yaml 与合并结果一致。');
++    return;
++  }
++
++  writeFileSync(outPath, output, 'utf8');
++  console.log(`已生成 ${outPath}`);
++}
++
++try {
++  main();
++} catch (err) {
++  const message = err instanceof Error ? err.message : String(err);
++  console.error(message);
++  process.exit(1);
++}
