@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-30 | blocked | DeepSeek 自审 | 3 | HalfStepInput 的非法值回退逻辑与测试期望不一致，导致 typecheck 和 half step input 测试失败；其余组件基本满足 DoD。 | $0.1474 | inputId 使用 Math.random 生成，每次渲染都会变化，可能导致 label 与 input 关联不稳定。；DataTableColumn 的 formatter 参数类型为 any，不符合 AGENTS.md 中禁止使用 an |
 | TK-27 | done | DeepSeek 自审 | 1 | TK-27 实现符合 DoD，纯函数引擎正确实现插单缓冲计算与 P3 延后建议，测试覆盖完整，四项检查全部通过。 | $0.0183 | — |
 | TK-24 | done | DeepSeek 自审 | 0 | TK-24 实现符合 DoD 全部要求，测试覆盖完整，四项检查通过，无 P0/P1 问题。 | $0.0123 | validatePlan 中当 input.specialMonth 存在时，会调用 validateSpecialMo；PlanTaskInput 中的 planDays 字段已定义但未在规则中使用，可能造成 API 表面与实现不一致。 |
 | TK-20 | blocked | DeepSeek 自审 | 3 | 实现与测试基本符合 DoD，但测试文件第 63 行存在 TS 类型错误（number / undefined 传给 number），导致 typecheck、test、build 三项检查失败，必须修复。 | $0.0830 | — |
@@ -18,7 +19,6 @@
 | TK-36 | done | DeepSeek 自审 | 0 | TK-36 种子 C 三个种子文件及测试均符合 DoD 要求，四项检查通过，无超范围改动。 | $0.0236 | — |
 | TK-35 | blocked | DeepSeek 自审 | 3 | 种子数据内容与 DoD 一致，但 lint 检查失败（seeds.spec.ts 中直接 import pg 违反 no-restricted-imports 规则），必须修复后才能合入。 | $0.0904 | — |
 | TK-34 | done | DeepSeek 自审 | 1 | 迁移 0004 与 schema 测试符合 DoD，四项检查通过，未发现 P0/P1 问题。 | $0.0335 | 测试文件直接 import '../scripts/migrate' 的 runMigrations，未使用任务卡中提到；rule_version 的 created_by、approved_by 未加外键约束（任务卡未要求，但可能影响后续引 |
-| TK-30 | blocked | DeepSeek 自审 | 3 | DataTable 引用了不存在的 ../base/Loading.vue，导致 typecheck 与所有相关测试失败；其余组件基本满足 DoD，但存在若干 P1 问题需修复。 | $0.1345 | DataTableColumn.formatter 类型为 (row: Record<string, unknown>)；getRowKey 返回 string / number，但 rowKey 默认 'id'，若 id 为数字则返回字符串；visiblePages 计算中当 totalPages 为 0 时返回空数组，但模板中 totalPages > 0  |
 | TK-26 | done | DeepSeek 自审 | 0 | TK-26 周期变更规则引擎实现符合 DoD，测试覆盖全部要求，四项检查通过，无 P0/P1 问题。 | $0.0258 | 错误码 RULE_CYCLE_EXTENSION_TOO_LONG、RULE_CYCLE_APPROVER_INVALI |
 | TK-18 | done | DeepSeek 自审 | 2 | TK-18 实现符合 DoD，测试覆盖完整，四项检查全部通过，无 P0/P1 问题。 | $0.0674 | addWorkdays 中 DAY_MS 使用 24*60*60*1000 毫秒，在 DST 切换时可能不准确，但当前时；parseDate 和 parseMonth 使用正则解析，未校验月份范围（如 2026-13）和日期有效性（如 202 |
 | TK-12 | done | DeepSeek 自审 | 0 | 迁移 0002 建表、约束、外键及测试均符合 DoD，文档已同步，四项检查与指定测试全部通过。 | $0.0274 | 测试中直接使用 pg.Pool 和 runMigrations，未复用 TK-07 的 createTestApp/re；迁移文件未显式包裹 BEGIN/COMMIT，依赖执行器自动包裹事务。 |
