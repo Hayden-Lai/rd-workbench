@@ -1,36 +1,37 @@
 # 审核报告 TK-30a 基础组件 B-1：DataTable/Pagination
 
 - 最终状态：**blocked**　审核方式：DeepSeek 自审（审核员 deepseek-v4-pro）；代码由 deepseek-v4-pro 编写
-- 返工轮次：3（上限 3）　本任务费用（估算）：$0.0811
+- 返工轮次：3（上限 3）　本任务费用（估算）：$0.0578
 - 敏感类别：无
 
 ## 最后一轮审核员结论
-- verdict：**needs_changes**　DataTable 与 Pagination 实现基本符合 DoD，但 Pagination 的页码窗口算法在 page=1、total=100 时未生成页码 5，导致测试失败；需修正页码生成逻辑。
-### P0（1）
-- `apps/web/src/components/table/Pagination.vue` 页码窗口算法在 page=1、total=100、pageSize=10（共 10 页）时，windowStart=2、windowEnd=4，生成页码为 1、2、3、4、10，缺少页码 5，导致测试「点击页码发出 update:page」找不到页码 5 而失败。 → 调整页码窗口算法，确保靠近首页时窗口覆盖到第 5 页。例如当 current <= 3 时，windowStart=2、windowEnd=5（若 pages>5），或采用更通用的窗口计算：windowStart = Math.max(2, current - 1)，windowEnd = Math.min(pages - 1, windowStart + 3)，并保证窗口内最多 5 个页码按钮。
-### P1（0）
-- 无
-### P2（0）
-- 无
+- verdict：**needs_changes**　DataTable 与 Pagination 功能基本符合 DoD，但 DataTable 中多处使用 any 导致 lint 失败，且排序事件测试期望值与实现行为不一致导致测试失败，需修复后才能合入。
+### P0（2）
+- `apps/web/src/components/table/DataTable.vue` 多处使用 any 类型（formatter 参数、items、row-click 参数、getRowKey、getCellText、handleRowClick），违反 AGENTS.md 硬规则第 4 条「不用 any」，导致 lint 失败。 → 将 any 替换为具体类型或泛型。建议定义泛型接口 DataTableColumn<T>，formatter?: (row: T) => string；items: T[]；row-click 参数为 T；getRowKey(row: T, index: number)；getCellText(row: T, column: DataTableColumn<T>)；handleRowClick(row: T)。
+- `apps/web/src/components/table/DataTable.spec.ts` 测试「点击可排序列发出 update:sort 事件，同列切换 asc/desc」期望第二次点击发出 asc，但实现中同列点击在 asc/desc 间切换，第二次点击应发出 desc。测试期望值与实现行为矛盾，导致测试失败。 → 修正测试期望：第二次点击应发出 { key: 'name', order: 'desc' }，第三次点击发出 asc。或者调整实现逻辑以匹配测试期望（但实现逻辑符合 DoD 要求，应修改测试）。
+### P1（1）
+- `apps/web/src/components/table/DataTable.vue` DataTable 组件未定义 name 选项，而 Pagination 定义了 name: 'BasePagination'。虽然不影响功能，但建议保持一致。 → 在 DataTable 中添加 defineOptions({ name: 'DataTable' }) 或根据项目约定统一命名。
+### P2（1）
+- `apps/web/src/components/table/DataTable.vue` 空态测试期望 table 不存在，但实现中空态时 table 确实不渲染，符合预期。但 loading 态测试期望 table 不存在，实现中 loading 时 table 也不渲染，符合预期。 → 无需修改，仅确认测试与实现一致。
 
 ## 四项检查与额外检查（最后一轮）
-- lint：✅ 通过
+- lint：❌ 失败
 - typecheck：✅ 通过
 - test：❌ 失败
 - build：✅ 通过
 - data table：❌ 失败
 
 ## 各轮记录
-- 第 0 轮：{"verdict": "needs_changes", "summary": "DataTable 与 Pagination 功能基本符合 DoD，但 lint 失败（组件名多词规则）且 Pagination 测试失败（页码按钮选择器匹配到上一页/下一页按钮导致找不到页码 5），需修复。", "checks": {"lint": false, "typecheck": true, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
-- 第 1 轮：{"verdict": "needs_changes", "summary": "DataTable 与 Pagination 实现基本符合 DoD，但 Pagination 页码生成逻辑在 total=100、pageSize=10、page=1 时未生成页码 5，导致测试失败；且页码最多显示 5 个的边界在部分场景下不满足。", "checks": {"lint": true, "typecheck": true, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
-- 第 2 轮：{"verdict": "needs_changes", "summary": "DataTable 与 Pagination 基本满足 DoD，但 Pagination 页码窗口算法在 page=5、total=200 时渲染了 7 个页码按钮，违反「最多显示 5 个页码」要求，导致测试失败。", "checks": {"lint": true, "typecheck": true, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
-- 第 3 轮：{"verdict": "needs_changes", "summary": "DataTable 与 Pagination 实现基本符合 DoD，但 Pagination 的页码窗口算法在 page=1、total=100 时未生成页码 5，导致测试失败；需修正页码生成逻辑。", "checks": {"lint": true, "typecheck": true, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
+- 第 0 轮：{"error": "无文件块", "meta": {"status": "DONE", "files": ["apps/web/src/components/table/DataTable.vue", "apps/web/src/components/table/Pagination.vue", "apps/web/src/components/table/DataTable.spec.ts", "apps/web/src/components/table/Pagination.spec.ts"], "needs": [], "concerns": ["任务卡要求 DataTableColumn.formatter 类型为 (row: any) => string，但根规则禁止 any。我将其改为 (row: Record<string, unknown>) => string，并在 concerns 中说明这一偏差。", "任务卡要求 items: any[]，同样因禁止 any 改为 Record<string, unknown>[]。"], "self_review": "D1：DataTable 支持列定义、排序事件、分页事件（Pagination 组件）、空态；Pagination 对应 {page,pageSize,total}。测试 describe 名称含 'da
+- 第 1 轮：{"verdict": "needs_changes", "summary": "DataTable 排序切换逻辑与测试期望不一致（同列点击应从 asc 切到 desc，但组件在 sort 为 asc 时发出了 desc，测试期望 asc），且 Pagination 组件名违反 vue/multi-word-component-names 规则导致 lint 失败。", "checks": {"lint": false, "typecheck": true, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
+- 第 2 轮：{"verdict": "needs_changes", "summary": "DataTable/Pagination 组件实现基本符合 DoD，但测试文件首行被错误地写入了 ``` 围栏标记，导致 lint/typecheck/test 全部失败；另有测试断言错误与类型定义问题需修复。", "checks": {"lint": false, "typecheck": false, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
+- 第 3 轮：{"verdict": "needs_changes", "summary": "DataTable 与 Pagination 功能基本符合 DoD，但 DataTable 中多处使用 any 导致 lint 失败，且排序事件测试期望值与实现行为不一致导致测试失败，需修复后才能合入。", "checks": {"lint": false, "typecheck": true, "test": false, "build": true, "data table": false}, "violations": [], "scan": []}
 
 ## 改动文件
 ```
-apps/web/src/components/table/DataTable.spec.ts  | 119 +++++++++++
- apps/web/src/components/table/DataTable.vue      | 258 +++++++++++++++++++++++
- apps/web/src/components/table/Pagination.spec.ts | 106 ++++++++++
- apps/web/src/components/table/Pagination.vue     | 256 ++++++++++++++++++++++
- 4 files changed, 739 insertions(+)
+apps/web/src/components/table/DataTable.spec.ts  |  93 +++++++++
+ apps/web/src/components/table/DataTable.vue      | 251 +++++++++++++++++++++++
+ apps/web/src/components/table/Pagination.spec.ts |  90 ++++++++
+ apps/web/src/components/table/Pagination.vue     | 226 ++++++++++++++++++++
+ 4 files changed, 660 insertions(+)
 ```
