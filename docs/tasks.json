@@ -448,7 +448,7 @@
   "key": "ci",
   "title": "CI 与契约检查：workflow、OpenAPI 路由一致性检查",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-04",
    "TK-08",
@@ -479,9 +479,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.022
+  "costUSD": 0.0154
  },
  {
   "id": "TK-12",

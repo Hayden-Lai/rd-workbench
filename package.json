@@ -12,7 +12,8 @@
     "typecheck": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run typecheck",
     "test": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run test",
     "build": "pnpm -r --if-present run build",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "check:contract": "node scripts/openapi-merge.mjs --check && redocly lint docs/api/openapi.yaml && node scripts/check-openapi-routes.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

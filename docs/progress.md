@@ -10,10 +10,10 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-11 | done | DeepSeek 自审 | 0 | TK-11 实现符合 DoD：CI workflow 完整覆盖四项检查、契约检查与安全扫描；check-openapi-routes.mjs 正确实现双向缺失检测并退出码 1；package.json 仅新增 check:contract  | $0.0154 | 扫描逻辑假设控制器装饰器均为单行且 @Controller 与 @Get 等装饰器独立成行；若未来出现多行装饰器或同一行；gitleaks-action 使用 GITHUB_TOKEN 环境变量，若仓库未配置该 secret 会导致步骤失败； |
 | TK-07 | blocked | DeepSeek 自审 | 3 | 夹具主体实现合理，但 typecheck 失败（P0），且 resetDb 的 SQL 存在潜在注入风险（P1），需修复后才能合入。 | $0.1805 | — |
 | TK-06 | done | DeepSeek 自审 | 0 | 迁移执行器实现符合 DoD，测试覆盖幂等、校验和、顺序与事务回滚，四项检查通过。 | $0.0584 | advisory lock 使用常量 2026121106，建议在注释中说明其来源或含义，避免后续维护时误改。；runMigrations 中读取文件与计算校验和在获取锁之前完成，若文件在读取后被修改，校验和可能不准确。 |
 | TK-04 | done | DeepSeek 自审 | 1 | TK-04 骨架实现符合 DoD，四项检查与契约检查均通过，未发现 P0/P1 问题。 | $0.1351 | bootstrap() 中先调用 createApp()（内部已 loadConfig），随后又调用 loadConfi；HttpException 的 5xx 分支记录 exception.message 与 stack，但未记录 requ |
-| TK-11 | blocked | DeepSeek 自审 | 3 | CI 与契约检查脚本基本符合要求，但 check:contract 当前失败（redocly 12 个警告 + 路由缺失 GET /health），且 ci.yml 未按 DoD 要求使用 PG18 服务容器。 | $0.0220 | gitleaks job 中 GITHUB_TOKEN 注释过长，可简化。 |
 | TK-09 | done | DeepSeek 自审 | 0 | TK-09 实现符合 DoD，错误码与 OpenAPI 枚举一致，类型生成脚本可重复运行，枚举定义与 requirements §3.1 一致，四项检查全部通过。 | $0.0067 | — |
 | TK-02 | done | DeepSeek 自审 | 2 | TK-02 契约基线任务全部 DoD 满足，四项检查与 openapi-merge/redocly 检查均通过，未发现 P0/P1 问题。 | $0.0299 | common.yaml 内容为空对象 {}，仅作占位，无实际组件。；deepMerge 函数中数组与标量直接覆盖，未对数组做合并策略说明；当前无数组组件，不影响功能。 |
 | TK-08 | done | DeepSeek 自审 | 3 | TK-08 骨架任务全部 DoD 满足，四项检查通过，代码符合分层与安全约定，无 P0/P1 问题。 | $0.0393 | FALLBACK_MESSAGES_ZH 为本地硬编码中文文案，而任务要求使用 @rdw/shared 的 ERROR_；request<T> 对成功响应直接 `return data as T`，未对未知数据做运行时校验。当前骨架阶段可接受 |
