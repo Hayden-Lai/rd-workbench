@@ -1,0 +1,444 @@
+diff --git a/apps/api/test/fixture.spec.ts b/apps/api/test/fixture.spec.ts
+new file mode 100644
+index 0000000..1192498
+--- /dev/null
++++ b/apps/api/test/fixture.spec.ts
+@@ -0,0 +1,105 @@
++import { performance } from 'node:perf_hooks';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { createTestApp, type TestApp } from './helpers/test-app';
++import {
++  createTestDatabase,
++  resetDb,
++  stopTestDatabaseServer,
++  TestDatabaseUnavailableError,
++  type TestDatabase,
++} from './helpers/test-db';
++
++describe('fixture', () => {
++  let testDb: TestDatabase | undefined;
++
++  beforeAll(async (context) => {
++    try {
++      testDb = await createTestDatabase();
++    } catch (error) {
++      if (error instanceof TestDatabaseUnavailableError) {
++        console.warn('集成测试未运行：无可用 PG18');
++        console.warn(error.message);
++        context.skip();
++        return;
++      }
++      throw error;
++    }
++  });
++
++  afterAll(async () => {
++    try {
++      if (testDb) {
++        await testDb.drop();
++      }
++    } finally {
++      await stopTestDatabaseServer();
++    }
++  });
++
++  it('createTestDatabase 后 schema_migration 包含 0001_baseline.sql', async (context) => {
++    const db = testDb;
++    if (!db) {
++      context.skip();
++      return;
++    }
++
++    const result = await db.pool.query<{ version: string }>(
++      'SELECT version FROM schema_migration WHERE version = $1',
++      ['0001_baseline.sql'],
++    );
++
++    expect(result.rows).toHaveLength(1);
++    expect(result.rows[0]?.version).toBe('0001_baseline.sql');
++  });
++
++  it('resetDb 清空业务表、保留表结构且耗时 <1000ms', async (context) => {
++    const db = testDb;
++    if (!db) {
++      context.skip();
++      return;
++    }
++
++    await db.pool.query(
++      'CREATE TABLE fixture_reset_test (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL)',
++    );
++    await db.pool.query('INSERT INTO fixture_reset_test(name) VALUES ($1)', ['张三']);
++
++    const startedAt = performance.now();
++    await resetDb(db.pool);
++    const elapsed = performance.now() - startedAt;
++
++    expect(elapsed).toBeLessThan(1000);
++
++    const tableResult = await db.pool.query<{ exists: boolean }>(
++      "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'fixture_reset_test') AS exists",
++    );
++    expect(tableResult.rows[0]?.exists).toBe(true);
++
++    const countResult = await db.pool.query<{ count: number }>(
++      'SELECT count(*)::int AS count FROM fixture_reset_test',
++    );
++    expect(countResult.rows[0]?.count).toBe(0);
++  });
++
++  it('createTestApp 后 GET /api/health 返回 db:"up"', async (context) => {
++    const db = testDb;
++    if (!db) {
++      context.skip();
++      return;
++    }
++
++    let testApp: TestApp | undefined;
++    try {
++      testApp = await createTestApp({ databaseUrl: db.url });
++      const response = await testApp.inject({ method: 'GET', url: '/api/health' });
++      expect(response.statusCode).toBe(200);
++
++      const body = response.json<{ db: string }>();
++      expect(body.db).toBe('up');
++    } finally {
++      if (testApp) {
++        await testApp.close();
++      }
++    }
++  });
++});
+diff --git a/apps/api/test/helpers/factories.ts b/apps/api/test/helpers/factories.ts
+new file mode 100644
+index 0000000..651f27e
+--- /dev/null
++++ b/apps/api/test/helpers/factories.ts
+@@ -0,0 +1,34 @@
++/**
++ * 通用测试数据工厂默认值：
++ * 字段既可以是静态值，也可以是接收从 1 开始序号并返回值的函数。
++ */
++export type FactoryDefaults<T> = {
++  [K in keyof T]: T[K] | ((seq: number) => T[K]);
++};
++
++/** 生成带覆盖字段的测试对象。 */
++export type Factory<T> = (overrides?: Partial<T>) => T;
++
++function isSeqFn(value: unknown): value is (seq: number) => unknown {
++  return typeof value === 'function';
++}
++
++/**
++ * 通用工厂定义器：每次调用序号递增，支持覆盖字段。
++ * 不绑定任何业务表，仅提供默认值扩展能力。
++ */
++export function defineFactory<T extends object>(defaults: FactoryDefaults<T>): Factory<T> {
++  let nextSeq = 0;
++
++  return (overrides: Partial<T> = {}) => {
++    nextSeq += 1;
++    const base: Record<string, unknown> = {};
++
++    for (const key of Object.keys(defaults) as Array<keyof T & string>) {
++      const value = defaults[key];
++      base[key] = isSeqFn(value) ? value(nextSeq) : value;
++    }
++
++    return { ...(base as T), ...overrides };
++  };
++}
+diff --git a/apps/api/test/helpers/test-app.ts b/apps/api/test/helpers/test-app.ts
+new file mode 100644
+index 0000000..0d91a9b
+--- /dev/null
++++ b/apps/api/test/helpers/test-app.ts
+@@ -0,0 +1,97 @@
++import { randomBytes } from 'node:crypto';
++import type { NestFastifyApplication } from '@nestjs/platform-fastify';
++import type { InjectOptions } from 'fastify';
++import { createApp } from '../../src/main';
++
++/** 测试注入响应：仅约束 fixture 中需要使用的字段。 */
++export interface TestInjectionResponse {
++  statusCode: number;
++  headers: Record<string, string | string[] | undefined>;
++  body: string;
++  json<T>(): T;
++}
++
++/** 测试仅需要 Fastify inject 能力，这里定义最小接口。 */
++interface FastifyInjector {
++  inject: (options: InjectOptions) => Promise<TestInjectionResponse>;
++}
++
++function isFastifyInjector(value: unknown): value is FastifyInjector {
++  if (typeof value !== 'object' || value === null) return false;
++  const candidate = value as { inject?: unknown };
++  return typeof candidate.inject === 'function';
++}
++
++/** 测试应用句柄：Nest 应用、Fastify inject 便捷方法和 close。 */
++export interface TestApp {
++  app: NestFastifyApplication;
++  inject: (options: InjectOptions) => Promise<TestInjectionResponse>;
++  close: () => Promise<void>;
++}
++
++const TEST_ENV_KEYS = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET', 'NODE_ENV'] as const;
++type TestEnvKey = (typeof TEST_ENV_KEYS)[number];
++
++interface EnvSnapshot {
++  key: TestEnvKey;
++  value: string | undefined;
++}
++
++function captureEnv(): EnvSnapshot[] {
++  return TEST_ENV_KEYS.map((key) => ({ key, value: process.env[key] }));
++}
++
++function restoreEnv(snapshots: EnvSnapshot[]): void {
++  for (const { key, value } of snapshots) {
++    if (value === undefined) {
++      delete process.env[key];
++    } else {
++      process.env[key] = value;
++    }
++  }
++}
++
++/**
++ * 创建测试用 Nest 应用实例。
++ * 设置测试所需环境变量（随机假密钥，避免硬编码），返回可注入请求的 app。
++ * close() 会恢复原环境变量，避免测试间相互污染。
++ */
++export async function createTestApp(options: { databaseUrl: string }): Promise<TestApp> {
++  const envSnapshots = captureEnv();
++
++  process.env.DATABASE_URL = options.databaseUrl;
++  process.env.JWT_SECRET = randomBytes(32).toString('hex');
++  process.env.APP_SECRET = randomBytes(32).toString('hex');
++  process.env.NODE_ENV = 'test';
++
++  let app: NestFastifyApplication;
++  try {
++    app = await createApp();
++  } catch (error) {
++    restoreEnv(envSnapshots);
++    throw error;
++  }
++
++  try {
++    const fastify: unknown = app.getHttpAdapter().getInstance();
++    if (!isFastifyInjector(fastify)) {
++      throw new Error('Fastify 实例不支持 inject，无法创建测试应用');
++    }
++
++    return {
++      app,
++      inject: (injectOptions) => fastify.inject(injectOptions),
++      close: async () => {
++        try {
++          await app.close();
++        } finally {
++          restoreEnv(envSnapshots);
++        }
++      },
++    };
++  } catch (error) {
++    await app.close().catch(() => undefined);
++    restoreEnv(envSnapshots);
++    throw error;
++  }
++}
+diff --git a/apps/api/test/helpers/test-db.ts b/apps/api/test/helpers/test-db.ts
+new file mode 100644
+index 0000000..70e398d
+--- /dev/null
++++ b/apps/api/test/helpers/test-db.ts
+@@ -0,0 +1,184 @@
++import { randomBytes } from 'node:crypto';
++import { fileURLToPath } from 'node:url';
++import pg from 'pg';
++import { runMigrations } from '../../scripts/migrate';
++import { registerTypeParsers } from '../../src/db/type-parsers';
++import { startTestPgServer, type TestPgServer } from './pg-server';
++
++/** 测试数据库句柄：连接串、连接池和清理方法。 */
++export interface TestDatabase {
++  url: string;
++  pool: pg.Pool;
++  drop: () => Promise<void>;
++}
++
++/** 表示测试数据库环境不可用；遇到该错误时 fixture 才跳过，迁移失败等真实错误不会被吞掉。 */
++export class TestDatabaseUnavailableError extends Error {
++  constructor(message: string) {
++    super(message);
++    this.name = 'TestDatabaseUnavailableError';
++  }
++}
++
++const MIGRATIONS_DIR = fileURLToPath(new URL('../../migrations', import.meta.url));
++
++/**
++ * 清空 public schema 下除 schema_migration 外的所有业务表。
++ * 使用单个 DO 块单条语句执行，表名由数据库系统目录读取并通过 format('%I') 安全引用，
++ * 应用层不拼接任何用户输入；无表时循环自然跳过。
++ */
++const RESET_DB_SQL = [
++  'DO $reset$',
++  'DECLARE',
++  '  target_table record;',
++  'BEGIN',
++  '  FOR target_table IN',
++  '    SELECT tablename',
++  '    FROM pg_tables',
++  "    WHERE schemaname = 'public'",
++  "      AND tablename <> 'schema_migration'",
++  '  LOOP',
++  "    EXECUTE format('TRUNCATE TABLE %I RESTART IDENTITY CASCADE', target_table.tablename);",
++  '  END LOOP;',
++  'END',
++  '$reset$;',
++].join('\n');
++
++let fallbackServer: TestPgServer | undefined;
++let fallbackServerPromise: Promise<TestPgServer> | undefined;
++
++/** 获取测试库所在服务器的连接串；未配置时尝试启动 embedded-postgres 临时实例。 */
++async function getBaseDatabaseUrl(): Promise<string> {
++  const configured = process.env.TEST_DATABASE_URL;
++  if (configured && configured.trim() !== '') {
++    return configured;
++  }
++
++  if (!fallbackServerPromise) {
++    fallbackServerPromise = startTestPgServer().catch((error: unknown) => {
++      fallbackServerPromise = undefined;
++      const message = error instanceof Error ? error.message : String(error);
++      const detail = message.includes('集成测试未运行：无可用 PG18')
++        ? message
++        : `集成测试未运行：无可用 PG18（${message}）`;
++      throw new TestDatabaseUnavailableError(detail);
++    });
++  }
++
++  try {
++    fallbackServer = await fallbackServerPromise;
++  } catch (error) {
++    fallbackServerPromise = undefined;
++    if (error instanceof TestDatabaseUnavailableError) {
++      throw error;
++    }
++    const message = error instanceof Error ? error.message : String(error);
++    throw new TestDatabaseUnavailableError(`集成测试未运行：无可用 PG18（${message}）`);
++  }
++
++  return fallbackServer.url;
++}
++
++/** 若本模块启动了临时 PG18，则停止它；否则安全无操作。 */
++export async function stopTestDatabaseServer(): Promise<void> {
++  if (fallbackServer) {
++    const server = fallbackServer;
++    fallbackServer = undefined;
++    fallbackServerPromise = undefined;
++    await server.stop();
++  }
++}
++
++function assertSafeDatabaseName(name: string): void {
++  if (!/^[a-z0-9_]+$/.test(name)) {
++    throw new Error(`测试数据库名不合法：${name}`);
++  }
++}
++
++/** 基于原连接串，把路径替换为新的测试库名。 */
++function buildTestUrl(baseUrl: string, databaseName: string): string {
++  const parsed = new URL(baseUrl);
++  parsed.pathname = `/${databaseName}`;
++  return parsed.toString();
++}
++
++/**
++ * 删除测试库。库名由本文件生成且已通过 assertSafeDatabaseName 校验。
++ * PostgreSQL 不支持将 DROP DATABASE 的库名参数化，因此此处使用数组拼接；
++ * 库名唯一且格式受限，风险可控。
++ */
++async function dropDatabase(baseUrl: string, databaseName: string): Promise<void> {
++  assertSafeDatabaseName(databaseName);
++  const admin = new pg.Client({ connectionString: baseUrl });
++  await admin.connect();
++  try {
++    const dropSql = ['DROP DATABASE IF EXISTS ', databaseName, ' WITH (FORCE)'].join('');
++    await admin.query(dropSql);
++  } finally {
++    await admin.end().catch(() => undefined);
++  }
++}
++
++/**
++ * 创建独立测试数据库：
++ * - 在 TEST_DATABASE_URL 所在服务器创建 rdw_t_<随机> 库；
++ * - 执行 apps/api/migrations 下迁移；
++ * - 返回连接串、连接池与 drop() 清理方法。
++ */
++export async function createTestDatabase(): Promise<TestDatabase> {
++  registerTypeParsers();
++
++  const baseUrl = await getBaseDatabaseUrl();
++  const databaseName = `rdw_t_${randomBytes(8).toString('hex')}`;
++  assertSafeDatabaseName(databaseName);
++
++  const admin = new pg.Client({ connectionString: baseUrl });
++  try {
++    await admin.connect();
++  } catch (error) {
++    await admin.end().catch(() => undefined);
++    const message = error instanceof Error ? error.message : String(error);
++    throw new TestDatabaseUnavailableError(`集成测试未运行：无法连接测试数据库服务器（${message}）`);
++  }
++
++  try {
++    // CREATE DATABASE 无法参数化库名；库名仅由 randomBytes 生成并已校验白名单。
++    const createSql = ['CREATE DATABASE ', databaseName].join('');
++    await admin.query(createSql);
++  } catch (error) {
++    await admin.end().catch(() => undefined);
++    const message = error instanceof Error ? error.message : String(error);
++    throw new TestDatabaseUnavailableError(`集成测试未运行：无法创建测试数据库（${message}）`);
++  }
++
++  await admin.end().catch(() => undefined);
++
++  const testUrl = buildTestUrl(baseUrl, databaseName);
++  const pool = new pg.Pool({ connectionString: testUrl });
++
++  try {
++    await runMigrations(pool, MIGRATIONS_DIR, () => undefined);
++  } catch (error) {
++    await pool.end().catch(() => undefined);
++    await dropDatabase(baseUrl, databaseName).catch(() => undefined);
++    const message = error instanceof Error ? error.message : String(error);
++    throw new Error(`集成测试未运行：迁移测试数据库失败（${message}）`);
++  }
++
++  return {
++    url: testUrl,
++    pool,
++    drop: async () => {
++      await pool.end().catch(() => undefined);
++      await dropDatabase(baseUrl, databaseName);
++    },
++  };
++}
++
++/**
++ * 清空 public schema 下除 schema_migration 外的所有业务表。
++ * 单条 DO 块执行，目标耗时 <1s；无表时为 no-op。
++ */
++export async function resetDb(pool: pg.Pool): Promise<void> {
++  await pool.query(RESET_DB_SQL);
++}
