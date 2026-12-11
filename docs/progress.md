@@ -37,3 +37,5 @@
 - 12/11 20:11 所有写代码任务统一改用 deepseek-v4-pro（难任务开启 thinking），原因：flash 返工率过高，费用差异可忽略；审核员仍为 v4-pro 自审。
 - 12/11 20:11 流水线新增 tools/gen_specs.py（生成 m1.json）与 tools/run_milestone.py（按依赖批量跑里程碑，blocked 任务及其下游跳过并记录）。API 任务隐含依赖 TK-04/TK-07，Web 任务隐含依赖 TK-08。
 
+
+- 12/12 02:00 TK-07 done (审核方式：总管修复+亲审)。DeepSeek 3 轮都卡在 typecheck（审核员没拿到具体报错）。总管修了 3 处：import.meta→__dirname（CJS）、去掉未声明依赖 fastify 的类型导入、beforeAll 里不支持 context.skip。审核员说 %I 有注入风险，判定为误报（format %I 本来就是安全的标识符引用）。四项检查全过，真实 PG18 上 fixture 3/3 通过。
