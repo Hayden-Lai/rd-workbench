@@ -1,0 +1,122 @@
+# P-23 原型片段（只读参考）
+
+## 函数清单
+
+- renderAnomalies
+
+## class 名清单
+
+- ${a.severity
+- ${filter
+- ''}
+- 'danger'
+- 'info'
+- 'on'
+- :
+- ===
+- ?
+- a.severity
+- anomaly-act
+- anomaly-grid
+- anomaly-main
+- anomaly-owner
+- anomaly-row
+- anomaly-since
+- anomaly-type
+- badge
+- btn
+- btn-secondary
+- btn-sm
+- dot
+- filter-chip
+- filters
+- k
+- m
+- n
+- neutral
+- note
+- panel
+- panel-body
+- panel-count
+- panel-foot
+- panel-head
+- panel-sub
+- panel-title
+- row-action
+- s
+- s-check
+- stack
+- stat
+- stat-row
+- t
+- table-empty
+- v
+- wait
+- warn
+- watch-load
+- watch-main
+- watch-name
+- watch-reason
+- watch-row
+
+## 源码
+
+function renderAnomalies() {
+  const list = scopedAnomalies();
+  const filter = state.anomalyFilter || 'all';
+  const shown = list.filter((a) => filter === 'all' || a.type === filter);
+  const counts = { all: list.length, overdue: 0, risk: 0, acceptance: 0, load: 0, evidence: 0, attention: 0 };
+  list.forEach((a) => counts[a.type]++);
+  const title = state.role === 'lead' ? '组内异常' : '异常看板';
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${state.role === 'lead' ? '产品研发组' : state.role === 'boss' ? '全公司' : '研发中心'} · 只看异常`,
+    title, titleExtra: roleTag(),
+    sub: '逾期、高风险、待验收超时、负荷与缺证据 · 只提示，不自动扣分；不提供个人排名',
+    odId: 'page-anomalies',
+    actions: `<button class="btn btn-secondary" data-act="anomaly-rules" data-od-id="btn-anomaly-rules">${icon('help')}异常口径</button>`
+  })}
+  <div class="stat-row">
+    <div class="stat"><div class="k">待处理<span>${icon('alert', 'ic-sm')}</span></div><div class="v">${list.length}<small>项</small></div><div class="s">只看异常 · 不按人排序</div></div>
+    <div class="stat"><div class="k">高风险<span>${icon('shield', 'ic-sm')}</span></div><div class="v" style="color:var(--state-danger)">2<small>项</small></div><div class="s">逾期 1 · 阻塞 1</div></div>
+    <div class="stat"><div class="k">负荷高于关注线<span>${icon('chart', 'ic-sm')}</span></div><div class="v" style="color:var(--state-warn)">2<small>人</small></div><div class="s">阈值 90% · 非绩效排名</div></div>
+    <div class="stat"><div class="k">待验收超时<span>${icon('clock', 'ic-sm')}</span></div><div class="v">1<small>项</small></div><div class="s">超过 48 小时未处理</div></div>
+  </div>
+  <div class="filters" style="margin-bottom:12px">
+    ${[['all', '全部'], ['overdue', '逾期'], ['risk', '高风险'], ['acceptance', '待验收超时'], ['load', '负荷'], ['evidence', '缺证据'], ['attention', '关注']].map(([k, l]) => `<button class="filter-chip ${filter === k ? 'on' : ''}" data-act="anomaly-filter" data-filter="${k}">${l} <span class="n">${counts[k] || 0}</span></button>`).join('')}
+  </div>
+  <div class="anomaly-grid">
+    <div class="panel" data-od-id="anomaly-table">
+      <div class="panel-head"><div><div class="panel-title">异常列表</div><div class="panel-sub">${esc(ROLE_SCOPES[state.role])} · 按发现时间排序</div></div><span class="panel-count">${shown.length}</span></div>
+      <div style="padding-top:7px">
+        ${shown.length ? shown.map((a) => `<div class="anomaly-row" data-od-id="anomaly-row-${esc(a.id)}">
+          <div class="anomaly-type ${a.severity === 'danger' ? 'danger' : a.severity === 'info' ? 'info' : ''}"><i></i>${esc(a.typeLabel)}</div>
+          <div class="anomaly-main"><div class="t">${esc(a.object)} ${a.watching ? '<span class="badge neutral">已关注</span>' : ''}</div><div class="m">${esc(a.detail)}</div></div>
+          <div class="anomaly-owner">${avatarFor(a.owner, 'sm')}${esc(a.owner)}</div>
+          <div class="anomaly-since">${esc(a.since)}</div>
+          <div class="anomaly-act"><button class="row-action" data-act="anomaly-open" data-anomaly="${a.id}">处理 ${icon('arrow-right')}</button></div>
+        </div>`).join('') : `<div class="table-empty">${icon('check')}<div>当前筛选下没有异常</div></div>`}
+      </div>
+      <div class="panel-foot"><span>异常只进入管理视图，不进入积分公式</span><span>${shown.length} / ${list.length} 项</span></div>
+    </div>
+    <div class="stack">
+      <div class="panel" data-od-id="anomaly-watchlist">
+        <div class="panel-head"><div><div class="panel-title">关注名单</div><div class="panel-sub">原因与负荷，不含个人分数</div></div><span class="badge warn">3 人</span></div>
+        <div class="panel-body" style="padding-top:5px">
+          ${WATCHLIST.map((w) => `<div class="watch-row">${avatarFor(w.name, 'sm')}<div class="watch-main"><div class="watch-name">${esc(w.name)} <span class="watch-load">负荷 ${w.load}%</span></div><div class="watch-reason">${esc(w.reason)}</div></div></div>`).join('')}
+          <div class="note" style="margin-top:8px">${icon('info')} 关注名单用于安排工作沟通与调整排期，不进入任何公开榜单。</div>
+        </div>
+      </div>
+      <div class="panel" data-od-id="anomaly-actions">
+        <div class="panel-head"><div><div class="panel-title">处理建议</div><div class="panel-sub">首个有权角色处理即生效</div></div></div>
+        <div class="panel-body" style="padding-top:5px">
+          <div class="s-check wait">${icon('clock')}<div><b>逾期</b> <span>· 先确认是否被外部依赖阻塞；可拆分为可验收阶段。</span></div></div>
+          <div class="s-check wait">${icon('chart')}<div><b>负荷</b> <span>· 优先处理逾期，暂停普通任务并行；不做扣分。</span></div></div>
+          <div class="s-check wait">${icon('shield')}<div><b>缺证据</b> <span>· 提醒补充，DoD 未完成不能提交验收。</span></div></div>
+          <div class="s-check wait">${icon('alert')}<div><b>关注</b> <span>· 可生成沟通要点，但仅共享摘要给本人。</span></div></div>
+          <button class="btn btn-secondary btn-sm" style="margin-top:9px" data-act="anomaly-rules">查看异常口径</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+

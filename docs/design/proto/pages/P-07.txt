@@ -1,0 +1,83 @@
+# P-07 原型片段（只读参考）
+
+## 函数清单
+
+- renderProjects
+
+## class 名清单
+
+- ${canCreateProject
+- ${state.projectFilter
+- ''}
+- 'btn-primary'}
+- 'btn-secondary'
+- 'on'
+- :
+- ===
+- ?
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- dot
+- filter-chip
+- filter-search
+- filters
+- k
+- key
+- panel
+- panel-count
+- panel-foot
+- panel-head
+- panel-sub
+- panel-title
+- project-grid
+- s
+- stat
+- stat-row
+- table-empty
+- tc-toolbar
+- v
+
+## 源码
+
+function renderProjects() {
+  if (!projectViewAllowed()) return renderForbidden();
+  if (state.projectFilter === 'deleted' && !projectCan('project-delete')) state.projectFilter = 'all';
+  const scoped = projectScopeList();
+  const list = projectFiltered();
+  const summary = projectStatSummary();
+  const canCreateProject = projectCan('project-create');
+  const canCreateTask = projectTaskCreateAllowed();
+  const canDeleteProject = projectCan('project-delete');
+  const deletedView = state.projectFilter === 'deleted';
+  const deletedTotal = projectScopeList(true).filter((p) => p.deleted).length;
+  const filterDefs = [['all', '全部'], ['active', '进行中'], ['planning', '规划中'], ['review', '待审核'], ['closed', '已关闭'], ...(canDeleteProject ? [['deleted', '已删除']] : [])];
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 项目视图 · ${isLead() ? '本组' : isBoss() ? '全公司' : isManager() ? '研发中心' : '我参与的项目'}`,
+    title: '项目', titleExtra: roleTag(),
+    sub: `${scoped.length} 个项目 · ${summary.tasks.length} 项关联任务 · ${summary.pendingReview} 个待审核 · ${summary.atRisk} 项高风险提示 · 只展示项目汇总与任务归属`,
+    odId: 'page-projects',
+    actions: `<button class="btn btn-secondary" data-act="nav" data-key="content-pool">${icon('file')}内容团队池</button>${canCreateProject ? `<button class="btn btn-primary" data-act="project-new" data-od-id="btn-new-project">${icon('plus')}新建项目</button>` : ''}${canCreateTask ? `<button class="btn ${canCreateProject ? 'btn-secondary' : 'btn-primary'}" data-act="nav" data-key="new-task" data-od-id="btn-new-task">${icon('plus')}新建任务</button>` : ''}`
+  })}
+  ${monthStrip()}
+  <div class="stat-row">
+    <div class="stat"><div class="k">项目总数<span>${icon('building', 'ic-sm')}</span></div><div class="v">${scoped.length}<small>个</small></div><div class="s">进行中 ${summary.active} · 规划中 ${scoped.filter((p) => p.status === 'planning').length} · 待审核 ${summary.pendingReview} · 已关闭 ${scoped.filter((p) => p.status === 'closed').length}</div></div>
+    <div class="stat"><div class="k">关联任务<span>${icon('check-square', 'ic-sm')}</span></div><div class="v">${summary.tasks.length}<small>项</small></div><div class="s">含跨月与待分配任务</div></div>
+    <div class="stat"><div class="k">高风险提示<span>${icon('alert', 'ic-sm')}</span></div><div class="v" style="color:${summary.atRisk ? 'var(--state-danger)' : 'var(--state-success)'}">${summary.atRisk}<small>项</small></div><div class="s">影响进度或客户交付</div></div>
+    <div class="stat"><div class="k">平均负荷<span>${icon('chart', 'ic-sm')}</span></div><div class="v" style="color:var(--state-warn)">${Math.round(sum(scoped.map(projectAvgLoad)) / Math.max(1, scoped.length))}<small>%</small></div><div class="s">按项目成员容量占用</div></div>
+  </div>
+  <div class="panel" data-od-id="projects-panel">
+    <div class="panel-head"><div><div class="panel-title">${deletedView ? '已删除项目' : '项目列表'}</div><div class="panel-sub">${deletedView ? '软删除保留任务、验收、积分与历史；仅具删除权限的账号可查看和恢复' : '项目只做协作与进度汇总，不生成个人排名'}</div></div><span class="panel-count">${list.length}</span></div>
+    <div class="tc-toolbar"><div class="filters">
+      ${filterDefs.map(([key, label]) => `<button class="filter-chip ${state.projectFilter === key ? 'on' : ''}" data-act="project-filter" data-filter="${key}">${label}</button>`).join('')}
+    </div><div class="filter-search">${icon('search')}<input id="projectSearch" value="${esc(state.projectQuery)}" placeholder="${deletedView ? '搜索已删除项目…' : '搜索项目、编号…'}" aria-label="搜索项目"></div></div>
+    ${deletedView
+      ? projectDeletedTable(list)
+      : list.length
+        ? `<div class="project-grid" style="padding:15px 18px">${list.map(projectCard).join('')}</div>`
+        : `<div class="table-empty" style="padding:34px 18px">${icon('search')}<div>当前筛选下没有项目</div>${canCreateProject ? `<button class="btn btn-secondary btn-sm" style="margin-top:10px" data-act="project-new">${icon('plus')}新建项目</button>` : ''}</div>`}
+    <div class="panel-foot"><span>${deletedView ? '删除为软删除：关联任务、验收结果与积分记录均保留' : '项目进度按关联任务完成率计算 · 不包含个人分数'}</span><span>${list.length} / ${deletedView ? deletedTotal : scoped.length} 个项目</span></div>
+  </div>`;
+}
+

@@ -1,0 +1,96 @@
+# P-10 原型片段（只读参考）
+
+## 函数清单
+
+- renderContentDemand
+
+## class 名清单
+
+- ${badgeTone}
+- ${filter
+- ''}
+- 'on'
+- :
+- ===
+- ?
+- badge
+- btn
+- btn-primary
+- btn-sm
+- demand-card
+- demand-card-top
+- demand-customer
+- demand-desc
+- demand-foot
+- demand-grid
+- demand-meta
+- demand-title
+- dot
+- filter-chip
+- filters
+- k
+- key
+- n
+- panel
+- panel-count
+- panel-foot
+- panel-head
+- panel-sub
+- panel-title
+- row-action
+- s
+- settings-muted
+- spacer
+- stat
+- stat-row
+- table-empty
+- tc-toolbar
+- v
+
+## 源码
+
+function renderContentDemand() {
+  if (!contentDemandCanAny()) return renderForbidden();
+  const sales = isSales();
+  const canCreate = userCan('content-demand-create');
+  const salesManage = sales && (userCan('content-demand-evaluate') || userCan('content-demand-review') || userCan('content-demand-assign') || userCan('content-demand-claim'));
+  const scoped = sales && !salesManage ? CONTENT_DEMANDS.filter((d) => contentDemandIsOwner(d)) : CONTENT_DEMANDS;
+  const filter = state.contentDemandFilter || 'all';
+  const list = scoped.filter((d) => filter === 'all' || contentDemandStage(d) === filter).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const stats = contentDemandStats(scoped);
+  const chips = [['all', '全部', stats.total], ['evaluate', '待评估', stats.evaluate], ['pool', '待认领', stats.pool], ['writing', '撰写中', scoped.filter((d) => d.status === 'writing').length], ['review', '待审核', stats.review], ['delivered', '已交付', stats.delivered], ['void', '已作废', stats.void]];
+  const card = (d) => {
+    const stage = contentDemandStage(d);
+    const badgeTone = stage === 'evaluate' ? 'warn' : stage === 'pool' ? 'accent' : stage === 'review' ? 'accent' : stage === 'delivered' ? 'success' : stage === 'rejected' || stage === 'void' ? 'danger' : 'neutral';
+    const actions = contentDemandActionButtons(d);
+    return `<div class="demand-card" data-od-id="demand-card-${d.id}">
+      <div class="demand-card-top"><div style="flex:1;min-width:0"><div class="demand-title">${esc(d.title)}</div><div class="demand-customer">${esc(d.customer)} · ${esc(d.type)} · ${esc(d.id)}</div></div><span class="badge ${badgeTone}">${esc(contentDemandDisplayStatus(d))}</span></div>
+      <div class="demand-desc">${esc(d.desc)}</div>
+      <div class="demand-meta"><span>负责人 ${esc(PEOPLE[d.ownerId]?.name || '待分配')}</span><span>期望 ${esc(shortDate(d.due))}</span><span>提交 ${esc(d.createdAt)}</span>${d.evaluatedBy ? `<span>评估 ${esc(d.evaluatedBy)}</span>` : ''}</div>
+      <div class="demand-foot"><span style="font-size:9px;color:var(--muted)">${d.status === 'void' ? '已作废 · 保留审计' : d.ownerId ? '研发处理中' : actions ? '待处理' : sales ? '客户可见状态' : '只读'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${actions}<button class="row-action" data-act="cd-open" data-demand="${d.id}">查看进度 ${icon('arrow-right')}</button></div></div>
+    </div>`;
+  };
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · ${sales ? '销售支持' : '经营协作'} · 内容需求`, title: '内容需求', titleExtra: roleTag(),
+    sub: sales && !salesManage ? '提交客户案例、白皮书、FAQ 等内容需求；只显示交付状态与负责人，不显示研发积分、验收与结算。' : '评估、指派或认领销售提交的内容需求；处理结果同步给销售，不展示研发个人分数。',
+    odId: 'page-content-demand',
+    actions: canCreate ? `<button class="btn btn-primary" data-act="cd-create" data-od-id="btn-content-demand">${icon('plus')}提交内容需求</button>` : ''
+  })}
+  ${sales ? `<div class="stat-row">
+    <div class="stat"><div class="k">进行中<span>${icon('file', 'ic-sm')}</span></div><div class="v">${stats.open}<small>项</small></div><div class="s">待评估与撰写中</div></div>
+    <div class="stat"><div class="k">待审核<span>${icon('clock', 'ic-sm')}</span></div><div class="v" style="color:var(--state-warn)">${stats.review}<small>项</small></div><div class="s">研发已提交初稿，等待审核</div></div>
+    <div class="stat"><div class="k">已交付<span>${icon('check', 'ic-sm')}</span></div><div class="v" style="color:var(--state-success)">${stats.delivered}<small>项</small></div><div class="s">已进入客户材料</div></div>
+    <div class="stat"><div class="k">全部需求<span>${icon('inbox', 'ic-sm')}</span></div><div class="v">${stats.total}<small>项</small></div><div class="s">仅本人提交</div></div>
+  </div>` : `<div class="stat-row">
+    <div class="stat"><div class="k">待评估<span>${icon('file', 'ic-sm')}</span></div><div class="v" style="color:var(--state-warn)">${stats.evaluate}<small>项</small></div><div class="s">等待研发评估</div></div>
+    <div class="stat"><div class="k">待认领<span>${icon('users', 'ic-sm')}</span></div><div class="v" style="color:var(--accent)">${stats.pool}<small>项</small></div><div class="s">评估通过，可指派或认领</div></div>
+    <div class="stat"><div class="k">待审核<span>${icon('clock', 'ic-sm')}</span></div><div class="v">${stats.review}<small>项</small></div><div class="s">研发已提交初稿，等待审核</div></div>
+    <div class="stat"><div class="k">已交付<span>${icon('check', 'ic-sm')}</span></div><div class="v" style="color:var(--state-success)">${stats.delivered}<small>项</small></div><div class="s">已进入客户材料</div></div>
+  </div>`}
+  <div class="panel" data-od-id="content-demand-panel"><div class="panel-head"><div><div class="panel-title">${sales && !salesManage ? '我的内容需求' : '全部内容需求'}</div><div class="panel-sub">${sales && !salesManage ? '交付物由研发内容负责人提供 · 不展示研发个人分数' : '按处理阶段处理 · 操作按钮由角色与个人权限决定'}</div></div><span class="panel-count">${list.length}</span></div>
+    <div class="tc-toolbar"><div class="filters">${chips.map(([key, label, count]) => `<button class="filter-chip ${filter === key ? 'on' : ''}" data-act="cd-filter" data-filter="${key}">${label} <span class="n">${count}</span></button>`).join('')}</div><span class="spacer"></span><span class="settings-muted">当前显示 ${list.length} 项</span></div>
+    ${list.length ? `<div class="demand-grid" style="padding:14px 18px">${list.map(card).join('')}</div>` : `<div class="table-empty" style="padding:34px 18px">${icon('file')}<div>${sales ? '还没有内容需求' : '当前筛选下没有内容需求'}</div>${canCreate ? `<button class="btn btn-primary btn-sm" style="margin-top:9px" data-act="cd-create">提交第一项</button>` : ''}</div>`}
+    <div class="panel-foot"><span>不显示研发积分、验收或结算入口</span><span>${list.length} 项需求</span></div>
+  </div>`;
+}
+

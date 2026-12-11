@@ -1,0 +1,46 @@
+# P-34 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsParams
+
+## class 名清单
+
+- accent
+- avatar
+- btn
+- btn-primary
+- btn-sm
+- data
+- info
+- panel-link
+- row-action
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- table-wrap
+
+## 源码
+
+function renderSettingsParams() {
+  const list = [...SETTINGS_PARAMS];
+  const upcoming = list.filter((p) => p.effective > '2026-11').length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '任务与计分 · 参数', title: '规则参数', sub: '键值、范围与生效月统一维护；分值之外的抽检、跨月、缓冲、延期与结算窗口都在这里控制。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="param-new">${icon('plus')}新增参数</button>` })}
+    <div class="settings-callout info">${icon('sliders')}<span><b>参数优先级：</b>规则参数 > 角色默认值 > 个人覆盖；生效月之后的新计算使用新值，历史月与已发布结算不回溯。</span></div>
+    <div class="settings-card-v2"><div class="settings-toolbar"><span class="settings-pill accent">${icon('clock')}${list.length} 项参数</span>${upcoming ? settingsPill(`${upcoming} 项待生效`, 'warn', 'clock') : settingsPill('全部已生效', 'success')}<span class="settings-muted">A/B/C/D 分值请在工作类型中维护。</span><span class="spacer"></span><button class="panel-link" data-settings-act="section" data-section="versions">规则版本 ${icon('arrow-right')}</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:880px"><thead><tr><th>参数</th><th>当前值</th><th>范围</th><th>适用</th><th>生效月</th><th>状态</th><th>最近更新</th><th style="width:84px">操作</th></tr></thead><tbody>
+      ${list.map((p) => `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--surface-2);color:var(--fg-2);font-size:7px">${esc(p.key.slice(0, 1).toUpperCase())}</span><span class="su-main"><b>${esc(p.name)}</b><span>${esc(p.key)}</span></span></div></td><td><b style="font-family:var(--font-mono);font-size:11px">${esc(p.value)}${esc(p.unit)}</b><div class="settings-faint">${esc(p.by)} · ${esc(p.updatedAt)}</div></td><td><span class="settings-muted">${esc(p.range)}</span></td><td><span class="settings-muted">${esc(p.scope)}</span></td><td><span class="settings-muted">${esc(p.effective)}</span></td><td>${p.effective > '2026-11' ? settingsPill('待生效', 'warn', 'clock') : settingsPill('已生效', 'success')}</td><td><span class="settings-muted">${esc(settingsShort(p.note, 30))}</span></td><td><button class="row-action" data-settings-act="param-edit" data-key="${esc(p.key)}">编辑</button></td></tr>`).join('')}
+      </tbody></table></div></div><div class="settings-card-foot"><span>${icon('lock')}参数变更需原因、影响预览与二次确认；结算窗口仍同步到个人中心提示。</span><span>${list.length} 项 · ${upcoming} 项待生效</span></div></div>
+  </div>`;
+}
+

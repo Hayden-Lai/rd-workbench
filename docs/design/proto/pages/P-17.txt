@@ -1,0 +1,67 @@
+# P-17 原型片段（只读参考）
+
+## 函数清单
+
+- renderNotificationCenter
+
+## class 名清单
+
+- ${n.unread
+- ${state.noticeFilter
+- ''
+- ''}
+- 'on'
+- 'read'}
+- 'unread'
+- :
+- ===
+- ?
+- btn
+- btn-primary
+- btn-secondary
+- dot
+- filter-chip
+- filters
+- k
+- notice-empty
+- notice-page-arrow
+- notice-page-dot
+- notice-page-list
+- notice-page-main
+- notice-page-meta
+- notice-page-row
+- notice-page-title
+- panel
+- panel-count
+- panel-foot
+- panel-head
+- panel-sub
+- panel-title
+- table-empty
+- team-admin-toolbar
+
+## 源码
+
+function renderNotificationCenter() {
+  const all = notificationsForCurrentUser();
+  if (isSales() && !['all', 'unread', 'support'].includes(state.noticeFilter)) state.noticeFilter = 'all';
+  const sales = isSales();
+  const filterDefs = sales
+    ? [['all', '全部'], ['unread', '未读'], ['support', '支持进度']]
+    : [['all', '全部'], ['unread', '未读'], ['risk', '风险提醒'], ['settlement', '结算与验收']];
+  const list = notificationFiltered();
+  const unread = all.filter((n) => n.unread).length;
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 消息中心 · 仅本人`, title: '消息中心', titleExtra: roleTag(),
+    sub: sales ? `${unread} 条未读 · 仅显示与你相关的支持单进展；个人通知只发送本人。` : `${unread} 条未读 · 个人通知只发送本人；个人分数不出现在群发通知中。`,
+    odId: 'page-notification-center',
+    actions: `<button class="btn btn-secondary" data-act="profile-pref">${icon('sliders')}通知偏好</button><button class="btn btn-primary" data-act="notif-read-all-all">${icon('check')}全部已读</button>`
+  })}
+  <div class="panel" data-od-id="notification-center-panel">
+    <div class="panel-head"><div><div class="panel-title">通知</div><div class="panel-sub">按时间倒序 · 点击跳转到相关页面</div></div><span class="panel-count">${list.length}</span></div>
+    <div class="team-admin-toolbar"><div class="filters">${filterDefs.map(([k, l]) => `<button class="filter-chip ${state.noticeFilter === k ? 'on' : ''}" data-act="notice-filter" data-filter="${k}">${l}</button>`).join('')}</div><span style="font-size:9px;color:var(--muted)">${icon('lock')} ${sales ? '支持单通知只发送本人' : '个人分数不出现在群发通知'}</span></div>
+    <div class="notice-page-list">${list.length ? list.map((n) => `<button class="notice-page-row ${n.unread ? 'unread' : ''}" data-act="notif-open" data-id="${n.id}" data-od-id="notice-row-${n.id}"><span class="notice-page-dot ${n.unread ? '' : 'read'}"></span><span class="notice-page-main"><span class="notice-page-title">${n.title}</span><span class="notice-page-meta">${esc(n.meta)}</span></span><span class="notice-page-arrow">${icon('chevron-right')}</span></button>`).join('') : `<div class="table-empty notice-empty">${icon('bell')}<div>当前筛选下没有消息</div></div>`}</div>
+    <div class="panel-foot"><span>标记已读会同步铃铛未读数量</span><span>${list.length} / ${all.length} 条</span></div>
+  </div>`;
+}
+

@@ -1,0 +1,88 @@
+/* themes.css —— 原型四套主题（只读参考，由 scripts/proto-slice.py 生成） */
+
+html[data-theme="indigo"] {
+  --bg: #f5f6fa;
+  --surface: #ffffff;
+  --surface-warm: #e9edf7;
+  --fg: #1d2230;
+  --fg-2: #3e465a;
+  --muted: #626c81;
+  --meta: #4d5f9e;
+  --border: #dfe3ee;
+  --border-soft: #eef0f6;
+  --accent: #4d5f9e;
+  --focus-ring: 0 0 0 4px rgba(77, 95, 158, 0.20);
+  --elev-raised: 0 18px 48px rgba(29, 34, 48, 0.10);
+  --chart-a: #4d5f9e;
+  --chart-b: #4f859c;
+  --chart-c: #91864a;
+  --chart-d: #ad7554;
+  --login-bg: #e8edf8;
+  --login-bg-2: #f8f4eb;
+  --login-ink: #1d2230;
+  --login-muted: #5b6578;
+}
+
+html[data-theme="sand"] {
+  --bg: #f7f3ec;
+  --surface: #fffdfa;
+  --surface-warm: #efe6d8;
+  --fg: #241f1a;
+  --fg-2: #4b4239;
+  --muted: #6f6357;
+  --meta: #6b4f3a;
+  --border: #e6ddd1;
+  --border-soft: #f2ece3;
+  --accent: #6b4f3a;
+  --focus-ring: 0 0 0 4px rgba(107, 79, 58, 0.20);
+  --elev-raised: 0 18px 48px rgba(36, 31, 26, 0.10);
+  --chart-a: #6b4f3a;
+  --chart-b: #5d7e8b;
+  --chart-c: #927b42;
+  --chart-d: #aa6446;
+  --login-bg: #efe5d5;
+  --login-bg-2: #f8f3e9;
+  --login-ink: #241f1a;
+  --login-muted: #63584c;
+}
+
+html[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #0c1117;
+  --surface: #151c25;
+  --surface-warm: #0f161f;
+  --fg: #e9eff4;
+  --fg-2: #c2ccd5;
+  --muted: #8b98a4;
+  --meta: #7cc7e8;
+  --border: #2a3540;
+  --border-soft: #202a34;
+  --accent: #7cc7e8;
+  --accent-on: #08141b;
+  --focus-ring: 0 0 0 4px rgba(124, 199, 232, 0.32);
+  --elev-raised: 0 24px 60px rgba(0, 0, 0, 0.50);
+  --chart-a: #7cc7e8;
+  --chart-b: #8fd9b4;
+  --chart-c: #e9c46a;
+  --chart-d: #e79a83;
+  --login-bg: #0a171e;
+  --login-bg-2: #0f141b;
+  --login-ink: #eef5f8;
+  --login-muted: #9fb0ba;
+  --success: #58c98a;
+  --warn: #d7a64a;
+  --danger: #e0716a;
+  --state-success: #8fe3b0;
+  --state-warn: #f1c66f;
+  --state-danger: #ff9d94;
+  --success-soft: #162a21;
+  --success-border: #2b4a39;
+  --warn-soft: #2b2518;
+  --warn-border: #4a3c22;
+  --danger-soft: #2e1d1d;
+  --danger-border: #4b2c2b;
+  --shadow-ink: #000000;
+  --scrim: rgba(0, 0, 0, 0.66);
+}
+
+html[data-theme="indigo"] .theme-pill[data-theme="indigo"],html[data-theme="sand"] .theme-pill[data-theme="sand"],html[data-theme="mist"] .theme-pill[data-theme="mist"],html[data-theme="night"] .theme-pill[data-theme="night"]{background:var(--accent-soft);color:var(--accent);font-weight:600}

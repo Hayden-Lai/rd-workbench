@@ -1,0 +1,57 @@
+# P-44 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsHelp
+
+## class 名清单
+
+- settings-callout
+- settings-help-card
+- settings-help-grid
+- settings-help-search
+- settings-pill
+- settings-section
+- shc-kicker
+- shc-tags
+
+## 源码
+
+function renderSettingsHelp() {
+  const q = (state.settingsHelpQuery || '').trim().toLowerCase();
+  const cards = [
+    { title: '计分、目标与跨月', kicker: 'rules / formula', tags: ['积分', '跨月', '抽检', 'DoD'], items: [
+      ['总分怎么算？', '验收通过后进入确认分；个人分数 = 确认分 + 管理调整（如调分）。调分需理由与复核，不能由建议自动完成。'],
+      ['跨月任务怎么分？', `开始月与截止月不同即跨月：默认预分 ${crossPrePercent()}%，验收后补 ${100 - crossPrePercent()}% 尾款；历史月与已发布结算不回溯。`],
+      ['抽检比例在哪改？', '规则参数中的 sample.regular 控制常规任务抽检比例，工作类型可覆盖验收方式；关键任务默认全验。'],
+      ['DoD 为什么和任务不一样？', '模板只用于新建任务的默认 DoD；任务创建后保留自己的 DoD 快照，模板变更不会改写历史任务。']
+    ] },
+    { title: '权限、数据范围与隐私', kicker: 'permissions / privacy', tags: ['角色', 'score.adjust', '数据范围', '审计'], items: [
+      ['多角色怎么合并？', '功能权限取并集；数据范围取最宽可用上限，但字段权限按最严格要求合并。个人分数明细始终只对本人可见。'],
+      ['score.adjust 默认给谁？', '默认仅研发经理与 BOSS 可用；授予组长或自定义角色需要二次确认，并记录原因、前后值与生效月。'],
+      ['能导出个人分数吗？', '不能导出他人的个人分数明细。团队汇总导出仅对有 export.team 的角色开放，且写审计。'],
+      ['审计能删除吗？', '不能。审计日志只追加，包含操作人、时间、对象、原因、前后值与生效月。']
+    ] },
+    { title: '配置操作与版本', kicker: 'operations / version', tags: ['生效月', '版本', '备份', '初始化'], items: [
+      ['修改什么时候生效？', '在变更确认中选择生效月；历史月与已发布结算不重算。未来月的新任务与新报表使用新值。'],
+      ['怎么回滚规则版本？', '打开当前生效版本，选择“回滚到上一版”；系统生成新的待审批版本，不删除当前和历史快照。'],
+      ['初始化能空系统上线吗？', '不能。初始化模板要求至少 5 个默认角色、工作类型、A/C DoD、参数、日历与通知可用；缺失会阻止完成。'],
+      ['恢复默认会覆盖历史吗？', '不会。恢复默认或应用模板只生成新的配置版本；历史版本与已发布月份保留。']
+    ] },
+    { title: '术语与边界', kicker: 'glossary / faq', tags: ['A/B/C/D', 'W4', '快照', '双确认'], items: [
+      ['A / B / C / D / W4 是什么？', '产品研发 / 客户支持 / 技术文档 / 社区互动 / 协作运营。工作类型决定固定分、验收方式与默认 DoD。'],
+      ['快照是什么？', '版本发布时固定的配置与规则副本；历史任务、结算与审计引用当时的快照，不随新配置变化。'],
+      ['二次确认是什么？', '对分值、敏感权限、数据范围、恢复默认等关键变更，在原因之外再勾选一次确认；仍会写入审计。'],
+      ['AI 会改分数吗？', '不会。AI 只生成参考建议，必须人工确认；建议不自动验收、不自动计分、不改变任务状态。']
+    ] }
+  ];
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '系统 · P1', title: '帮助中心', sub: '规则、公式、权限边界与常见问题；与设置页保持同一口径。', actions: `<span class="settings-pill">${icon('lock')}规则口径 2026.11.1</span>` })}
+    <div class="settings-help-search">${icon('search')}<input id="settingsHelpSearch" data-settings-search="help" placeholder="搜索规则、权限或术语…" value="${esc(state.settingsHelpQuery || '')}" aria-label="搜索帮助"></div>
+    <div class="settings-help-grid">${cards.map((c) => `<div class="settings-help-card" data-settings-help-card data-search="${esc(`${c.title} ${c.tags.join(' ')} ${c.items.flat().join(' ')}`.toLowerCase())}"><div class="shc-kicker">${icon('file')}${esc(c.kicker)}</div><h3>${esc(c.title)}</h3><p><b style="color:var(--fg-2);font-weight:600">${esc(c.items[0][0])}</b><br>${esc(c.items[0][1])}</p><div class="shc-tags">${c.tags.map((t) => `<span class="settings-pill">${esc(t)}</span>`).join('')}</div>${c.items.slice(1).map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`).join('')}</div>
+    <div class="settings-callout">${icon('info')}<span>帮助中心为 P1 静态知识库；完整规则以规则版本、参数与角色权限为准。遇到权限问题请回到角色与权限页核对。</span></div>
+  </div>`;
+}
+
+/* ---- AI 设置中心 ---- */
+

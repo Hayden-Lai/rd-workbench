@@ -1,0 +1,82 @@
+# P-06 原型片段（只读参考）
+
+## 函数清单
+
+- renderSuggestions
+
+## class 名清单
+
+- ${filter
+- ''}
+- 'on'
+- :
+- ===
+- ?
+- adv-body
+- advanced-panel
+- ai-audit
+- ai-audit-row
+- ai-boundary
+- ai-hero
+- ai-hero-copy
+- ai-hero-main
+- ai-hero-side
+- ai-hero-title
+- ai-kicker
+- ai-source
+- ai-suggestions
+- btn
+- btn-primary
+- btn-secondary
+- dot
+- filter-chip
+- filters
+- key
+- n
+- ok
+- s-check
+- settings-muted
+- spacer
+- table-empty
+- tc-toolbar
+- wait
+
+## 源码
+
+function renderSuggestions() {
+  if (!userCan('suggestions')) return renderForbidden();
+  const account = currentSettingsUser() || SETTINGS_USERS.find((u) => u.id === user().id);
+  const all = suggestionsForAccount();
+  const run = account ? AI_RUNS[account.id] : null;
+  const audits = AI_AUDIT.filter((a) => !a.userId || a.userId === account?.id || a.scope === 'all');
+  const enabledRules = SETTINGS_SUGGESTIONS.filter((r) => ruleAppliesToUser(r, account));
+  const open = all.filter((s) => suggestionStatus(s.id) === 'open').length;
+  const accepted = all.filter((s) => suggestionStatus(s.id) === 'accepted').length;
+  const dismissed = all.filter((s) => suggestionStatus(s.id) === 'dismissed').length;
+  const filter = state.suggestionFilter || 'all';
+  const list = all.filter((s) => filter === 'all' || suggestionStatus(s.id) === filter);
+  const chips = [['all', '全部', all.length], ['open', '待确认', open], ['accepted', '已采纳', accepted], ['dismissed', '已忽略', dismissed]];
+  const emptyText = !SETTINGS_AI.enabled
+    ? 'AI 建议引擎已停用，请联系 BOSS 在系统设置中启用'
+    : all.length ? '当前筛选下没有建议' : '本账号当前没有命中规则；可稍后重新生成，如需调整规则请联系管理员';
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 本账号建议 · 参考`, title: '工作建议', titleExtra: roleTag(),
+    sub: `${account?.name || user().name} · ${accountRoleLabel(account)}；AI 按启用规则读取本账号权限范围内的数据生成，只供参考，必须人工确认。`,
+    odId: 'page-suggestions',
+    actions: `<button class="btn btn-secondary" data-act="ai-boundary">${icon('shield')}建议边界</button><button class="btn btn-primary" data-act="sug-refresh" data-od-id="btn-refresh-suggestions">${icon('refresh')}生成本人建议</button>`
+  })}
+  <div class="ai-hero">
+    <div class="ai-hero-main"><div class="ai-kicker">${icon('spark')}本账号 · ${esc(account?.name || user().name)} · ${esc(run?.at || '—')} 生成 · 适用 ${run?.rules ?? enabledRules.length} 条启用规则</div><div class="ai-hero-title">${!SETTINGS_AI.enabled ? 'AI 建议引擎已停用' : open ? '先处理规则优先级最高、置信度最高的 1–2 项' : '本批没有待确认建议，可重新生成查看最新数据'}</div><div class="ai-hero-copy">由 ${run?.rules ?? enabledRules.length} 条启用规则读取任务、计划、KPI、支持单与内容需求生成；每张卡片标注来源规则与提示词版本。采纳后记录选择，可直接前往处理入口，不会自动验收或改分。已采纳 ${accepted} 项 · 已忽略 ${dismissed} 项。</div></div>
+    <div class="ai-hero-side"><div class="ai-boundary">${icon('shield')}<span><b>账号隔离</b>：只读取本账号权限内的数据；建议不自动验收、不自动计分，采纳、忽略与依据都留痕。</span></div></div>
+  </div>
+  <div class="tc-toolbar" style="margin-bottom:10px"><div class="filters">${chips.map(([key, label, count]) => `<button class="filter-chip ${filter === key ? 'on' : ''}" data-act="sug-filter" data-filter="${key}">${label} <span class="n">${count}</span></button>`).join('')}</div><span class="spacer"></span><span class="settings-muted">按待确认优先、规则优先级与置信度排列</span></div>
+  ${list.length ? `<div class="ai-suggestions">${list.map(suggestionCard).join('')}</div>` : `<div class="table-empty" style="padding:34px 18px">${icon(SETTINGS_AI.enabled ? 'spark' : 'lock')}<div>${emptyText}</div></div>`}
+  <details class="advanced-panel" style="margin-top:12px"><summary>建议口径与生成审计 ${icon('chevron-down')}</summary><div class="adv-body">
+    <div class="s-check ok">${icon('check')}<div><b>不自动验收</b><span> · 任何角色不能用自己的智能建议跳过验收。</span></div></div>
+    <div class="s-check ok">${icon('check')}<div><b>不自动计分</b><span> · 建议不会改变分值、结算或排名。</span></div></div>
+    <div class="s-check wait">${icon('lock')}<div><b>账号级数据范围</b><span> · 只读取本账号角色可见的任务、计划与支持数据；置信度是数据匹配程度。</span></div></div>
+    <div class="ai-source" style="margin-top:8px">${icon('refresh')}<span>最近生成：${esc(run?.at || '—')} · ${esc(run?.source || '—')} · ${esc(run?.status || '待生成')} · 下次 ${esc(aiNextRunText())}</span></div>
+    <div class="ai-audit" style="margin-top:9px">${audits.slice(0, 4).map((a) => `<div class="ai-audit-row"><time>${esc(a.time)}</time><span>${esc(a.text)}</span><span>${a.confirmed ? '人工确认' : '待确认'}</span></div>`).join('')}</div>
+  </div></details>`;
+}
+

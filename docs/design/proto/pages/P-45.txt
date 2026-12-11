@@ -1,0 +1,42 @@
+# P-45 原型片段（只读参考）
+
+## 函数清单
+
+- renderForbidden
+
+## class 名清单
+
+- actions
+- btn
+- btn-primary
+- btn-secondary
+- code
+- dot
+- eyebrow
+- forbidden
+- page-head
+- page-head-main
+- page-sub
+
+## 源码
+
+function renderForbidden() {
+  const map = {
+    engineer: '工程师只能访问本人数据；验收、异常看板与经营总览属于管理角色范围。',
+    lead: '研发组长只能查看本组数据；经营总览与团队结算属于研发经理或 BOSS 范围。',
+    manager: '研发经理可查看本团队数据；经营总览与规则审批属于 BOSS 范围。',
+    boss: '当前账号未获授权访问该页面。',
+    sales: '销售端不提供积分、验收与结算入口；仅可查看与你相关的支持单和内容需求。'
+  };
+  return `<div class="page-head" data-od-id="page-forbidden"><div class="page-head-main"><div class="eyebrow"><span class="dot" style="background:var(--state-danger);box-shadow:0 0 0 3px var(--danger-soft)"></span> 403 · 权限边界</div><h1>这个页面不在你的数据范围内</h1><p class="page-sub">${esc(map[state.role])}</p></div></div>
+    <div class="forbidden" data-od-id="forbidden-panel">
+      <div class="code">403</div><h2>无权限访问</h2>
+      <p>角色权限按最小可见范围收敛，数据范围取并集但字段级隐私优先。越权访问会被记录到审计日志。</p>
+      <div class="actions"><button class="btn btn-secondary" data-act="nav" data-key="workbench">返回工作台</button><button class="btn btn-primary" data-act="request-access">申请访问权限</button></div>
+    </div>`;
+}
+
+/* ============================================================
+   5. 我的计划与任务
+   ============================================================ */
+

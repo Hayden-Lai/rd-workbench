@@ -1,0 +1,65 @@
+# P-16 原型片段（只读参考）
+
+## 函数清单
+
+- renderAppeals
+
+## class 名清单
+
+- ${canReview
+- ${state.appealFilter
+- ''}
+- 'btn-primary'}
+- 'btn-secondary'
+- 'on'
+- :
+- ===
+- ?
+- appeal-empty
+- appeal-filters
+- appeal-list-count
+- appeal-list-panel
+- appeal-rows
+- appeal-tabbar
+- appeal-type-filter
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- dot
+- key
+- n
+- page-tab
+- page-tabs
+- panel
+- table-empty
+- table-empty-actions
+
+## 源码
+
+function renderAppeals() {
+  if (!userCan('appeals')) return renderForbidden();
+  if (!['todo', 'done', 'all'].includes(state.appealFilter)) state.appealFilter = 'all';
+  const all = appealScopeList();
+  const list = appealFiltered();
+  const pending = all.filter((a) => ['pending', 'review'].includes(a.status)).length;
+  const finished = all.filter((a) => ['accepted', 'rejected'].includes(a.status)).length;
+  const canReview = roleCan('appeal-handle');
+  const tabDefs = [['todo', '待处理', pending], ['done', '已处理', finished], ['all', '全部', all.length]];
+  const emptyTitle = state.appealFilter === 'todo' ? '当前没有待处理的申请' : state.appealFilter === 'done' ? '还没有已处理记录' : '还没有申请或申诉';
+  const emptyBlock = `<div class="table-empty appeal-empty">${icon('message')}<div>${emptyTitle}</div><div style="font-size:10px;margin-top:4px">处理进度会在这里更新；点击记录可查看完整申请与任务内容。</div><div class="table-empty-actions">${state.appealFilter !== 'all' ? `<button class="btn btn-secondary btn-sm" data-act="appeal-filter" data-filter="all">查看全部</button>` : ''}<button class="btn btn-primary btn-sm" data-act="appeal-create">${icon('plus')}发起申请</button></div></div>`;
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 申诉与调分 · ${isEngineer() ? '仅本人' : isLead() ? '本组' : '团队'}`, title: '申诉与调分', titleExtra: roleTag(),
+    sub: '调分、延期、周期调整与验收申诉在这里统一复核；处理结果人工确认，不自动改分。',
+    odId: 'page-appeals',
+    actions: `<button class="btn ${canReview ? 'btn-secondary' : 'btn-primary'}" data-act="appeal-create" data-od-id="btn-create-appeal">${icon('plus')}发起申请</button>`
+  })}
+  <div class="appeal-tabbar">
+    <div class="page-tabs">${tabDefs.map(([key, label, count]) => `<button class="page-tab ${state.appealFilter === key ? 'on' : ''}" data-act="appeal-filter" data-filter="${key}">${label} <span class="n">${count}</span></button>`).join('')}</div>
+    <div class="appeal-filters"><span class="appeal-list-count">${list.length} 项</span><label class="appeal-type-filter">类型<select id="appealTypeFilter"><option value="all" ${state.appealType === 'all' ? 'selected' : ''}>全部</option>${APPEAL_TYPES.map((t) => `<option value="${t}" ${state.appealType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+  </div>
+  <div class="panel appeal-list-panel" data-od-id="appeals-panel">
+    ${list.length ? `<div class="appeal-rows">${list.map(appealCard).join('')}</div>` : emptyBlock}
+  </div>`;
+}
+

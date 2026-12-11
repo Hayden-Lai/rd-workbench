@@ -1,0 +1,58 @@
+# P-42 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsExport
+
+## class 名清单
+
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- data
+- info
+- sc-sub
+- sc-title
+- sei-ic
+- sei-main
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-export-grid
+- settings-export-item
+- settings-faint
+- settings-grid-2
+- settings-muted
+- settings-pill
+- settings-section
+- settings-table
+- table-wrap
+
+## 源码
+
+function renderSettingsExport() {
+  const packages = [
+    { key: 'users', name: '用户与角色', desc: '账号、联系方式、企微、角色与状态', icon: 'users' },
+    { key: 'worktypes', name: '工作类型与分值', desc: '固定分、默认人天与验收方式', icon: 'layers' },
+    { key: 'kpi', name: 'KPI 角色', desc: '基础类别底线、等级区间与绑定人数', icon: 'target' },
+    { key: 'dod', name: 'DoD 模板', desc: '交付物、验收标准与证据要求', icon: 'check-square' },
+    { key: 'params', name: '规则参数', desc: '键值、范围与生效月', icon: 'sliders' },
+    { key: 'versions', name: '规则版本', desc: '版本、快照与审批状态', icon: 'timeline' },
+    { key: 'calendar', name: '工作日历', desc: '节假日与调休例外', icon: 'calendar' },
+    { key: 'notifications', name: '通知模板', desc: '事件、渠道与接收人', icon: 'bell' },
+    { key: 'audit', name: '审计日志', desc: '全量不可变操作记录', icon: 'lock' },
+    { key: 'all', name: '全量配置', desc: '配置版本与模块计数', icon: 'layers' }
+  ];
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '数据与安全 · P1', title: '数据导出', sub: '仅 BOSS 可导出配置与审计；导出文件带操作人和时间戳，并写入导出日志与审计。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="export-package" data-package="all">${icon('download')}导出全量配置</button>` })}
+    <div class="settings-callout info">${icon('shield')}<span><b>权限与日志：</b>当前仅 BOSS 有导出权限；个人分数明细不进入导出模板；所有导出动作产生审计与导出日志，可追溯。</span></div>
+    <div class="settings-grid-2"><div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('download')}可导出包</div><div class="sc-sub">按配置域导出 CSV；不含个人分数明细。</div></div></div><div class="settings-card-body"><div class="settings-export-grid">${packages.map((p) => `<div class="settings-export-item"><span class="sei-ic">${icon(p.icon)}</span><span class="sei-main"><b>${esc(p.name)}</b><span>${esc(p.desc)}</span></span><button class="btn btn-secondary" data-settings-act="export-package" data-package="${p.key}">导出</button></div>`).join('')}</div></div><div class="settings-card-foot"><span>${icon('lock')}仅 BOSS · 导出写审计</span><span>${packages.length} 个导出包</span></div></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('file')}导出日志</div><div class="sc-sub">记录包名、行数、操作人与结果。</div></div><span class="settings-pill">${SETTINGS_EXPORT_LOG.length} 次</span></div><div class="settings-table"><div class="table-wrap"><table class="data"><thead><tr><th>时间</th><th>导出包</th><th>行数</th><th>操作人</th><th>结果</th></tr></thead><tbody>${SETTINGS_EXPORT_LOG.map((x) => `<tr><td><span class="settings-muted" style="font-family:var(--font-mono)">${esc(x.time)}</span></td><td><b style="font-size:10px;font-weight:550">${esc(x.package)}</b><div class="settings-faint">${esc(x.format)}</div></td><td><span class="settings-muted">${x.rows}</span></td><td><span class="settings-muted">${esc(x.actor)}</span></td><td>${settingsPill(x.status, 'success')}</td></tr>`).join('')}</tbody></table></div></div><div class="settings-card-foot"><span>${icon('info')}导出日志不包含数据内容</span><span>P1 · 权限与日志</span></div></div></div>
+  </div>`;
+}
+
+/* ---- 初始化模板 ---- */
+

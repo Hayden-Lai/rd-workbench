@@ -1,0 +1,88 @@
+# P-24 原型片段（只读参考）
+
+## 函数清单
+
+- renderReports
+
+## class 名清单
+
+- ${k.highRisk
+- ${state.reportPeriod
+- ''}
+- 'on'
+- 'success'}
+- 'warn'
+- :
+- ===
+- ?
+- badge
+- btn
+- btn-secondary
+- chart-wrap
+- dot
+- grid-main
+- k2
+- neutral
+- num
+- ok
+- panel
+- panel-body
+- panel-head
+- panel-sub
+- panel-title
+- plan-side-note
+- report-acceptance
+- report-gauge
+- report-gauge-side
+- report-gauge-wrap
+- report-hero
+- report-kpi
+- report-kpis
+- report-note
+- report-period
+- report-table
+- s-check
+- segmented
+- side-kv
+- sl-item
+- stack
+- stack-bar
+- stack-legend
+- table-wrap
+- top
+- wait
+
+## 源码
+
+function renderReports() {
+  if (!userCan('reports')) return renderForbidden();
+  const k = reportKpis();
+  const groups = reportGroupRows();
+  const cat = reportCategoryRows();
+  const catTotal = Math.max(1, sum(cat, 'value'));
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${reportPeriodLabel()} · 团队报表 · 仅汇总`, title: '报表', titleExtra: roleTag(),
+    sub: '月度经营与研发效能报表；只展示团队汇总，不生成个人排名，不把个人分数放进导出。',
+    odId: 'page-reports',
+    actions: `<div class="segmented report-period">${[['2026-11', '11 月'], ['2026-10', '10 月'], ['2026-09', '9 月']].map(([k2, l]) => `<button class="${state.reportPeriod === k2 ? 'on' : ''}" data-act="report-period" data-period="${k2}">${l}</button>`).join('')}</div><button class="btn btn-secondary" data-act="report-export" data-od-id="btn-report-export">${icon('download')}导出月报</button>`
+  })}
+  <div class="report-hero"><div><h2>${reportPeriodLabel()} · 研发经营摘要</h2><p>数据范围：${isBoss() ? '全公司研发团队' : '研发中心'} · 仅团队汇总 · 数据截至 11-14 14:40</p></div><span class="badge neutral">${icon('lock')}不含个人排名</span></div>
+  <div class="report-kpis">
+    <div class="report-kpi">预计积分池<b>${fmtNum(k.pool)}<small>分</small></b></div>
+    <div class="report-kpi">已确认<b>${fmtNum(k.confirmed)}<small>分</small></b></div>
+    <div class="report-kpi">验收完成<b>${k.acceptance}<small>%</small></b></div>
+    <div class="report-kpi">高风险异常<b style="color:${k.highRisk ? 'var(--state-danger)' : 'var(--state-success)'}">${k.highRisk}<small>项</small></b></div>
+  </div>
+  <div class="grid-main">
+    <div class="stack">
+      <div class="panel" data-od-id="report-trend"><div class="panel-head"><div><div class="panel-title">积分池趋势</div><div class="panel-sub">团队汇总 · 11 月为滚动预计</div></div><span class="badge neutral">近 6 个月</span></div><div class="chart-wrap">${trendChart()}</div></div>
+      <div class="panel" data-od-id="report-groups"><div class="panel-head"><div><div class="panel-title">分组汇总</div><div class="panel-sub">按分组展示团队结果，不展示个人</div></div></div><div class="table-wrap"><table class="report-table"><thead><tr><th>分组</th><th class="num">人数</th><th class="num">已确认</th><th class="num">待确认</th><th class="num">最多可再得</th><th class="num">预计上限</th></tr></thead><tbody>${groups.map((g) => `<tr><td><b>${esc(g.group)}</b></td><td class="num">${g.people}</td><td class="num">${g.confirmed}</td><td class="num">${g.pending}</td><td class="num">${g.potential}</td><td class="num">${fmtNum(g.ceiling)}</td></tr>`).join('')}<tr><td><b>合计</b></td><td class="num">${sum(groups, 'people')}</td><td class="num">${sum(groups, 'confirmed')}</td><td class="num">${sum(groups, 'pending')}</td><td class="num">${sum(groups, 'potential')}</td><td class="num">${fmtNum(sum(groups, 'ceiling'))}</td></tr></tbody></table></div><div class="report-note">${icon('info')} 分组只用于容量与结构分析；不用于个人比较或绩效排名。</div></div>
+      <div class="panel" data-od-id="report-structure"><div class="panel-head"><div><div class="panel-title">积分结构</div><div class="panel-sub">团队已确认结构 · 共 ${catTotal} 分</div></div></div><div class="panel-body" style="padding-top:8px"><div class="stack-bar" style="height:14px">${cat.map((c) => `<i style="width:${c.value / catTotal * 100}%;background:var(--cat-${c.c.toLowerCase()})"></i>`).join('')}</div><div class="stack-legend">${cat.map((c) => `<div class="sl-item"><div class="top"><i style="background:var(--cat-${c.c.toLowerCase()})"></i>${c.c}</div><b>${c.value}</b></div>`).join('')}</div><div class="report-note">A 占比 ${Math.round(cat[0].value / catTotal * 100)}%；不展示个人结构排序。</div></div></div>
+    </div>
+    <div class="stack">
+      <div class="panel report-acceptance" data-od-id="report-acceptance"><div class="panel-head"><div><div class="panel-title">验收与发布</div><div class="panel-sub">发布前置条件</div></div><span class="badge ${k.highRisk ? 'warn' : 'success'}">${k.highRisk ? '需关注' : '正常'}</span></div><div class="panel-body" style="padding-top:8px"><div class="report-gauge-wrap"><div class="report-gauge">${donutGauge(k.acceptance)}</div><div class="report-gauge-side"><div class="side-kv"><span>待验收任务</span><b>${state.reportPeriod === '2026-11' ? '8 项' : '0 项'}</b></div><div class="side-kv"><span>发布窗口</span><b>${APP_SETTINGS.settlementWindow}</b></div><div class="side-kv"><span>当前状态</span><b>${k.highRisk ? '需先闭环高风险' : '可继续检查'}</b></div></div></div></div></div>
+      <div class="panel" data-od-id="report-insights"><div class="panel-head"><div><div class="panel-title">月报结论</div><div class="panel-sub">基于汇总数据 · 不针对个人</div></div></div><div class="panel-body" style="padding-top:4px"><div class="s-check wait">${icon('info')}<div><b>容量</b><span> · 高负荷成员集中在产品组，插单需优先看缓冲。</span></div></div><div class="s-check wait">${icon('info')}<div><b>结算</b><span> · 待验收与高风险仍是发布阻断项。</span></div></div><div class="s-check ok">${icon('check')}<div><b>结构</b><span> · A 占比高于 50% 下限，C 文档仍是结构缺口。</span></div></div><div class="plan-side-note">${icon('lock')} 报表只做团队汇总；导出不包含个人排名或明细分数。</div></div></div>
+    </div>
+  </div>`;
+}
+

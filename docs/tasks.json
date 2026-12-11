@@ -99,7 +99,7 @@
   "key": "slice",
   "title": "原型切片：提取 CSS 令牌/四套主题/每页渲染片段",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-01"
   ],
@@ -126,7 +126,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0393
  },
  {
   "id": "TK-04",

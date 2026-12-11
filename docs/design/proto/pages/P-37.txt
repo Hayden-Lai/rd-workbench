@@ -1,0 +1,49 @@
+# P-37 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsNotifications
+
+## class 名清单
+
+- accent
+- avatar
+- btn
+- btn-primary
+- btn-sm
+- data
+- info
+- muted
+- panel-link
+- row-action
+- row-actions
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-muted
+- settings-pill
+- settings-role-badge
+- settings-role-badges
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- table-wrap
+
+## 源码
+
+function renderSettingsNotifications() {
+  const list = [...SETTINGS_NOTIFICATIONS];
+  const enabled = list.filter((n) => n.enabled).length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '流程与自动化 · 通知', title: '通知模板', sub: '按事件配置渠道、接收人和模板正文；个人分数与敏感沟通内容不进入群发或摘要。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="notify-new">${icon('plus')}新增模板</button>` })}
+    <div class="settings-callout info">${icon('bell')}<span><b>触达原则：</b>只发送给与事件相关的人；模板变量在发送时替换；停用模板不删除历史通知。<b>建议提醒</b>由建议规则与模板共同控制。</span></div>
+    <div class="settings-card-v2"><div class="settings-toolbar"><span class="settings-pill accent">${icon('bell')}${enabled} 个启用 / ${list.length} 个</span><span class="settings-muted">变量：{{taskId}} · {{taskTitle}} · {{ownerName}} · {{result}} · {{period}}</span><span class="spacer"></span><button class="panel-link" data-settings-act="section" data-section="suggestions">建议规则 ${icon('arrow-right')}</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:900px"><thead><tr><th>事件 / 主题</th><th>渠道</th><th>接收人</th><th>模板内容</th><th>状态</th><th>更新</th><th style="width:150px">操作</th></tr></thead><tbody>
+      ${list.map((n) => `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--surface-2);color:var(--fg-2)">${esc(n.event.slice(0, 1))}</span><span class="su-main"><b>${esc(n.event)}</b><span>${esc(n.subject)}</span></span></div></td><td><div class="settings-role-badges">${n.channels.map((c) => `<span class="settings-role-badge">${esc(c)}</span>`).join('')}</div></td><td><span class="settings-muted">${n.recipients.join(' / ')}</span></td><td><span class="settings-muted">${esc(settingsShort(n.body, 42))}</span></td><td>${n.enabled ? settingsPill('启用', 'success') : settingsPill('停用', '')}</td><td><span class="settings-muted">${esc(n.updatedAt)}</span></td><td><div class="row-actions"><button class="row-action" data-settings-act="notify-edit" data-notify="${n.id}">编辑</button><button class="row-action muted" data-settings-act="notify-preview" data-notify="${n.id}">预览</button><button class="row-action muted" data-settings-act="notify-toggle" data-notify="${n.id}">${n.enabled ? '停用' : '启用'}</button></div></td></tr>`).join('')}
+      </tbody></table></div></div><div class="settings-card-foot"><span>${icon('lock')}渠道与接收人变更写入审计；不会发送测试消息到真实企业微信。</span><span>${enabled} 个启用</span></div></div>
+  </div>`;
+}
+

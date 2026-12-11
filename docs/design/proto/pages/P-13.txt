@@ -1,0 +1,142 @@
+# P-13 原型片段（只读参考）
+
+## 函数清单
+
+- renderSupportNew
+
+## class 名清单
+
+- ${mode
+- ''}
+- 'on'
+- :
+- ===
+- ?
+- back-link
+- btn
+- btn-primary
+- btn-secondary
+- char-count
+- check-strip
+- dot
+- field-block
+- form-grid-2
+- help
+- input
+- key
+- ok
+- on
+- panel
+- panel-body
+- panel-head
+- panel-sub
+- panel-title
+- plan-side-note
+- req
+- s-check
+- select
+- side-kv
+- stack
+- support-mode-tab
+- support-mode-tabs
+- support-new-actions
+- support-new-grid
+- support-summary
+- textarea
+- ticket-combo
+- ticket-combo-btn
+- ticket-combo-empty
+- ticket-combo-label
+- ticket-combo-menu
+- ticket-combo-option
+- upload-box
+- wait
+
+## 源码
+
+function renderSupportNew() {
+  if (!userCan('support-create')) return renderForbidden();
+  const draft = LS.get('rdw.supportDraft', {}) || {};
+  const mode = isSales() ? 'customer' : (['manager', 'boss'].includes(state.role) ? (state.supportNewKind || draft.mode || 'internal') : 'internal');
+  state.supportNewKind = mode;
+  const canSwitch = ['manager', 'boss'].includes(state.role) && !isSales();
+  const customers = recentTicketCustomers(5);
+  const engineers = MEMBERS.filter((m) => m.role === '工程师');
+  const defaultEngineer = mode === 'internal' && isEngineer() ? user().id : '';
+  const defaultReply = mode === 'customer' ? '2026-11-16T18:00' : '2026-11-18T18:00';
+  const workTypesForSupport = supportWorkTypeList(mode === 'internal');
+  const defaultWorkType = defaultSupportWorkType(mode === 'internal');
+  const dv = (key, fallback = '') => esc(draft[key] ?? fallback);
+  const modeButton = (key, label) => `<button type="button" class="support-mode-tab ${mode === key ? 'on' : ''}" data-act="support-new-kind" data-kind="${key}">${label}</button>`;
+  return `<button class="back-link" data-act="nav" data-key="support">${icon('arrow-left')}返回支持中心</button>
+    ${pageHead({
+      eyebrow: `<span class="dot"></span>支持 · ${mode === 'customer' ? '客户支持' : '内部支持'} · 提交后进入待评估`,
+      title: '新建支持单', titleExtra: roleTag(),
+      sub: mode === 'customer' ? '客户支持会进入问题池，由研发分诊或工程师领取；审核通过后关闭。' : '内部支持默认 W4 非计分，只计负荷；需要开发转 A、需要文档转 C。',
+      odId: 'page-support-new'
+    })}
+    <div class="support-new-grid" data-od-id="support-new-layout">
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-head"><div><div class="panel-title">支持单信息</div><div class="panel-sub">提交后状态固定为待评估 · 带 * 为必填</div></div><div class="support-mode-tabs">${canSwitch ? `${modeButton('customer', '客户支持')}${modeButton('internal', '内部支持')}` : `<span class="support-mode-tab on">${mode === 'customer' ? '客户支持' : '内部支持'}</span>`}</div></div>
+          <div class="panel-body" style="padding-top:10px">
+            <div class="field-block"><label for="snTitle">简短描述 <span class="req">*</span></label><input class="input" id="snTitle" maxlength="60" value="${dv('title')}" placeholder="一句话说明问题或需求"></div>
+            <div class="field-block"><label for="snDesc">详细问题描述 <span class="req">*</span></label><textarea class="textarea" id="snDesc" placeholder="何时开始、影响范围、已尝试过什么、期望结果…">${dv('desc')}</textarea><div class="char-count"><span>至少 20 字；不要填写账号密码</span><span id="snDescCount">0 / 20</span></div></div>
+            <div class="form-grid-2">
+              <div class="field-block"><label for="snPriority">优先级 </label><select class="select" id="snPriority">${[['P2', '普通'], ['P1', '紧急']].map(([v, l]) => `<option value="${v}" ${((draft.priority || 'P2') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="help">紧急单由研发经理或 BOSS 指派，工程师不能直接抢单。</div></div>
+              <div class="field-block"><label for="snProduct">关联产品</label><input class="input" id="snProduct" list="snProductOptions" value="${dv('product')}" placeholder="选填，例如星图 StarMap 3.2"><datalist id="snProductOptions">${TICKET_PRODUCT_OPTIONS.map((p) => `<option value="${esc(p)}"></option>`).join('')}</datalist></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field-block"><label for="snWorkType">工作分类 <span class="req">*</span></label><select class="select" id="snWorkType">${workTypesForSupport.map((t) => `<option value="${t.code}" ${((draft.workType || defaultWorkType?.code) === t.code) ? 'selected' : ''}>${esc(t.name)} · ${esc(CAT_LABEL[t.baseCat] || t.baseCat)} · ${t.fixedPoints} 分</option>`).join('')}</select><div class="help">任务积分按工作分类固定分计算，可在系统设置 → 工作类型与分值中调整。</div></div>
+              <div class="field-block"><label>计划分</label><div class="input" style="display:flex;align-items:center;gap:6px;background:var(--surface-2)"><b id="snPointsPreview">${defaultWorkType?.fixedPoints ?? 0} 分</b><span style="color:var(--muted);font-size:10px">指派时可调整</span></div><div class="help">转 A / 转 C 的分值同样取自系统设置。</div></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field-block"><label for="snEngineer">指定工程师（建议）</label><select class="select" id="snEngineer"><option value="">不指定，由研发分诊</option>${engineers.map((m) => `<option value="${m.id}" ${((draft.engineer || defaultEngineer) === m.id) ? 'selected' : ''}>${esc(m.name)} · ${esc(memberGroupName(m.id))}</option>`).join('')}</select><div class="help">${mode === 'customer' ? '提交后通知该工程师，领取时自动匹配' : '内部支持可指定期望处理人'}</div></div>
+              <div class="field-block"><label for="snReplyBy">最迟回复时间 <span class="req">*</span></label><input class="input" id="snReplyBy" type="datetime-local" value="${dv('replyBy', defaultReply)}"><div class="help">从提交时间开始计算 SLA</div></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field-block"><label for="snFaqWiki">是否转 FAQ / Wiki</label><select class="select" id="snFaqWiki">${[['no', '不需要'], ['faq', '转 FAQ'], ['wiki', '转 Wiki'], ['both', '两者都要']].map(([v, l]) => `<option value="${v}" ${((draft.faqWiki || 'no') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+              <div class="field-block"><label>当前状态</label><div class="input" style="display:flex;align-items:center;color:var(--muted);background:var(--surface-2)">待评估 · 提交后由研发处理</div></div>
+            </div>
+            <div data-support-mode="customer" ${mode === 'customer' ? '' : 'hidden'}>
+              <div class="field-block"><label for="ticketCustomer">客户 <span class="req">*</span></label><div class="ticket-combo" id="ticketCustomerCombo"><input class="input" id="ticketCustomer" value="${dv('customer')}" placeholder="填写客户，或选择最近客户" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ticketCustomerMenu"><button type="button" class="ticket-combo-btn" data-act="ticket-customer-toggle" aria-label="展开最近客户">${icon('chevron-down')}</button><div class="ticket-combo-menu" id="ticketCustomerMenu" role="listbox" hidden><div class="ticket-combo-label">最近 5 次录入</div>${customers.length ? customers.map((c) => `<button type="button" class="ticket-combo-option" data-act="ticket-customer-pick" data-customer="${esc(c)}" role="option">${esc(c)}</button>`).join('') : `<div class="ticket-combo-empty">暂无历史客户，直接填写即可</div>`}</div></div></div>
+              <div class="form-grid-2">
+                <div class="field-block"><label for="snContact">客户联系人</label><input class="input" id="snContact" value="${dv('contact')}" placeholder="姓名 / 角色"></div>
+                <div class="field-block"><label for="snModel">产品型号</label><input class="input" id="snModel" value="${dv('model')}" placeholder="选填"></div>
+              </div>
+              <div class="form-grid-2">
+                <div class="field-block"><label for="snVersion">版本</label><input class="input" id="snVersion" value="${dv('version')}" placeholder="选填，如 v3.2.1"></div>
+                <div class="field-block"><label for="snRepro">复现步骤</label><input class="input" id="snRepro" value="${dv('repro')}" placeholder="选填，简要步骤"></div>
+              </div>
+            </div>
+            <div data-support-mode="internal" ${mode === 'internal' ? '' : 'hidden'}>
+              <div class="form-grid-2">
+                <div class="field-block"><label for="snRequester">提出人</label><input class="input" id="snRequester" value="${esc(user().name)}" readonly></div>
+                <div class="field-block"><label for="snDept">部门</label><input class="input" id="snDept" value="${dv('dept', memberGroupName(user().id) || '研发中心')}"></div>
+              </div>
+              <div class="field-block"><label for="snProject">项目</label><select class="select" id="snProject"><option value="">不关联项目</option>${PROJECTS.map((p) => `<option value="${p.id}" ${draft.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+            </div>
+            <div class="field-block"><label>附件</label><label class="upload-box" for="ticketFiles">${icon('paperclip')}添加附件<input type="file" id="ticketFiles" multiple></label><div id="ticketAttachments"></div></div>
+            <div class="check-strip" id="snChecks">${icon('info')} 请补齐必填项</div>
+          </div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="panel support-summary">
+          <div class="panel-head"><div><div class="panel-title">提交后</div><div class="panel-sub">${mode === 'customer' ? '客户支持 · 进入问题池' : '内部支持 · W4 非计分'}</div></div></div>
+          <div class="panel-body" style="padding-top:8px">
+            <div class="side-kv"><span>初始状态</span><b>待评估</b></div>
+            <div class="side-kv"><span>工作分类</span><b id="snSideType">${esc(defaultWorkType?.name || '—')}</b></div>
+            <div class="side-kv"><span>计划分</span><b id="snSidePoints">${defaultWorkType?.fixedPoints ? `${defaultWorkType.fixedPoints} 分 · 指派时可调整` : '不计分 · 指派时可调整'}</b></div>
+            <div class="side-kv"><span>处理方式</span><b>${mode === 'customer' ? '工程师领取 / 经理指派' : '默认 W4，开发转 A，文档转 C'}</b></div>
+            <div class="side-kv"><span>SLA</span><b style="font-weight:450">${mode === 'customer' ? 'S1 15 分钟 · S2 2 小时 · S2L 4 小时' : '内部支持 · 按研发排期处理'}</b></div>
+            <div class="side-kv"><span>通知谁</span><b style="font-weight:450">${draft.engineer ? esc(PEOPLE[draft.engineer]?.name || '指定工程师') : '研发组长 / 研发经理'}</b></div>
+            <div class="plan-side-note">${icon('info')} 新建时状态固定为待评估；销售不能直接选开发中、已完成或暂不考虑。</div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-head"><div><div class="panel-title">提交前检查</div></div></div><div class="panel-body" style="padding-top:6px"><div class="s-check ok">${icon('check')}<div><b>不重复提单</b><span> · 相似问题优先关联已有支持单。</span></div></div><div class="s-check wait">${icon('info')}<div><b>客户支持</b><span> · 进入问题池，领取后生成任务。</span></div></div><div class="s-check wait">${icon('lock')}<div><b>内部支持</b><span> · 不自动计 B 分，避免自己提单自己完成刷分。</span></div></div></div></div>
+      </div>
+    </div>
+    <div class="support-new-actions"><button class="btn btn-secondary" data-act="support-new-draft">保存草稿</button><button class="btn btn-primary" data-act="support-new-submit" data-od-id="btn-support-new-submit">${icon('send')}提交支持单</button></div>`;
+}
+

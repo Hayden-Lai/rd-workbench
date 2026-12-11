@@ -1,0 +1,155 @@
+# P-15 原型片段（只读参考）
+
+## 函数清单
+
+- renderPoints
+- renderBossPoints
+
+## class 名清单
+
+- ${c}
+- accent
+- badge
+- btn
+- btn-secondary
+- btn-sm
+- dot
+- grid-main
+- k
+- mini-stat
+- mono
+- note
+- ok
+- overview-mini
+- panel
+- panel-body
+- panel-head
+- panel-link
+- panel-sub
+- panel-title
+- points-grid
+- s-check
+- side-kv
+- st-cell
+- st-formula
+- st-grid
+- st-head
+- st-meta
+- st-title
+- stack
+- stamp
+- statement
+- v
+- wait
+- warn-strip
+
+## 源码
+
+function renderPoints() {
+  if (isBoss()) return renderBossPoints();
+  const s = statsFor();
+  if (s.settled == null || !userCan('points')) return renderForbidden();
+  const total = s.settled + s.ceiling;
+  const cells = [
+    ['已结算', s.settled, '上月发布 · 不可变更', 'muted'],
+    ['本月已确认', s.accepted, '已通过验收', ''],
+    ['本月待确认', s.pending, '等待验收', 'pending'],
+    ['最多可再得', s.potential, '未提交的计划分', ''],
+    ['本月预计上限', s.ceiling, '过程参考，以结算为准', 'accent']
+  ];
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 个人积分`,
+    title: '我的积分与结算', titleExtra: roleTag(),
+    sub: '四层实时分 · 仅本人可见 · 过程参考，以结算为准',
+    odId: 'page-points',
+    actions: `<button class="btn btn-secondary" data-act="formula" data-od-id="btn-points-formula">${icon('help')}积分口径</button><button class="btn btn-secondary" data-act="export-points" data-od-id="btn-export-points">${icon('download')}导出明细</button>`
+  })}
+  ${monthStrip()}
+  <div class="statement" data-od-id="points-statement">
+    <div class="st-head">
+      <div><div class="st-title">2026 年 11 月 · 实时积分 <span class="stamp">过程参考</span></div><div class="st-meta">数据更新于今天 14:40 · ${esc(ROLE_SCOPES[state.role])} · 仅本人可见</div></div>
+      <span class="stamp">以结算为准</span>
+    </div>
+    <div class="st-grid">
+      ${cells.map(([k, v, n, c]) => `<div class="st-cell ${c}"><div class="k">${k}</div><div class="v">${v}<small>分</small></div><div class="note">${n}</div></div>`).join('')}
+    </div>
+    <div class="st-formula"><span>本月预计上限 = 本月已确认 + 本月待确认 + 最多可再得</span><span class="mono">${s.accepted} + ${s.pending} + ${s.potential} = ${s.ceiling} · 含已结算 ${s.settled} · 累计预计 ${total}</span></div>
+  </div>
+  <div class="points-grid">
+    <div class="stack">
+      ${kpiPointsCard(s)}
+      ${pointsFeedback(s)}
+      ${pointsContributionTable(s)}
+      ${historyPanel()}
+    </div>
+    <div class="stack">
+      ${goalCardHTML(s)}
+      ${pointsStructure(s)}
+      ${pointsSettlementState(s)}
+    </div>
+  </div>`;
+}
+
+
+function renderBossPoints() {
+  const pendingRules = RULE_STATE.filter((r) => r.status === 'pending').length;
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 个人积分`,
+    title: '我的积分与结算', titleExtra: roleTag(),
+    sub: '总经理不设 A 目标 · 个人任务仅进入容量视图，不参与积分与结算',
+    odId: 'page-points-boss',
+    actions: `<button class="btn btn-secondary" data-act="nav" data-key="overview">${icon('layers')}查看经营总览</button>`
+  })}
+  ${monthStrip()}
+  <div class="statement" data-od-id="points-boss-statement">
+    <div class="st-head"><div><div class="st-title">个人积分 · 不适用 <span class="stamp">豁免</span></div><div class="st-meta">2026 年 11 月 · 总经理个人工作不参与计分</div></div><span class="stamp">只作容量视图</span></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:22px;padding:20px">
+      <div>
+        <h2 style="font-size:16px">总经理不设个人考核目标</h2>
+        <p style="font-size:11.5px;color:var(--muted);line-height:1.85;margin-top:7px">个人任务以 W4 管理事项记录，仅用于容量视图；不进入 A/B/C/D 计分，也不进入申诉或团队结算。BOSS 仍保留个人任务入口，便于参与关键评审与客户走访。</p>
+        <div class="note" style="margin-top:10px">${icon('info')} 发布后调分仅 BOSS 可操作；团队结算由研发经理发布前处理，BOSS 只做最终复核。</div>
+      </div>
+      <div class="overview-mini">
+        <div class="mini-stat"><div class="k">团队验收完成</div><div class="v">62<small>%</small></div></div>
+        <div class="mini-stat"><div class="k">待验收</div><div class="v">${pendingExceptSelf().length}<small>项</small></div></div>
+        <div class="mini-stat"><div class="k">待发布结算</div><div class="v">1<small>个</small></div></div>
+        <div class="mini-stat"><div class="k">规则待审</div><div class="v">${pendingRules}<small>项</small></div></div>
+      </div>
+    </div>
+    <div class="st-formula"><span>团队结算以团队汇总呈现 · 不提供个人排名</span><span class="mono">发布窗口 ${APP_SETTINGS.settlementWindow}</span></div>
+  </div>
+  <div class="grid-main">
+    <div class="stack">
+      <div class="panel" data-od-id="points-boss-boundary">
+        <div class="panel-head"><div><div class="panel-title">我的角色边界</div><div class="panel-sub">全权限 · 角色不可变</div></div><span class="badge accent">${icon('shield')}BOSS</span></div>
+        <div class="panel-body" style="padding-top:7px">
+          <div class="s-check ok">${icon('check')}<div><b>数据范围</b> <span>· 全部任务、证据、结算与审计</span></div></div>
+          <div class="s-check ok">${icon('check')}<div><b>规则与角色</b> <span>· 规则审批、角色权限、系统设置、备份</span></div></div>
+          <div class="s-check wait">${icon('info')}<div><b>个人考核</b> <span>· 不设 A 目标，个人任务不参与计分</span></div></div>
+          <div class="s-check wait">${icon('lock')}<div><b>自任务验收</b> <span>· 不可自审；由指定验收人处理并留痕</span></div></div>
+        </div>
+      </div>
+      ${myWorkPanel(3)}
+    </div>
+    <div class="stack">
+      <div class="panel" data-od-id="points-boss-team">
+        <div class="panel-head"><div><div class="panel-title">团队结算概览</div><div class="panel-sub">仅汇总 · 本月尚未发布</div></div><button class="panel-link" data-act="nav" data-key="overview">经营总览 ${icon('arrow-right')}</button></div>
+        <div class="panel-body" style="padding-top:8px">
+          <div class="side-kv"><span>团队验收</span><b>62% · 8 项待处理</b></div>
+          <div class="side-kv"><span>高风险异常</span><b style="color:var(--state-danger)">2 项未闭环</b></div>
+          <div class="side-kv"><span>申诉</span><b>0 项</b></div>
+          <div class="side-kv"><span>结算发布</span><b>受 2 项高风险阻断</b></div>
+          <div class="warn-strip" style="margin-top:10px">${icon('lock')}<div>团队结算发布前仍需异常看板中的 2 项高风险闭环；发布后调分会生成新版本。</div></div>
+        </div>
+      </div>
+      <div class="panel" data-od-id="points-boss-privacy">
+        <div class="panel-head"><div><div class="panel-title">隐私与留痕</div><div class="panel-sub">高层可见不等于可导出</div></div></div>
+        <div class="panel-body" style="padding-top:7px">
+          <p class="note">${icon('lock')} BOSS 可查看全部数据，但个人分数不会出现在公开看板、企业微信群、邮件群发或个人排名大屏。所有敏感访问与调分操作写入审计日志。</p>
+          <button class="btn btn-secondary btn-sm" style="margin-top:9px" data-act="formula">查看积分口径</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+

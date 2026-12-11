@@ -1,0 +1,69 @@
+# P-18 原型片段（只读参考）
+
+## 函数清单
+
+- renderProfilePage
+
+## class 名清单
+
+- ${['manager',
+- ${isBoss()
+- ${isSales()
+- 'accent'
+- 'boss'].includes(state.role)
+- 'neutral'}
+- 'no'
+- 'no'}
+- 'ok'
+- 'ok'}
+- :
+- ?
+- avatar
+- badge
+- btn
+- btn-primary
+- btn-secondary
+- check-row
+- dot
+- form-page-actions
+- lg
+- note
+- ok
+- pp-main
+- profile-card
+- profile-identity
+- profile-kv
+- profile-page-grid
+- profile-pref
+- profile-privacy
+- role-matrix
+- settings-card-title
+- stack
+- success
+- table-wrap
+
+## 源码
+
+function renderProfilePage() {
+  const u = user();
+  const target = PLANS[state.role]?.target;
+  const prefs = APP_SETTINGS;
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>个人中心 · ${esc(ROLE_NAMES[state.role])}`, title: '个人中心', titleExtra: roleTag(),
+    sub: '账号、数据范围、通知偏好与隐私设置；个人分数仅本人可见。', odId: 'page-profile',
+    actions: `<button class="btn btn-secondary" data-act="profile">${icon('user')}快捷资料</button><button class="btn btn-primary" data-act="profile-save" data-od-id="btn-save-profile">${icon('check')}保存偏好</button>`
+  })}
+  <div class="profile-page-grid">
+    <div class="stack">
+      <div class="profile-card profile-identity" data-od-id="profile-identity"><span class="avatar lg">${esc(u.avatar)}</span><h2>${esc(u.name)}</h2><p>${esc(u.role)}${u.extra.length ? ' / ' + u.extra.map(esc).join(' / ') : ''}</p><span class="badge ${isBoss() ? 'accent' : 'neutral'}">${icon('shield')}${esc(ROLE_SCOPES[state.role])}</span><div style="font-size:9px;color:var(--muted);margin-top:8px">${esc(u.dept)} · 入职 ${esc(u.joined)}</div></div>
+      <div class="profile-card" data-od-id="profile-account"><div class="settings-card-title">${icon('user')}账号信息</div><div class="profile-kv"><span>姓名</span><b>${esc(u.name)}</b></div><div class="profile-kv"><span>角色</span><b>${esc(u.role)}</b></div><div class="profile-kv"><span>数据范围</span><b>${esc(ROLE_SCOPES[state.role])}</b></div><div class="profile-kv"><span>企业微信</span><b>${esc(u.wecom)}</b></div><div class="profile-kv"><span>上次登录</span><b>${esc(u.lastLogin)}</b></div></div>
+      <div class="profile-card" data-od-id="profile-privacy"><div class="settings-card-title">${icon('lock')}隐私与边界</div><div class="profile-privacy">${icon('lock')} 工程师只看自己的分数明细；销售不看积分、验收与结算；任何角色不能验收自己的任务。</div></div>
+    </div>
+    <div class="stack">
+      <div class="profile-card" data-od-id="profile-notify"><div class="settings-card-title">${icon('bell')}通知偏好</div><div class="profile-pref"><div class="pp-main"><b>站内通知</b><span>验收、SLA、计划变更、申诉与风险。</span></div><label class="check-row" style="padding:0"><input type="checkbox" id="pfStation" checked style="accent-color:var(--accent)"> 开启</label></div><div class="profile-pref"><div class="pp-main"><b>企业微信通知</b><span>仅任务相关，不含个人分数明细。</span></div><label class="check-row" style="padding:0"><input type="checkbox" id="pfWecom" ${prefs.wecomNotice ? 'checked' : ''} style="accent-color:var(--accent)"> 开启</label></div><div class="profile-pref"><div class="pp-main"><b>每周待办摘要</b><span>周一 09:00 只发送本人。</span></div><label class="check-row" style="padding:0"><input type="checkbox" id="pfDigest" ${prefs.weeklyDigest ? 'checked' : ''} style="accent-color:var(--accent)"> 开启</label></div><div class="profile-pref"><div class="pp-main"><b>个人分数仅本人可见</b><span>隐私底线，强制开启。</span></div><span class="badge success">${icon('lock')}强制</span></div></div>
+      <div class="profile-card" data-od-id="profile-scope"><div class="settings-card-title">${icon('shield')}我的可见范围</div><div class="table-wrap"><table class="role-matrix"><thead><tr><th>对象</th><th>可见性</th></tr></thead><tbody><tr><td>自己的任务与分数明细</td><td class="ok">完整可见</td></tr><tr><td>团队个人分数</td><td class="${['manager', 'boss'].includes(state.role) ? 'ok' : 'no'}">${['manager', 'boss'].includes(state.role) ? '管理视图可见' : '不可见'}</td></tr><tr><td>验收与结算</td><td class="${isSales() ? 'no' : 'ok'}">${isSales() ? '不可见' : isBoss() ? '全权限' : isManager() ? '团队管理' : isLead() ? '组内验收' : '仅本人积分'}</td></tr></tbody></table></div></div>
+      <div class="profile-card" data-od-id="profile-export"><div class="settings-card-title">${icon('download')}我的数据</div><p class="note" style="margin-top:4px">${isSales() ? '销售账号不提供积分导出；支持单可在支持中心查看。' : '导出只包含本人任务、证据与积分明细；不含他人分数。'}</p><div class="form-page-actions" style="margin-top:6px;padding-top:10px">${!isSales() ? `<button class="btn btn-secondary" data-act="export-tasks">${icon('download')}导出我的任务</button><button class="btn btn-secondary" data-act="export-points">${icon('download')}导出我的积分</button>` : `<button class="btn btn-secondary" data-act="nav" data-key="support">${icon('inbox')}打开支持中心</button>`}</div><div class="profile-privacy">${icon('info')} ${isSales() ? '销售视图不显示研发个人分数、验收与结算。' : `当前 A 目标：${target ?? '不设'} · 已结算 ${SETTLED[state.role] ?? '—'} 分。`}</div></div>
+    </div>
+  </div>`;
+}
+

@@ -1,0 +1,130 @@
+# P-38 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsSuggestions
+- renderSuggestionRulesTab
+- renderSuggestionRunsTab
+- renderSuggestionRulePreview
+
+## class 名清单
+
+- ${SETTINGS_AI.enabled
+- ${r.count
+- ${run?.count
+- ${tab
+- ''}
+- 'info'
+- 'on'
+- 'success'
+- 'warn'}
+- :
+- ===
+- ?
+- accent
+- ai-card
+- ai-card-head
+- ai-card-icon
+- ai-card-kicker
+- ai-card-title
+- ai-confidence
+- ai-reason
+- ai-source
+- ais-subtab
+- ais-subtabs
+- avatar
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- data
+- info
+- key
+- muted
+- n
+- panel-link
+- row-action
+- row-actions
+- sc-sub
+- sc-title
+- settings-callout
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- table-empty
+- table-wrap
+- warn
+
+## 源码
+
+function renderSettingsSuggestions() {
+  ensureSuggestionEngine();
+  const tab = state.suggestionSettingsTab === 'runs' ? 'runs' : 'rules';
+  const enabled = SETTINGS_SUGGESTIONS.filter((s) => s.enabled).length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({
+      kicker: '流程与自动化 · AI 建议引擎', title: '建议规则',
+      sub: '规则就是 AI 的提示词与数据范围；系统按账号读取数据生成建议，人工确认后才产生业务动作。',
+      actions: `<button class="btn btn-secondary btn-sm" data-settings-act="suggest-run-all">${icon('refresh')}生成全部账号建议</button><button class="btn btn-primary btn-sm" data-settings-act="suggest-new">${icon('plus')}新增规则</button>`
+    })}
+    <div class="settings-callout ${SETTINGS_AI.enabled ? 'info' : 'warn'}">${icon(SETTINGS_AI.enabled ? 'spark' : 'alert')}<span><b>${SETTINGS_AI.enabled ? '建议引擎运行中' : '建议引擎已停用'}：</b>每日 ${esc(SETTINGS_AI.dailyTime || '09:00')} 按账号生成；本次批次 ${esc(SETTINGS_AI.lastRun || '—')}；下次 ${esc(aiNextRunText())}。原型进入系统时生成一次，正式环境由后台定时任务执行；规则只做建议，不自动验收、不计分。</span></div>
+    <div class="ais-subtabs" role="tablist">
+      ${[['rules', '规则库', `${enabled} / ${SETTINGS_SUGGESTIONS.length}`], ['runs', '生成记录', `${Object.keys(AI_RUNS).length} 个账号`]].map(([key, label, count]) => `<button class="ais-subtab ${tab === key ? 'on' : ''}" data-settings-act="suggest-tab" data-tab="${key}" role="tab" aria-selected="${tab === key}">${label}${count ? ` <span class="n">${count}</span>` : ''}</button>`).join('')}
+    </div>
+    ${tab === 'rules' ? renderSuggestionRulesTab() : renderSuggestionRunsTab()}
+  </div>`;
+}
+
+
+function renderSuggestionRulesTab() {
+  const enabled = SETTINGS_SUGGESTIONS.filter((s) => s.enabled).length;
+  return `<div class="settings-card-v2">
+    <div class="settings-toolbar"><span class="settings-pill accent">${icon('spark')}${enabled} 个启用 / ${SETTINGS_SUGGESTIONS.length} 个</span><span class="settings-muted">规则读取范围不超过账号权限；输出只进入工作建议</span><span class="spacer"></span><span class="settings-muted">上次生成：${esc(SETTINGS_AI.lastRun || '—')}</span></div>
+    <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:1120px"><thead><tr><th>规则 / 提示词</th><th>适用角色</th><th>触发条件</th><th>处理入口</th><th>频率</th><th>上次生成</th><th>状态</th><th style="width:110px">操作</th></tr></thead><tbody>
+      ${SETTINGS_SUGGESTIONS.map((s) => `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--accent-soft);color:var(--accent)">${icon('spark')}</span><span class="su-main"><b>${esc(s.name)}</b><span>${esc(s.note || '')}</span><span class="settings-faint">${esc(settingsShort(rulePromptText(s), 58))}</span></span></div></td><td><span class="settings-muted">${esc(suggestionRuleRoleText(s))}</span></td><td><span class="settings-pill accent">${esc(AI_RULE_CONDITION_LABELS[s.condition] || s.condition)} · ${esc(s.threshold || '—')}</span><div class="settings-faint">${esc((s.dataSources || []).slice(0, 3).join(' / '))}</div></td><td><span class="settings-muted">${esc(suggestionRuleTargetText(s))}</span></td><td><span class="settings-muted">${esc(s.frequency || '—')}</span></td><td><span class="settings-muted">${esc(AI_RULE_LAST[s.id] || '—')}</span><div class="settings-faint">提示词 ${esc(rulePromptVersion(s))}</div></td><td>${s.enabled ? settingsPill('启用', 'success') : settingsPill('停用', '')}</td><td><div class="row-actions"><button class="row-action" data-settings-act="suggest-edit" data-suggest="${s.id}">编辑</button><button class="row-action muted" data-settings-act="suggest-toggle" data-suggest="${s.id}">${s.enabled ? '停用' : '启用'}</button></div></td></tr>`).join('')}
+    </tbody></table></div></div>
+    <div class="settings-card-foot"><span>${icon('info')}规则保存会同步生成提示词版本并写审计；停用后下一批不再产出该类建议。</span><span>${enabled} / ${SETTINGS_SUGGESTIONS.length} 个启用</span></div>
+  </div>`;
+}
+
+
+function renderSuggestionRunsTab() {
+  const active = SETTINGS_USERS.filter((u) => u.status === 'active');
+  const total = active.reduce((n, u) => n + (AI_RUNS[u.id]?.count || 0), 0);
+  const hit = active.filter((u) => (AI_RUNS[u.id]?.count || 0) > 0).length;
+  const logs = AI_RUN_LOG.slice(0, 8);
+  return `<div class="settings-callout info">${icon('users')}<span><b>按账号生成：</b>每个启用账号使用自己的角色与数据范围读取任务、计划、KPI、支持单和内容需求；账号之间不共享建议。当前 ${active.length} 个启用账号，${hit} 个有建议。</span></div>
+  <div class="settings-card-v2"><div class="settings-toolbar"><span class="settings-pill accent">${icon('spark')}${total} 条建议</span><span class="settings-muted">上次 ${esc(SETTINGS_AI.lastRun || '—')} · 下次 ${esc(aiNextRunText())}</span><span class="spacer"></span><button class="panel-link" data-settings-act="suggest-run-all">${icon('refresh')}全量重算 ${icon('arrow-right')}</button></div>
+    <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:960px"><thead><tr><th>账号</th><th>角色</th><th>上次生成</th><th>命中规则</th><th>建议</th><th>状态</th><th>下次</th><th style="width:74px">操作</th></tr></thead><tbody>
+      ${active.map((u) => {
+        const run = AI_RUNS[u.id];
+        const hits = run ? Object.keys(run.ruleHits || {}).map((id) => SETTINGS_SUGGESTIONS.find((r) => r.id === id)?.name || id) : [];
+        return `<tr><td><div class="settings-user"><span class="avatar">${esc(u.name.slice(0, 1))}</span><span class="su-main"><b>${esc(u.name)}</b><span>${esc(u.account)} · ${esc(GROUP_LABELS[u.group] || u.dept || '')}</span></span></div></td><td><span class="settings-muted">${esc((u.roles || []).map((r) => settingsRoleName(r)).join(' / '))}</span></td><td><span class="settings-muted">${esc(run?.at || '—')}</span><div class="settings-faint">${esc(run?.source || '—')}</div></td><td><span class="settings-muted">${esc(hits.length ? hits.slice(0, 2).join('、') : (run ? '无命中' : '—'))}</span></td><td><span class="settings-pill ${run?.count ? 'success' : ''}">${run?.count || 0} 条</span></td><td>${settingsPill(run?.status || '待生成', suggestionRunTone(run?.status))}</td><td><span class="settings-muted">${esc(aiNextRunText())}</span></td><td><button class="row-action" data-settings-act="suggest-run-user" data-user="${u.id}">生成</button></td></tr>`;
+      }).join('')}
+    </tbody></table></div></div>
+    <div class="settings-card-foot"><span>${icon('lock')}普通账号只能看到自己的建议；生成记录保留最近 60 条。</span><span>${logs.length ? `最近 ${esc(logs[0].at)}` : '暂无记录'}</span></div>
+  </div>
+  <div class="settings-card-v2" style="margin-top:12px"><div class="settings-card-head"><div><div class="sc-title">${icon('timeline')}最近生成记录</div><div class="sc-sub">每次生成记录账号、来源、命中规则数与结果；失败不影响历史建议。</div></div><span class="settings-pill">${AI_RUN_LOG.length} 条</span></div>
+    <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:760px"><thead><tr><th>时间</th><th>账号</th><th>来源</th><th>命中规则</th><th>建议</th><th>结果</th></tr></thead><tbody>
+      ${logs.length ? logs.map((r) => `<tr><td><span class="settings-muted">${esc(r.at)}</span></td><td><b style="font-size:10px;font-weight:550">${esc(r.userName)}</b></td><td><span class="settings-muted">${esc(r.source)}</span></td><td><span class="settings-muted">${esc(Object.keys(r.ruleHits || {}).length ? Object.keys(r.ruleHits).map((id) => SETTINGS_SUGGESTIONS.find((x) => x.id === id)?.name || id).join('、') : '无命中')}</span></td><td><span class="settings-pill ${r.count ? 'success' : ''}">${r.count} 条</span></td><td>${settingsPill(r.status, suggestionRunTone(r.status))}</td></tr>`).join('') : `<tr><td colspan="6"><div class="table-empty">${icon('spark')}<div>还没有生成记录</div></div></td></tr>`}
+    </tbody></table></div></div>
+    <div class="settings-card-foot"><span>${icon('info')}生成时间、规则版本和账号范围会写入建议审计；AI 只建议，不自动验收或计分。</span><span>${AI_RUN_LOG.length} / 60 条</span></div>
+  </div>`;
+}
+
+
+function renderSuggestionRulePreview(result) {
+  if (result.error) return `<div class="settings-callout warn" style="margin-top:10px">${icon('alert')}<span>${esc(result.error)}</span></div>`;
+  if (!result.list.length) return `<div class="settings-callout warn" style="margin-top:10px">${icon('info')}<span>${esc(result.u.name)} 当前数据没有命中此规则；可调整阈值或数据范围后再试。</span></div>`;
+  return `<div class="settings-callout info" style="margin-top:10px">${icon('eye')}<span><b>试运行只预览：</b>${esc(result.u.name)} · ${esc(accountRoleLabel(result.u))} · 命中 ${result.list.length} 条；不会写入建议列表。</span></div>${result.list.map((s) => `<div class="ai-card" style="margin-top:8px"><div class="ai-card-head"><span class="ai-card-icon">${icon('spark')}</span><div style="flex:1;min-width:0"><div class="ai-card-kicker">${esc(s.kind)} · 试运行</div><div class="ai-card-title">${esc(s.title)}</div></div><div class="ai-confidence"><b>${s.confidence}%</b><span>${confidenceLabel(s.confidence)}</span></div></div><div class="ai-reason">${esc(s.reason)}</div><div class="ai-source">${icon('target')}<span>处理入口：${esc(s.target?.label || '—')} · 规则 ${esc(s.ruleId)}</span></div></div>`).join('')}`;
+}
+

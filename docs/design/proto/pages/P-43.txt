@@ -1,0 +1,71 @@
+# P-43 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsInit
+
+## class 名清单
+
+- ${c.ok
+- ${passed
+- 'info'
+- 'ok'
+- 'settings-pill
+- 'warn'}
+- :
+- ===
+- ?
+- accent
+- btn
+- btn-danger
+- btn-primary
+- btn-secondary
+- btn-sm
+- checks.length
+- ok
+- sc-main
+- sc-side
+- sc-sub
+- sc-title
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-change-dot
+- settings-change-list
+- settings-change-main
+- settings-change-row
+- settings-change-side
+- settings-check
+- settings-check-list
+- settings-faint
+- settings-grid-2
+- settings-init-card
+- settings-init-grid
+- settings-pill
+- settings-section
+- sic-actions
+- sic-counts
+- sic-head
+- sic-kicker
+- success'
+- warn
+- warn'}
+
+## 源码
+
+function renderSettingsInit() {
+  const checks = settingsCompleteness();
+  const passed = checks.filter((c) => c.ok).length;
+  const initHistory = SETTINGS_AUDIT.filter((a) => a.module === '初始化模板').slice(0, 3);
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '系统 · 初始化', title: '初始化模板', sub: '预设角色、工作类型、KPI 角色、分值、参数、日历、通知、建议规则与 DoD；不能以空系统上线。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="init-check">${icon('check-square')}完整性检查</button><button class="btn btn-danger btn-sm" data-settings-act="init-restore">${icon('refresh')}恢复默认模板</button>` })}
+    <div class="settings-callout warn">${icon('shield')}<span><b>初始化原则：</b>应用模板或恢复默认都会生成新的配置版本，不覆盖历史版本；关键操作需原因与二次确认。原型环境不会改写当前演示数据。</span></div>
+    <div class="settings-grid-2"><div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('check-square')}系统完整性</div><div class="sc-sub">上线前的最低配置检查；缺失项会阻止“初始化完成”。</div></div><span class="${passed === checks.length ? 'settings-pill success' : 'settings-pill warn'}">${passed} / ${checks.length} 通过</span></div><div class="settings-card-body"><div class="settings-check-list">${checks.map((c) => `<div class="settings-check ${c.ok ? 'ok' : 'warn'}">${icon(c.ok ? 'check' : 'alert')}<div class="sc-main"><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></div><span class="sc-side">${esc(c.side)}</span></div>`).join('')}</div><div class="settings-callout ${passed === checks.length ? 'info' : 'warn'}" style="margin-top:10px">${icon(passed === checks.length ? 'check' : 'alert')}<span>${passed === checks.length ? '完整性检查通过，可以按模板生成配置版本。' : '仍有缺失项，不能把系统初始化为空；请先补齐角色、KPI 角色、类型、DoD 与参数。'}</span></div></div><div class="settings-card-foot"><span>当前配置版本 <b>${esc(SETTINGS_CONFIG_VERSION)}</b></span><span>检查不会改动数据</span></div></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('layers')}配置版本与模板</div><div class="sc-sub">模板应用只追加版本，不覆盖历史。</div></div><span class="settings-pill accent">${SETTINGS_INIT_TEMPLATES.length} 套模板</span></div><div class="settings-card-body"><div class="settings-check-list"><div class="settings-check ok">${icon('check')}<div class="sc-main"><b>当前配置版本</b><span>${esc(SETTINGS_CONFIG_VERSION)} · 基于标准研发团队初始化</span></div><span class="sc-side">已发布</span></div><div class="settings-check ok">${icon('check')}<div class="sc-main"><b>默认模板</b><span>${esc(SETTINGS_INIT_TEMPLATES.find((t) => t.default)?.name || '—')} · 可重新应用</span></div><span class="sc-side">可用</span></div><div class="settings-check ok">${icon('lock')}<div class="sc-main"><b>历史版本保留</b><span>恢复默认与模板应用都会生成新版本；不覆盖、不删除历史版本。</span></div><span class="sc-side">只追加</span></div></div><div class="settings-change-list" style="margin-top:10px;border-top:1px solid var(--border);padding-top:7px"><div class="settings-faint" style="margin-bottom:3px">配置版本历史</div>${initHistory.length ? initHistory.map((a) => `<div class="settings-change-row"><span class="settings-change-dot ok"></span><span class="settings-change-main"><b>${esc(a.after)}</b><span>${esc(a.action)} · ${esc(a.target)} · ${esc(a.time)}</span></span><span class="settings-change-side">${esc(a.actor)}</span></div>`).join('') : '<div class="settings-faint">暂无配置版本记录</div>'}</div></div><div class="settings-card-foot"><span>配置版本与规则版本分开记录</span><span>${SETTINGS_INIT_TEMPLATES.length} 套</span></div></div></div>
+    <div class="settings-init-grid">${SETTINGS_INIT_TEMPLATES.map((t) => `<div class="settings-init-card"><div class="sic-head"><div class="sic-kicker">${t.default ? '默认模板' : '可选模板'}</div><h3>${esc(t.name)} ${t.default ? settingsPill('默认', 'success') : ''}</h3><p>${esc(t.desc)}</p></div><div class="sic-counts">${Object.entries(t.counts).map(([k, v]) => `<span>${({ roles: '角色', workTypes: '工作类型', kpiRoles: 'KPI 角色', dod: 'DoD', params: '参数', notifications: '通知', suggestions: '建议' })[k] || k} ${v}</span>`).join('')}</div><div class="sic-actions"><button class="btn btn-secondary btn-sm" data-settings-act="init-preview" data-init="${t.id}">查看内容</button><button class="btn btn-primary btn-sm" data-settings-act="init-apply" data-init="${t.id}">应用模板</button></div></div>`).join('')}</div>
+    <div class="settings-callout">${icon('info')}<span>原型说明：应用模板/恢复默认只生成新的配置版本并写入审计，不调用真实后端、不覆盖演示数据；正式环境需在发布前由 BOSS 复核。</span></div>
+  </div>`;
+}
+

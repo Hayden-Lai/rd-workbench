@@ -1,0 +1,408 @@
+# P-19 原型片段（只读参考）
+
+## 函数清单
+
+- renderPlanTasksPage
+- renderPtPlanTab
+- renderPtTaskTab
+- renderTeamPlan
+- renderTaskCenter
+
+## class 名清单
+
+- ${avgLoad
+- ${c.status
+- ${cls[i]}
+- ${colors[i]}
+- ${counts.risk
+- ${group
+- ${p.load
+- ${state.tcCat
+- ${state.tcView
+- ${supplements.length
+- ${tab
+- ${unassigned.length
+- ''}
+- 'calendar'
+- 'danger'
+- 'gantt'
+- 'list'
+- 'neutral'}
+- 'on'
+- 'pending'
+- 'plan'
+- 'settle-warn'
+- 'tasks'
+- 'warn'
+- 85
+- 95
+- :
+- ===
+- >
+- ?
+- acceptance-toolbar
+- badge
+- bar
+- batch-select
+- btn
+- btn-ghost
+- btn-primary
+- btn-secondary
+- btn-sm
+- btn-soft
+- c
+- cap-bar
+- cap-label
+- cap-row
+- cap-total
+- cap-val
+- capacity
+- chip
+- chip-muted
+- clickable
+- d
+- data
+- dot
+- filter-chip
+- filter-search
+- filters
+- g
+- grid-main
+- k
+- load-inline
+- member-cell
+- member-txt
+- mono
+- muted
+- n
+- p.load
+- page-tab
+- page-tabs
+- panel
+- panel-body
+- panel-count
+- panel-foot
+- panel-head
+- panel-link
+- panel-sub
+- panel-title
+- plan-change-actor
+- plan-change-main
+- plan-change-row
+- plan-change-time
+- plan-side-note
+- plan-table
+- pt-empty
+- pt-notice
+- pt-notice-main
+- pt-plan-col
+- pt-plan-table
+- pt-summary
+- pt-summary-item
+- pt-summary-link
+- pt-task-table
+- row-action
+- s
+- segmented
+- select
+- settle-rowextra
+- stat
+- stat-row
+- t
+- table-empty
+- table-wrap
+- task-add-btn
+- task-add-row
+- tc-batch
+- tc-toolbar
+- toolbar-right
+- v
+- view-create-btn
+
+## 源码
+
+function renderPlanTasksPage() {
+  if (!['lead', 'manager', 'boss'].includes(state.role)) return renderForbidden();
+  const members = teamScopeMembers();
+  const supplements = planSupplementRequests();
+  const baseTasks = tcBaseTasks();
+  const counts = tcStatusCounts();
+  const unassigned = unassignedTasks();
+  const confirmed = planConfirmedCount();
+  const tab = state.planTasksTab === 'tasks' ? 'tasks' : 'plan';
+  const scopeName = isLead() ? '产品研发组' : isBoss() ? '全公司' : '研发中心';
+  const title = isLead() ? '组内计划与任务' : '计划与任务';
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · ${esc(scopeName)} · 计划已锁定`,
+    title, titleExtra: roleTag(),
+    sub: `${esc(scopeName)} · ${members.length} 人 · ${baseTasks.length} 项任务 · 计划已锁定，补充、延期与调分按类型分别处理。`,
+    odId: 'page-plan-tasks',
+    actions: `<button class="btn btn-secondary" data-act="plan-changes">${icon('file')}变更记录</button><button class="btn btn-primary" data-act="new-task-view" data-od-id="btn-plan-tasks-new-task">${icon('plus')}新建任务</button>`
+  })}
+  <div class="pt-summary">
+    <span class="pt-summary-item"><span class="dot"></span>计划确认 <b>${confirmed}/${members.length}</b></span>
+    <span class="pt-summary-item ${supplements.length ? 'warn' : ''}"><span class="dot"></span>待确认补充 <b>${supplements.length}</b></span>
+    <span class="pt-summary-item ${unassigned.length ? 'warn' : ''}"><span class="dot"></span>待分配任务 <b>${unassigned.length}</b></span>
+    <span class="pt-summary-item ${counts.risk ? 'danger' : ''}"><span class="dot"></span>风险 <b>${counts.risk}</b></span>
+    <span class="pt-summary-item"><span class="dot"></span>待验收 <b>${counts.pending}</b></span>
+    <button class="pt-summary-link" data-act="nav" data-key="appeals">延期 / 调分申请在申诉与调分 ${icon('arrow-right')}</button>
+  </div>
+  <div class="page-tabs" role="tablist">
+    <button class="page-tab ${tab === 'plan' ? 'on' : ''}" data-act="pt-tab" data-tab="plan" role="tab" aria-selected="${tab === 'plan'}">成员计划 <span class="n">${members.length}</span></button>
+    <button class="page-tab ${tab === 'tasks' ? 'on' : ''}" data-act="pt-tab" data-tab="tasks" role="tab" aria-selected="${tab === 'tasks'}">任务 <span class="n">${baseTasks.length}</span></button>
+  </div>
+  ${tab === 'plan'
+    ? renderPtPlanTab({ members, supplements })
+    : renderPtTaskTab({ baseTasks, counts, unassigned })}`;
+}
+
+
+function renderPtPlanTab({ members, supplements }) {
+  const group = state.teamPlanGroup || 'all';
+  const q = (state.teamPlanQuery || '').trim().toLowerCase();
+  const shown = members.filter((m) => {
+    const p = MEMBER_PLANS[m.id];
+    if (!p) return false;
+    const groupOk = isLead() || group === 'all' || m.group === group;
+    const qOk = !q || `${m.name} ${memberGroupName(m.id)} ${memberRole(m.id)}`.toLowerCase().includes(q);
+    return groupOk && qOk;
+  });
+  const groupCounts = { all: members.length, product: 0, platform: 0, team: 0 };
+  members.forEach((m) => { groupCounts[m.group] = (groupCounts[m.group] || 0) + 1; });
+  const pendingByMember = {};
+  supplements.forEach((r) => { (pendingByMember[r.memberId] = pendingByMember[r.memberId] || []).push(r); });
+  const plannedTotal = sum(members.map((m) => MEMBER_PLANS[m.id]?.planned || 0));
+  const bufferLeft = members.reduce((n, m) => n + Math.max(0, (MEMBER_PLANS[m.id]?.buffer || 0) - (MEMBER_PLANS[m.id]?.used || 0)), 0);
+  return `${supplements.length ? `<div class="pt-notice">${icon('clock')}<div class="pt-notice-main"><b>计划补充 / 调整待确认 ${supplements.length} 项</b><span>计划页只处理补充与调整；延期申请、调分申请统一在“申诉与调分”复核。</span></div><button class="btn btn-secondary btn-sm" data-act="plan-inbox">处理补充 ${icon('arrow-right')}</button></div>` : ''}
+  <div class="panel" data-od-id="pt-plan-table-panel">
+    <div class="panel-head"><div><div class="panel-title">成员计划</div><div class="panel-sub">计划已锁定 · 点击成员查看明细 · 延期/调分不在这里重复处理</div></div><span class="panel-count">${shown.length}</span></div>
+    <div class="tc-toolbar">
+      <div class="filters">
+        ${isLead() ? `<span class="chip chip-muted">产品研发组 · ${members.length} 人</span>` : `<select class="select" id="ptGroup" aria-label="按组筛选"><option value="all" ${group === 'all' ? 'selected' : ''}>全部组 · ${members.length}</option><option value="product" ${group === 'product' ? 'selected' : ''}>产品研发组 · ${groupCounts.product || 0}</option><option value="platform" ${group === 'platform' ? 'selected' : ''}>平台研发组 · ${groupCounts.platform || 0}</option><option value="team" ${group === 'team' ? 'selected' : ''}>研发管理 · ${groupCounts.team || 0}</option></select>`}
+        <div class="filter-search">${icon('search')}<input id="ptMemberSearch" value="${esc(state.teamPlanQuery)}" placeholder="搜索成员…" aria-label="搜索成员计划"></div>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="data pt-plan-table">
+      <thead><tr><th>成员</th><th>计划（A 目标 / A 计划）</th><th>负荷 / 缓冲</th><th>状态</th><th style="width:92px">操作</th></tr></thead>
+      <tbody>${shown.map((m) => {
+        const p = MEMBER_PLANS[m.id];
+        const left = Math.max(0, p.buffer - p.used);
+        const req = (pendingByMember[m.id] || [])[0];
+        return `<tr class="clickable" data-act="plan-detail" data-member="${m.id}" tabindex="0" data-od-id="pt-plan-row-${m.id}">
+          <td><div class="member-cell">${avatarFor(m.name)}<div class="member-txt"><b>${esc(m.name)}</b><span>${esc(memberRole(m.id))} · ${esc(memberGroupName(m.id))}</span></div></div></td>
+          <td><div class="pt-plan-col"><span><b>${p.target}</b> 目标 / <b>${p.aPlanned}</b> 计划</span><span>${p.aPlanned >= p.target ? '覆盖 A 目标' : `距目标 ${p.target - p.aPlanned} 分`}</span></div></td>
+          <td><div class="load-inline"><div class="bar" style="width:52px"><i class="${p.load > 95 ? 'danger' : p.load > 85 ? 'warn' : ''}" style="width:${Math.min(100, p.load)}%"></i></div><span class="mono ${p.load > 85 ? 'settle-warn' : ''}" style="font-size:9px">${p.load}%</span></div><div class="settle-rowextra">缓冲 ${left.toFixed(1)} / ${p.buffer} 人天</div></td>
+          <td>${planStatusBadge(p)}</td>
+          <td>${req ? `<button class="row-action" data-act="plan-request-open" data-request="${req.id}">处理 ${icon('arrow-right')}</button>` : p.status === 'objection' ? `<button class="row-action" data-act="nav" data-key="appeals">看申诉 ${icon('arrow-right')}</button>` : `<button class="row-action muted" data-act="plan-detail" data-member="${m.id}">查看 ${icon('arrow-right')}</button>`}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    ${!shown.length ? `<div class="table-empty pt-empty">${icon('search')}<div>当前筛选下没有成员计划</div></div>` : ''}
+    <div class="panel-foot"><span>本月已排 ${plannedTotal.toFixed(1)} 人天 · 缓冲 ${bufferLeft.toFixed(1)} 人天</span><button class="panel-link" data-act="plan-changes">查看变更记录 ${icon('arrow-right')}</button></div>
+  </div>`;
+}
+
+
+function renderPtTaskTab({ baseTasks, counts, unassigned }) {
+  if (state.tcCat !== 'all') state.tcCat = 'all';
+  const filtered = tcFilteredTasks();
+  const ownerOptions = tcOwnerOptions();
+  const statusFilter = state.tcStatus || 'all';
+  return `<div class="panel" data-od-id="pt-task-table-panel">
+    <div class="panel-head"><div><div class="panel-title">${isLead() ? '组内任务' : '团队任务'}</div><div class="panel-sub">一个列表处理全部任务 · 风险 ${counts.risk} · 待验收 ${counts.pending} · 待分配 ${unassigned.length}</div></div><span class="panel-count">${filtered.length}</span></div>
+    <div class="tc-toolbar">
+      <div class="filters">
+        <select class="select" id="ptOwner" aria-label="按负责人筛选"><option value="all" ${state.tcOwner === 'all' ? 'selected' : ''}>全部负责人</option><option value="unassigned" ${state.tcOwner === 'unassigned' ? 'selected' : ''}>待分配 (${unassigned.length})</option>${ownerOptions.map((o) => `<option value="${o.id}" ${state.tcOwner === o.id ? 'selected' : ''}>${esc(o.name)} · ${esc(o.group)}</option>`).join('')}</select>
+        <select class="select" id="ptStatus" aria-label="按状态筛选"><option value="all" ${statusFilter === 'all' ? 'selected' : ''}>全部状态</option><option value="active" ${statusFilter === 'active' ? 'selected' : ''}>进行中 / 阻塞</option><option value="risk" ${statusFilter === 'risk' ? 'selected' : ''}>只看风险</option><option value="pending" ${statusFilter === 'pending' ? 'selected' : ''}>待验收</option><option value="accepted" ${statusFilter === 'accepted' ? 'selected' : ''}>已验收</option></select>
+        <div class="filter-search">${icon('search')}<input id="ptTaskSearch" value="${esc(state.tcQuery)}" placeholder="搜索任务或负责人…" aria-label="搜索任务"></div>
+      </div>
+      <div class="toolbar-right">${unassigned.length ? `<button class="btn btn-secondary btn-sm" data-act="tc-assign-open" data-task="${unassigned[0].id}">${icon('users')}分配待分配任务</button>` : ''}<span style="font-size:9px;color:var(--muted)">${filtered.length} / ${baseTasks.length} 项</span></div>
+    </div>
+    ${filtered.length ? `<div class="table-wrap"><table class="data pt-task-table"><thead><tr><th style="width:42%">任务</th><th>负责人</th><th>状态</th><th>进度</th><th>截止</th><th style="width:110px">操作</th></tr></thead><tbody>${filtered.map(ptTaskRow).join('')}</tbody></table></div>` : `<div class="table-empty pt-empty">${icon('search')}<div>当前筛选下没有任务</div><div style="font-size:10px;margin-top:4px">清空负责人或状态筛选再试。</div></div>`}
+    <div class="panel-foot"><span>显示 ${filtered.length} / ${baseTasks.length} 项 · 数据范围：${isLead() ? '产品研发组' : isBoss() ? '全公司' : '研发中心'}</span><span>按事实展示 · 不生成个人排名</span></div>
+  </div>`;
+}
+
+
+function renderTeamPlan() {
+  if (!userCan('team-plan')) return renderForbidden();
+  const members = teamScopeMembers();
+  const pending = planPendingRequests();
+  const actionable = isLead() ? pending.filter((r) => r.status === 'pending') : pending;
+  const waiting = pending.filter((r) => r.status === 'recommended').length;
+  const confirmed = planConfirmedCount();
+  const avgLoad = planAverageLoad();
+  const bufferLeft = members.reduce((n, m) => n + Math.max(0, (MEMBER_PLANS[m.id]?.buffer || 0) - (MEMBER_PLANS[m.id]?.used || 0)), 0);
+  const lowBuffer = members.map((m) => {
+    const p = MEMBER_PLANS[m.id];
+    return { name: m.name, left: Math.max(0, (p?.buffer || 0) - (p?.used || 0)) };
+  }).filter((x) => x.left < 1);
+  const aPlanned = sum(members.map((m) => MEMBER_PLANS[m.id]?.aPlanned || 0));
+  const group = state.teamPlanGroup || 'all';
+  const q = state.teamPlanQuery.trim().toLowerCase();
+  const shown = members.filter((m) => {
+    const p = MEMBER_PLANS[m.id];
+    if (!p) return false;
+    const groupOk = group === 'all' || m.group === group;
+    const qOk = !q || `${m.name} ${memberGroupName(m.id)} ${memberRole(m.id)}`.toLowerCase().includes(q);
+    return groupOk && qOk;
+  });
+  const groupCounts = { all: members.length, product: 0, platform: 0, team: 0 };
+  members.forEach((m) => { groupCounts[m.group] = (groupCounts[m.group] || 0) + 1; });
+  const pendingByMember = {};
+  pending.forEach((r) => { (pendingByMember[r.memberId] = pendingByMember[r.memberId] || []).push(r); });
+  const title = isLead() ? '组内计划' : '计划管理';
+  const scopeName = isLead() ? '产品研发组' : '研发中心';
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 计划状态 · 已锁定`,
+    title, titleExtra: roleTag(),
+    sub: `${scopeName} · ${members.length} 人 · 计划确认 ${confirmed}/${members.length} · ${pending.length} 项计划待办 · 版本 v3 · 11-03 锁定`,
+    odId: 'page-team-plan',
+    actions: `<button class="btn btn-secondary" data-act="export-team-plan" data-od-id="btn-export-team-plan">${icon('download')}导出计划</button>${actionable.length ? `<button class="btn btn-primary" data-act="plan-inbox" data-od-id="btn-plan-inbox">${icon('inbox')}处理待办 ${actionable.length}</button>` : pending.length ? `<button class="btn btn-secondary" data-act="plan-inbox" data-od-id="btn-plan-inbox">${icon('inbox')}查看待办 ${pending.length}</button>` : `<button class="btn btn-secondary" data-act="plan-changes" data-od-id="btn-plan-changes">${icon('file')}变更记录</button>`}`
+  })}
+  ${monthStrip()}
+  <div class="stat-row">
+    <div class="stat"><div class="k">计划确认<span>${icon('check', 'ic-sm')}</span></div><div class="v">${confirmed}<small>/ ${members.length} 人</small></div><div class="s">版本 v3 · 11-03 锁定</div></div>
+    <div class="stat"><div class="k">计划待办<span>${icon('clock', 'ic-sm')}</span></div><div class="v" style="color:${pending.length ? 'var(--state-warn)' : 'var(--state-success)'}">${pending.length}<small>项</small></div><div class="s">${waiting ? `已提交经理 ${waiting} · ` : ''}异议 ${pending.filter((r) => r.kind === 'objection').length} · 补充 ${pending.filter((r) => r.kind === 'supplement' || r.kind === 'change').length}</div></div>
+    <div class="stat"><div class="k">平均负荷<span>${icon('chart', 'ic-sm')}</span></div><div class="v" style="color:${avgLoad > 85 ? 'var(--state-warn)' : 'var(--fg)'}">${avgLoad}<small>%</small></div><div class="s">缓冲剩余 ${bufferLeft.toFixed(1)} 人天</div></div>
+    <div class="stat"><div class="k">A 计划分<span>${icon('target', 'ic-sm')}</span></div><div class="v">${aPlanned}<small>分</small></div><div class="s">成员计划合计 · A 目标覆盖</div></div>
+  </div>
+  <div class="panel" data-od-id="team-plan-table">
+      <div class="panel-head"><div><div class="panel-title">成员计划</div><div class="panel-sub">计划已锁定 · 调整需重新确认 · 点击成员查看明细</div></div><span class="panel-count">${shown.length}</span></div>
+      <div class="tc-toolbar">
+        <div class="filters">
+          ${isLead() ? `<span class="chip chip-muted">产品研发组 · ${members.length} 人</span>` : ['all', 'product', 'platform', 'team'].map((g) => `<button class="filter-chip ${group === g ? 'on' : ''}" data-act="tp-group" data-group="${g}">${g === 'all' ? '全部' : g === 'product' ? '产品研发组' : g === 'platform' ? '平台研发组' : '研发管理'} <span class="n">${groupCounts[g] || 0}</span></button>`).join('')}
+        </div>
+        <div class="filter-search">${icon('search')}<input id="tpSearch" value="${esc(state.teamPlanQuery)}" placeholder="搜索成员…" aria-label="搜索成员计划"></div>
+      </div>
+      <div class="table-wrap"><table class="data plan-table">
+        <thead><tr><th>成员</th><th>A 目标</th><th>A 计划</th><th>容量 / 已排</th><th>负荷 / 缓冲</th><th>状态</th><th></th></tr></thead>
+        <tbody>${shown.map((m) => {
+          const p = MEMBER_PLANS[m.id];
+          const left = Math.max(0, p.buffer - p.used);
+          const req = (pendingByMember[m.id] || [])[0];
+          const reqActionable = req && (!isLead() || req.status === 'pending');
+          return `<tr class="clickable" data-act="plan-detail" data-member="${m.id}" tabindex="0" data-od-id="plan-row-${m.id}">
+            <td><div class="member-cell">${avatarFor(m.name)}<div class="member-txt"><b>${esc(m.name)}</b><span>${esc(memberRole(m.id))} · ${esc(memberGroupName(m.id))}</span></div></div></td>
+            <td><span class="mono" style="font-size:10.5px">${p.target}</span> 分</td>
+            <td><span class="mono" style="font-size:10.5px">${p.aPlanned}</span> 分</td>
+            <td><span class="mono" style="font-size:9.5px;color:var(--muted)">${p.capacity} / ${p.planned} 人天</span></td>
+            <td><div class="load-inline"><div class="bar" style="width:52px"><i class="${p.load > 95 ? 'danger' : p.load > 85 ? 'warn' : ''}" style="width:${Math.min(100, p.load)}%"></i></div><span class="mono ${p.load > 85 ? 'settle-warn' : ''}" style="font-size:9px">${p.load}%</span></div><div class="settle-rowextra">缓冲 ${left.toFixed(1)} / ${p.buffer} 人天</div></td>
+            <td>${planStatusBadge(p)}</td>
+            <td>${req ? `<button class="row-action" data-act="plan-request-open" data-request="${req.id}">${reqActionable ? '处理' : '查看'} ${icon('arrow-right')}</button>` : `<button class="row-action" data-act="plan-detail" data-member="${m.id}">查看 ${icon('arrow-right')}</button>`}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>
+      ${!shown.length ? `<div class="table-empty">${icon('search')}<div>当前筛选下没有成员计划</div></div>` : ''}
+      <div class="panel-foot"><span>显示 ${shown.length} / ${members.length} 人 · 计划版本 v3</span><span>点击行查看容量与校验</span></div>
+    </div>
+    <div class="grid-main" style="margin-top:16px">
+      <div class="panel" data-od-id="team-plan-pending">
+        <div class="panel-head"><div><div class="panel-title">计划待办</div><div class="panel-sub">异议与补充 · 处理后才算确认</div></div><span class="panel-count">${pending.length}</span></div>
+        <div class="panel-body" style="padding-top:8px">
+          ${pending.length ? pending.map(planRequestCard).join('') : `<div class="table-empty" style="padding:24px 10px">${icon('check')}<div>没有待处理的计划事项</div></div>`}
+          <div class="plan-side-note">${icon('info')} 计划已锁定；组长可提交建议，研发经理/BOSS 确认后生效。所有调整写入变更日志。</div>
+        </div>
+      </div>
+      <div class="panel" data-od-id="team-plan-capacity">
+        <div class="panel-head"><div><div class="panel-title">团队容量构成</div><div class="panel-sub">按计划人天 · 非绩效指标</div></div><span class="badge ${avgLoad > 85 ? 'warn' : 'neutral'}">均负荷 ${avgLoad}%</span></div>
+        <div class="panel-body" style="padding-top:6px">
+          ${(() => {
+            const comp = planAggregateComp();
+            const total = Math.max(1, sum(comp));
+            const labels = ['A 产品研发', 'B 客户支持', 'C 技术文档', 'D 社区互动', 'W4 协作运营'];
+            const cls = ['cat-a', 'cat-b', 'cat-c', 'cat-d', 'cat-w'];
+            const colors = ['', 'b', 'c', 'd', 'w'];
+            return `<div class="capacity">${comp.map((v, i) => `<div class="cap-row"><div class="cap-label ${cls[i]}"><i></i>${labels[i]}</div><div class="cap-bar"><i class="${colors[i]}" style="width:${v / total * 100}%"></i></div><div class="cap-val">${v.toFixed(1)} 天</div></div>`).join('')}</div>
+              <div class="cap-total"><span>计划已排</span><span><b>${total.toFixed(1)}</b> 人天</span></div>`;
+          })()}
+          <div class="plan-side-note">${icon(lowBuffer.length ? 'alert' : 'check')} ${lowBuffer.length ? `缓冲低于 1.0 人天：${lowBuffer.map((x) => `${x.name} ${x.left.toFixed(1)}`).join('、')}；已进入计划关注。` : '当前成员缓冲均不低于 1.0 人天。'}</div>
+        </div>
+      </div>
+    </div>
+  <div class="panel" style="margin-top:16px" data-od-id="team-plan-changelog">
+    <div class="panel-head"><div><div class="panel-title">计划变更日志</div><div class="panel-sub">锁定、异议、补充与截止日调整 · 只追加</div></div><button class="panel-link" data-act="plan-changes">全部记录 ${icon('arrow-right')}</button></div>
+    <div class="panel-body" style="padding-top:2px">
+      ${planChangesInScope().slice(0, 4).map((c) => `<div class="plan-change-row">
+        <div class="plan-change-time">${esc(c.time)}</div>
+        <div class="plan-change-main"><div class="t">${esc(c.action)} <span class="badge ${c.status === 'pending' ? 'warn' : 'neutral'}">${c.status === 'pending' ? '待处理' : '已完成'}</span></div><div class="d">${esc(c.member)} · ${esc(c.detail)}</div></div>
+        <div class="plan-change-actor"><b>${esc(c.actor)}</b>操作人</div>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+
+function renderTaskCenter() {
+  if (!['lead', 'manager', 'boss'].includes(state.role)) return renderForbidden();
+  const base = tcBaseTasks();
+  const filtered = tcFilteredTasks();
+  const counts = tcStatusCounts();
+  const unassigned = unassignedTasks();
+  const title = isLead() ? '组内任务' : '任务中心';
+  const scopeName = isLead() ? '产品研发组' : isBoss() ? '全公司' : '研发中心';
+  const catCounts = { all: base.length, A: 0, B: 0, C: 0, D: 0, W4: 0 };
+  base.forEach((t) => { catCounts[t.cat]++; });
+  const ownerOptions = tcOwnerOptions();
+  const cats = isBoss() || base.some((t) => t.cat === 'W4') ? ['all', 'A', 'B', 'C', 'D', 'W4'] : ['all', 'A', 'B', 'C', 'D'];
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 执行期 · ${esc(scopeName)}`,
+    title, titleExtra: roleTag(),
+    sub: `${base.length} 项任务 · ${counts.risk} 项风险 · ${counts.pending} 项待验收 · ${unassigned.length} 项待分配`,
+    odId: 'page-task-center',
+    actions: `<button class="btn btn-secondary" data-act="export-team-tasks" data-od-id="btn-export-team-tasks">${icon('download')}导出任务</button>${unassigned.length ? `<button class="btn btn-primary" data-act="tc-assign-open" data-task="${unassigned[0].id}" data-od-id="btn-tc-assign">${icon('plus')}分配待分配任务</button>` : ''}`
+  })}
+  ${monthStrip()}
+  <div class="stat-row">
+    <div class="stat"><div class="k">任务总数<span>${icon('list', 'ic-sm')}</span></div><div class="v">${base.length}<small>项</small></div><div class="s">${esc(scopeName)} · 含全部状态</div></div>
+    <div class="stat"><div class="k">风险任务<span>${icon('alert', 'ic-sm')}</span></div><div class="v" style="color:${counts.risk ? 'var(--state-danger)' : 'var(--fg)'}">${counts.risk}<small>项</small></div><div class="s">逾期与阻塞 · 只看事实</div></div>
+    <div class="stat"><div class="k">待验收<span>${icon('shield', 'ic-sm')}</span></div><div class="v">${counts.pending}<small>项</small></div><div class="s">首个有权角色处理即生效</div></div>
+    <div class="stat"><div class="k">待分配<span>${icon('users', 'ic-sm')}</span></div><div class="v" style="color:${unassigned.length ? 'var(--state-warn)' : 'var(--fg)'}">${unassigned.length}<small>项</small></div><div class="s">问题池 · 分配后进入个人计划</div></div>
+  </div>
+  <div class="panel" data-od-id="task-center-panel">
+    <div class="panel-head"><div><div class="panel-title">团队任务</div><div class="panel-sub">按负责人、类别与状态筛选 · 三视图共享筛选</div></div><span class="panel-count">${filtered.length}</span></div>
+    <div class="tc-toolbar">
+      <div class="filters">
+        <select class="select" id="tcOwner" aria-label="按负责人筛选">
+          <option value="all" ${state.tcOwner === 'all' ? 'selected' : ''}>全部负责人</option>
+          <option value="unassigned" ${state.tcOwner === 'unassigned' ? 'selected' : ''}>待分配 (${unassigned.length})</option>
+          ${ownerOptions.map((o) => `<option value="${o.id}" ${state.tcOwner === o.id ? 'selected' : ''}>${esc(o.name)} · ${esc(o.group)}</option>`).join('')}
+        </select>
+        <select class="select" id="tcStatus" aria-label="按状态筛选">
+          <option value="all" ${state.tcStatus === 'all' ? 'selected' : ''}>全部状态</option>
+          <option value="active" ${state.tcStatus === 'active' ? 'selected' : ''}>进行中 / 阻塞</option>
+          <option value="risk" ${state.tcStatus === 'risk' ? 'selected' : ''}>只看风险</option>
+          <option value="pending" ${state.tcStatus === 'pending' ? 'selected' : ''}>待验收</option>
+          <option value="accepted" ${state.tcStatus === 'accepted' ? 'selected' : ''}>已验收</option>
+        </select>
+        ${cats.map((c) => `<button class="filter-chip ${state.tcCat === c ? 'on' : ''}" data-act="tc-cat" data-filter="${c}">${c === 'all' ? '全部' : c} <span class="n">${catCounts[c]}</span></button>`).join('')}
+        <div class="filter-search">${icon('search')}<input id="tcSearch" value="${esc(state.tcQuery)}" placeholder="搜索任务或负责人…" aria-label="搜索团队任务"></div>
+      </div>
+      <div class="toolbar-right">
+        <span style="font-size:10px;color:var(--muted)">${filtered.length} / ${base.length} 项</span>
+        <div class="segmented" role="group" aria-label="任务视图">
+          <button class="${state.tcView === 'list' ? 'on' : ''}" data-act="tc-view" data-view="list">${icon('list')}列表</button>
+          <button class="${state.tcView === 'calendar' ? 'on' : ''}" data-act="tc-view" data-view="calendar">${icon('calendar')}日历</button>
+          <button class="${state.tcView === 'gantt' ? 'on' : ''}" data-act="tc-view" data-view="gantt">${icon('timeline')}甘特</button>
+        </div>
+        <button type="button" class="view-create-btn" data-act="new-task-view" data-od-id="btn-team-new-task">${icon('plus')}新建任务</button>
+      </div>
+    </div>
+    ${state.tcView === 'list' ? `<div class="acceptance-toolbar" style="border-top:1px solid var(--border)">
+      <div class="tc-batch">
+        <label class="batch-select"><input type="checkbox" id="tcSelectAll">选择本页</label>
+        <span id="tcBatchSummary">已选 <b>0</b> 项</span>
+        <button class="btn btn-soft btn-sm" id="tcRemindBtn" data-act="tc-remind" disabled>${icon('message')}批量提醒</button>
+        <button class="btn btn-ghost btn-sm" data-act="tc-clear">清除</button>
+      </div>
+      <span style="font-size:9.5px;color:var(--muted)">提醒只发任务负责人，不群发 · 不显示个人分数</span>
+    </div>` : `<div style="padding:10px 18px;border-top:1px solid var(--border);font-size:10px;color:var(--muted)">切换回列表可进行批量提醒 · 当前视图按筛选结果展示 ${filtered.length} 项</div>`}
+    ${filtered.length === 0 ? `<div class="table-empty">${icon('search')}<div>当前筛选下没有任务</div><div style="font-size:10px;margin-top:4px">试试清除负责人、类别或状态筛选。</div>${canCreateTasks() ? `<div style="margin-top:12px"><button class="btn btn-secondary btn-sm" data-act="new-task-view">${icon('plus')}新建任务</button></div>` : ''}</div>` : state.tcView === 'calendar' ? `<div style="padding:14px 18px">${calendarView(filtered, true)}</div>` : state.tcView === 'gantt' ? `<div style="padding:14px 18px">${ganttView(filtered, true)}</div>` : `<div class="table-wrap"><table class="data" data-od-id="table-team-tasks">
+      <thead><tr><th style="width:32px"></th><th style="width:31%">任务</th><th>负责人</th><th>类别</th><th>状态</th><th>进度</th><th>截止</th><th>计分</th><th>下一步</th></tr></thead>
+      <tbody>${filtered.map(tcRow).join('')}</tbody>
+      <tfoot><tr class="task-add-row"><td colspan="9"><button type="button" class="task-add-btn" data-act="new-task-view" data-od-id="btn-team-list-new-task">${icon('plus')}<span>新建任务</span><small>创建后进入团队任务列表</small></button></td></tr></tfoot>
+    </table></div>`}
+    <div class="panel-foot"><span>显示 ${filtered.length} / ${base.length} 项 · 数据范围：${esc(scopeName)}</span><span>按负责人汇总 · 不生成个人排名</span></div>
+  </div>`;
+}
+

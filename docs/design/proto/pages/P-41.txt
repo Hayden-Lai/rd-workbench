@@ -1,0 +1,50 @@
+# P-41 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsBackup
+
+## class 名清单
+
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- data
+- muted
+- panel-link
+- row-action
+- row-actions
+- sbp-item
+- sc-sub
+- sc-title
+- settings-backup-policy
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-section
+- settings-table
+- success
+- table-wrap
+- warn
+
+## 源码
+
+function renderSettingsBackup() {
+  const last = SETTINGS_BACKUPS[0];
+  const success = SETTINGS_BACKUPS.filter((b) => b.status === '成功').length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '数据与安全 · 快照', title: '备份与恢复', sub: '每日自动备份、手动快照与恢复演练；恢复动作必须二次确认，演练和恢复都写审计。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="backup-policy">${icon('sliders')}备份策略</button><button class="btn btn-primary btn-sm" data-settings-act="backup-now">${icon('refresh')}立即备份</button>` })}
+    <div class="settings-callout warn">${icon('alert')}<span><b>原型演示：</b>恢复动作只记录审计与演练结果，不覆盖当前演示数据；正式环境恢复必须双人复核。</span></div>
+    <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('shield')}备份策略</div><div class="sc-sub">每日自动快照，保留 30 天；恢复前先做恢复演练。</div></div><span class="settings-pill success">${icon('check')}运行正常</span></div><div class="settings-card-body"><div class="settings-backup-policy"><div class="sbp-item"><span>每日时间</span><b>${esc(SETTINGS_BACKUP_POLICY.daily)}</b></div><div class="sbp-item"><span>保留周期</span><b>${esc(SETTINGS_BACKUP_POLICY.retention)}</b></div><div class="sbp-item"><span>备份目标</span><b>${esc(SETTINGS_BACKUP_POLICY.target)}</b></div><div class="sbp-item"><span>下次执行</span><b>${esc(SETTINGS_BACKUP_POLICY.next)}</b></div><div class="sbp-item"><span>最近演练</span><b>${esc(SETTINGS_BACKUP_POLICY.verified)}</b></div><div class="sbp-item"><span>当前快照</span><b>${esc(last?.time || '—')}</b></div></div></div><div class="settings-card-foot"><span>${icon('check')}成功 ${success} / ${SETTINGS_BACKUPS.length} 个快照 · 最近 ${esc(last?.status || '—')}</span><button class="panel-link" data-settings-act="backup-policy">修改策略 ${icon('arrow-right')}</button></div></div>
+    <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('timeline')}备份记录</div><div class="sc-sub">自动快照与手动快照；恢复前可先执行校验演练。</div></div><span class="settings-pill">${SETTINGS_BACKUPS.length} 个</span></div><div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:880px"><thead><tr><th>时间</th><th>类型</th><th>大小 / 内容</th><th>状态</th><th>恢复演练</th><th>操作人</th><th style="width:155px">操作</th></tr></thead><tbody>
+      ${SETTINGS_BACKUPS.map((b) => `<tr><td><b style="font-family:var(--font-mono);font-size:10px">${esc(b.time)}</b><div class="settings-faint">${esc(b.id)}</div></td><td>${settingsPill(b.type, b.type === '手动' ? 'accent' : '')}</td><td><span class="settings-muted">${esc(b.size)}</span><div class="settings-faint">${esc(b.contents)}</div></td><td>${settingsPill(b.status, b.status === '成功' ? 'success' : 'danger')}</td><td><span class="settings-muted">${esc(b.drill)}</span></td><td><span class="settings-muted">${esc(b.by)}</span></td><td><div class="row-actions"><button class="row-action" data-settings-act="backup-drill" data-backup="${b.id}">恢复演练</button><button class="row-action muted" data-settings-act="backup-restore" data-backup="${b.id}">恢复</button></div></td></tr>`).join('')}
+      </tbody></table></div></div><div class="settings-card-foot"><span>${icon('lock')}备份与恢复动作均写入不可变审计；快照保留 ${esc(SETTINGS_BACKUP_POLICY.retention)}。</span><span>每日 ${esc(SETTINGS_BACKUP_POLICY.daily)}</span></div></div>
+  </div>`;
+}
+

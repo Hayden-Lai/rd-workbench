@@ -1,0 +1,327 @@
+# P-04 原型片段（只读参考）
+
+## 函数清单
+
+- renderTaskDetail
+- renderDodEditor
+- renderDeliveryEditorBlocks
+- renderTaskInfoEditor
+
+## class 名清单
+
+- ${dodDoneCount
+- ${draft.savedAt
+- ${normalizePriority(t.priority).toLowerCase()}
+- ${pendingCycleAppeal
+- ${t.dodDone?.[i]
+- ${t.risk.type
+- ${x.hot
+- '
+- ''}
+- ''}${canCheckDod
+- 'blocked'
+- 'danger'
+- 'done'
+- 'hot'
+- 'neutral'}
+- 'settle-edit-draft'
+- 'success'
+- 'warn'
+- 'warn'}
+- :
+- ===
+- ?
+- accent
+- adv-body
+- advanced-panel
+- back-link
+- badge
+- btn
+- btn-ghost
+- btn-primary
+- btn-secondary
+- btn-sm
+- char-count
+- check-list
+- check-row
+- chip
+- chip-danger
+- chip-warn
+- cycle-locked
+- cycle-request-btn
+- cycle-trigger
+- danger
+- delivery-check
+- detail-actions
+- detail-chips
+- detail-grid
+- detail-title
+- detail-title-block
+- detail-title-row
+- dod
+- dod-inline-form
+- dod-inline-textarea
+- dod-item
+- dod-readonly-badge
+- dot
+- editable'
+- eyebrow
+- field-block
+- help
+- input
+- k
+- link-btn
+- mono
+- neutral
+- panel
+- panel-body
+- panel-count
+- panel-head
+- panel-sub
+- panel-title
+- privacy-note
+- prose
+- req
+- right
+- risk-strip
+- select
+- settings-inline-actions
+- settings-muted
+- settle-block
+- settle-block-head
+- settle-block-sub
+- settle-block-title
+- settle-blocks
+- settle-edit-block
+- settle-edit-error
+- settle-edit-help
+- settle-edit-input
+- settle-edit-textarea
+- stack
+- success
+- t.dod.length
+- task-detail-grid
+- task-dod-check
+- task-inline-actions
+- task-inline-description
+- task-inline-edit
+- task-inline-error
+- task-inline-form
+- task-inline-form-row
+- task-inline-head
+- task-inline-info
+- task-inline-info-panel
+- task-inline-label
+- task-inline-note
+- task-inline-panel
+- task-inline-title
+- task-inline-title-wrap
+- task-prio
+- td-def
+- td-def-grid
+- td-def-wide
+- td-points
+- td-title-line
+- textarea
+- time
+- timeline
+- tl-item
+- upload-box
+- v
+- warn
+
+## 源码
+
+function renderTaskDetail() {
+  const t = TASK_MAP[state.taskId];
+  if (!t || !inScopeTask(t)) return renderForbidden();
+  const ownerName = PEOPLE[t.ownerId]?.name || '待分配';
+  const routeReviewer = reviewerFor(t);
+  const reviewed = latestEvidence(t);
+  const own = t.ownerId === user().id;
+  const d = daysLeft(t);
+  const isW4 = t.cat === 'W4' || !t.points;
+  const project = projectForTask(t);
+  const latest = reviewed;
+  const progress = taskCompletionValue(t);
+  const dodDoneCount = (t.dodDone || []).filter(Boolean).length;
+  const canCheckDod = canCheckTaskDod(t);
+  const dodCheckHint = canCheckDod ? '勾选或取消，状态会自动保存' : ['pending', 'accepted', 'closed'].includes(t.status) ? '任务已提交或已验收，完成标准锁定' : '仅任务负责人可在进行中勾选';
+  const editable = canEditTask(t);
+  const activeRequested = ['header', 'info', 'description', 'dod'].includes(state.taskEditModule) ? state.taskEditModule : null;
+  const activeEdit = activeRequested === 'dod' ? (canEditTaskDod(t) ? 'dod' : null) : (editable ? activeRequested : null);
+  if (state.taskEditModule === 'dod') {
+    if (!canEditTaskDod(t)) state.taskEditModule = null;
+  } else if (!editable) {
+    state.taskEditModule = null;
+  }
+  const editButton = (module, label) => editable && activeEdit !== module ? `<button class="task-inline-edit" data-act="task-inline-edit" data-module="${module}" aria-label="${esc(label)}">${icon('sliders')}编辑</button>` : '';
+  const dodEditButton = canEditTaskDod(t) && activeEdit !== 'dod' ? `<button class="task-inline-edit" data-act="task-inline-edit" data-module="dod" aria-label="编辑完成标准">${icon('sliders')}编辑</button>` : '';
+  const dodReadonlyBadge = !canEditTaskDod(t)
+    ? `<span class="badge neutral dod-readonly-badge" title="${t.ownerId !== user().id ? '完成标准仅任务负责人可在进行中编辑' : '任务提交验收后完成标准锁定'}">${icon('lock')}${t.ownerId !== user().id ? '非负责人 · 只读' : '已锁定'}</span>`
+    : '';
+  const pendingCycleAppeal = APPEALS.find((a) => a.taskId === t.id && a.type === '周期调整申请' && ['pending', 'review'].includes(a.status));
+  const canRequestCycle = own && !isBoss() && ['todo', 'active', 'blocked'].includes(t.status);
+  const cycleRequestButton = canRequestCycle && activeEdit !== 'info' ? `<button class="btn btn-secondary btn-sm" data-act="cycle-adjust-request" data-task="${t.id}" ${pendingCycleAppeal ? 'disabled' : ''} aria-label="申请调整开发周期">${icon('message')}${pendingCycleAppeal ? '周期调整审批中' : '申请调整周期'}</button>` : '';
+  const infoPanel = `<div class="panel" data-od-id="task-info-panel">
+  <div class="panel-head"><div><div class="panel-title">任务信息</div><div class="panel-sub">项目、优先级、工作分类、负责人与开发周期</div></div><div class="settings-inline-actions">${cycleRequestButton}${editButton('info', '编辑任务信息')}</div></div>
+  <div class="panel-body" style="padding-top:10px">
+    ${activeEdit === 'info' ? renderTaskInfoEditor(t) : `<div class="td-def-grid">
+      <div class="td-def"><div class="k">所属项目</div><div class="v">${project ? `<button class="link-btn" data-act="project-open" data-project="${project.id}" style="min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(t.project)}</button>` : esc(t.project || '不属于项目')}</div></div>
+      <div class="td-def"><div class="k">优先级</div><div class="v"><span class="task-prio ${normalizePriority(t.priority).toLowerCase()}">${priorityLabel(t.priority)}</span></div></div>
+      <div class="td-def"><div class="k">工作分类</div><div class="v">${esc(taskWorkTypeDisplay(t))}</div></div>
+      <div class="td-def"><div class="k">负责人</div><div class="v">${t.ownerId ? avatarFor(ownerName, 'sm') : ''}${esc(ownerName)} ${t.ownerId === user().id ? '<span class="badge accent" style="margin-left:2px">你</span>' : !t.ownerId ? '<span class="badge warn" style="margin-left:2px">待分配</span>' : ''}</div></div>
+      <div class="td-def td-def-wide" style="grid-column:span 2"><div class="k">开发周期</div><div class="v">${shortDate(t.start)} – ${shortDate(t.due)} <span class="mono">${t.days ?? 1} 人天</span>${pendingCycleAppeal ? ' <span class="badge warn">周期调整审批中</span>' : !canAdjustTaskCycle(t) ? ` <span class="badge neutral">${icon('lock')}已锁定</span>` : ''}${t.status === 'accepted' ? ' <span class="badge success">已完成</span>' : isOverdue(t) ? ` <span class="badge danger">已逾期 ${Math.abs(d)} 天</span>` : d === 0 ? ' <span class="badge warn">今天到期</span>' : ` <span class="mono">剩 ${d} 天</span>`}</div></div>
+    </div>`}
+  </div>
+</div>`;
+  return `<button class="back-link" data-act="back-task" data-task="${t.id}">${icon('arrow-left')}返回${taskBackLabel(t)}</button>
+    <div class="detail-title-row" data-od-id="page-task-detail">
+      <div class="detail-title-block">
+        <div class="eyebrow"><span class="dot"></span>${esc(t.id)}</div>
+        <div class="td-title-line">${activeEdit === 'header' ? `<div class="task-inline-title-wrap"><label class="task-inline-label" for="tiTitle">任务标题</label><input class="input task-inline-title" id="tiTitle" value="${esc(t.title)}" maxlength="80" aria-label="任务标题"></div>` : `<div class="detail-title">${esc(t.title)}</div>${editButton('header', '编辑任务标题')}`}<span class="td-points">${isW4 ? '不计分' : `计划 ${t.points} 分`}</span></div>
+        ${activeEdit === 'header' ? `<div class="task-inline-form"><div class="task-inline-form-row"><span class="settings-muted">标题在此修改；优先级与分类请在「任务信息」中调整。</span><div class="task-inline-actions"><button class="btn btn-secondary btn-sm" data-act="task-inline-cancel" data-module="header">取消</button><button class="btn btn-primary btn-sm" data-act="task-inline-save" data-module="header">保存</button></div></div><div class="task-inline-error" id="taskInlineError" role="alert"></div></div>` : ''}
+        <div class="detail-chips">${rowStatus(t)}${isOverdue(t) ? `<span class="chip chip-danger">逾期 ${Math.abs(d)} 天</span>` : ''}${isCrossMonthTask(t) ? '<span class="chip chip-warn">跨月任务</span>' : ''}</div>
+      </div>
+      <div class="detail-actions">${taskHeaderActions(t)}</div>
+    </div>
+    ${t.risk ? `<div class="risk-strip ${t.risk.type === 'blocked' ? 'danger' : ''}">${icon('alert')}<div><b>${isOverdue(t) ? `已逾期 ${Math.abs(d)} 天` : t.risk.type === 'blocked' ? '任务阻塞' : '进度风险'}</b> · ${esc(t.risk.text)}</div><div class="right">${own && t.status === 'active' ? `<button class="btn btn-ghost btn-sm" data-act="progress-open" data-task="${t.id}">更新进度</button>` : '<span>需跟进</span>'}</div></div>` : ''}
+    <div class="detail-grid task-detail-grid">
+      <div class="stack">
+        ${t.relatedTicket && TICKET_MAP[t.relatedTicket] ? supportSourcePanel(TICKET_MAP[t.relatedTicket]) : ''}
+        ${infoPanel}
+        <div class="panel" data-od-id="task-objective-panel">
+          <div class="panel-head"><div><div class="panel-title">任务目标</div><div class="panel-sub">背景、边界与交付对象</div></div><div class="settings-inline-actions">${editButton('description', '编辑任务目标')}</div></div>
+          <div class="panel-body" style="padding-top:10px">
+            ${activeEdit === 'description' ? `<div class="task-inline-description"><label class="task-inline-label" for="tiSummary">任务目标（任务描述）</label><textarea class="textarea" id="tiSummary" placeholder="说明任务背景、边界和交付对象">${esc(t.summary || '')}</textarea><div class="task-inline-error" id="taskInlineError" role="alert"></div><div class="task-inline-actions"><button class="btn btn-secondary btn-sm" data-act="task-inline-cancel" data-module="description">取消</button><button class="btn btn-primary btn-sm" data-act="task-inline-save" data-module="description">保存</button></div></div>` : `<div class="prose"><p>${esc(t.summary)}</p></div>`}
+          </div>
+        </div>
+        <div class="panel" data-od-id="task-dod-panel">
+          <div class="panel-head"><div><div class="panel-title">完成标准</div><div class="panel-sub">DoD 验收标准${t.dodTemplateName ? ` · ${esc(t.dodTemplateName)}` : ''}</div></div><div class="settings-inline-actions"><span class="badge ${dodDoneCount === t.dod.length ? 'success' : 'warn'}" id="taskDodCount">${dodDoneCount}/${t.dod.length} 已确认</span>${dodEditButton}${dodReadonlyBadge}</div></div>
+          <div class="panel-body" style="padding-top:10px">
+            ${activeEdit === 'dod' ? renderDodEditor(t) : `<div class="dod" data-od-id="task-dod-list">${t.dod.map((d, i) => `<label class="dod-item ${t.dodDone?.[i] ? 'done' : ''}${canCheckDod ? ' editable' : ''}" title="${esc(dodCheckHint)}"><input type="checkbox" class="task-dod-check" data-dod-index="${i}" ${t.dodDone?.[i] ? 'checked' : ''} ${canCheckDod ? '' : 'disabled'}> <span>${esc(d)}</span></label>`).join('')}</div>`}
+          </div>
+        </div>
+        ${taskCompletionPanel(t)}
+        ${taskSettlementPanel(t, ownerName)}
+        <div class="panel" data-od-id="task-timeline-panel">
+          <div class="panel-head"><div><div class="panel-title">任务记录 <span class="panel-count">${t.timeline.length}</span></div><div class="panel-sub">按时间倒序 · 只追加，不覆盖</div></div><span class="badge neutral">${icon('lock')}审计留痕</span></div>
+          <div class="panel-body" style="padding-top:12px"><div class="timeline">
+            ${sortedTaskTimeline(t).map((x) => `<div class="tl-item ${x.hot ? 'hot' : ''}"><b>${esc(x.title)}</b><span class="time">${esc(x.time)}</span>${x.detail ? `<div>${esc(x.detail)}</div>` : ''}</div>`).join('')}
+          </div></div>
+        </div>
+        <details class="advanced-panel">
+          <summary>变更、关联与审计 ${icon('chevron-down')}</summary>
+          <div class="adv-body">
+            创建于 ${shortDate(t.start)} · 来源 ${esc(t.source)} · 项目 ${esc(t.project)}<br>
+            验收路由：${esc(routeReviewer)} · ${own ? '自任务已排除，不可自审' : '按角色数据范围可见'}<br>
+            ${t.relatedTicket ? `关联支持单：${esc(t.relatedTicket)} · ` : ''}所有进度、证据、验收与调分操作均写入审计日志。
+          </div>
+        </details>
+      </div>
+      <div class="stack">
+        ${taskAcceptancePanel(t)}
+        ${taskScorePanel(t)}
+        ${taskAppealPanel(t)}
+        <div class="privacy-note">${icon('lock')} 个人分数仅本人可见；团队看板不展示个人分数，不生成个人排名。${latest ? ` 本任务最近提交：${esc(latest.time)}。` : ''}</div>
+      </div>
+    </div>`;
+}
+
+
+function renderDodEditor(t) {
+  const templates = dodTemplatesForTask(t);
+  const currentId = templates.some((d) => d.id === t.dodTemplateId) ? t.dodTemplateId : '';
+  return `<div class="task-inline-form dod-inline-form">
+    <div class="field-block"><label for="dodTemplate">DoD 模板</label><select class="select" id="dodTemplate"><option value="">自定义</option>${templates.map((d) => `<option value="${esc(d.id)}" ${d.id === currentId ? 'selected' : ''}>${esc(d.name)} · ${esc(d.appliesTo)}</option>`).join('')}</select><div class="help">选择模板会替换下方验收标准；保存只影响当前任务。</div></div>
+    <div class="field-block"><label for="dodText">验收标准 <span class="req">*</span></label><textarea class="textarea dod-inline-textarea" id="dodText" placeholder="每行一条验收标准">${esc((t.dod || []).join('\n'))}</textarea><div class="help">每行一条；至少保留 1 条，重复项会自动去重。</div></div>
+    <div class="task-inline-actions"><button class="btn btn-secondary btn-sm" data-act="task-inline-cancel" data-module="dod">取消</button><button class="btn btn-primary btn-sm" data-act="task-inline-save" data-module="dod">保存</button></div>
+    <div class="task-inline-error" id="taskInlineError" role="alert"></div>
+  </div>`;
+}
+
+
+function renderDeliveryEditorBlocks(t, draft, progress) {
+  const count = Array.from(draft.text || '').length;
+  const draftStatus = draft.savedAt ? '草稿已保存' : (draft.text || draft.link || draft.files.length ? '已载入上次交付' : '尚未保存');
+  const dodItems = Array.isArray(t.dod) ? t.dod : [];
+  const dodDone = Array.isArray(t.dodDone) ? t.dodDone : [];
+  const dodConfirmBlock = dodItems.length
+    ? `<div class="settle-block settle-edit-block"><div class="settle-block-head"><span class="settle-block-title">${icon('shield')}提交前确认</span><span class="settle-block-sub">对应上方 DoD · 全部确认后提交</span></div><div class="check-list" style="margin-top:8px">${dodItems.map((d, i) => `<label class="check-row"><input type="checkbox" class="delivery-check" data-dod-index="${i}" ${dodDone[i] ? 'checked' : ''}> <span>${esc(d)}</span></label>`).join('')}</div><div class="settle-edit-help">${icon('info')}勾选会同步到上方「完成标准」；提交前需逐项确认。</div></div>`
+    : `<div class="settle-block settle-edit-block"><div class="settle-block-head"><span class="settle-block-title">${icon('shield')}提交前确认</span><span class="settle-block-sub">提交验收前需确认</span></div><div class="settle-edit-help" style="margin-top:8px">${icon('info')}当前任务未设置完成标准，可直接提交验收。</div></div>`;
+  return `<div class="settle-blocks">
+    <div class="settle-block settle-edit-block">
+      <div class="settle-block-head"><span class="settle-block-title">${icon('file')}交付说明</span><span class="settle-block-sub ${draft.savedAt ? 'settle-edit-draft' : ''}" id="deliveryDraftStatus">${draftStatus}</span></div>
+      <textarea class="textarea settle-edit-textarea" id="deliveryText" placeholder="说明做了什么、如何验证、有哪些已知限制…">${esc(draft.text || '')}</textarea>
+      <div class="char-count"><span>保存草稿不进入验收</span><span id="deliveryCount">已填写 ${count} 字</span></div>
+    </div>
+    <div class="settle-block settle-edit-block">
+      <div class="settle-block-head"><span class="settle-block-title">${icon('link')}证据链接</span><span class="settle-block-sub">可选</span></div>
+      <input class="input settle-edit-input" id="deliveryLink" value="${esc(draft.link || '')}" placeholder="https://…" spellcheck="false" aria-label="证据链接">
+      <div class="settle-edit-help">选填；支持合并请求、文档或工单链接，填写时以 http(s) 开头。</div>
+    </div>
+    <div class="settle-block settle-edit-block">
+      <div class="settle-block-head"><span class="settle-block-title">${icon('paperclip')}附件上传</span><span class="settle-block-sub">${draft.files.length} 个</span></div>
+      <label class="upload-box" for="deliveryFiles" id="deliveryUploadBox">${icon('paperclip')}点击或拖入截图、报告或日志<input type="file" id="deliveryFiles" multiple></label>
+      <div id="deliveryFileList">${draft.files.map((name) => deliveryFileRow(name, draft.fileSizes[name] || '—')).join('')}</div>
+      <div class="settle-edit-help">原型只记录文件名与大小的演示信息，不写入真实文件。</div>
+    </div>
+    ${progress >= 100 ? dodConfirmBlock : ''}
+    <div class="settle-edit-error" id="deliveryError" role="alert"></div>
+  </div>`;
+}
+
+
+function renderTaskInfoEditor(t) {
+  const typeCode = (Array.isArray(t.workTypes) && t.workTypes[0]) || t.cat;
+  let cycleStartHalf = Number.isFinite(t.calStartHalf) ? t.calStartHalf : dayIndex(t.start) * 2;
+  let cycleEndHalf = Number.isFinite(t.calEndHalf) ? t.calEndHalf : dayIndex(t.due) * 2 + 1;
+  if (cycleEndHalf < cycleStartHalf) { const tmp = cycleStartHalf; cycleStartHalf = cycleEndHalf; cycleEndHalf = tmp; }
+  const cycleCross = ganttIsoAt(Math.floor(cycleStartHalf / 2)).slice(0, 7) !== ganttIsoAt(Math.floor(cycleEndHalf / 2)).slice(0, 7);
+  const cycleText = `${newTaskCycleLabel(cycleStartHalf, cycleEndHalf)} · ${formatNewTaskDays(newTaskCycleLength(cycleStartHalf, cycleEndHalf))} 天${cycleCross ? ' · 跨月' : ''}`;
+  const canEditCycle = canAdjustTaskCycle(t);
+  const ownTask = t.ownerId === user().id;
+  const pendingCycleAppeal = APPEALS.find((a) => a.taskId === t.id && a.type === '周期调整申请' && ['pending', 'review'].includes(a.status));
+  const baseList = [...BASE_CATEGORIES].sort((a, b) => a.order - b.order);
+  const typeList = WORK_TYPES.filter((x) => x.status === 'active' && x.baseCat === t.cat).sort((a, b) => a.order - b.order);
+  const currentType = workTypeByCode(typeCode);
+  if (currentType && currentType.baseCat === t.cat && !typeList.some((x) => x.code === currentType.code)) typeList.unshift(currentType);
+  const projects = projectOptionsForTask();
+  const currentProject = projectForTask(t);
+  const currentProjectValue = currentProject && projects.some((p) => p.id === currentProject.id)
+    ? currentProject.id
+    : (t.project && t.project !== '不属于项目' ? '__current__' : 'none');
+  const owners = projectOwnerOptions().slice();
+  if (t.ownerId && !owners.some((m) => m.id === t.ownerId) && PEOPLE[t.ownerId]) owners.push(PEOPLE[t.ownerId]);
+  const currentUserInfo = PEOPLE[user().id];
+  if (currentUserInfo && !owners.some((m) => m.id === user().id) && ['lead', 'manager', 'boss'].includes(state.role)) {
+    owners.push({ id: user().id, name: currentUserInfo.name, role: currentUserInfo.role, load: null });
+  }
+  const ownerOptionsHtml = owners.map((m) => {
+    const teamMember = memberById(m.id);
+    const meta = teamMember ? `${memberGroupName(m.id)}${m.load != null ? ` · 负荷 ${m.load}%` : ''}` : (m.role || '当前负责人');
+    return `<option value="${m.id}" ${m.id === t.ownerId ? 'selected' : ''}>${esc(m.name)} · ${esc(meta)}</option>`;
+  }).join('');
+  return `<div class="task-inline-panel task-inline-info-panel">
+    <div class="task-inline-head"><b>${icon('sliders')}编辑任务信息</b><span class="settings-muted">与新建任务字段一致 · 保存后写入任务记录</span></div>
+    <div class="task-inline-info">
+      <div class="field-block"><label for="tiProject">所属项目</label><select class="select" id="tiProject"><option value="none" ${currentProjectValue === 'none' ? 'selected' : ''}>不属于项目</option>${projects.map((p) => `<option value="${p.id}" ${currentProjectValue === p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.code)}</option>`).join('')}${currentProjectValue === '__current__' ? `<option value="__current__" selected>${esc(t.project)}（当前值）</option>` : ''}</select></div>
+      <div class="field-block"><label for="tiPriority">优先级</label><select class="select" id="tiPriority">${TASK_PRIORITY_OPTIONS.map((p) => `<option value="${p.value}" ${normalizePriority(t.priority) === p.value ? 'selected' : ''}>${p.label}</option>`).join('')}</select></div>
+      <div class="field-block"><label for="tiBaseCat">基础类型</label><select class="select" id="tiBaseCat">${baseList.map((c) => `<option value="${c.code}" ${c.code === t.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="field-block"><label for="tiWorkType">二级工作分类</label><select class="select" id="tiWorkType">${typeList.length ? typeList.map((x) => `<option value="${x.code}" ${x.code === typeCode ? 'selected' : ''}>${esc(x.name)}${x.status !== 'active' ? ' · 已停用' : ''}</option>`).join('') : '<option value="">暂无可用工作分类</option>'}</select></div>
+      <div class="field-block" style="grid-column:1/-1"><label for="tiOwner">负责人</label><select class="select" id="tiOwner">${t.ownerId ? '' : '<option value="">请选择负责人</option>'}${ownerOptionsHtml}</select></div>
+      <div class="field-block" style="grid-column:1/-1">
+        <label for="tiCycleBtn">开发周期 <span class="req">*</span></label>
+        ${canEditCycle ? `<button type="button" class="cycle-trigger" id="tiCycleBtn" aria-haspopup="dialog" aria-label="开发周期，当前 ${cycleText}，点击修改">${icon('calendar')}<span id="tiCycleText">${cycleText}</span>${icon('chevron-down')}</button>` : `<div class="cycle-locked">${icon('lock')}<span>${cycleText}</span><span class="badge ${pendingCycleAppeal ? 'warn' : 'neutral'}">${pendingCycleAppeal ? '审批中' : '创建后锁定'}</span></div>`}
+        <input type="hidden" id="tiStartHalf" value="${cycleStartHalf}">
+        <input type="hidden" id="tiEndHalf" value="${cycleEndHalf}">
+        <div class="help">${canEditCycle ? '最小粒度 0.5 天；跨月任务按 ${crossPrePercent()}/${100 - crossPrePercent()} 预分。' : ownTask ? '开发周期创建后不能自行调整；如需变更，请提交周期调整申请，由上级复核。' : '开发周期创建后锁定；由任务负责人提交周期调整申请，经上级复核后调整。'}</div>
+        ${!canEditCycle && ownTask ? `<button type="button" class="btn btn-secondary btn-sm cycle-request-btn" data-act="cycle-adjust-request" data-task="${t.id}" ${pendingCycleAppeal ? 'disabled' : ''}>${icon('message')}${pendingCycleAppeal ? '周期调整审批中' : '申请调整周期'}</button>` : ''}
+      </div>
+      <div class="task-inline-error" id="taskInlineError" role="alert"></div>
+      <div class="task-inline-note">${icon('info')}调整工作分类会按新类型更新计划分；规模与完成标准按创建时快照保留。${canEditCycle ? '周期按 0.5 天粒度选择。' : '开发周期已锁定，变更需提交周期调整申请。'}</div>
+      <div class="task-inline-actions"><button class="btn btn-secondary btn-sm" data-act="task-inline-cancel" data-module="info">取消</button><button class="btn btn-primary btn-sm" data-act="task-inline-save" data-module="info">保存</button></div>
+    </div>
+  </div>`;
+}
+

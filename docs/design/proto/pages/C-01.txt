@@ -1,0 +1,89 @@
+# C-01 原型片段（只读参考）
+
+## 函数清单
+
+- renderSidebar
+
+## class 名清单
+
+- ${cls}
+- ${collapsed
+- ${hasActive
+- ${it.hot
+- ${on
+- ''}
+- 'active'
+- 'collapsed'
+- 'has-active'
+- 'hot'
+- :
+- ?
+- demo-tag
+- mini-ticks
+- month-mini
+- month-mini-big
+- month-mini-meta
+- month-mini-top
+- nav-badge
+- nav-group
+- nav-group-items
+- nav-group-toggle
+- nav-item
+- nav-label
+- phase
+
+## 源码
+
+function renderSidebar() {
+  const nav = $('#nav');
+  if (!nav) return;
+  const active = activeNavKey();
+  const groups = navForRole();
+  const itemCount = groups.reduce((n, g) => n + g.items.length, 0);
+  const sidebar = $('#sidebar');
+  if (sidebar) sidebar.classList.toggle('nav-long', itemCount > 18);
+  const prevScroll = nav.scrollTop;
+  nav.innerHTML = groups.map((group) => {
+    const collapsed = !!state.navCollapsed[group.label];
+    const hasActive = group.items.some((it) => it.key === active);
+    return `<div class="nav-group ${collapsed ? 'collapsed' : ''} ${hasActive ? 'has-active' : ''}">
+      <button class="nav-label nav-group-toggle" data-act="nav-group-toggle" data-group="${esc(group.label)}" aria-expanded="${!collapsed}">
+        <span>${esc(group.label)}</span>${icon('chevron-down')}
+      </button>
+      <div class="nav-group-items">
+        ${group.items.map((it) => {
+          const on = active === it.key;
+          const act = it.action || 'nav';
+          return `<button class="nav-item ${on ? 'active' : ''}" data-act="${act}" data-key="${esc(it.key)}" ${it.action === 'notifications' ? 'data-keep-menu' : ''} ${on ? 'aria-current="page"' : ''} data-od-id="nav-${esc(it.key).replace(':', '-')}">
+            ${icon(it.icon)}<span>${esc(it.label)}</span>
+            ${it.badge ? `<span class="nav-badge ${it.hot ? 'hot' : ''}">${it.badge}</span>` : ''}
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
+  nav.scrollTop = prevScroll;
+  const hint = $('#navScrollHint');
+  const updateHint = () => {
+    if (!hint) return;
+    const more = nav.scrollHeight - nav.clientHeight > 4;
+    const atEnd = nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 6;
+    hint.classList.toggle('hidden', !more || atEnd);
+  };
+  nav.onscroll = updateHint;
+  requestAnimationFrame(updateHint);
+  const ticks = Array.from({ length: 30 }, (_, i) => {
+    const d = i + 1;
+    const cls = d === MONTH_INFO.day ? 'today' : (d % 5 === 0 ? 'week' : '');
+    return `<i class="${cls}"></i>`;
+  }).join('');
+  $('#sidebarFoot').innerHTML = `
+    <div class="month-mini">
+      <div class="month-mini-top"><span>考核月</span><span class="phase">执行中</span></div>
+      <div class="month-mini-big"><b>11</b><span>月 · 2026</span></div>
+      <div class="mini-ticks" aria-hidden="true">${ticks}</div>
+      <div class="month-mini-meta"><span>第 ${MONTH_INFO.day} / 30 天</span><span>距结算 18 天</span></div>
+    </div>
+    <div class="demo-tag">演示数据 · 全部页面</div>`;
+}
+

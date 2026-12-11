@@ -1,0 +1,228 @@
+# P-05 原型片段（只读参考）
+
+## 函数清单
+
+- renderNewTask
+
+## class 名清单
+
+- ack
+- back-link
+- btn
+- btn-primary
+- btn-secondary
+- char-count
+- chip
+- chip-warn
+- cycle-trigger
+- dot
+- field-block
+- form-page-grid
+- help
+- hidden
+- input
+- input-icon
+- meter-labels
+- nt-action-bar
+- nt-action-buttons
+- nt-action-summary
+- nt-auto-label
+- nt-auto-sep
+- nt-auto-summary
+- nt-card
+- nt-card-head
+- nt-card-sub
+- nt-card-title
+- nt-col-12
+- nt-col-4
+- nt-col-6
+- nt-col-8
+- nt-cross
+- nt-cycle-line
+- nt-dod-count
+- nt-dod-editor
+- nt-dod-field
+- nt-dod-hint
+- nt-dod-row
+- nt-dod-sub
+- nt-ev-span-2
+- nt-evidence
+- nt-evidence-ack
+- nt-evidence-grid
+- nt-evidence-head
+- nt-fields
+- nt-goal-field
+- nt-main
+- nt-page
+- nt-preview-label
+- nt-preview-list
+- nt-preview-note
+- nt-preview-title
+- nt-progress-head
+- nt-progress-hint
+- nt-progress-value
+- nt-rail
+- nt-write-note
+- range
+- req
+- select
+- textarea
+- upload-box
+
+## 源码
+
+function renderNewTask() {
+  if (!userCan('new-task')) return renderForbidden();
+  const projects = projectOptionsForTask();
+  const owners = projectOwnerOptions();
+  const noProject = state.newTaskProject === 'none' || projects.length === 0;
+  const selectedProject = noProject ? null : (projects.find((p) => p.id === state.newTaskProject) || projects[0]);
+  const activeTypes = WORK_TYPES.filter((t) => t.status === 'active').sort((a, b) => a.order - b.order);
+  const baseList = [...BASE_CATEGORIES].sort((a, b) => a.order - b.order);
+  const activeCat = ['task-center', 'team-plan'].includes(state.newTaskOrigin) ? state.tcCat : state.newTaskOrigin === 'mywork' ? state.catFilter : 'all';
+  const defaultType = activeTypes.find((t) => t.code === activeCat) || activeTypes.find((t) => t.baseCat === activeCat) || activeTypes[0] || WORK_TYPES[0];
+  const defaultBase = defaultType?.baseCat || baseList[0]?.code || 'A';
+  const defaultTypeOptions = activeTypes.filter((t) => t.baseCat === defaultBase);
+  const defaultCat = defaultType?.code || defaultTypeOptions[0]?.code || '';
+  const dodTemplates = newTaskDodTemplatesFor(defaultType);
+  const defaultDodTpl = defaultNewTaskDodTemplate(defaultType);
+  const defaultDod = defaultDodTpl ? defaultDodTpl.acceptance.join('\n') : '完成约定交付物\n自测或验证记录齐全\n相关文档与说明已更新';
+  const defaultDodCount = defaultDod.split('\n').filter(Boolean).length;
+  if (!Number.isFinite(state.newTaskStartHalf) || !Number.isFinite(state.newTaskEndHalf)) {
+    const cycle = newTaskDefaultCycle(defaultType);
+    state.newTaskStartHalf = cycle.start;
+    state.newTaskEndHalf = cycle.end;
+  }
+  const defaultCycleLabel = `${newTaskCycleLabel(state.newTaskStartHalf, state.newTaskEndHalf)} · ${formatNewTaskDays(newTaskCycleLength(state.newTaskStartHalf, state.newTaskEndHalf))} 天`;
+  const backLabel = state.newTaskOrigin === 'workbench' ? '返回工作台' : state.newTaskOrigin === 'mywork' ? '返回我的计划与任务' : ['task-center', 'team-plan'].includes(state.newTaskOrigin) ? (isLead() ? '返回组内计划与任务' : '返回计划与任务') : '返回项目列表';
+  return `<button class="back-link" data-act="new-task-cancel">${icon('arrow-left')}${backLabel}</button>
+  ${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 新建任务 · 创建后写入计划变更`, title: '新建任务', titleExtra: roleTag(),
+    sub: isEngineer() ? '任务会创建给你自己；进度 100% 时填写交付证据，保存后自动提交验收。' : '任务可选择项目或「不属于项目」；进度 100% 时填写交付证据，保存后自动提交验收。',
+    odId: 'page-new-task'
+  })}
+  <div class="form-page-grid nt-page">
+    <div class="nt-main">
+      <section class="nt-card">
+        <div class="nt-card-head">
+          <div>
+            <div class="nt-card-title">${icon('target')}任务信息</div>
+            <div class="nt-card-sub">定义任务、归属与工作分类；计划分和默认周期由分类自动带出。</div>
+          </div>
+        </div>
+        <div class="nt-fields">
+          <div class="field-block nt-col-12"><label for="ntTitle">任务标题 <span class="req">*</span></label><input class="input" id="ntTitle" placeholder="例如：多租户审计日志接入" maxlength="60"></div>
+          <div class="field-block nt-col-8"><label for="ntProject">所属项目</label><select class="select" id="ntProject"><option value="none" ${noProject ? 'selected' : ''}>不属于项目</option>${projects.map((p) => `<option value="${p.id}" ${selectedProject?.id === p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.code)}</option>`).join('')}</select><div class="help">内容、支持等任务可选择「不属于项目」。</div></div>
+          <div class="field-block nt-col-4"><label for="ntPriority">优先级</label><select class="select" id="ntPriority">${TASK_PRIORITY_OPTIONS.map((p) => `<option value="${p.value}">${p.label}</option>`).join('')}</select></div>
+          <div class="field-block nt-col-6"><label for="ntBaseCat">基础类型 <span class="req">*</span></label><select class="select" id="ntBaseCat">${baseList.map((c) => `<option value="${c.code}" ${c.code === defaultBase ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+          <div class="field-block nt-col-6"><label for="ntWorkType">二级工作分类 <span class="req">*</span></label><select class="select" id="ntWorkType">${defaultTypeOptions.length ? defaultTypeOptions.map((t) => `<option value="${t.code}" ${t.code === defaultCat ? 'selected' : ''}>${esc(t.name)}</option>`).join('') : '<option value="">暂无可用工作分类</option>'}</select></div>
+          <div class="field-block nt-col-12 nt-goal-field"><label for="ntSummary">任务目标（任务描述） <span class="req">*</span></label><textarea class="textarea" id="ntSummary" placeholder="说明要解决的问题、交付边界与完成标准…"></textarea></div>
+        </div>
+        <input type="hidden" id="ntCat" value="${defaultCat}">
+        <div class="nt-auto-summary" id="ntWorkTypeSummary">
+          <span class="nt-auto-label">${icon('spark')}自动带出</span>
+          <span>计划分 <b id="ntTypePoints">${defaultType ? `${defaultType.fixedPoints} 分` : '—'}</b></span>
+          <i class="nt-auto-sep" aria-hidden="true"></i>
+          <span>默认周期 <b id="ntTypeDays">${defaultType ? `${formatNewTaskDays(defaultType.defaultDays)} 天` : '—'}</b></span>
+          <i class="nt-auto-sep" aria-hidden="true"></i>
+          <span>验收方式 <b id="ntTypeMethod">${esc(workTypeMethod(defaultType))}</b></span>
+        </div>
+      </section>
+      <section class="nt-card">
+        <div class="nt-card-head">
+          <div>
+            <div class="nt-card-title">${icon('check-square')}验收标准</div>
+            <div class="nt-card-sub">维护本任务的验收标准（DoD），每行一条。</div>
+          </div>
+        </div>
+        <div class="nt-dod-row">
+          <div class="nt-dod-field">
+            <label for="ntDodTemplate">DoD 模板</label>
+            <select class="select" id="ntDodTemplate"><option value="">自定义 / 不套用模板</option>${dodTemplates.map((d) => `<option value="${d.id}" ${d.id === defaultDodTpl?.id ? 'selected' : ''}>${esc(d.name)}${d.default ? ' · 默认' : ''}</option>`).join('')}</select>
+          </div>
+          <div class="nt-dod-hint">${icon('info')}选择模板后自动填入下方验收标准，可继续修改。</div>
+        </div>
+        <div class="field-block nt-dod-editor">
+          <label for="ntDod">验收标准 DoD <span class="req">*</span><span class="nt-dod-sub">每行一条</span><span class="nt-dod-count" id="ntDodCount">${defaultDodCount} 条</span></label>
+          <textarea class="textarea" id="ntDod" placeholder="完成约定的交付物\n自测或验证记录齐全\n相关文档与说明已更新">${esc(defaultDod)}</textarea>
+          <div class="help" id="ntDodHelp">${defaultDodTpl ? `已套用「${esc(defaultDodTpl.name)}」；可继续修改验收标准。` : '选择模板会自动填入验收标准；也可自定义编辑。'}</div>
+        </div>
+      </section>
+      <section class="nt-card">
+        <div class="nt-progress-head">
+          <div>
+            <div class="nt-card-title">${icon('chart')}任务进度</div>
+            <div class="nt-card-sub">进度 100% 表示补录已完成任务，保存后自动提交验收。</div>
+          </div>
+          <b class="nt-progress-value" id="ntProgressValue">0%</b>
+        </div>
+        <input class="range" type="range" min="0" max="100" step="5" value="0" id="ntProgress">
+        <div class="meter-labels"><span>0%</span><span>50%</span><span>100%</span></div>
+        <div class="nt-progress-hint" id="ntProgressHint">尚未开始 · 保存后进入待开始</div>
+        <div class="nt-evidence" id="ntEvidenceBlock" hidden>
+          <div class="nt-evidence-head">${icon('paperclip')}补录交付证据<span>进度 100% · 保存后自动提交验收</span></div>
+          <div class="nt-evidence-grid">
+            <div class="field-block nt-ev-span-2">
+              <label for="ntDeliveryNote">交付说明 <span class="req">*</span></label>
+              <textarea class="textarea" id="ntDeliveryNote" style="min-height:104px" placeholder="说明做了什么、如何验证、有哪些已知限制…"></textarea>
+              <div class="char-count"><span>讲清交付物与验证方式</span><span id="ntDeliveryCount">已填写 0 字</span></div>
+            </div>
+            <div class="field-block">
+              <label for="ntEvidenceLink">证据链接</label>
+              <div class="input-icon">${icon('link')}<input class="input" id="ntEvidenceLink" placeholder="https://…" spellcheck="false"></div>
+              <div class="help">选填；支持合并请求、文档或工单链接，填写时以 http(s) 开头。</div>
+            </div>
+            <div class="field-block">
+              <label>附件 <span style="color:var(--faint);font-weight:400">可选 · 单个 ≤20MB</span></label>
+              <label class="upload-box" for="ntFiles">${icon('paperclip')}点击添加截图、报告或日志<input type="file" id="ntFiles" multiple></label>
+              <div id="ntFileList"></div>
+            </div>
+          </div>
+          <div class="ack nt-evidence-ack">${icon('info')} 保存后会立即提交验收申请，任务进入待验收；验收驳回会退回进行中。</div>
+        </div>
+      </section>
+      <div class="nt-action-bar">
+        <div class="nt-action-summary">
+          <span>计划分 <b id="ntBarPoints">${defaultType?.fixedPoints ?? 0}</b></span>
+          <i class="nt-auto-sep" aria-hidden="true"></i>
+          <span>周期 <b id="ntBarDays">${formatNewTaskDays(newTaskCycleLength(state.newTaskStartHalf, state.newTaskEndHalf))} 天</b></span>
+          <i class="nt-auto-sep" aria-hidden="true"></i>
+          <span>进度 <b id="ntBarProgress">0%</b></span>
+        </div>
+        <div class="nt-action-buttons"><button class="btn btn-secondary" data-act="new-task-cancel">取消</button><button class="btn btn-primary" data-act="new-task-submit" data-od-id="btn-create-task">${icon('check')}创建任务</button></div>
+      </div>
+    </div>
+    <aside class="nt-rail">
+      <section class="nt-card">
+        <div class="nt-card-head">
+          <div>
+            <div class="nt-card-title">${icon('users')}责任人与周期</div>
+            <div class="nt-card-sub">指定责任人，并按 0.5 天粒度设置开发周期。</div>
+          </div>
+        </div>
+        <div class="field-block"><label for="ntOwner">责任人 <span class="req">*</span></label><select class="select" id="ntOwner">${isEngineer() ? '' : '<option value="">请选择成员</option>'}${owners.map((m) => `<option value="${m.id}" ${isEngineer() && m.id === user().id ? 'selected' : ''}>${esc(m.name)} · ${esc(memberGroupName(m.id))} · 负荷 ${m.load}%</option>`).join('')}</select><div class="help">${isEngineer() ? '仅可选择本人。' : '可选择当前数据范围内的团队成员。'}</div></div>
+        <div class="field-block"><label for="ntCycleBtn">开发周期 <span class="req">*</span></label><button type="button" class="cycle-trigger" id="ntCycleBtn" aria-haspopup="dialog" aria-label="开发周期，当前 ${defaultCycleLabel}，点击修改">${icon('calendar')}<span id="ntCycleText">${defaultCycleLabel}</span>${icon('chevron-down')}</button></div>
+        <div class="nt-cycle-line"><span>周期长度 <b id="ntCycleLength">${formatNewTaskDays(newTaskCycleLength(state.newTaskStartHalf, state.newTaskEndHalf))} 天</b></span><span id="ntCycleBaseHint">可手动调整 · 0.5 天/格</span></div>
+        <div class="nt-cross hidden" id="ntCycleCrossRow">${icon('calendar')}<span class="chip chip-warn">跨月</span><span>按 ${crossPrePercent()}% 预分，验收后补 ${100 - crossPrePercent()}% 尾款</span></div>
+      </section>
+      <section class="nt-card" data-od-id="new-task-preview">
+        <div class="nt-preview-label">任务预览</div>
+        <div class="nt-preview-title"><span id="ntPreviewTitle">未命名任务</span><span class="chip chip-warn hidden" id="ntPreviewCross">跨月</span></div>
+        <div class="nt-preview-list">
+          <div><span>项目</span><b id="ntPreviewProject">—</b></div>
+          <div><span>工作分类 / 计划分</span><b id="ntPreviewCat">${esc(CAT_LABEL[defaultType?.baseCat] || '')} · ${esc(defaultType?.name || '未选择')} · ${defaultType?.fixedPoints ?? 0} 分</b></div>
+          <div><span>优先级</span><b id="ntPreviewPriority">普通</b></div>
+          <div><span>验收方式</span><b id="ntPreviewMethod">${esc(workTypeMethod(defaultType))}</b></div>
+          <div><span>进度</span><b id="ntPreviewProgress">0%</b></div>
+          <div><span>提交方式</span><b id="ntPreviewSubmit">创建任务</b></div>
+        </div>
+        <div class="nt-preview-note" id="ntPreviewBoundary">${icon('info')}<span>创建任务不会自动计分；只有验收通过后才进入本月确认。</span></div>
+        <div class="nt-write-note">
+          <span>${icon('file')}创建后写入计划变更与审计日志</span>
+          <span>${icon('bell')}提交验收时通知验收人</span>
+        </div>
+      </section>
+    </aside>
+  </div>`;
+}
+

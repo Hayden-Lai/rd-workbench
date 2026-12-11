@@ -1,0 +1,150 @@
+# P-12 原型片段（只读参考）
+
+## 函数清单
+
+- renderSupport
+
+## class 名清单
+
+- ${display.cls}
+- ${t.status
+- ${tab
+- ''}
+- 'all'
+- 'calm'
+- 'closed'
+- 'on'
+- :
+- ===
+- ?
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- clickable
+- data
+- dot
+- filter-search
+- n
+- owner
+- page-tab
+- page-tabs
+- panel
+- sla-badge
+- status
+- support-active-line
+- support-all-tab
+- support-chevron
+- support-empty
+- support-filter-actions
+- support-filter-field
+- support-filter-grid
+- support-filter-panel
+- support-filter-toggle
+- support-last
+- support-result-count
+- support-row-tail
+- support-tabbar
+- support-table
+- support-table-wrap
+- support-toolbar
+- t.key
+- table-empty
+- table-empty-actions
+- table-wrap
+- task-cell
+- tc-meta
+- tc-title
+
+## 源码
+
+function renderSupport() {
+  if (!supportCanAny()) return renderForbidden();
+  const sales = isSales();
+  const tabs = supportTabs();
+  let tab = state.supportTab || (sales ? 'mine' : 'pool');
+  if (!tabs.some((t) => t.key === tab)) tab = tabs[0].key;
+  state.supportTab = tab;
+  const baseList = supportListForTab(tab);
+  const kindList = state.supportKindFilter === 'all' ? baseList : baseList.filter((t) => (t.supportKind || 'customer') === state.supportKindFilter);
+  const query = state.supportQuery.trim().toLowerCase();
+  const list = kindList.filter((t) => {
+    const businessOk = state.supportBusinessFilter === 'all' || ticketBusinessStatus(t).label === state.supportBusinessFilter;
+    const priorityOk = state.supportPriorityFilter === 'all' || (state.supportPriorityFilter === 'urgent' ? isUrgentTicket(t) : !isUrgentTicket(t));
+    const suggestOk = state.supportSuggestFilter === 'all' || (state.supportSuggestFilter === 'yes' ? !!t.suggestedEngineerId : !t.suggestedEngineerId);
+    const days = ticketReplyDays(t);
+    const deadlineOk = state.supportDeadlineFilter === 'all'
+      || (state.supportDeadlineFilter === 'overdue' && days != null && days < 0)
+      || (state.supportDeadlineFilter === 'today' && days === 0)
+      || (state.supportDeadlineFilter === '3d' && days != null && days >= 0 && days <= 3);
+    const knowledgeOk = state.supportKnowledgeFilter === 'all' || (state.supportKnowledgeFilter === 'need' ? !!t.faqWiki && t.faqWiki !== 'no' : !t.faqWiki || t.faqWiki === 'no');
+    const searchOk = !query || `${t.id} ${t.title} ${t.customer} ${t.submittedBy || ''} ${t.ownerId ? (PEOPLE[t.ownerId]?.name || '') : ''} ${t.suggestedEngineerId ? (PEOPLE[t.suggestedEngineerId]?.name || '') : ''}`.toLowerCase().includes(query);
+    return businessOk && priorityOk && suggestOk && deadlineOk && knowledgeOk && searchOk;
+  });
+  const activeFilterCount = [
+    state.supportKindFilter,
+    state.supportBusinessFilter,
+    state.supportPriorityFilter,
+    state.supportSuggestFilter,
+    state.supportDeadlineFilter,
+    state.supportKnowledgeFilter
+  ].filter((v) => v !== 'all').length + (query ? 1 : 0);
+  const canCreateTicket = userCan('support-create');
+  const primaryTabs = tabs.filter((t) => !t.secondary);
+  const allTab = tabs.find((t) => t.secondary);
+  const filterOpen = !!state.supportFiltersOpen;
+  const kindOptions = sales
+    ? [['all', '全部类型'], ['customer', '客户支持']]
+    : [['all', '全部类型'], ['customer', '客户支持'], ['internal', '内部支持']];
+  const businessOptions = [['all', '全部状态'], ['待评估', '待评估'], ['开发中', '开发中'], ['已完成', '已完成'], ['暂不考虑', '暂不考虑']];
+  const priorityOptions = [['all', '全部优先级'], ['urgent', '紧急'], ['normal', '普通']];
+  const suggestOptions = [['all', '全部'], ['yes', '已指定'], ['no', '未指定']];
+  const deadlineOptions = [['all', '全部时限'], ['overdue', '已超时'], ['today', '今日到期'], ['3d', '3 天内']];
+  const knowledgeOptions = [['all', '全部'], ['need', '待补 FAQ/Wiki'], ['none', '无需补充']];
+  const selectOptions = (items, current) => items.map(([value, label]) => `<option value="${value}" ${current === value ? 'selected' : ''}>${label}</option>`).join('');
+  const rows = list.map((t) => {
+    const display = !sales && t.levelPending ? TICKET_STATUS.level : ticketBusinessStatus(t);
+    return `<tr class="clickable" data-act="ticket-open" data-ticket="${t.id}" tabindex="0" data-od-id="ticket-row-${t.id}">
+      <td><div class="task-cell"><div class="tc-title">${esc(t.title)}</div><div class="tc-meta">${esc(t.id)} · ${esc(t.customer)} · ${esc(t.submittedAt)}${!sales ? ` · ${t.supportKind === 'internal' ? '内部支持' : '客户支持'}` : ''}</div></div></td>
+      <td>${ticketLevelHtml(t)}</td>
+      <td><span class="status ${display.cls}">${display.label}</span></td>
+      <td>${t.ownerId ? `<span class="owner">${avatarFor(PEOPLE[t.ownerId]?.name, 'sm')}${esc(PEOPLE[t.ownerId]?.name)}</span>` : t.suggestedEngineerId ? `<span style="color:var(--muted)">建议 ${esc(PEOPLE[t.suggestedEngineerId]?.name || '—')}</span>` : '<span style="color:var(--muted)">待领取</span>'}</td>
+      <td class="support-last"><div class="support-row-tail"><span class="sla-badge ${t.status === 'closed' ? 'calm' : ''}">${esc(sales ? salesSla(t) : t.sla)}</span><span class="support-chevron">${icon('arrow-right')}</span></div></td>
+    </tr>`;
+  }).join('');
+  const emptyBlock = `<div class="support-empty table-empty">${icon(activeFilterCount ? 'search' : 'check')}<div>${activeFilterCount ? '没有符合筛选条件的支持单' : tab === 'mine' ? '你参与的支持单为空' : '这里暂时没有支持单'}</div>${activeFilterCount ? '<div style="font-size:10px;margin-top:4px;color:var(--muted)">可以减少筛选条件，或清除后查看全部。</div>' : ''}<div class="table-empty-actions">${activeFilterCount ? `<button class="btn btn-secondary btn-sm" data-act="support-filter-reset">清除筛选</button>` : ''}${canCreateTicket ? `<button class="btn btn-primary btn-sm" data-act="support-create">${icon('plus')}新建支持单</button>` : ''}</div></div>`;
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${sales ? '客户支持 · 我的提交' : ROLE_SCOPES[state.role] + ' · 支持'}`,
+    title: '支持中心', titleExtra: roleTag(),
+    sub: sales ? '查看你提交的支持单与研发处理进度；内部备注、积分与验收信息不会显示。' : '客户与内部支持统一处理；按状态、处理人和响应时限跟进。',
+    odId: 'page-support',
+    actions: canCreateTicket ? `<button class="btn btn-primary" data-act="support-create" data-od-id="${sales ? 'btn-support-create' : 'btn-support-create-rnd'}">${icon('plus')}${sales ? '提交支持单' : '新建支持单'}</button>` : ''
+  })}
+  <div class="support-tabbar">
+    <div class="page-tabs">${primaryTabs.map((t) => `<button class="page-tab ${tab === t.key ? 'on' : ''}" data-act="support-tab" data-tab="${t.key}">${esc(t.label)} <span class="n">${t.count}</span></button>`).join('')}</div>
+    ${allTab ? `<button class="support-all-tab ${tab === 'all' ? 'on' : ''}" data-act="support-tab" data-tab="all">全部支持 <span class="n">${allTab.count}</span></button>` : ''}
+  </div>
+  <div class="panel" data-od-id="support-list">
+    <div class="support-toolbar">
+      <div class="filter-search">${icon('search')}<input id="supportSearch" value="${esc(state.supportQuery)}" placeholder="搜索支持单、客户或编号…" aria-label="搜索支持单"></div>
+      <button class="btn btn-secondary btn-sm support-filter-toggle" data-act="support-filter-toggle" aria-expanded="${filterOpen}" aria-controls="supportFilterPanel">${icon('filter')}筛选${activeFilterCount ? `<span class="n">${activeFilterCount}</span>` : ''}</button>
+      <span class="support-result-count">${list.length} 张</span>
+    </div>
+    <div class="support-filter-panel" id="supportFilterPanel" ${filterOpen ? '' : 'hidden'}>
+      <div class="support-filter-grid">
+        ${sales ? '' : `<div class="support-filter-field"><label for="supportKindFilter">支持类型</label><select id="supportKindFilter">${selectOptions(kindOptions, state.supportKindFilter)}</select></div>`}
+        <div class="support-filter-field"><label for="supportBusinessFilter">业务状态</label><select id="supportBusinessFilter">${selectOptions(businessOptions, state.supportBusinessFilter)}</select></div>
+        <div class="support-filter-field"><label for="supportPriorityFilter">优先级</label><select id="supportPriorityFilter">${selectOptions(priorityOptions, state.supportPriorityFilter)}</select></div>
+        ${sales ? '' : `<div class="support-filter-field"><label for="supportSuggestFilter">建议工程师</label><select id="supportSuggestFilter">${selectOptions(suggestOptions, state.supportSuggestFilter)}</select></div>`}
+        <div class="support-filter-field"><label for="supportDeadlineFilter">回复时限</label><select id="supportDeadlineFilter">${selectOptions(deadlineOptions, state.supportDeadlineFilter)}</select></div>
+        ${sales ? '' : `<div class="support-filter-field"><label for="supportKnowledgeFilter">知识补充</label><select id="supportKnowledgeFilter">${selectOptions(knowledgeOptions, state.supportKnowledgeFilter)}</select></div>`}
+      </div>
+      <div class="support-filter-actions"><button class="btn btn-secondary btn-sm" data-act="support-filter-reset">重置</button><button class="btn btn-primary btn-sm" data-act="support-filter-toggle">完成</button></div>
+    </div>
+    ${activeFilterCount ? `<div class="support-active-line">${icon('filter')}<span>已启用 ${activeFilterCount} 个筛选条件</span><button data-act="support-filter-reset">清除</button></div>` : ''}
+    ${list.length ? `<div class="table-wrap support-table-wrap">
+      <table class="data support-table"><thead><tr><th style="width:38%">支持单</th><th>档位</th><th>状态</th><th>处理人</th><th class="support-last">响应时限</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>` : emptyBlock}
+  </div>`;
+}
+

@@ -1,0 +1,72 @@
+# P-25 原型片段（只读参考）
+
+## 函数清单
+
+- renderOverview
+
+## class 名清单
+
+- accent
+- badge
+- btn
+- btn-secondary
+- chart-legend
+- chart-note
+- chart-wrap
+- dash
+- dot
+- neutral
+- overview-grid
+- panel
+- panel-body
+- panel-head
+- panel-sub
+- panel-title
+- sl-item
+- stack
+- stack-bar
+- stack-legend
+- top
+
+## 源码
+
+function renderOverview() {
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>全公司 · 2026 年 11 月 · 经营`,
+    title: '经营总览', titleExtra: roleTag(),
+    sub: '团队结构、趋势、验收与风险；仅展示团队汇总，不提供个人排名',
+    odId: 'page-overview',
+    actions: `<button class="btn btn-secondary" data-act="export-overview" data-od-id="btn-export-overview">${icon('download')}导出月报</button>`
+  })}
+  ${monthStrip()}
+  ${overviewKpis()}
+  <div class="overview-grid">
+    <div class="stack">
+      <div class="panel" data-od-id="overview-trend">
+        <div class="panel-head"><div><div class="panel-title">积分池趋势</div><div class="panel-sub">近 6 个月 · 11 月为滚动预计</div></div><span class="badge accent">${icon('chart')}较上月 +7.4%</span></div>
+        <div class="chart-wrap">${trendChart()}
+          <div class="chart-legend"><span><i></i>已发布结算</span><span><i class="dash"></i>滚动预计</span><span style="color:var(--faint)">单位：分</span></div>
+        </div>
+      </div>
+      <div class="panel" data-od-id="overview-structure">
+        <div class="panel-head"><div><div class="panel-title">团队积分结构</div><div class="panel-sub">预计积分池 1,284 分 · A 占比 61%</div></div><span class="badge neutral">仅团队合计</span></div>
+        <div class="panel-body" style="padding-top:9px">
+          <div class="stack-bar" style="height:16px">
+            ${OVERVIEW.structure.map((i) => `<i style="width:${i.value / 1284 * 100}%;background:var(--cat-${i.cat.toLowerCase()})"></i>`).join('')}
+          </div>
+          <div class="stack-legend">
+            ${OVERVIEW.structure.map((i) => `<div class="sl-item"><div class="top"><i style="background:var(--cat-${i.cat.toLowerCase()})"></i>${i.cat} ${i.label}</div><b>${i.value} 分</b></div>`).join('')}
+          </div>
+          <div class="chart-note">A 占比 61%，高于 50% 结构下限；C 长文档仍有人均缺口。数据为团队汇总，不提供个人结构排序。</div>
+        </div>
+      </div>
+      ${rulePanel()}
+    </div>
+    <div class="stack">
+      ${attentionPanel()}
+      ${settlementPanel()}
+      ${capacityOverviewPanel()}
+    </div>
+  </div>`;
+}
+

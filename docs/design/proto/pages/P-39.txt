@@ -1,0 +1,304 @@
+# P-39 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsAI
+- renderAIProvidersTab
+- renderAIProviderCard
+- renderAIProviderEmpty
+- renderAIModelRouting
+- renderAISecurity
+- renderAIPromptsTab
+- renderAIRuntimeTab
+
+## class 名清单
+
+- ${activeTemplateCount
+- ${ai.enabled
+- ${dirty
+- ${isDefault
+- ${model
+- ${modelCount
+- ${modelReady
+- ${providerCount
+- ${rule?.enabled
+- ${t.id
+- ${tab
+- &&
+- ''
+- ''}
+- 'bad'}
+- 'edit'
+- 'is-default'
+- 'ok'
+- 'on'
+- 'settings-pill
+- 'settings-pill'}
+- 'single'}
+- 'success'
+- 'success'}
+- 'warn'
+- 'warn'}
+- :
+- ===
+- ?
+- accent
+- ai-b-title
+- ais-empty-model
+- ais-model-main
+- ais-model-row
+- ais-model-tags
+- ais-prompt-card
+- ais-prompt-layout
+- ais-prompt-tab
+- ais-prompt-tabs
+- ais-provider-actions
+- ais-provider-body
+- ais-provider-card
+- ais-provider-empty
+- ais-provider-grid
+- ais-provider-head
+- ais-provider-kv
+- ais-provider-main
+- ais-provider-mark
+- ais-provider-meta
+- ais-provider-models
+- ais-provider-name
+- ais-provider-status
+- ais-subtab
+- ais-subtabs
+- ais-summary
+- ais-summary-item
+- ais-template-card
+- ais-template-grid
+- at-foot
+- at-top
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- check-row
+- field-block
+- help
+- info
+- input
+- k
+- key
+- modelReady
+- n
+- ok
+- row-action
+- saf-control
+- saf-main
+- sc-main
+- sc-sub
+- sc-title
+- select
+- settings-ai-boundary
+- settings-ai-field
+- settings-ai-grid
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-check
+- settings-check-list
+- settings-empty
+- settings-grid-2
+- settings-inline-actions
+- settings-muted
+- settings-pill
+- settings-section
+- stack
+- success
+- success'
+- template.id
+- v
+- warn
+- warn'}
+
+## 源码
+
+function renderSettingsAI() {
+  const tab = ['providers', 'prompts', 'runtime'].includes(state.settingsAITab) ? state.settingsAITab : 'providers';
+  const model = aiDefaultModel();
+  const providerCount = SETTINGS_AI_PROVIDERS.length;
+  const modelCount = aiAllModels().filter((m) => m.providerEnabled && m.enabled).length;
+  const activeTemplateCount = SETTINGS_AI_TEMPLATES.filter((t) => aiTemplateActiveVersion(t) && aiTemplateRuleEnabled(t)).length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({
+      kicker: '流程与自动化 · BOSS ONLY',
+      title: 'AI 设置中心',
+      sub: '统一管理 AI 服务商、模型与提示词模板；服务商与密钥只对 BOSS 可见。AI 只建议，不自动验收、不计分。',
+      actions: `<button class="btn btn-secondary btn-sm" data-settings-act="ai-guide">${icon('help')}接入说明</button><button class="btn btn-primary btn-sm" data-settings-act="ai-test">${icon('spark')}试运行</button>`
+    })}
+    <div class="ais-summary">
+      <div class="ais-summary-item ${providerCount ? '' : 'warn'}"><span>服务商</span><b>${providerCount}<small>/ 2</small></b></div>
+      <div class="ais-summary-item ${modelCount ? 'ok' : 'warn'}"><span>可用模型</span><b>${modelCount}<small>个</small></b></div>
+      <div class="ais-summary-item ${model ? '' : 'warn'}"><span>默认模型</span><b style="font-family:var(--font-sans);font-size:13px">${esc(model ? `${model.label || model.id}` : '未配置')}</b></div>
+      <div class="ais-summary-item ${activeTemplateCount ? '' : 'warn'}"><span>生效模板</span><b>${activeTemplateCount}<small>/ ${SETTINGS_AI_TEMPLATES.length}</small></b></div>
+    </div>
+    <div class="ais-subtabs" role="tablist">
+      ${[['providers', '模型接入', `${modelCount} 个模型`], ['prompts', '提示词模板', `${SETTINGS_AI_TEMPLATES.length} 个`], ['runtime', '运行策略', '']].map(([key, label, count]) => `<button class="ais-subtab ${tab === key ? 'on' : ''}" data-settings-act="ai-tab" data-tab="${key}" role="tab" aria-selected="${tab === key}">${label}${count ? ` <span class="n">${count}</span>` : ''}</button>`).join('')}
+    </div>
+    ${tab === 'providers' ? renderAIProvidersTab() : tab === 'prompts' ? renderAIPromptsTab() : renderAIRuntimeTab()}
+  </div>`;
+}
+
+
+function renderAIProvidersTab() {
+  const cards = SETTINGS_AI_PROVIDERS.map(renderAIProviderCard).join('');
+  const empty = SETTINGS_AI_PROVIDERS.length < 2 ? renderAIProviderEmpty() : '';
+  return `<div class="settings-callout info">${icon('link')}<span><b>模型接入：</b>使用 OpenAI 兼容接口。默认预置 DeepSeek 的 Base URL 与当前模型，服务商名称、模型 ID 和密钥均可修改；最多接入两个服务商。</span></div>
+    <div class="ais-provider-grid">${cards}${empty}</div>
+    <div class="settings-grid-2" style="margin-top:13px">
+      ${renderAIModelRouting()}
+      ${renderAISecurity()}
+    </div>`;
+}
+
+
+function renderAIProviderCard(provider) {
+  const isDefault = (provider.models || []).some((m) => aiModelKey(provider.id, m.id) === SETTINGS_AI.defaultModelKey);
+  const status = provider.enabled ? aiProviderStatus(provider.status) : `<span class="settings-pill">已停用</span>`;
+  return `<div class="ais-provider-card ${isDefault ? 'is-default' : ''}" data-od-id="ai-provider-${esc(provider.id)}">
+    <div class="ais-provider-head">
+      <div class="ais-provider-mark">${esc((provider.name || 'AI').slice(0, 1).toUpperCase())}</div>
+      <div class="ais-provider-main">
+        <div class="ais-provider-name">${esc(provider.name || '未命名服务商')}${provider.preset === 'deepseek' ? settingsPill('DeepSeek 预设', 'accent', 'spark') : ''}</div>
+        <div class="ais-provider-meta">${esc(provider.protocol || 'OpenAI 兼容')} · ${provider.models.length} 个模型 · ${provider.enabled ? '已启用' : '已停用'}</div>
+      </div>
+      <div class="ais-provider-status">${status}<span>${esc(provider.lastTested || '—')}</span></div>
+    </div>
+    <div class="ais-provider-body">
+      <div class="ais-provider-kv"><span class="k">Base URL</span><span class="v">${esc(provider.baseUrl || '—')}</span></div>
+      <div class="ais-provider-kv"><span class="k">API KEY</span><span class="v">${provider.keyConfigured ? `${esc(provider.keyMask || '已保存')} · 已配置` : '未配置'}</span></div>
+      <div class="ais-provider-models">
+        ${provider.models.length ? provider.models.map((m) => {
+          const isModelDefault = aiModelKey(provider.id, m.id) === SETTINGS_AI.defaultModelKey;
+          return `<div class="ais-model-row"><div class="ais-model-main"><b>${esc(m.label || m.id)}</b><code>${esc(m.id)}</code><div class="ais-model-tags">${esc(m.capability || '通用')}${m.context ? ` · ${esc(m.context)}` : ''}</div></div>${isModelDefault ? settingsPill('默认', 'accent', 'check') : ''}${m.enabled ? '' : settingsPill('停用', '')}</div>`;
+        }).join('') : '<div class="ais-empty-model">还没有模型，请在编辑配置中添加</div>'}
+      </div>
+    </div>
+    <div class="ais-provider-actions">
+      <button class="btn btn-secondary btn-sm" data-settings-act="ai-provider-edit" data-provider="${esc(provider.id)}">${icon('sliders')}编辑配置</button>
+      <button class="btn btn-secondary btn-sm" data-settings-act="ai-provider-test" data-provider="${esc(provider.id)}">${icon('link')}测试连接</button>
+      <span class="settings-muted" style="margin-left:auto">${provider.latency ? `演示延迟 ${provider.latency} ms` : '演示环境不会发起真实请求'}</span>
+    </div>
+  </div>`;
+}
+
+
+function renderAIProviderEmpty() {
+  return `<div class="ais-provider-empty">
+    <div class="ais-provider-mark" style="background:var(--surface-2);color:var(--muted)">${icon('plus')}</div>
+    <b>接入第二个服务商</b>
+    <span>支持任意 OpenAI 兼容服务商；填写 Base URL、API KEY 与多个模型后即可用于建议。</span>
+    <button class="btn btn-secondary btn-sm" data-settings-act="ai-provider-add">${icon('plus')}开始配置</button>
+  </div>`;
+}
+
+
+function renderAIModelRouting() {
+  const models = aiAllModels();
+  const overrides = SETTINGS_AI_TEMPLATES.filter((t) => (aiTemplateActiveVersion(t)?.modelKey || '')).length;
+  const options = models.map((m) => `<option value="${esc(m.key)}" ${m.key === SETTINGS_AI.defaultModelKey ? 'selected' : ''} ${(!m.providerEnabled || !m.enabled) ? 'disabled' : ''}>${esc(aiModelLabel(m, true))}${(!m.providerEnabled || !m.enabled) ? '（不可用）' : ''}</option>`).join('');
+  return `<div class="settings-card-v2">
+    <div class="settings-card-head"><div><div class="sc-title">${icon('target')}模型路由</div><div class="sc-sub">默认模型用于未单独指定模型的提示词模板；单个模板可以覆盖。</div></div><span class="settings-pill">${models.length} 个模型</span></div>
+    <div class="settings-card-body">
+      ${models.length ? `<div class="field-block"><label for="aiDefaultModel">默认模型</label><select class="select" id="aiDefaultModel">${options}</select><div class="help">当前：${esc(aiDefaultModelLabel())} · ${overrides} 个模板覆盖默认模型</div></div>` : `<div class="settings-empty">${icon('target')}<div>还没有可用模型，请先配置一个服务商</div></div>`}
+    </div>
+    <div class="settings-card-foot"><span>${icon('lock')}变更写入审计 · 不改变历史建议</span><button class="btn btn-primary btn-sm" data-settings-act="ai-default-save" ${models.length ? '' : 'disabled'}>保存默认模型</button></div>
+  </div>`;
+}
+
+
+function renderAISecurity() {
+  return `<div class="settings-card-v2">
+    <div class="settings-card-head"><div><div class="sc-title">${icon('shield')}接入安全与边界</div><div class="sc-sub">密钥、外部接口与建议权限统一收口。</div></div><span class="settings-pill success">仅 BOSS</span></div>
+    <div class="settings-card-body"><div class="settings-check-list">
+      <div class="settings-check ok">${icon('lock')}<div class="sc-main"><b>API KEY 只显示末四位</b><span>替换密钥时不会回显明文；本原型不保存真实密钥。</span></div></div>
+      <div class="settings-check ok">${icon('link')}<div class="sc-main"><b>OpenAI 兼容接入</b><span>请求路径由后端代理拼接，避免浏览器暴露 KEY。</span></div></div>
+      <div class="settings-check warn">${icon('alert')}<div class="sc-main"><b>演示环境不发起真实请求</b><span>连接测试只校验配置完整性；真实联调需要后端与密钥托管。</span></div></div>
+      <div class="settings-check ok">${icon('spark')}<div class="sc-main"><b>建议不参与验收与计分</b><span>所有服务商、模型与模板变更都写入审计。</span></div></div>
+    </div></div>
+  </div>`;
+}
+
+
+
+function renderAIPromptsTab() {
+  const template = aiSelectedTemplate();
+  if (!template) return `<div class="settings-empty">${icon('file')}<div>还没有提示词模板</div></div>`;
+  const active = aiTemplateActiveVersion(template);
+  const draft = aiTemplateDraft(template);
+  const tab = ['edit', 'preview', 'versions'].includes(state.settingsAITemplateTab) ? state.settingsAITemplateTab : 'edit';
+  const dirty = aiTemplateDirty(template);
+  return `<div class="ais-template-grid">${SETTINGS_AI_TEMPLATES.map((t) => {
+    const version = aiTemplateActiveVersion(t);
+    const rule = SETTINGS_SUGGESTIONS.find((s) => s.id === t.ruleId);
+    const model = version?.modelKey ? aiModelByKey(version.modelKey) : aiDefaultModel();
+    return `<button class="ais-template-card ${t.id === template.id ? 'on' : ''}" data-settings-act="ai-template-select" data-template="${esc(t.id)}" aria-pressed="${t.id === template.id}">
+      <div class="at-top"><span class="settings-pill accent">${esc(t.ruleId)}</span><span class="settings-pill ${rule?.enabled ? 'success' : ''}">${rule?.enabled ? '规则启用' : '规则停用'}</span></div>
+      <b>${esc(t.name)}</b><span>${esc(t.purpose)}</span>
+      <div class="at-foot"><span class="settings-pill">${esc(version?.version || '—')} · 生效</span><span class="settings-pill">${esc(aiModelLabel(model))}</span></div>
+    </button>`;
+  }).join('')}</div>
+  <div class="ais-prompt-layout ${tab === 'edit' ? '' : 'single'}">
+    <div class="settings-card-v2 ais-prompt-card">
+      <div class="settings-card-head"><div><div class="sc-title">${icon('file')}${esc(template.name)}</div><div class="sc-sub">关联建议规则 ${esc(template.ruleId)} · ${esc(template.purpose)}</div></div><div class="settings-inline-actions"><span class="settings-pill accent">${esc(active?.version || '—')} · 生效</span><span id="aiTemplateDirty" class="settings-pill ${dirty ? 'warn' : 'success'}">${dirty ? '有未保存变更' : '与生效版本一致'}</span></div></div>
+      <div class="ais-prompt-tabs" role="tablist">
+        ${[['edit', '编辑'], ['preview', '预览'], ['versions', '版本记录']].map(([key, label]) => `<button class="ais-prompt-tab ${tab === key ? 'on' : ''}" data-settings-act="ai-template-tab" data-tab="${key}" role="tab" aria-selected="${tab === key}">${label}${key === 'versions' ? ` <span class="n">${template.versions.length}</span>` : ''}</button>`).join('')}
+      </div>
+      ${tab === 'edit' ? renderAIEditView(template, draft, active, dirty) : tab === 'preview' ? renderAIPreviewView(template, draft, active) : renderAIVersionsView(template)}
+    </div>
+    ${tab === 'edit' ? renderAIFieldPalette() : ''}
+  </div>`;
+}
+
+
+function renderAIRuntimeTab() {
+  const ai = SETTINGS_AI;
+  const modelReady = aiDefaultModelAvailable();
+  const activeTemplates = SETTINGS_AI_TEMPLATES.filter((t) => aiTemplateActiveVersion(t) && aiTemplateRuleEnabled(t)).length;
+  return `<div class="settings-ai-grid">
+    <div class="stack" style="gap:0">
+      <div class="settings-card-v2">
+        <div class="settings-card-head"><div><div class="sc-title">${icon('target')}模型与运行</div><div class="sc-sub">默认模型来自模型接入；每日在指定时间生成建议，置信度低于阈值的候选不展示。</div></div><span class="${ai.enabled ? 'settings-pill success' : 'settings-pill'}">${ai.enabled ? '运行中' : '已停用'}</span></div>
+        <div class="settings-card-body">
+          <div class="settings-ai-field"><div class="saf-main"><b>启用建议引擎</b><span>关闭后不生成新建议，已生成建议仍可查看。</span></div><div class="saf-control"><label class="check-row" style="padding:0"><input type="checkbox" id="aiEnabled" ${ai.enabled ? 'checked' : ''}> 启用</label></div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>默认模型</b><span>未单独指定模型的提示词模板会使用它。</span></div><div class="saf-control" style="width:280px;justify-content:flex-end;flex-wrap:wrap"><span class="settings-pill ${modelReady ? 'success' : 'warn'}">${esc(aiDefaultModelLabel())}</span><button class="row-action" data-settings-act="ai-tab" data-tab="providers">管理模型</button></div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>置信度阈值</b><span>低于阈值的候选不展示；只影响建议，不影响验收。</span></div><div class="saf-control"><input class="input" id="aiConfidence" type="number" min="0" max="100" step="1" value="${ai.confidence}"><span class="settings-muted">%</span></div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>每日运行时间</b><span>生成建议的固定时点；节假日可以顺延。</span></div><div class="saf-control"><input class="input" id="aiDailyTime" type="time" value="${esc(ai.dailyTime)}"></div></div>
+        </div>
+        <div class="settings-card-foot"><span>${icon('lock')}${modelReady ? '模型已就绪' : '请先在模型接入中配置默认模型'} · ${activeTemplates} 个模板生效</span><button class="btn btn-primary btn-sm" data-settings-act="ai-save">${icon('check')}保存运行策略</button></div>
+      </div>
+      <div class="settings-card-v2" style="margin-top:12px">
+        <div class="settings-card-head"><div><div class="sc-title">${icon('lock')}隐私与降级</div><div class="sc-sub">脱敏、保留、降级与审计边界。</div></div></div>
+        <div class="settings-card-body">
+          <div class="settings-ai-field"><div class="saf-main"><b>数据脱敏</b><span>建议输入不包含客户实名、个人分数明细与敏感沟通笔记。</span></div><div class="saf-control"><label class="check-row" style="padding:0"><input type="checkbox" id="aiMasking" ${ai.masking ? 'checked' : ''}> 强制脱敏</label></div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>建议保留</b><span>超过保留期的建议自动清理，不影响审计。</span></div><div class="saf-control"><select class="select" id="aiRetention">${['7 天', '30 天', '90 天'].map((r) => `<option ${ai.retention === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>降级策略</b><span>模型不可用时的行为；不得影响主流程。</span></div><div class="saf-control"><select class="select" id="aiDegradation">${['关闭建议', '仅保留提醒', '只读模式'].map((d) => `<option ${ai.degradation === d ? 'selected' : ''}>${d}</option>`).join('')}</select></div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>审计日志</b><span>AI 建议、采纳、忽略、试运行与配置变更全部留痕；不可关闭。</span></div><div class="saf-control">${settingsPill('强制开启', 'success', 'lock')}</div></div>
+          <div class="settings-ai-field"><div class="saf-main"><b>可见范围</b><span>仅 BOSS 可配置；成员只看到与自己相关的建议。</span></div><div class="saf-control">${settingsPill('仅 BOSS', 'accent', 'shield')}</div></div>
+        </div>
+        <div class="settings-card-foot"><span>${icon('lock')}配置不改变验收与计分</span><span>${ai.ownerOnly ? '仅 BOSS' : ''}</span></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="settings-card-v2">
+        <div class="settings-card-head"><div><div class="sc-title">${icon('spark')}运行状态</div><div class="sc-sub">接入、模型与提示词的就绪情况。</div></div><span class="${ai.enabled && modelReady ? 'settings-pill success' : 'settings-pill warn'}">${ai.enabled && modelReady ? '可试运行' : '待就绪'}</span></div>
+        <div class="settings-card-body"><div class="settings-check-list">
+          <div class="settings-check ${modelReady ? 'ok' : 'bad'}">${icon('target')}<div class="sc-main"><b>默认模型</b><span>${esc(aiDefaultModelLabel())}</span></div></div>
+          <div class="settings-check ${modelReady ? 'ok' : 'warn'}">${icon('layers')}<div class="sc-main"><b>模型接入</b><span>${SETTINGS_AI_PROVIDERS.length} 个服务商 · ${aiAllModels().filter((m) => m.providerEnabled && m.enabled).length} 个可用模型</span></div></div>
+          <div class="settings-check ok">${icon('file')}<div class="sc-main"><b>提示词模板</b><span>${activeTemplates} / ${SETTINGS_AI_TEMPLATES.length} 个启用规则</span></div></div>
+          <div class="settings-check ok">${icon('clock')}<div class="sc-main"><b>上次运行</b><span>${esc(ai.lastRun)}</span></div></div>
+          <div class="settings-check ok">${icon('lock')}<div class="sc-main"><b>脱敏与审计</b><span>${ai.masking ? '强制脱敏' : '未脱敏'} · 审计强制开启</span></div></div>
+        </div><button class="btn btn-secondary btn-sm" style="margin-top:10px;width:100%" data-settings-act="ai-test">${icon('spark')}试运行并预览</button></div>
+      </div>
+      <div class="settings-ai-boundary"><div class="ai-b-title">${icon('shield')}AI 使用边界</div><ul><li>只生成建议，不自动采纳、不自动验收、不自动计分。</li><li>个人分数明细、敏感沟通记录与客户实名进入脱敏流程。</li><li>模型、提示词、置信度、频率变更需原因与二次确认。</li><li>所有试运行与配置变更写入审计，可回溯。</li></ul><div class="settings-callout" style="margin-top:9px">${icon('info')}<span>原型环境仅展示配置与演示试运行，不调用真实模型接口。</span></div></div>
+    </div>
+  </div>`;
+}
+

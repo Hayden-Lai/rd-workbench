@@ -1,0 +1,48 @@
+# P-33 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsDod
+
+## class 名清单
+
+- accent
+- avatar
+- btn
+- btn-primary
+- btn-sm
+- data
+- muted
+- panel-link
+- row-action
+- row-actions
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- table-wrap
+- warn
+
+## 源码
+
+function renderSettingsDod() {
+  const list = [...DOD_TEMPLATES].sort((a, b) => a.appliesTo.localeCompare(b.appliesTo));
+  const defaults = list.filter((d) => d.default && d.status === 'active').length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '任务与计分 · 验收标准', title: 'DoD 模板', sub: '按工作类型维护交付物、验收标准、证据要求与跨月检查点。模板变更只影响新任务，历史任务保留快照。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="dod-new">${icon('plus')}新增模板</button>` })}
+    <div class="settings-callout warn">${icon('file')}<span><b>删除规则：</b>系统模板或被任务引用的模板只能停用；自定义且未被引用的模板可删除。<b>A / C 初始化默认模板</b>建议至少各保留一个启用模板。</span></div>
+    <div class="settings-card-v2"><div class="settings-toolbar"><span class="settings-pill accent">${icon('check-square')}${defaults} 个启用默认模板</span><span class="settings-muted">工作类型绑定的默认模板同步到新建任务的 DoD 默认值。</span><span class="spacer"></span><button class="panel-link" data-settings-act="section" data-section="init">初始化模板 ${icon('arrow-right')}</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:940px"><thead><tr><th>模板</th><th>适用类型</th><th>交付 / 验收</th><th>证据要求</th><th>默认 / 属性</th><th>状态</th><th>引用</th><th>更新</th><th style="width:180px">操作</th></tr></thead><tbody>
+      ${list.map((d) => `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--surface-2);color:var(--fg-2)">${esc(d.code.replace('DOD-', ''))}</span><span class="su-main"><b>${esc(d.name)}</b><span>${esc(d.code)} · ${esc(settingsShort(d.note, 34))}</span></span></div></td><td>${settingsPill(d.appliesTo, 'accent')}<div class="settings-faint">${esc(workTypeByCode(d.appliesTo)?.name || '未绑定类型')}</div></td><td><span class="settings-muted">${d.deliverables.length} 项 / ${d.acceptance.length} 条</span></td><td><span class="settings-muted">${esc(settingsShort(d.evidenceReq, 28))}</span></td><td>${d.default ? settingsPill('默认', 'success', 'check') : settingsPill('备选', '', 'file')} ${d.system ? settingsPill('系统', '', 'shield') : settingsPill('自定义', 'warn', 'star')}</td><td>${d.status === 'active' ? settingsPill('启用', 'success') : settingsPill('停用', '')}</td><td><span class="settings-muted">${d.referenced}</span></td><td><span class="settings-muted">${esc(d.updatedAt)}</span><div class="settings-faint">${esc(d.updatedBy)}</div></td><td><div class="row-actions"><button class="row-action" data-settings-act="dod-edit" data-dod="${d.id}">编辑</button>${!d.default && d.status === 'active' ? `<button class="row-action muted" data-settings-act="dod-default" data-dod="${d.id}">设为默认</button>` : ''}<button class="row-action muted" data-settings-act="dod-copy" data-dod="${d.id}">复制</button><button class="row-action muted" data-settings-act="dod-toggle" data-dod="${d.id}">${d.status === 'active' ? '停用' : '启用'}</button>${(!d.system && d.referenced === 0 && !d.default) ? `<button class="row-action muted" data-settings-act="dod-delete" data-dod="${d.id}">删除</button>` : ''}</div></td></tr>`).join('')}
+      </tbody></table></div></div><div class="settings-card-foot"><span>${icon('lock')}模板内容变化写入审计；历史任务由自身 DoD 快照保护。</span><span>${list.length} 个模板</span></div></div>
+  </div>`;
+}
+

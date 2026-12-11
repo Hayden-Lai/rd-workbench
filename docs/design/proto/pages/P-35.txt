@@ -1,0 +1,53 @@
+# P-35 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsVersions
+
+## class 名清单
+
+- ${v.status}
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- info
+- row-action
+- sc-sub
+- sc-title
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-pill
+- settings-section
+- settings-version-actions
+- settings-version-dot
+- settings-version-list
+- settings-version-main
+- settings-version-row
+- sv-changes
+- sv-meta
+- sv-title
+
+## 源码
+
+function renderSettingsVersions() {
+  const list = [...SETTINGS_VERSIONS].sort((a, b) => b.effective.localeCompare(a.effective));
+  const active = list.find((v) => v.status === 'active');
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '任务与计分 · 版本', title: '规则版本', sub: '版本按生效月追加；审批后生成快照，回滚也生成新版本，不覆盖历史快照。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="version-help">${icon('help')}版本说明</button>` })}
+    <div class="settings-callout info">${icon('timeline')}<span><b>当前生效：</b>${active ? `${esc(active.version)} · ${esc(active.effective)} 生效 · 快照 ${esc(active.snapshot)}` : '没有生效版本'}。<b>待审批版本不影响当前计算。</b></span></div>
+    <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('timeline')}版本时间线</div><div class="sc-sub">审批必须填写原因；通过后旧版本转为已归档，快照不可变。</div></div><span class="settings-pill">${list.length} 个版本</span></div><div class="settings-card-body"><div class="settings-version-list">
+      ${list.map((v) => {
+        const [label, kind] = settingsVersionStatus(v.status);
+        const canApprove = v.status === 'pending';
+        const canRollback = v.status === 'active' && list.some((x) => x.status === 'archived');
+        return `<div class="settings-version-row ${v.status}"><span class="settings-version-dot"></span><div class="settings-version-main"><div class="sv-title">规则集 ${esc(v.version)} ${settingsPill(label, kind)} ${v.status === 'active' ? settingsPill('当前', 'accent', 'check') : ''}</div><div class="sv-meta">生效 ${esc(v.effective)} · 提交 ${esc(v.author)} · 审批 ${esc(v.approver)} · ${esc(v.changes)} 项变更 · 快照 ${esc(v.snapshot)}</div><div class="sv-changes">${v.changeList.map((c) => `${esc(c.label)}：${c.before ? `${esc(c.before)} → ` : ''}${esc(c.after)}`).join('；')}</div></div><div class="settings-version-actions"><button class="row-action" data-settings-act="version-view" data-version="${v.id}">查看详情</button>${canApprove ? `<button class="btn btn-primary btn-sm" data-settings-act="version-approve" data-version="${v.id}">审批发布</button>` : ''}${canRollback ? `<button class="btn btn-secondary btn-sm" data-settings-act="version-rollback" data-version="${v.id}">回滚到上一版</button>` : ''}</div></div>`;
+      }).join('')}
+    </div></div><div class="settings-card-foot"><span>${icon('lock')}快照只追加；回滚不会删除任何历史版本。</span><span>生效月 ${esc(active?.effective || '—')}</span></div></div>
+    <div class="settings-callout">${icon('info')}<span>规则版本与系统设置的“配置版本”分开记录：规则版本决定计分与验收规则；初始化模板生成配置版本。两者都保留历史，不影响已发布结算。</span></div>
+  </div>`;
+}
+

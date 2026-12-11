@@ -1,0 +1,63 @@
+# P-09 原型片段（只读参考）
+
+## 函数清单
+
+- renderContentPool
+
+## class 名清单
+
+- ${state.contentFilter
+- ''}
+- 'on'
+- :
+- ===
+- ?
+- btn
+- btn-primary
+- btn-secondary
+- content-grid
+- dot
+- filter-chip
+- filter-search
+- filters
+- k
+- panel
+- panel-count
+- panel-foot
+- panel-head
+- panel-sub
+- panel-title
+- s
+- stat
+- stat-row
+- table-empty
+- tc-toolbar
+- v
+
+## 源码
+
+function renderContentPool() {
+  if (!userCan('content-pool')) return renderForbidden();
+  const list = contentFiltered();
+  const stats = contentPoolStats();
+  const canCreate = ['lead', 'manager', 'boss'].includes(state.role);
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 内容团队池 · C 文档 / D 社区`, title: '内容团队池', titleExtra: roleTag(),
+    sub: `开放 ${stats.open} 个选题 · ${stats.claimed} 个已被认领 · 认领后进入个人计划，验收后按规则计分。`,
+    odId: 'page-content-pool',
+    actions: `${canCreate ? `<button class="btn btn-secondary" data-act="cp-topic-open" data-od-id="btn-content-topic">${icon('plus')}新建选题</button>` : ''}<button class="btn btn-primary" data-act="nav" data-key="projects">${icon('building')}查看项目</button>`
+  })}
+  <div class="stat-row">
+    <div class="stat"><div class="k">待认领<span>${icon('file', 'ic-sm')}</span></div><div class="v">${stats.open}<small>个</small></div><div class="s">C 长文档与 D 主题</div></div>
+    <div class="stat"><div class="k">已被认领<span>${icon('users', 'ic-sm')}</span></div><div class="v">${stats.claimed}<small>个</small></div><div class="s">进入成员任务列表</div></div>
+    <div class="stat"><div class="k">我的内容<span>${icon('check-square', 'ic-sm')}</span></div><div class="v">${stats.mine}<small>个</small></div><div class="s">可在个人任务中查看</div></div>
+    <div class="stat"><div class="k">开放分值<span>${icon('target', 'ic-sm')}</span></div><div class="v">${stats.points}<small>分</small></div><div class="s">验收后计入 C/D 结构</div></div>
+  </div>
+  <div class="panel" data-od-id="content-pool-panel">
+    <div class="panel-head"><div><div class="panel-title">内容选题</div><div class="panel-sub">认领即生成个人任务；不能由本人验收</div></div><span class="panel-count">${list.length}</span></div>
+    <div class="tc-toolbar"><div class="filters">${[['all', '全部'], ['open', '待认领'], ['mine', '我认领的'], ['C', '长文档'], ['D', '社区主题']].map(([k, l]) => `<button class="filter-chip ${state.contentFilter === k ? 'on' : ''}" data-act="cp-filter" data-filter="${k}">${l}</button>`).join('')}</div><div class="filter-search">${icon('search')}<input id="cpSearch" value="${esc(state.contentQuery)}" placeholder="搜索选题…" aria-label="搜索内容选题"></div></div>
+    ${list.length ? `<div class="content-grid" style="padding:14px 18px">${list.map(contentCard).join('')}</div>` : `<div class="table-empty" style="padding:34px 18px">${icon('file')}<div>当前筛选下没有选题</div></div>`}
+    <div class="panel-foot"><span>内容池只展示选题与任务归属 · 不展示个人分数排名</span><span>${list.length} / ${CONTENT_POOL.length} 个选题</span></div>
+  </div>`;
+}
+

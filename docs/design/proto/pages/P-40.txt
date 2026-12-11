@@ -1,0 +1,50 @@
+# P-40 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsAudit
+
+## class 名清单
+
+- btn
+- btn-secondary
+- btn-sm
+- clickable
+- data
+- info
+- select
+- settings-audit-immutable
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-search
+- settings-section
+- settings-table
+- settings-toolbar
+- spacer
+- table-empty
+- table-wrap
+
+## 源码
+
+function renderSettingsAudit() {
+  const query = (state.settingsAuditQuery || '').trim().toLowerCase();
+  const module = state.settingsAuditModule || 'all';
+  const list = SETTINGS_AUDIT.filter((a) => {
+    if (module !== 'all' && a.module !== module) return false;
+    if (!query) return true;
+    return `${a.id} ${a.actor} ${a.module} ${a.action} ${a.target} ${a.reason} ${a.before} ${a.after}`.toLowerCase().includes(query);
+  });
+  const modules = settingsAuditModules();
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '数据与安全 · 审计', title: '审计日志', sub: '配置、权限、分值、导出、备份与恢复全量留痕；只追加，不可编辑或删除。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="audit-export">${icon('download')}导出审计日志</button>` })}
+    <div class="settings-callout info">${icon('lock')}<span><b>不可变审计：</b>记录包含操作人、时间、模块、动作、对象、前后值、原因与生效月。所有导出动作本身也会写入审计。</span></div>
+    <div class="settings-card-v2"><div class="settings-toolbar"><div class="settings-search">${icon('search')}<input id="settingsAuditSearch" data-settings-search="audit" placeholder="搜索对象、原因或前后值" value="${esc(state.settingsAuditQuery || '')}" aria-label="搜索审计日志"></div><select class="select" data-settings-filter="audit-module" aria-label="按模块筛选"><option value="all" ${module === 'all' ? 'selected' : ''}>全部模块</option>${modules.map((m) => `<option value="${esc(m)}" ${module === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select><span class="spacer"></span><span class="settings-audit-immutable">${icon('lock')}只读 · 不可删除</span><span class="settings-muted">${list.length} / ${SETTINGS_AUDIT.length} 条</span></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:840px"><thead><tr><th>时间 / 操作人</th><th>模块</th><th>动作</th><th>对象</th><th>原因</th><th>生效</th><th>结果</th></tr></thead><tbody>
+      ${list.length ? list.map((a) => `<tr class="clickable" tabindex="0" data-settings-audit-row data-settings-act="audit-view" data-audit="${a.id}" data-search="${esc(`${a.id} ${a.actor} ${a.module} ${a.action} ${a.target} ${a.reason} ${a.before} ${a.after}`.toLowerCase())}"><td><div class="settings-muted" style="font-family:var(--font-mono)">${esc(a.time)}</div><div class="settings-faint">${esc(a.actor)} · ${esc(a.id)}</div></td><td><span class="settings-muted">${esc(a.module)}</span>${a.critical ? `<div style="margin-top:2px">${settingsPill('关键', 'warn')}</div>` : ''}</td><td><b style="font-size:10px;font-weight:550">${esc(a.action)}</b></td><td><span class="settings-muted">${esc(settingsShort(a.target, 24))}</span></td><td><span class="settings-muted">${esc(settingsShort(a.reason, 28))}</span></td><td><span class="settings-muted">${esc(a.effective)}</span></td><td>${settingsPill(a.result, a.result === '成功' ? 'success' : 'danger')}</td></tr>`).join('') : `<tr><td colspan="7"><div class="table-empty">${icon('search')}<div>没有匹配的审计记录</div></div></td></tr>`}
+      </tbody></table></div></div><div class="settings-card-foot"><span>${icon('shield')}审计保留 ${esc(APP_SETTINGS.auditRetention)} 个月 · 点击行查看详情</span><span>共 ${SETTINGS_AUDIT.length} 条</span></div></div>
+  </div>`;
+}
+

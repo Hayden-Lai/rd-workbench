@@ -1,0 +1,86 @@
+# P-31 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsWorkTypes
+
+## class 名清单
+
+- accent
+- avatar
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- data
+- disabled-link
+- muted
+- panel-link
+- row-action
+- row-actions
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- table-wrap
+- warn
+
+## 源码
+
+function renderSettingsWorkTypes() {
+  const list = [...WORK_TYPES].sort((a, b) => a.order - b.order);
+  const baseList = [...BASE_CATEGORIES].sort((a, b) => a.order - b.order);
+  const active = list.filter((t) => t.status === 'active').length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '任务与计分 · 工作类型', title: '工作类型与分值', sub: '维护基础类别与工作类型；基础类别用于任务分类，工作类型维护固定分、默认人天、验收方式、抽检比例、审批与默认 DoD。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="basecat-new">${icon('plus')}新增基础类别</button><button class="btn btn-primary btn-sm" data-settings-act="worktype-new">${icon('plus')}新增工作类型</button>` })}
+    <div class="settings-callout warn">${icon('alert')}<span><b>删除规则：</b>系统内置、默认模板或被任务引用的工作类型只能停用，不能删除；自定义且未被引用的类型可删除。<b>历史任务保留创建时的分值快照。</b></span></div>
+    <div class="settings-card-v2" data-od-id="settings-base-categories">
+      <div class="settings-toolbar"><span class="settings-pill accent">${icon('layers')}${baseList.length} 个基础类别</span><span class="settings-muted">基础类别用于任务分类与工作类型归属；内部标识由系统自动生成。</span><span class="spacer"></span><button class="panel-link" data-settings-act="basecat-new">${icon('plus')}新增基础类别</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:720px"><thead><tr><th>基础类别</th><th>关联工作类型</th><th style="width:80px">排序</th><th style="width:100px">操作</th></tr></thead><tbody>
+      ${baseList.map((c) => {
+        const types = baseCategoryWorkTypes(c.code);
+        return `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--surface-2);color:var(--fg-2)">${esc(Array.from(c.name)[0] || '·')}</span><span class="su-main"><b>${esc(c.name)} ${c.system ? settingsPill('系统', '', 'shield') : settingsPill('自定义', 'warn', 'star')}</b><span>${esc(c.note || '用于任务分类与工作类型归属')}</span></span></div></td><td><span class="settings-muted">${types.length ? types.map((t) => esc(t.name)).join(' · ') : '暂无工作类型'}</span></td><td><span class="settings-muted">${c.order}</span></td><td><div class="row-actions"><button class="row-action" data-settings-act="basecat-edit" data-basecat="${c.code}">编辑</button></div></td></tr>`;
+      }).join('')}
+      </tbody></table></div></div>
+      <div class="settings-card-foot"><span>${icon('lock')}类别名称会同步到关联工作类型与任务分类；内部标识自动维护。</span><span>${baseList.length} 个类别</span></div>
+    </div>
+    <div class="settings-card-v2" data-od-id="settings-work-types"><div class="settings-toolbar"><span class="settings-pill accent">${icon('layers')}${active} 个启用 / ${list.length} 个</span><span class="settings-muted">固定分与默认人天同步到新建任务页；DoD 模板同步到新任务默认验收标准。</span><span class="spacer"></span><button class="panel-link" data-settings-act="section" data-section="dod">管理 DoD 模板 ${icon('arrow-right')}</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:880px"><thead><tr><th>工作类型</th><th>类别 / 档位</th><th>分值 · 人天</th><th>验收 / 抽检</th><th>生效 / 状态</th><th>引用</th><th style="width:150px">操作</th></tr></thead><tbody>
+      ${list.map((t) => {
+        const dod = DOD_TEMPLATES.find((d) => d.id === t.dodTemplateId);
+        const deletable = workTypeCanDelete(t);
+        return `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--surface-2);color:var(--fg-2)">${esc(Array.from(t.name)[0] || '·')}</span><span class="su-main"><b>${esc(CAT_LABEL[t.baseCat] || t.category || t.baseCat)} * ${esc(t.name)} ${t.system ? settingsPill('系统', '', 'shield') : settingsPill('自定义', 'warn', 'star')}</b><span>${esc(t.note || '暂无说明')}</span><span>DoD ${esc(dod?.name || '未绑定')}</span></span></div></td><td><div class="settings-muted">${esc(t.level)}</div><div class="settings-faint">${esc(CAT_LABEL[t.baseCat] || t.baseCat)}</div></td><td><b style="font-family:var(--font-mono);font-size:11px">${t.fixedPoints} 分</b><div class="settings-muted">默认 ${t.defaultDays} 天</div></td><td><div class="settings-muted">${esc(t.acceptance)}</div><div class="settings-faint">抽检 ${t.sampling}%${t.longDoc ? ' · 长文档' : ''}${t.sourceTicket ? ' · 来源工单' : ''}</div></td><td><span class="settings-muted">${esc(t.effectiveMonth)}</span><div style="margin-top:2px">${t.status === 'active' ? settingsPill('启用', 'success') : settingsPill('停用', '')}</div></td><td><span class="settings-muted">${workTypeTaskRefs(t.code)}</span></td><td><div class="row-actions"><button class="row-action" data-settings-act="worktype-edit" data-type="${t.code}">编辑</button><button class="row-action muted" data-settings-act="worktype-toggle" data-type="${t.code}">${t.status === 'active' ? '停用' : '启用'}</button>${deletable ? `<button class="row-action muted" data-settings-act="worktype-delete" data-type="${t.code}">删除</button>` : `<span class="disabled-link" title="${t.system ? '系统类型不可删除' : '已被引用或为默认类型'}">不可删除</span>`}</div></td></tr>`;
+      }).join('')}
+      </tbody></table></div></div><div class="settings-card-foot"><span>${icon('lock')}分值/审批/抽检变更需要原因与二次确认；停用只影响新任务。</span><span>${active} 个启用</span></div></div>
+    <div class="settings-card-v2" data-od-id="settings-score-rules">
+      <div class="settings-toolbar"><span class="settings-pill accent">${icon('sliders')}支持与转换分值</span><span class="settings-muted">新建支持单按工作分类固定分；此处维护历史档位与转 A / 转 C 分值。</span><span class="spacer"></span><button class="panel-link" data-settings-act="score-rules">${icon('sliders')}编辑分值</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:720px"><thead><tr><th>分值项</th><th>当前值</th><th>用途</th><th>状态</th></tr></thead><tbody>
+        ${[
+          ['S1 档位', supportLevelPoints('S1'), '历史 S1 支持单与档位审批默认'],
+          ['S2 档位', supportLevelPoints('S2'), '历史 S2 支持单与档位审批默认'],
+          ['S2L 档位', supportLevelPoints('S2L'), '历史 S2L 支持单与档位审批默认'],
+          ['W4 档位', supportLevelPoints('W4'), '内部支持历史单据；默认不计分'],
+          ['转 A 任务', convertTaskPoints('A'), '客户支持超 2 天或内部支持转开发'],
+          ['转 C 任务', convertTaskPoints('C'), '内部支持转文档']
+        ].map(([name, value, use]) => `<tr><td><b>${esc(name)}</b></td><td><b style="font-family:var(--font-mono);font-size:11px">${value} 分</b></td><td><span class="settings-muted">${esc(use)}</span></td><td>${settingsPill('已生效', 'success')}</td></tr>`).join('')}
+      </tbody></table></div></div>
+      <div class="settings-card-foot"><span>${icon('lock')}修改需原因与二次确认；历史支持单与任务保留创建时分值。</span><span>6 项</span></div>
+    </div>
+    <div class="settings-card-v2" data-od-id="settings-content-points">
+      <div class="settings-toolbar"><span class="settings-pill accent">${icon('file')}内容池单条积分</span><span class="settings-muted">每个选题独立积分；认领生成任务时按这里的值计算。</span><span class="spacer"></span><button class="panel-link" data-settings-act="content-points">${icon('sliders')}编辑内容积分</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:720px"><thead><tr><th>内容选题</th><th>类型</th><th>当前积分</th><th>状态</th></tr></thead><tbody>
+        ${CONTENT_POOL.map((c) => `<tr><td><div class="settings-user"><span class="avatar" style="background:var(--surface-2);color:var(--fg-2)">${esc(Array.from(c.title)[0] || '·')}</span><span class="su-main"><b>${esc(c.title)}</b><span>${esc(c.id)}</span></span></div></td><td><span class="settings-muted">${esc(c.typeLabel || contentTypeLabel(c))}</span></td><td><b style="font-family:var(--font-mono);font-size:11px">${contentPoints(c)} 分</b></td><td>${c.status === 'open' ? settingsPill('待认领', 'accent') : settingsPill('已认领', '')}</td></tr>`).join('')}
+      </tbody></table></div></div>
+      <div class="settings-card-foot"><span>${icon('lock')}修改需原因与二次确认；已认领任务保留认领时分值。</span><span>${CONTENT_POOL.length} 个选题</span></div>
+    </div>
+  </div>`;
+}
+

@@ -1,0 +1,80 @@
+# P-28 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsPersonalPermissions
+
+## class 名清单
+
+- ${only
+- ''}
+- 'on'
+- :
+- ?
+- avatar
+- btn
+- btn-primary
+- btn-sm
+- danger
+- data
+- filter-chip
+- info
+- n
+- row-action
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-role-badge
+- settings-role-badges
+- settings-search
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- success
+- table-empty
+- table-wrap
+
+## 源码
+
+function renderSettingsPersonalPermissions() {
+  const q = (state.settingsPermQuery || '').trim().toLowerCase();
+  const only = !!state.settingsPermOnlyOverrides;
+  const list = SETTINGS_USERS.filter((u) => {
+    const counts = permissionOverrideCounts(u);
+    if (only && !counts.allow && !counts.deny) return false;
+    if (!q) return true;
+    return `${u.name} ${u.account} ${u.roles.map(settingsRoleName).join(' ')}`.toLowerCase().includes(q);
+  });
+  const totalAllow = SETTINGS_USERS.reduce((n, u) => n + permissionOverrideCounts(u).allow, 0);
+  const totalDeny = SETTINGS_USERS.reduce((n, u) => n + permissionOverrideCounts(u).deny, 0);
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '人员与权限 · 个人覆盖', title: '个人权限', sub: '角色是权限模板；个人可以追加或收回权限。个人收回优先于角色授予，BOSS 账号锁定，仅 BOSS 可用的敏感权限不能被个人授予。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="user-new">${icon('plus')}新增用户</button>` })}
+    <div class="settings-callout info">${icon('shield')}<span><b>权限来源：</b>角色模板授予 → 个人授予 / 收回 → 最终权限。修改角色会影响所有使用该角色的账号；个人覆盖只影响当前账号。数据范围仍按角色决定。</span></div>
+    <div class="settings-card-v2">
+      <div class="settings-toolbar"><div class="settings-search">${icon('search')}<input id="settingsPermSearch" data-settings-search="perms" placeholder="搜索姓名、账号或角色" value="${esc(state.settingsPermQuery || '')}" aria-label="搜索个人权限"></div><button class="filter-chip ${only ? 'on' : ''}" data-settings-act="perm-only">只看有个人覆盖 <span class="n">${SETTINGS_USERS.filter((u) => { const c = permissionOverrideCounts(u); return c.allow || c.deny; }).length}</span></button><span class="spacer"></span><span class="settings-muted">${totalAllow} 项个人授予 · ${totalDeny} 项个人收回</span></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data"><thead><tr><th>用户</th><th>角色模板</th><th>角色权限</th><th>个人授予 / 收回</th><th>最终权限</th><th style="width:110px">操作</th></tr></thead><tbody>
+      ${list.length ? list.map((u) => {
+        const counts = permissionOverrideCounts(u);
+        const roleCount = rolePermissionSetForUser(u).size;
+        const finalCount = effectivePermissionSetForUser(u).size;
+        return `<tr data-settings-perm-row data-search="${esc(`${u.name} ${u.account} ${u.roles.map(settingsRoleName).join(' ')}`.toLowerCase())}">
+          <td><div class="settings-user"><span class="avatar">${esc(u.name.slice(0, 1))}</span><span class="su-main"><b>${esc(u.name)} ${(u.roles || []).includes('boss') ? settingsPill('BOSS 锁定', 'warn', 'lock') : ''}</b><span>${esc(u.account)}</span></span></div></td>
+          <td><div class="settings-role-badges">${u.roles.map((k) => `<span class="settings-role-badge">${esc(settingsRoleName(k))}</span>`).join('')}</div></td>
+          <td><span class="settings-muted">${roleCount} 项</span></td>
+          <td>${counts.allow || counts.deny ? `<span class="settings-pill success">+${counts.allow}</span> <span class="settings-pill danger">−${counts.deny}</span>` : '<span class="settings-faint">跟随角色</span>'}</td>
+          <td><b style="font-family:var(--font-mono);font-size:11px">${finalCount} 项</b></td>
+          <td><button class="row-action" data-settings-act="user-perm" data-user="${u.id}">编辑个人权限</button></td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="6"><div class="table-empty">${icon('search')}<div>没有匹配的用户</div></div></td></tr>`}
+      </tbody></table></div></div>
+      <div class="settings-card-foot"><span>${icon('lock')}个人权限变更会写入审计；角色模板变更不会自动覆盖个人覆盖。</span><span>${list.length} / ${SETTINGS_USERS.length} 个账号</span></div>
+    </div>
+  </div>`;
+}
+

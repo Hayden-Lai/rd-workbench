@@ -1,0 +1,66 @@
+# P-32 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsKpiRoles
+
+## class 名清单
+
+- accent
+- avatar
+- btn
+- btn-primary
+- btn-sm
+- data
+- disabled-link
+- info
+- muted
+- panel-link
+- row-action
+- row-actions
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-role-badges
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- table-wrap
+
+## 源码
+
+function renderSettingsKpiRoles() {
+  const list = [...KPI_ROLES].sort((a, b) => a.code.localeCompare(b.code));
+  const active = list.filter((r) => r.active).length;
+  const bound = SETTINGS_USERS.filter((u) => u.kpiRoleId).length;
+  const unbound = SETTINGS_USERS.filter((u) => !u.kpiRoleId && u.status === 'active').length;
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '任务与计分 · KPI 角色', title: 'KPI 角色', sub: '按基础类别设置月度最低分，并维护月度得分对应的等级区间；在用户管理中绑定，绑定后用于个人积分、结算打标与工作建议。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="kpi-new">${icon('plus')}新增 KPI 角色</button>` })}
+    <div class="settings-callout info">${icon('target')}<span><b>月度得分：</b>直接取本月确认分（A+B+C+D 合计，最高按 105 显示），套用等级区间；A/B/C/D 底线单独校验，任一基础类别未达底线时评价强制为「未达标」。KPI 只用于打标与建议，不改变任务分、验收与结算。</span></div>
+    <div class="settings-card-v2" data-od-id="settings-kpi-roles">
+      <div class="settings-toolbar"><span class="settings-pill accent">${icon('target')}${active} 个启用 / ${list.length} 个</span><span class="settings-muted">${bound} 人已绑定 · ${unbound} 个启用账号未绑定</span><span class="spacer"></span><button class="panel-link" data-settings-act="kpi-new">${icon('plus')}新增 KPI 角色</button></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data" style="min-width:980px"><thead><tr><th>KPI 角色</th><th>基础类别最低分</th><th>等级区间</th><th>绑定人数</th><th>状态</th><th style="width:150px">操作</th></tr></thead><tbody>
+      ${list.map((r) => {
+        const roleBound = kpiBoundCount(r.id);
+        const deletable = !r.system && roleBound === 0;
+        return `<tr data-settings-kpi-row data-search="${esc(`${r.name} ${r.code} ${r.desc}`.toLowerCase())}">
+          <td><div class="settings-user"><span class="avatar" style="background:var(--accent-soft);color:var(--accent)">${esc(Array.from(r.name)[0] || 'K')}</span><span class="su-main"><b>${esc(r.name)} ${r.system ? settingsPill('默认', '', 'shield') : settingsPill('自定义', 'warn', 'star')}</b><span>${esc(r.code)} · ${esc(r.desc || '暂无说明')}</span><span>底线合计 ${kpiFloorTotal(r)} 分</span></span></div></td>
+          <td><div class="settings-role-badges">${KPI_CATS.map((c) => `<span class="settings-pill">${c} ${Number(r.floors?.[c]) || 0}</span>`).join('')}</div><div class="settings-faint">W4 不计分</div></td>
+          <td><span class="settings-muted" style="font-size:9.5px;line-height:1.6">${esc(kpiBandSummary(r))}</span></td>
+          <td><span class="settings-muted">${roleBound} 人</span></td>
+          <td>${r.active ? settingsPill('启用', 'success', 'check') : settingsPill('停用', '', 'x')}</td>
+          <td><div class="row-actions"><button class="row-action" data-settings-act="kpi-edit" data-kpi="${r.id}">编辑</button><button class="row-action muted" data-settings-act="kpi-toggle" data-kpi="${r.id}">${r.active ? '停用' : '启用'}</button>${deletable ? `<button class="row-action muted" data-settings-act="kpi-delete" data-kpi="${r.id}">删除</button>` : `<span class="disabled-link" title="${r.system ? '默认 KPI 角色不可删除' : '仍有成员绑定，不能删除'}">不可删除</span>`}</div></td>
+        </tr>`;
+      }).join('')}
+      </tbody></table></div></div>
+      <div class="settings-card-foot"><span>${icon('lock')}KPI 角色变更会写入审计；已发布结算保留发布时的 KPI 快照。</span><span>${bound} 人已绑定</span></div>
+    </div>
+  </div>`;
+}
+

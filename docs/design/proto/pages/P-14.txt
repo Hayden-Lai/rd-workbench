@@ -1,0 +1,119 @@
+# P-14 原型片段（只读参考）
+
+## 函数清单
+
+- renderSupportDetailPage
+
+## class 名清单
+
+- ${display.cls}
+- back-link
+- badge
+- btn
+- btn-secondary
+- btn-sm
+- dot
+- file-chip
+- file-list
+- internal-note
+- neutral
+- note
+- panel
+- panel-body
+- panel-head
+- panel-sub
+- panel-title
+- privacy-note
+- sla-banner
+- stack
+- status
+- support-block-title
+- support-desc-meta
+- support-desc-text
+- support-detail-grid
+- support-evidence
+- support-evidence-head
+- support-fact
+- support-facts
+- support-side-panel
+- support-task-card
+- support-task-main
+- support-task-meta
+- time
+- timeline
+- tl-item
+
+## 源码
+
+function renderSupportDetailPage() {
+  if (!supportCanAny()) return renderForbidden();
+  const t = TICKET_MAP[state.supportTicketId];
+  if (!t) return renderSupport();
+  const sales = isSales();
+  if (sales && !ticketBelongsToCurrentUser(t) && !userCan('support-evaluate') && !userCan('support-review') && !userCan('support-assign') && !userCan('support-claim')) return renderForbidden();
+  const display = ticketBusinessStatus(t);
+  const sub = ticketDisplayStatusFor(t, sales);
+  const task = t.taskId ? TASK_MAP[t.taskId] : null;
+  const slaText = sales ? salesSla(t) : t.supportKind === 'internal' ? '内部支持 · 按研发排期' : `${t.level} · ${({ S1: '15 分钟', S2: '2 小时', S2L: '4 小时' }[t.level] || '—')}${t.firstResponse ? ` · 首响 ${t.firstResponse}` : ''}`;
+  const nextOwner = t.ownerId ? PEOPLE[t.ownerId]?.name : t.suggestedEngineerId ? `建议 ${PEOPLE[t.suggestedEngineerId]?.name || '—'}` : '待领取 / 待指派';
+  const isInternal = t.supportKind === 'internal';
+  const workTypeLabel = t.workTypeName || workTypeByCode(t.workTypeCode)?.name || '—';
+  const facts = [
+    [sales ? '研发处理人' : '负责人', nextOwner],
+    ['首次响应', t.firstResponse || '待首次响应'],
+    ['最迟回复', t.replyBy ? shortDate(t.replyBy) : '—'],
+    ['工作分类', workTypeLabel],
+    ...(sales
+      ? [['关联产品', t.product || '—'], ['提出人', t.requesterName || t.submittedBy || '—'], ['创建时间', t.submittedAt || '—']]
+      : [['计划分', t.points ? `${t.points} 分` : '不计分'], ['关联任务', task ? task.id : '—'], [isInternal ? '提出人' : '关联产品', isInternal ? (t.requesterName || t.customer || '—') : (t.product || '—')]])
+  ];
+  const metaBits = isInternal
+    ? [t.department ? `部门 ${t.department}` : '', t.projectName ? `项目 ${t.projectName}` : '', t.impact ? `影响 ${t.impact}` : '', `创建 ${t.submittedAt || '—'}`]
+    : [t.contact, t.channel, t.impact ? `影响 ${t.impact}` : '', t.model ? `型号 ${t.model}` : '', t.version ? `版本 ${t.version}` : '', `创建 ${t.submittedAt || '—'}`];
+  const metaLine = metaBits.filter(Boolean).map((x) => esc(x)).join(' · ');
+  const latestEvidence = task?.evidence?.length ? task.evidence[task.evidence.length - 1] : null;
+  return `<button class="back-link" data-act="nav" data-key="support">${icon('arrow-left')}返回支持中心</button>
+    ${pageHead({
+      eyebrow: `<span class="dot"></span>${esc(t.id)} · ${isInternal ? '内部支持' : '客户支持'} · ${esc(t.customer)}`,
+      title: t.title, titleExtra: `<span class="status ${display.cls}">${display.label}</span>${!sales && sub.label !== display.label ? `<span class="badge neutral" style="margin-left:6px">${esc(sub.label)}</span>` : ''}`,
+      sub: `${esc(priorityLabel(t.priority))} · ${esc(slaText)}`,
+      odId: 'page-support-detail'
+    })}
+    <div class="support-detail-grid">
+      <div class="stack">
+        <div class="panel" data-od-id="support-detail-brief">
+          <div class="panel-head"><div><div class="panel-title">支持单信息</div><div class="panel-sub">核心信息与问题描述</div></div></div>
+          <div class="panel-body" style="padding-top:10px">
+            <div class="support-facts">${facts.map(([k, v]) => `<div class="support-fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+            <div class="support-block-title">${isInternal ? '提出人期望' : '客户期望'}</div>
+            <p class="support-desc-text">${esc(t.expectation || '—')}</p>
+            <div class="support-block-title">问题描述</div>
+            <p class="support-desc-text">${esc(t.desc)}</p>
+            ${metaLine ? `<div class="support-desc-meta">${metaLine}</div>` : ''}
+            ${(t.attachments || []).length ? `<div class="file-list" style="margin-top:9px">${t.attachments.map((f) => `<span class="file-chip">${icon('file')}${esc(f)}</span>`).join('')}</div>` : ''}
+            ${!sales && t.internal ? `<div class="internal-note"><b>研发内部备注 · 仅研发可见</b>${esc(t.internal)}</div>` : ''}
+          </div>
+        </div>
+        <div class="panel" data-od-id="support-detail-progress">
+          <div class="panel-head"><div><div class="panel-title">处理记录</div><div class="panel-sub">当前任务与处理时间线</div></div></div>
+          <div class="panel-body" style="padding-top:10px">
+            ${t.crossApproval?.status === 'pending' ? `<div class="sla-banner">${icon('clock')}<div>跨组${t.crossApproval.kind === 'assign' ? '指派' : '领取'}待确认：<b>${esc(PEOPLE[t.crossApproval.assigneeId]?.name || '—')}</b> · 审批人 ${esc(PEOPLE[groupLeadFor(t.crossApproval.group)]?.name || '研发经理')}</div></div>` : ''}
+            ${t.convertedTo ? `<div class="sla-banner">${icon('info')}<div>已转 ${esc(t.convertedTo)} 任务 ${esc(t.convertedTaskId || '')}；原支持单只保留确认与链接，原 B/W4 分值不再计入。</div></div>` : ''}
+            ${sales ? '<div class="note" style="margin-bottom:12px">研发内部处理中，证据与验收在内部闭环；审核通过后同步结果。</div>' : task ? `<div class="support-task-card"><div class="support-task-main"><span>关联任务</span><b>${esc(task.id)} · ${esc(task.cat)}</b><small>${esc(STATUS_LABEL[task.status] || task.status)}</small></div><div class="support-task-meta"><span>${esc(PEOPLE[task.ownerId]?.name || '—')} · ${Number(task.progress) || 0}% · ${esc(shortDate(task.due))} 截止</span>${['A', 'C'].includes(task.cat) ? `<button class="btn btn-secondary btn-sm" data-act="task-open" data-task="${task.id}">打开任务</button>` : ''}</div></div>${latestEvidence ? `<div class="support-evidence"><div class="support-evidence-head"><b>${esc(latestEvidence.title)}</b><span>${esc(latestEvidence.time)}</span></div><p>${esc(latestEvidence.text)}</p>${(latestEvidence.files || []).length ? `<div class="file-list">${latestEvidence.files.map((f) => `<span class="file-chip">${icon('file')}${esc(f)}</span>`).join('')}</div>` : ''}</div>` : ''}` : '<div class="note" style="margin-bottom:12px">尚未生成处理任务；领取或指派后自动生成。</div>'}
+            <div class="support-block-title">时间线</div>
+            <div class="timeline" style="margin-top:6px">${(sales ? salesTimeline(t) : t.timeline).map((x) => `<div class="tl-item"><b>${esc(x.title)}</b><span class="time">${esc(x.time)}</span>${x.detail ? `<div>${esc(x.detail)}</div>` : ''}</div>`).join('')}</div>
+          </div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="panel support-side-panel" data-od-id="support-detail-actions">
+          <div class="panel-head"><div><div class="panel-title">处理</div><div class="panel-sub">${esc(display.label)}${!sales && sub.label !== display.label ? ` · ${esc(sub.label)}` : ''}</div></div></div>
+          <div class="panel-body" style="padding-top:10px">
+            ${supportActionBar(t, sales)}
+            <div class="privacy-note">${icon('lock')} ${sales ? '内部备注、研发计分、验收与结算不对销售展示。' : '支持单关闭前需完成研发验收与审核；个人分数不出现在工单里。'}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+

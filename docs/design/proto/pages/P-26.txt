@@ -1,0 +1,155 @@
+# P-26 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsOverview
+- renderSettingsV2
+
+## class 名清单
+
+- ${a.critical
+- ${c.ok
+- ${g.label
+- ${item.key
+- ${p.tone
+- ${passed
+- ''}
+- 'ok'
+- 'ok'}
+- 'on'
+- 'settings-pill
+- 'warn'
+- 'warn'}
+- :
+- ===
+- ?
+- activeGroup.label
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- checks.length
+- dot
+- info
+- panel-link
+- sc-main
+- sc-side
+- sc-sub
+- sc-title
+- section
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-change-dot
+- settings-change-list
+- settings-change-main
+- settings-change-row
+- settings-change-side
+- settings-check
+- settings-check-list
+- settings-console
+- settings-console-main
+- settings-empty
+- settings-global-search
+- settings-grid-2
+- settings-group-tab
+- settings-group-tabs
+- settings-kpi
+- settings-kpi-row
+- settings-pill
+- settings-quick
+- settings-quick-grid
+- settings-search
+- settings-section
+- settings-section-tab
+- settings-tabs
+- settings-tabs-meta
+- settings-tabs-sub
+- settings-tabs-top
+- sk-k
+- sk-s
+- sk-v
+- sq-ic
+- sq-main
+- st-badge
+- st-p1
+- success'
+- warn
+- warn'}
+- ||
+
+## 源码
+
+function renderSettingsOverview() {
+  const activeUsers = SETTINGS_USERS.filter((u) => u.status === 'active').length;
+  const pendingVersions = SETTINGS_VERSIONS.filter((v) => v.status === 'pending');
+  const pendingParams = SETTINGS_PARAMS.filter((p) => p.effective > '2026-11');
+  const pendingCount = pendingVersions.length + pendingParams.length;
+  const lastBackup = SETTINGS_BACKUPS[0];
+  const checks = settingsCompleteness();
+  const passed = checks.filter((c) => c.ok).length;
+  const recent = SETTINGS_AUDIT.slice(0, 4);
+  const pendingRows = [
+    ...pendingVersions.map((v) => ({ title: `规则版本 ${v.version} 待审批`, sub: `${v.changes} 项变更 · ${v.effective} 生效 · 提交人 ${v.author}`, side: v.effective, act: 'section', section: 'versions', tone: 'warn' })),
+    ...pendingParams.map((p) => ({ title: `${p.name} 待生效`, sub: `${p.value}${p.unit} · ${p.key}`, side: p.effective, act: 'section', section: 'params', tone: 'warn' }))
+  ];
+  const quick = [
+    { label: '新增用户', sub: '分配角色与组织', icon: 'user', act: 'user-new' },
+    { label: '个人权限', sub: '角色模板之外的个人授予/收回', icon: 'shield', act: 'section', section: 'personal-permissions' },
+    { label: '角色权限', sub: '功能 / 数据 / 字段', icon: 'lock', act: 'section', section: 'roles' },
+    { label: '工作类型分值', sub: '影响新任务计分', icon: 'layers', act: 'section', section: 'work-types' },
+    { label: '建议规则', sub: '提示词与账号生成', icon: 'spark', act: 'section', section: 'suggestions' },
+    { label: '内容需求权限', sub: '评估 / 指派 / 认领', icon: 'inbox', act: 'section', section: 'roles' },
+    { label: '立即备份', sub: '记录快照与审计', icon: 'refresh', act: 'backup-now' }
+  ];
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '统一配置台 · 2026-11', title: '配置概览', sub: '先看配置健康与待生效变更，再进入具体模块。所有关键修改都经过影响预览、原因填写与二次确认。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="section" data-section="audit">${icon('file')}审计日志</button><button class="btn btn-primary btn-sm" data-settings-act="section" data-section="init">${icon('check-square')}完整性检查</button>` })}
+    <div class="settings-kpi-row">
+      <div class="settings-kpi"><div class="sk-k">用户与角色 ${icon('users')}</div><div class="sk-v">${activeUsers}<small>/ ${SETTINGS_ROLES.length} 角色</small></div><div class="sk-s">${SETTINGS_USERS.length} 个账号 · ${KPI_ROLES.length} 个 KPI 角色 · ${SETTINGS_USERS.filter((u) => u.kpiRoleId).length} 人已绑定</div></div>
+      <div class="settings-kpi"><div class="sk-k">待生效配置 ${icon('clock')}</div><div class="sk-v" style="color:${pendingCount ? 'var(--state-warn)' : 'var(--state-success)'}">${pendingCount}<small>项</small></div><div class="sk-s">规则版本与未来月参数；不回溯历史</div></div>
+      <div class="settings-kpi"><div class="sk-k">最近备份 ${icon('refresh')}</div><div class="sk-v">${esc(lastBackup?.time?.split(' ')[1] || '02:00')}<small>${esc(lastBackup?.type || '自动')}</small></div><div class="sk-s">${esc(lastBackup?.status || '—')} · ${esc(lastBackup?.size || '—')} · 保留 ${esc(SETTINGS_BACKUP_POLICY.retention)}</div></div>
+      <div class="settings-kpi"><div class="sk-k">审计条目 ${icon('lock')}</div><div class="sk-v">${SETTINGS_AUDIT.length}<small>条</small></div><div class="sk-s">${SETTINGS_AUDIT.filter((a) => a.critical).length} 条关键变更 · 不可删除</div></div>
+    </div>
+    <div class="settings-grid-2">
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('check-square')}配置健康</div><div class="sc-sub">上线前检查 6 项基础配置；缺失项不能空系统启动。</div></div><span class="${passed === checks.length ? 'settings-pill success' : 'settings-pill warn'}">${passed} / ${checks.length}</span></div><div class="settings-card-body"><div class="settings-check-list">${checks.map((c) => `<div class="settings-check ${c.ok ? 'ok' : 'warn'}">${icon(c.ok ? 'check' : 'alert')}<div class="sc-main"><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></div><span class="sc-side">${esc(c.side)}</span></div>`).join('')}</div></div><div class="settings-card-foot"><span>${icon('lock')}完整性检查不会改动配置</span><button class="panel-link" data-settings-act="section" data-section="init">查看初始化模板 ${icon('arrow-right')}</button></div></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('clock')}待生效变更</div><div class="sc-sub">审批或发布前先核对未来月份与报表口径。</div></div><span class="settings-pill warn">${pendingCount} 项</span></div><div class="settings-card-body"><div class="settings-change-list">${pendingRows.length ? pendingRows.map((p) => `<button class="settings-change-row" data-settings-act="section" data-section="${p.section}" style="width:100%;text-align:left"><span class="settings-change-dot ${p.tone || ''}"></span><span class="settings-change-main"><b>${esc(p.title)}</b><span>${esc(p.sub)}</span></span><span class="settings-change-side">${esc(p.side)}</span></button>`).join('') : `<div class="settings-empty">${icon('check')}<div>当前没有待生效变更</div></div>`}</div>${pendingRows.length ? `<div class="settings-callout info" style="margin-top:9px">${icon('eye')}<span>规则版本待审批时不影响当前规则；参数在生效月前只影响预览。</span></div>` : ''}</div><div class="settings-card-foot"><span>影响预览先行</span><button class="panel-link" data-settings-act="section" data-section="versions">管理规则版本 ${icon('arrow-right')}</button></div></div>
+    </div>
+    <div class="settings-grid-2">
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('timeline')}最近配置变更</div><div class="sc-sub">只展示最近 4 条；完整记录在审计日志。</div></div><button class="panel-link" data-settings-act="section" data-section="audit">查看全部 ${icon('arrow-right')}</button></div><div class="settings-card-body"><div class="settings-change-list">${recent.map((a) => `<div class="settings-change-row"><span class="settings-change-dot ${a.critical ? 'warn' : 'ok'}"></span><span class="settings-change-main"><b>${esc(a.module)} · ${esc(a.action)}</b><span>${esc(a.target)} · ${esc(a.actor)} · ${esc(a.time)}</span></span><span class="settings-change-side">${a.critical ? '关键' : ''}</span></div>`).join('')}</div></div><div class="settings-card-foot"><span>原因、前后值与生效月均留痕</span><span>${SETTINGS_AUDIT.length} 条</span></div></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('target')}常用操作</div><div class="sc-sub">从这里直接进入高频配置；所有操作遵循同一审计与确认规则。</div></div></div><div class="settings-card-body"><div class="settings-quick-grid">${quick.map((q) => `<button class="settings-quick" data-settings-act="${q.act}" ${q.section ? `data-section="${q.section}"` : ''}><span class="sq-ic">${icon(q.icon)}</span><span class="sq-main"><b>${esc(q.label)}</b><span>${esc(q.sub)}</span></span></button>`).join('')}</div><div class="settings-callout" style="margin-top:9px">${icon('info')}<span>配置版本 <b>${esc(SETTINGS_CONFIG_VERSION)}</b> · 关键变更（分值、权限、规则、恢复默认）需原因和二次确认。</span></div></div><div class="settings-card-foot"><span>${icon('shield')}仅 BOSS 可访问设置台</span><button class="panel-link" data-settings-act="section" data-section="help">查看规则与帮助 ${icon('help')}</button></div></div>
+    </div>
+  </div>`;
+}
+
+/* ---- 用户管理 ---- */
+
+
+function renderSettingsV2() {
+  if (!isBoss()) return renderForbidden();
+  const section = settingsSectionKey();
+  const groups = settingsNavGroups();
+  const activeGroup = groups.find((g) => g.items.some((item) => item.key === section)) || groups[0];
+  const groupTabs = groups.map((g) => `<button class="settings-group-tab ${g.label === activeGroup.label ? 'on' : ''}" data-settings-act="settings-group" data-group="${esc(g.label)}" aria-pressed="${g.label === activeGroup.label}">${esc(g.label)}</button>`).join('');
+  const sectionTabs = activeGroup.items.map((item) => `<button class="settings-section-tab ${item.key === section ? 'on' : ''}" data-settings-act="section" data-section="${item.key}" ${item.key === section ? 'aria-current="page"' : ''} aria-label="${esc(item.label)}">${icon(item.icon)}<span>${esc(item.label)}</span>${item.badge !== '' && item.badge !== undefined ? `<span class="st-badge">${esc(String(item.badge))}</span>` : ''}${item.p1 ? '<span class="st-p1">P1</span>' : ''}</button>`).join('');
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>系统设置 · 仅 BOSS · 统一配置台`, title: '系统设置', titleExtra: roleTag(),
+    sub: '用户、角色、分值、参数、日历、通知、审计与备份在同一配置台完成；关键变更先预览影响，再二次确认，历史月不回溯。',
+    odId: 'page-settings',
+    actions: `<button class="btn btn-secondary" data-settings-act="export-config" data-od-id="btn-settings-export">${icon('download')}导出配置</button><button class="btn btn-secondary" data-settings-act="go-help">${icon('help')}帮助中心</button>`
+  })}
+  <div class="settings-console">
+    <div class="settings-search settings-global-search" style="margin:0 0 10px">${icon('search')}<input id="settingsGlobalSearch" placeholder="搜索设置：用户、角色、权限、分值、内容需求…" aria-label="搜索设置" autocomplete="off"></div>
+    <div id="settingsSearchResults" class="settings-quick-grid" hidden style="margin:0 0 10px"></div>
+    <div class="settings-tabs" id="settingsTabs">
+      <div class="settings-tabs-top">
+        <nav class="settings-group-tabs" id="settingsGroupTabs" aria-label="设置分组">${groupTabs}</nav>
+        <div class="settings-tabs-meta">${icon('shield')}仅 BOSS · 配置版本 ${esc(SETTINGS_CONFIG_VERSION)}</div>
+      </div>
+      ${activeGroup.items.length > 1 ? `<nav class="settings-tabs-sub" id="settingsSubTabs" aria-label="${esc(activeGroup.label)}设置页面">${sectionTabs}</nav>` : ''}
+    </div>
+    <main class="settings-console-main" id="settingsMain">${settingsSectionHtml(section)}</main>
+  </div>`;
+}
+

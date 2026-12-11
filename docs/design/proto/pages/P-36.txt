@@ -1,0 +1,95 @@
+# P-36 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsCalendar
+
+## class 名清单
+
+- ${c.outside
+- ${isToday
+- ${published
+- ${type}
+- ''}
+- 'ok'
+- 'outside'
+- 'today'
+- 'warn'}
+- :
+- ?
+- btn
+- btn-ghost
+- btn-primary
+- btn-secondary
+- btn-sm
+- cd-note
+- cd-num
+- cd-tag
+- holiday
+- info
+- makeup
+- ok
+- panel-link
+- rest
+- row-action
+- sc-main
+- sc-side
+- sc-sub
+- sc-title
+- se-date
+- se-main
+- settings-cal-day
+- settings-cal-dow
+- settings-cal-grid
+- settings-cal-legend
+- settings-cal-month
+- settings-cal-nav
+- settings-cal-stats
+- settings-cal-toolbar
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-check
+- settings-check-list
+- settings-empty
+- settings-exception
+- settings-exception-list
+- settings-grid-2
+- settings-pill
+- settings-section
+- spacer
+- work
+
+## 源码
+
+function renderSettingsCalendar() {
+  const month = state.settingsCalMonth || '2026-11';
+  const { y, m } = settingsCalMonthParts(month);
+  const cells = settingsCalCells(month);
+  const stats = settingsCalStats(month);
+  const exceptions = SETTINGS_CALENDAR.exceptions.filter((e) => e.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
+  const published = (SETTINGS_CALENDAR.publishedMonths || []).includes(month) && SETTINGS_CALENDAR.pendingMonth !== month;
+  const pendingThisMonth = SETTINGS_CALENDAR.pendingMonth === month;
+  const dows = ['一', '二', '三', '四', '五', '六', '日'];
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '流程与自动化 · 工作日历', title: '工作日历', sub: '维护工作日、节假日与调休上班；支持百度日历月度自动同步，日历用于未来月计划容量、SLA 与验收截止时间。', actions: `<button class="btn btn-secondary btn-sm" data-settings-act="calendar-add">${icon('plus')}添加例外</button><button class="btn btn-primary btn-sm" data-settings-act="calendar-publish">${icon('check')}发布日历</button>` })}
+    <div class="settings-callout info">${icon('calendar')}<span><b>当前演示月：</b>2026 年 11 月；周末默认休息，节假日与调休单独维护。<b>修改后需重新发布</b>才进入未来计划校验。</span></div>
+    ${calendarSyncBandHtml()}
+    <div class="settings-card-v2"><div class="settings-cal-toolbar"><div class="settings-cal-month"><button class="settings-cal-nav" data-settings-act="cal-prev" aria-label="上个月">${icon('arrow-left')}</button><b>${y} 年 ${m} 月</b><button class="settings-cal-nav" data-settings-act="cal-next" aria-label="下个月">${icon('arrow-right')}</button><button class="btn btn-ghost btn-sm" data-settings-act="cal-today">回到 2026-11</button></div><div class="settings-cal-legend"><span><i class="work"></i>工作日</span><span><i class="rest"></i>休息</span><span><i class="holiday"></i>节假日</span><span><i class="makeup"></i>调休</span>${published ? settingsPill('已发布', 'success', 'check') : settingsPill(pendingThisMonth ? '待重新发布' : '未发布', 'warn', 'clock')}</div></div>
+      <div class="settings-cal-grid">${dows.map((d) => `<div class="settings-cal-dow">${d}</div>`).join('')}${cells.map((c) => {
+        const type = settingsCalType(c.iso);
+        const ex = settingsCalException(c.iso);
+        const isToday = c.iso === '2026-11-14';
+        return `<button class="settings-cal-day ${c.outside ? 'outside' : ''} ${type} ${isToday ? 'today' : ''}" data-settings-act="calendar-day" data-date="${c.iso}" aria-label="${c.iso} ${CAL_TYPE_LABEL[type]}${ex?.note ? ' ' + ex.note : ''}"><span class="cd-num">${c.day}${isToday ? ' · 今天' : ''}</span><span class="cd-tag">${CAL_TYPE_LABEL[type]}</span>${ex?.note ? `<span class="cd-note">${esc(ex.note)}</span>` : ''}</button>`;
+      }).join('')}</div>
+      <div class="settings-cal-stats"><span>工作日 <b>${stats.work}</b></span><span>休息 <b>${stats.rest}</b></span><span>节假日 <b>${stats.holiday}</b></span><span>调休上班 <b>${stats.makeup}</b></span><span class="spacer" style="flex:1"></span><span>${icon('clock')}发布后进入计划校验</span></div>
+    </div>
+    <div class="settings-grid-2">
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('calendar')}本月例外</div><div class="sc-sub">节假日与调休上班；点击日期也可直接编辑。</div></div><span class="settings-pill">${exceptions.length} 项</span></div><div class="settings-card-body"><div class="settings-exception-list">${exceptions.length ? exceptions.map((e) => `<div class="settings-exception"><span class="se-date">${esc(e.date.slice(5))}</span>${settingsPill(CAL_TYPE_LABEL[e.type], e.type === 'holiday' ? 'danger' : 'warn')}<span class="se-main">${esc(e.note || '—')}</span><button class="row-action" data-settings-act="calendar-day" data-date="${e.date}">编辑</button></div>`).join('') : `<div class="settings-empty">${icon('calendar')}<div>本月没有例外，全部按工作日/周末默认规则。</div></div>`}</div><div class="settings-card-foot"><span>${icon('info')}周末可在单元格中改为调休上班</span><button class="panel-link" data-settings-act="calendar-add">添加例外 ${icon('arrow-right')}</button></div></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('check-square')}发布状态</div><div class="sc-sub">发布后该月工作日进入未来计划与 SLA 计算。</div></div>${published ? settingsPill('已发布', 'success', 'check') : settingsPill('待发布', 'warn', 'clock')}</div><div class="settings-card-body"><div class="settings-check-list"><div class="settings-check ${published ? 'ok' : 'warn'}">${icon(published ? 'check' : 'clock')}<div class="sc-main"><b>${esc(month)} 工作日历</b><span>${published ? `已于 ${esc(SETTINGS_CALENDAR.publishedAt)} 发布；再次发布生成新的日历版本。` : '当前月有未发布的变更；未来计划与 SLA 仍使用上一版本。'}</span></div><span class="sc-side">${published ? '已发布' : '待发布'}</span></div><div class="settings-check ok">${icon('lock')}<div class="sc-main"><b>历史月不重算</b><span>修改未来日历不会回溯已经发布结算的月份。</span></div></div><div class="settings-check ok">${icon('info')}<div class="sc-main"><b>数据来源</b><span>2026-11 演示月；节假日与调休为本项目示例。</span></div></div></div></div><div class="settings-card-foot"><span>发布动作写入审计</span><button class="btn btn-primary btn-sm" data-settings-act="calendar-publish">${icon('check')}发布本月日历</button></div></div>
+    </div>
+  </div>`;
+}
+

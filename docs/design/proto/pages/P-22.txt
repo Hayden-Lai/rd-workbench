@@ -1,0 +1,166 @@
+# P-22 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettlement
+
+## class 名清单
+
+- ${SETTLEMENT_PUBLISHED
+- ${b.tone}
+- ${blocking
+- ${r.feedback
+- 'chip-success'
+- 'chip-warn'}
+- 'draft'}
+- 'live'
+- 'success'}
+- 'warn'
+- '关注'
+- :
+- ===
+- ?
+- accent
+- ba
+- badge
+- bd
+- blocker-row
+- bt
+- btn
+- btn-primary
+- btn-secondary
+- chip
+- clickable
+- data
+- dot
+- filter-search
+- grid-main
+- k
+- kpi-member-line
+- live
+- member-txt
+- panel
+- panel-body
+- panel-head
+- panel-link
+- panel-sub
+- panel-title
+- plan-side-note
+- row-action
+- s
+- select
+- settings-faint
+- settings-pill
+- settle-num
+- settle-owner
+- settle-rowextra
+- settlement-foot
+- settlement-kpi-summary
+- settlement-table
+- settlement-toolbar
+- stat
+- stat-row
+- success
+- table-empty
+- table-wrap
+- v
+- version-list
+- version-row
+- version-tag
+- vm
+- vt
+- warn
+
+## 源码
+
+function renderSettlement() {
+  if (!userCan('settlement')) return renderForbidden();
+  const allRows = settlementScopeRows();
+  const rows = settlementFilteredRows();
+  const totals = settlementTotals(allRows);
+  const filteredTotals = settlementTotals(rows);
+  const blockers = publishBlockers();
+  const blocking = blockers.filter((b) => b.tone !== 'ok').length;
+  const adjusted = allRows.filter((r) => r.adjustments.length).length;
+  const pendingAcceptance = settlementAcceptancePending();
+  const kpiCounts = { 优秀: 0, 合格: 0, 未达标: 0, 未绑定: 0 };
+  allRows.forEach((r) => { const ev = kpiSettlementEval(r); if (!ev) kpiCounts.未绑定 += 1; else kpiCounts[ev.status] += 1; });
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 结算批次 · ${settlementVersion()}`,
+    title: '结算中心', titleExtra: roleTag(),
+    sub: `${isBoss() ? '全公司' : '研发中心'} · ${allRows.length} 人 · 当前批次 ${settlementVersion()} · 发布窗口 ${APP_SETTINGS.settlementWindow}`,
+    odId: 'page-settlement',
+    actions: `<button class="btn btn-secondary" data-act="settlement-rules">${icon('help')}结算规则</button><button class="btn btn-secondary" data-act="export-settlement" data-od-id="btn-export-settlement">${icon('download')}导出结算</button>${SETTLEMENT_PUBLISHED ? `<button class="btn btn-secondary" disabled data-od-id="btn-publish-settlement">${icon('check')}已发布</button>` : `<button class="btn btn-primary" data-act="publish-open" data-od-id="btn-publish-settlement">${icon('send')}发布结算</button>`}`
+  })}
+  ${monthStrip()}
+  <div class="stat-row">
+    <div class="stat"><div class="k">团队已确认<span>${icon('check', 'ic-sm')}</span></div><div class="v">${fmtNum(totals.confirmed)}<small>分</small></div><div class="s">${allRows.length} 人 · 本月草稿</div></div>
+    <div class="stat"><div class="k">待确认<span>${icon('clock', 'ic-sm')}</span></div><div class="v" style="color:var(--state-warn)">${fmtNum(totals.pending)}<small>分</small></div><div class="s">${pendingAcceptance} 项任务待验收 ${!isBoss() && TASKS.some((t) => t.ownerId === user().id && t.status === 'pending') ? '· 含自己的 1 项（上级验收）' : ''}</div></div>
+    <div class="stat"><div class="k">预计上限<span>${icon('chart', 'ic-sm')}</span></div><div class="v">${fmtNum(totals.ceiling)}<small>分</small></div><div class="s">含最多可再得 ${fmtNum(totals.potential)} 分</div></div>
+    <div class="stat"><div class="k">发布阻断<span>${icon('alert', 'ic-sm')}</span></div><div class="v" style="color:${blocking ? 'var(--state-danger)' : 'var(--state-success)'}">${blocking}<small>类</small></div><div class="s">${blocking ? '待验收 + 高风险未闭环' : '检查通过'}</div></div>
+  </div>
+  <div class="settlement-kpi-summary">
+    <span class="settings-pill success">${icon('check')}KPI 优秀 ${kpiCounts.优秀}</span>
+    <span class="settings-pill accent">KPI 合格 ${kpiCounts.合格}</span>
+    <span class="settings-pill warn">KPI 未达标 ${kpiCounts.未达标}</span>
+    <span class="settings-faint">未绑定 ${kpiCounts.未绑定}</span>
+    <span class="settings-faint" style="margin-left:auto">KPI 只用于打标，不改变结算分</span>
+  </div>
+  <div class="panel" data-od-id="settlement-table-panel">
+    <div class="panel-head"><div><div class="panel-title">成员结算</div><div class="panel-sub">按团队汇总展示 · 单人分数仅管理角色可见</div></div><span class="chip ${SETTLEMENT_PUBLISHED ? 'chip-success' : 'chip-warn'}">${SETTLEMENT_PUBLISHED ? '已发布' : '草稿 · 未发布'}</span></div>
+    <div class="settlement-toolbar">
+      <select class="select" id="settleGroup" aria-label="按分组筛选">
+        <option value="all" ${state.settleGroup === 'all' ? 'selected' : ''}>全部分组</option>
+        <option value="product" ${state.settleGroup === 'product' ? 'selected' : ''}>产品研发组</option>
+        <option value="platform" ${state.settleGroup === 'platform' ? 'selected' : ''}>平台研发组</option>
+        <option value="team" ${state.settleGroup === 'team' ? 'selected' : ''}>研发管理</option>
+      </select>
+      <select class="select" id="settleFeedback" aria-label="按反馈筛选">
+        <option value="all" ${state.settleFeedback === 'all' ? 'selected' : ''}>全部反馈</option>
+        <option value="warn" ${state.settleFeedback === 'warn' ? 'selected' : ''}>关注</option>
+        <option value="normal" ${state.settleFeedback === 'normal' ? 'selected' : ''}>正常</option>
+      </select>
+      <div class="filter-search">${icon('search')}<input id="settleSearch" value="${esc(state.settleQuery)}" placeholder="搜索成员…" aria-label="搜索结算成员"></div>
+      <span style="margin-left:auto;font-size:10px;color:var(--muted)">${rows.length} / ${allRows.length} 人 · 本月调分 ${adjusted} 人次</span>
+    </div>
+    <div class="table-wrap"><table class="data settlement-table">
+      <thead><tr><th>成员</th><th>A 目标 / 完成率</th><th>已确认</th><th>待确认</th><th>最多可再得</th><th>预计上限</th><th>反馈</th><th></th></tr></thead>
+      <tbody>${rows.map((r) => {
+        const kpiEv = kpiSettlementEval(r);
+        return `<tr class="clickable" data-act="settlement-detail" data-member="${r.id}" tabindex="0" data-od-id="settle-row-${r.id}">
+        <td><div class="settle-owner">${avatarFor(r.name)}<div class="member-txt"><b>${esc(r.name)}</b><span>${esc(r.group)}${r.id === user().id ? ' · 本人' : ''}</span><span class="kpi-member-line">${kpiEv ? `KPI ${esc(kpiEv.roleName)} · ${esc(kpiEv.band?.grade || '—')} ${esc(kpiEv.status)}` : 'KPI 未绑定'}</span></div></div></td>
+        <td><span class="settle-num">${r.target}</span> 分 <span class="settle-rowextra">完成率 ${r.rate}%</span></td>
+        <td><span class="settle-num">${r.confirmed}</span> 分${r.version !== 'v1' ? ` <span class="version-tag">${r.version}</span>` : ''}</td>
+        <td><span class="settle-num">${r.pending}</span> 分</td>
+        <td><span class="settle-num">${r.potential}</span> 分</td>
+        <td><span class="settle-num" style="color:var(--accent);font-weight:600">${r.confirmed + r.pending + r.potential}</span> 分</td>
+        <td><span class="badge ${r.feedback === '关注' ? 'warn' : 'success'}">${r.feedback}</span></td>
+        <td><button class="row-action" data-act="settlement-detail" data-member="${r.id}">查看 ${icon('arrow-right')}</button></td>
+      </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    ${!rows.length ? `<div class="table-empty">${icon('search')}<div>当前筛选下没有成员</div></div>` : ''}
+    <div class="settlement-foot"><span>当前筛选：${rows.length} 人 · 已确认 <b>${filteredTotals.confirmed}</b> · 待确认 <b>${filteredTotals.pending}</b> · 预计 <b>${fmtNum(filteredTotals.ceiling)}</b></span><span>结算快照 · 发布后调分仅 BOSS</span></div>
+  </div>
+  <div class="grid-main" style="margin-top:16px">
+    <div class="panel" data-od-id="settlement-checks">
+      <div class="panel-head"><div><div class="panel-title">发布前检查</div><div class="panel-sub">全部闭环后才允许发布 · 首个有权人处理即生效</div></div><span class="badge ${blocking ? 'warn' : 'success'}">${blocking ? '未就绪' : '可发布'}</span></div>
+      <div class="panel-body" style="padding-top:6px">
+        ${blockers.map((b) => `<div class="blocker-row ${b.tone}">${icon(b.tone === 'ok' ? 'check' : b.tone === 'danger' ? 'alert' : 'clock')}<div><div class="bt">${esc(b.label)} · ${esc(b.count)}</div><div class="bd">${esc(b.hint)}</div></div>${b.link ? `<button class="row-action ba" data-act="nav" data-key="${b.link}">${esc(b.action)} ${icon('arrow-right')}</button>` : '<span class="badge success ba">已通过</span>'}</div>`).join('')}
+        <div class="plan-side-note">${icon('info')} 发布前调分由研发经理完成；发布后调分仅 BOSS，且会生成新版本。当前 ${adjusted} 人次已调分。</div>
+      </div>
+    </div>
+    <div class="panel" data-od-id="settlement-versions">
+      <div class="panel-head"><div><div class="panel-title">版本与调分</div><div class="panel-sub">结算版本 · 调分记录 · 发布窗口</div></div><button class="panel-link" data-act="settlement-log">调分记录 ${icon('arrow-right')}</button></div>
+      <div class="panel-body" style="padding-top:6px">
+        <div class="version-list">
+          <div class="version-row"><div><div class="vt">2026 年 11 月 · ${SETTLEMENT_PUBLISHED ? '正式版本' : '草稿'}</div><div class="vm">${SETTLEMENT_PUBLISHED ? `已发布 · 团队合计 ${fmtNum(totals.confirmed)} 分` : `当前批次 · 预计 ${fmtNum(totals.ceiling)} 分`} · ${adjusted} 人次调分</div></div><span class="version-tag ${SETTLEMENT_PUBLISHED ? 'live' : 'draft'}">v${SETTLEMENT_BATCH_VERSION} · ${SETTLEMENT_PUBLISHED ? '已发布' : '未发布'}</span></div>
+          <div class="version-row"><div><div class="vt">2026 年 10 月</div><div class="vm">已发布 · 团队合计 1,196 分 · 发布人 周岚</div></div><span class="version-tag live">v2</span></div>
+          <div class="version-row"><div><div class="vt">2026 年 9 月</div><div class="vm">已发布 · 团队合计 1,142 分</div></div><span class="version-tag live">v1</span></div>
+        </div>
+        <div class="plan-side-note">${icon('clock')} 发布窗口 ${APP_SETTINGS.settlementWindow}；申诉窗口为发布后 ${APP_SETTINGS.appealDays} 天。发布后调分不重算历史月，生成新版本。</div>
+      </div>
+    </div>
+  </div>`;
+}
+

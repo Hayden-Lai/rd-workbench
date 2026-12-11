@@ -1,0 +1,158 @@
+# P-21 原型片段（只读参考）
+
+## 函数清单
+
+- renderAcceptance
+
+## class 名清单
+
+- ${!isPendingTab
+- ${cat
+- ${isPendingTab
+- ''}
+- 'all'
+- 'on'
+- :
+- ===
+- ?
+- acc-main
+- acc-row
+- acc-select
+- acc-type
+- acceptance-row
+- acceptance-table
+- acceptance-toolbar
+- badge
+- batch-bar
+- batch-select
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- c
+- checkbox-sm
+- clickable
+- data
+- disabled
+- dot
+- filter-chip
+- filters
+- k
+- meta
+- mono
+- n
+- neutral
+- owner
+- page-tab
+- page-tabs
+- panel
+- panel-count
+- panel-foot
+- panel-head
+- panel-sub
+- panel-title
+- pts
+- row-action
+- s
+- self-note
+- stat
+- stat-row
+- success
+- t
+- table-empty
+- table-wrap
+- task-cell
+- tc-meta
+- tc-title
+- v
+- warn
+
+## 源码
+
+function renderAcceptance() {
+  const queue = pendingExceptSelf();
+  const selfPending = acceptanceQueue().filter((t) => t.ownerId === user().id);
+  const accepted = TASKS.filter((t) => t.status === 'accepted' && inScopeTask(t));
+  const title = state.role === 'lead' ? '组内验收' : state.role === 'boss' ? '验收复核' : '验收中心';
+  const cat = state.acceptCat || 'all';
+  const shown = queue.filter((t) => cat === 'all' || t.cat === cat);
+  const counts = { all: queue.length, A: 0, B: 0, C: 0, D: 0 };
+  queue.forEach((t) => counts[t.cat]++);
+  const isPendingTab = (state.acceptanceTab || 'pending') === 'pending';
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${state.role === 'lead' ? '产品研发组 · 本组' : state.role === 'boss' ? '全公司 · 复核' : '研发中心 · 团队'} · 验收`,
+    title, titleExtra: roleTag(),
+    sub: `待验收 ${queue.length} 项 · 自己的 ${selfPending.length} 项已自动排除 · 关键任务全验，常规任务 20% 抽检`,
+    odId: 'page-acceptance',
+    actions: `<button class="btn btn-secondary" data-act="formula" data-od-id="btn-acceptance-rules">${icon('help')}验收规则</button>`
+  })}
+  <div class="stat-row">
+    <div class="stat"><div class="k">待验收<span>${icon('shield', 'ic-sm')}</span></div><div class="v">${queue.length}<small>项</small></div><div class="s">可操作 · 不含自己的任务</div></div>
+    <div class="stat"><div class="k">自己的任务<span>${icon('lock', 'ic-sm')}</span></div><div class="v">${selfPending.length}<small>项</small></div><div class="s">已自动排除，由上级验收</div></div>
+    <div class="stat"><div class="k">本月已验收<span>${icon('check', 'ic-sm')}</span></div><div class="v">${accepted.length}<small>项</small></div><div class="s">当前数据范围内</div></div>
+    <div class="stat"><div class="k">高风险异常<span>${icon('alert', 'ic-sm')}</span></div><div class="v" style="color:var(--state-danger)">2<small>项</small></div><div class="s">不影响验收，但阻断结算发布</div></div>
+  </div>
+  <div class="self-note">${icon('lock')}<div><b>自审已排除：</b>${selfPending.length ? `你自己的 ${selfPending.length} 项任务已自动排除，由 ${esc(reviewerFor(selfPending[0]))} 验收。` : '当前没有你的待验收任务。'}批量验收、抽检与 D 抽查都不会包含本人任务。</div></div>
+  <div class="page-tabs">
+    <button class="page-tab ${isPendingTab ? 'on' : ''}" data-act="acc-tab" data-tab="pending">待验收 <span class="n">${queue.length}</span></button>
+    <button class="page-tab ${!isPendingTab ? 'on' : ''}" data-act="acc-tab" data-tab="processed">已处理 <span class="n">${accepted.length}</span></button>
+  </div>
+  ${isPendingTab ? `
+    <div class="panel" data-od-id="acceptance-queue">
+      <div class="acceptance-toolbar">
+        <div class="filters">
+          <button class="filter-chip ${cat === 'all' ? 'on' : ''}" data-act="acc-filter" data-filter="all">全部 <span class="n">${counts.all}</span></button>
+          ${['A', 'B', 'C', 'D'].map((c) => `<button class="filter-chip ${cat === c ? 'on' : ''}" data-act="acc-filter" data-filter="${c}">${c} <span class="n">${counts[c]}</span></button>`).join('')}
+        </div>
+        <div class="batch-bar">
+          <label class="batch-select"><input type="checkbox" id="selectAllAcc">选择可操作项</label>
+          <span id="batchSummary">已选 0 项 · 0 分</span>
+          <button class="btn btn-primary btn-sm disabled" id="batchApproveBtn" data-act="batch-open" disabled>批量通过</button>
+        </div>
+      </div>
+      ${shown.length ? `<div class="table-wrap"><table class="data acceptance-table">
+        <thead><tr><th style="width:34px"></th><th style="width:31%">任务</th><th>提交人</th><th>类别 / 分值</th><th>证据</th><th>提交时间</th><th>操作</th></tr></thead>
+        <tbody>${shown.map((t) => {
+          const latest = t.evidence?.[t.evidence.length - 1];
+          return `<tr class="clickable acceptance-row" data-act="review-open" data-task="${t.id}" tabindex="0" data-od-id="acc-row-${esc(t.id)}">
+            <td><input type="checkbox" class="checkbox-sm acc-select" data-select="${t.id}" aria-label="选择 ${esc(t.title)}"></td>
+            <td><div class="task-cell"><div class="tc-title">${esc(t.title)}</div><div class="tc-meta">${t.id} · ${esc(t.project)}</div></div></td>
+            <td><span class="owner">${avatarFor(PEOPLE[t.ownerId]?.name, 'sm')}${esc(PEOPLE[t.ownerId]?.name)}</span></td>
+            <td><div class="acc-type">${catTag(t.cat)}<span class="pts">${t.points} 分</span></div></td>
+            <td><div style="font-size:10px;color:var(--muted)">${evidenceCharCount(t)}</div><div style="font-size:9px;color:var(--faint);margin-top:1px">${latest?.links?.length ? '含链接' : ''}${latest?.files?.length ? ' · 含附件' : ''}</div></td>
+            <td><span class="mono" style="font-size:9.5px;color:var(--muted)">${esc(latest?.time || '—')}</span></td>
+            <td><button class="row-action" data-act="review-open" data-task="${t.id}">验收 ${icon('arrow-right')}</button></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>` : `<div class="table-empty">${icon('check')}<div>当前筛选下没有待验收任务</div></div>`}
+      <div class="panel-foot"><span>首个有权角色处理即生效 · 不逐层审批</span><span>共 ${shown.length} 项 · 自己的任务不在此表</span></div>
+    </div>
+    ${selfPending.length ? `<div class="panel" style="margin-top:12px" data-od-id="acceptance-self-excluded">
+      <div class="panel-head"><div><div class="panel-title">已自动排除 <span class="panel-count">${selfPending.length}</span></div><div class="panel-sub">这些是你的任务，界面不显示验收按钮</div></div><span class="badge warn">${icon('lock')}自审禁止</span></div>
+      <div style="padding-top:5px">${selfPending.map((t) => `<div class="acc-row" style="padding:11px 18px">
+        <div class="acc-main"><div class="t">${esc(t.title)} <span class="badge neutral">${esc(PEOPLE[t.ownerId]?.name)} · 本人</span></div><div class="meta">${t.id} · ${t.points} 分 · 已路由 ${esc(reviewerFor(t))}</div></div>
+        <span style="font-size:10px;color:var(--muted)">不能自审</span>
+      </div>`).join('')}</div>
+    </div>` : ''}
+  ` : `
+    <div class="panel" data-od-id="acceptance-processed">
+      <div class="panel-head"><div><div class="panel-title">已处理记录</div><div class="panel-sub">当前数据范围内的已验收任务 · 只读</div></div><span class="panel-count">${accepted.length}</span></div>
+      <div class="table-wrap" style="margin-top:9px"><table class="data">
+        <thead><tr><th>任务</th><th>负责人</th><th>类别 / 分值</th><th>验收人</th><th>验收时间</th><th>结果</th></tr></thead>
+        <tbody>${accepted.slice(0, 12).map((t) => {
+          const ev = t.evidence?.find((e) => e.status === 'accepted') || t.evidence?.[0];
+          return `<tr class="clickable" data-act="task-open" data-task="${t.id}" tabindex="0">
+            <td><div class="task-cell"><div class="tc-title">${esc(t.title)}</div><div class="tc-meta">${t.id}</div></div></td>
+            <td>${esc(PEOPLE[t.ownerId]?.name)}</td>
+            <td>${catTag(t.cat)} <span class="mono" style="font-size:9.5px;color:var(--muted)">${t.points} 分</span></td>
+            <td>${esc(ev?.reviewer || reviewerFor(t))}</td>
+            <td><span class="mono" style="font-size:9.5px;color:var(--muted)">${esc(ev?.time || '—')}</span></td>
+            <td><span class="badge success">${icon('check')}通过</span></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>
+      <div class="panel-foot"><span>验收结果二值 · 通过 100% / 驳回 0%</span><span>审计日志已记录</span></div>
+    </div>`}
+  `;
+}
+

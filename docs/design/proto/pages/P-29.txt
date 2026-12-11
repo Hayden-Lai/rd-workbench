@@ -1,0 +1,176 @@
+# P-29 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsRoles
+- renderSettingsRoleDetail
+
+## class 名清单
+
+- ${draft.dataScope
+- ${draft.fields.includes('score.adjust')
+- ${f.sensitive
+- ${sensitive
+- ${tab
+- ''}
+- 'all'
+- 'info'}
+- 'ok'}
+- 'on'
+- 'sensitive'
+- 'success'}
+- 'warn'
+- :
+- ===
+- ?
+- accent
+- actions
+- avatar
+- back-link
+- btn
+- btn-danger
+- btn-primary
+- btn-secondary
+- btn-sm
+- data
+- fn
+- info
+- k
+- mp-chip
+- mp-chip-grid
+- mp-group
+- mp-item
+- mp-main
+- mp-side
+- mps-brand
+- muted
+- n
+- ok
+- on
+- pg-head
+- pg-list
+- pm-flag
+- pm-main
+- row-action
+- row-actions
+- s.key
+- sc-main
+- sc-sub
+- sc-title
+- sck-desc
+- sck-title
+- sds-title
+- settings-callout
+- settings-card-body
+- settings-card-foot
+- settings-card-head
+- settings-card-v2
+- settings-check
+- settings-check-list
+- settings-drawer-section
+- settings-faint
+- settings-grid-2
+- settings-menu-preview
+- settings-muted
+- settings-perm-group
+- settings-perm-groups
+- settings-perm-item
+- settings-pill
+- settings-role-badge
+- settings-role-badges
+- settings-role-hero
+- settings-role-savebar
+- settings-role-tab
+- settings-role-tabs
+- settings-scope-card
+- settings-scope-grid
+- settings-section
+- settings-table
+- settings-user
+- srh-actions
+- srh-kicker
+- srh-main
+- srh-meta
+- su-main
+- table-wrap
+- warn
+
+## 源码
+
+function renderSettingsRoles() {
+  if (state.settingsRoleId) {
+    const role = settingsRoleById(state.settingsRoleId);
+    if (role) return renderSettingsRoleDetail(role);
+    state.settingsRoleId = null;
+    state.roleDraft = null;
+  }
+  const cards = SETTINGS_ROLES.map((r) => {
+    const count = settingsRoleCount(r.key);
+    return { role: r, count };
+  });
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '人员与权限 · RBAC', title: '角色与权限', sub: '5 个默认角色 + 自定义角色；功能、数据范围、字段三层权限。多角色取功能并集、字段最严格限制。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="role-new">${icon('plus')}新增角色</button>` })}
+    <div class="settings-callout warn">${icon('alert')}<span><b>敏感权限：</b>score.adjust（个人分数调整）默认仅经理与 BOSS 可用；删除项目、删除内容需求、删除销售支持也标记为敏感，只做软删除/作废并保留关联任务。授予组长或自定义角色时需要二次确认，并同时写入原因和审计。<b>个人分数明细始终只对本人可见。</b></span></div>
+    <div class="settings-card-v2"><div class="settings-table"><div class="table-wrap"><table class="data"><thead><tr><th>角色</th><th>成员</th><th>数据范围</th><th>功能权限</th><th>字段权限</th><th>状态</th><th>更新时间</th><th style="width:130px">操作</th></tr></thead><tbody>
+      ${cards.map(({ role, count }) => `<tr><td><div class="settings-user"><span class="avatar" style="background:${role.key === 'boss' ? 'var(--accent)' : role.system ? 'var(--surface-3)' : 'var(--warn-soft)'};color:${role.key === 'boss' ? 'var(--accent-on)' : role.system ? 'var(--fg-2)' : 'var(--state-warn)'}">${esc(role.name.slice(0, 1))}</span><span class="su-main"><b>${esc(role.name)} ${role.locked ? settingsPill('固定', 'accent', 'lock') : role.system ? settingsPill('系统', '', 'shield') : settingsPill('自定义', 'warn', 'star')}</b><span>${esc(role.code)} · ${esc(settingsShort(role.desc, 40))}</span></span></div></td><td><span class="settings-muted">${count} 人</span></td><td>${settingsPill(settingsScopeLabel(role.dataScope), 'accent')}</td><td><span class="settings-muted">${role.menus.length} 项</span><div class="settings-faint">${settingsMenuKeys(role.menus).length} 个菜单</div></td><td><span class="settings-muted">${role.fields.length} 项${role.fields.includes('score.adjust') ? ' · 含调分' : ''}</span></td><td>${role.active ? settingsPill('启用', 'success') : settingsPill('停用', '')}</td><td><span class="settings-muted">${esc(role.updatedAt)}</span></td><td><div class="row-actions"><button class="row-action" data-settings-act="role-open" data-role="${role.id}">查看权限</button><button class="row-action muted" data-settings-act="role-copy" data-role="${role.id}">复制</button></div></td></tr>`).join('')}
+    </tbody></table></div></div><div class="settings-card-foot"><span>${icon('lock')}权限变更需原因；score.adjust、数据范围与管理员字段变更需二次确认。</span><span>${SETTINGS_ROLES.filter((r) => r.system).length} 个默认 · ${SETTINGS_ROLES.filter((r) => !r.system).length} 个自定义</span></div></div>
+  </div>`;
+}
+
+
+function renderSettingsRoleDetail(role) {
+  const draft = settingsEnsureRoleDraft(role);
+  const dirty = settingsRoleIsDirty(role, draft);
+  const tab = state.settingsRoleTab || 'function';
+  const members = SETTINGS_USERS.filter((u) => u.roles.includes(role.key));
+  const overrideUsers = members.filter((u) => { const c = permissionOverrideCounts(u); return c.allow || c.deny; }).length;
+  const menuKeys = settingsMenuKeys(draft.menus);
+  const tabs = [
+    ['function', '功能权限', draft.menus.length],
+    ['data', '数据范围', settingsScopeLabel(draft.dataScope)],
+    ['field', '字段权限', draft.fields.length],
+    ['preview', '菜单预览', menuKeys.length]
+  ];
+  let content = '';
+  if (tab === 'function') {
+    content = `<div class="settings-callout info" style="margin-bottom:10px">${icon('shield')}<span>功能权限分两类：菜单权限决定侧栏入口；标记「功能」的是页面内操作权限（新建、删除、评估、审核、指派、认领等）。项目管理可分别设置查看、新建、编辑、删除、审核、任务与排期、成员、里程碑、风险与归档；删除项目为软删除，审核通过后才可新增项目任务。内容需求与销售支持：提交人始终可审核本人提交的单据；勾选“审核”后还可审核其他人。勾选动作会自动补齐对应查看菜单，取消查看会同步取消动作。数据范围和字段权限会在页面内部再次收口；多角色时功能权限取并集。<b>当前 ${members.length} 人使用该角色，其中 ${overrideUsers} 人有个人覆盖。经营总览、系统设置仅 BOSS 固定可用；删除项目与项目归档变更需二次确认。</b></span></div>
+      <div class="settings-perm-groups">${PERMISSION_GROUPS.map((g) => {
+        const checked = g.items.filter((i) => draft.menus.includes(i.key)).length;
+        return `<div class="settings-perm-group"><div class="pg-head"><span>${esc(g.label)}</span><span class="n">${checked} / ${g.items.length}</span></div><div class="pg-list">${g.items.map((item) => {
+          const sensitive = item.sensitive || item.key === 'settings';
+          const bossOnly = SETTINGS_BOSS_ONLY_MENUS.includes(item.key);
+          const disabled = role.locked || (bossOnly && role.key !== 'boss');
+          return `<label class="settings-perm-item ${sensitive ? 'sensitive' : ''}"><input type="checkbox" data-role-menu="${item.key}" ${draft.menus.includes(item.key) || (bossOnly && role.key === 'boss') ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span class="pm-main"><b>${esc(item.label)}${bossOnly ? '<span class="pm-flag">仅 BOSS</span>' : sensitive ? '<span class="pm-flag">敏感</span>' : item.kind === 'action' ? '<span class="pm-flag fn">功能</span>' : ''}</b></span></label>`;
+        }).join('')}</div></div>`;
+      }).join('')}</div>`;
+  } else if (tab === 'data') {
+    content = `<div class="settings-callout info" style="margin-bottom:10px">${icon('layers')}<span>数据范围是可见上限；字段权限可以进一步收窄。个人分数明细不能被任何角色扩大到他人。</span></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('layers')}数据范围</div><div class="sc-sub">当前角色：${esc(role.name)} · 影响任务、计划、验收、报表与导出。</div></div></div><div class="settings-card-body"><div class="settings-scope-grid">${DATA_SCOPE_OPTIONS.map((s) => `<label class="settings-scope-card ${draft.dataScope === s.key ? 'on' : ''}"><input type="radio" name="roleScope" data-role-scope="${s.key}" ${draft.dataScope === s.key ? 'checked' : ''} ${role.locked || (role.key === 'boss') ? 'disabled' : ''}><span class="sck-title">${icon(s.icon)}${esc(s.label)}</span><span class="sck-desc">${esc(s.desc)}</span></label>`).join('')}</div>
+        <div class="settings-grid-2" style="margin-top:12px"><div class="settings-drawer-section" style="margin:0"><div class="sds-title">${icon('eye')}范围核对</div><div class="settings-check-list"><div class="settings-check ${draft.dataScope === 'all' ? 'warn' : 'ok'}">${icon(draft.dataScope === 'all' ? 'alert' : 'check')}<div class="sc-main"><b>${draft.dataScope === 'all' ? '全公司数据' : '范围受控'}</b><span>${draft.dataScope === 'all' ? '仅 BOSS 固定角色建议使用；会覆盖全部团队与个人管理视图。' : '超出范围的数据不会出现在搜索、列表与导出中。'}</span></div></div><div class="settings-check ok">${icon('check')}<div class="sc-main"><b>字段优先级更高</b><span>即使数据范围较大，未授予的字段仍会遮罩或隐藏。</span></div></div></div></div>
+        <div class="settings-drawer-section" style="margin:0"><div class="sds-title">${icon('users')}当前成员</div><div class="settings-role-badges">${members.length ? members.map((m) => `<span class="settings-role-badge">${esc(m.name)}</span>`).join('') : '<span class="settings-muted">还没有成员使用该角色</span>'}</div><div class="settings-muted" style="margin-top:8px">范围调整将在保存后立即影响该角色的菜单与数据可见性；不回溯已导出文件。</div></div></div>
+      </div></div>`;
+  } else if (tab === 'field') {
+    content = `<div class="settings-callout ${draft.fields.includes('score.adjust') ? 'warn' : 'info'}" style="margin-bottom:10px">${icon('lock')}<span>字段权限与数据范围交叉生效。个人分数明细是隐私底线，不可授予他人；调分权限需要二次确认。</span></div>
+      <div class="settings-card-v2"><div class="settings-card-head"><div><div class="sc-title">${icon('lock')}字段级权限</div><div class="sc-sub">敏感字段会标红；保存时检查是否需要二次确认。</div></div><span class="settings-pill ${draft.fields.includes('score.adjust') ? 'warn' : 'success'}">${draft.fields.includes('score.adjust') ? '含调分权限' : '调分未授予'}</span></div><div class="settings-card-body"><div class="settings-grid-2">${FIELD_PERMISSIONS.map((f) => {
+        const bossOnly = SETTINGS_BOSS_ONLY_FIELDS.includes(f.key);
+        const locked = f.locked || (bossOnly && role.key !== 'boss');
+        const checked = f.locked || draft.fields.includes(f.key);
+        return `<label class="settings-perm-item ${f.sensitive ? 'sensitive' : ''}" style="border-top:1px solid var(--border);padding:8px 0"><input type="checkbox" data-role-field="${f.key}" ${checked ? 'checked' : ''} ${locked || role.locked ? 'disabled' : ''}><span class="pm-main"><b>${esc(f.label)}${f.sensitive ? '<span class="pm-flag">敏感</span>' : ''}${bossOnly && role.key !== 'boss' ? '<span class="pm-flag">仅 BOSS</span>' : ''}${f.locked ? '<span class="pm-flag" style="color:var(--muted);background:var(--surface-2)">强制</span>' : ''}</b><span>${esc(f.desc)}</span></span></label>`;
+      }).join('')}</div>
+      ${draft.fields.includes('score.adjust') ? `<div class="settings-callout warn" style="margin-top:11px">${icon('alert')}<span><b>已包含 score.adjust：</b>该角色可以发起个人调分。默认仅经理与 BOSS；给组长或自定义角色授予时需要二次确认，调分仍需理由与复核。个人分数明细仍然只对本人可见。</span></div>` : ''}
+      </div></div>`;
+  } else {
+    const visibleGroups = PERMISSION_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.kind !== 'action' && draft.menus.includes(i.key)) })).filter((g) => g.items.length);
+    const chips = visibleGroups.flatMap((g) => g.items);
+    content = `<div class="settings-callout info" style="margin-bottom:10px">${icon('eye')}<span>这是该角色登录后侧栏可见菜单的权限预览；预览不会切换当前登录角色。当前原型仍沿用原有演示路由。</span></div>
+      <div class="settings-menu-preview"><div class="mp-side"><div class="mps-brand">${icon('grid')}研发工作台</div>${visibleGroups.length ? visibleGroups.map((g) => `<div class="mp-group">${esc(g.label)}</div>${g.items.map((i) => `<div class="mp-item on">${icon('chevron-right')}${esc(i.label)}</div>`).join('')}`).join('') : '<div class="mp-item">没有可见菜单</div>'}</div><div class="mp-main"><div class="settings-pill accent">${icon('shield')}${esc(role.name)}</div><h4 style="margin-top:8px">登录后可见 ${menuKeys.length} 个菜单</h4><p>功能权限取并集后，当前角色可以进入这些页面；字段与数据范围会在页面内部继续限制可见内容。若切换角色，菜单会实时变化。</p><div class="mp-chip-grid">${chips.length ? chips.map((i) => `<span class="mp-chip">${icon('chevron-right')}${esc(i.label)}</span>`).join('') : '<span class="settings-muted">没有菜单</span>'}</div><div class="settings-callout" style="margin-top:14px">${icon('info')}<span>敏感入口：${draft.menus.includes('settings') ? '系统设置已开启' : '系统设置未开启'} · 规则版本与参数在系统设置内管理。</span></div></div></div>`;
+  }
+  return `<div class="settings-section">
+    <button class="back-link" data-settings-act="role-back">${icon('arrow-left')}返回角色列表</button>
+    <div class="settings-role-hero"><div class="srh-main"><div class="srh-kicker">${icon('shield')}角色权限 · ${role.system ? '系统内置' : '自定义角色'}${role.locked ? ' · 固定' : ''}</div><h2>${esc(role.name)} ${role.active ? settingsPill('启用', 'success') : settingsPill('停用', '')} ${dirty ? settingsPill('有未保存变更', 'warn', 'clock') : ''}</h2><p>${esc(role.desc)}</p><div class="srh-meta"><span>${icon('file')}${esc(role.code)}</span><span>${icon('users')}${members.length} 名成员</span><span>${icon('layers')}${settingsScopeLabel(draft.dataScope)}</span><span>${icon('clock')}更新 ${esc(role.updatedAt)}</span></div></div><div class="srh-actions"><button class="btn btn-secondary btn-sm" data-settings-act="role-edit-basic" data-role="${role.id}" ${role.locked ? 'disabled' : ''}>${icon('file')}编辑基本信息</button><button class="btn btn-secondary btn-sm" data-settings-act="role-copy" data-role="${role.id}">${icon('layers')}复制</button>${!role.system ? `<button class="btn btn-secondary btn-sm" data-settings-act="role-toggle" data-role="${role.id}">${role.active ? '停用' : '启用'}</button><button class="btn btn-danger btn-sm" data-settings-act="role-delete" data-role="${role.id}">删除</button>` : ''}</div></div>
+    <div class="settings-role-tabs" role="tablist">${tabs.map(([k, l, n]) => `<button class="settings-role-tab ${tab === k ? 'on' : ''}" data-settings-act="role-tab" data-tab="${k}" role="tab" aria-selected="${tab === k}">${l} <span class="n">${n}</span></button>`).join('')}</div>
+    ${content}
+    <div class="settings-role-savebar" id="roleSaveBar"><span>${role.locked ? `${icon('lock')} BOSS 角色权限固定，不能缩小或扩大。` : dirty ? `${icon('clock')} 有未保存的权限变更；保存后立即生效，关键权限需二次确认。` : `${icon('check')} 权限与已保存版本一致；所有变更写入审计。`}</span><div class="actions"><button class="btn btn-secondary btn-sm" data-settings-act="role-reset" ${role.locked ? 'disabled' : ''}>重置</button><button class="btn btn-primary btn-sm" data-settings-act="role-save" ${role.locked || !dirty ? 'disabled' : ''}>保存角色权限</button></div></div>
+  </div>`;
+}
+

@@ -1,0 +1,165 @@
+# P-08 原型片段（只读参考）
+
+## 函数清单
+
+- renderProjectDetail
+
+## class 名清单
+
+- ${!p.risks.length
+- ${canReviewProject
+- ${m.load
+- ${m.status}
+- ''}
+- 'btn-primary'}
+- 'btn-secondary'
+- 'danger'
+- 'danger')
+- 'neutral'
+- 'warn'
+- 'warn'}
+- 85
+- :
+- ===
+- =>
+- >
+- ?
+- back-link
+- badge
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- capacity-mini
+- cm-bar
+- cm-name
+- cm-val
+- danger
+- data
+- divider-line
+- dot
+- eyebrow
+- grid-main
+- help
+- mobile-table-note
+- mono
+- muted
+- neutral
+- node
+- note
+- p.risks.some((r)
+- panel
+- panel-body
+- panel-count
+- panel-foot
+- panel-head
+- panel-link
+- panel-sub
+- panel-title
+- phs
+- pm-date
+- pm-main
+- project-change
+- project-detail-actions
+- project-detail-hero
+- project-detail-main
+- project-detail-mark
+- project-detail-sub
+- project-detail-title
+- project-hero-stats
+- project-milestone
+- project-risk-card
+- project-task-table
+- r.tone
+- side-kv
+- stack
+- success
+- table-empty
+- table-wrap
+- warn
+
+## 源码
+
+function renderProjectDetail() {
+  if (!projectViewAllowed()) return renderForbidden();
+  const p = projectById(state.projectId);
+  if (!p || !projectScopeOk(p)) return renderForbidden();
+  const members = projectMembers(p);
+  const allTasks = projectTaskList(p);
+  const tasks = isEngineer() ? allTasks.filter((t) => t.ownerId === user().id) : allTasks;
+  const done = projectTaskDone(p);
+  const reviewState = projectReviewState(p);
+  const canCreateTask = projectTaskCreateAllowed(p);
+  const canEditProject = projectCan('project-edit');
+  const canDeleteProject = projectCan('project-delete');
+  const canReviewProject = projectCan('project-review') && reviewState === 'pending';
+  const canResubmitProject = canEditProject && reviewState === 'returned';
+  const canManageMembers = projectCan('project-member');
+  const canManageMilestones = projectCan('project-milestone');
+  const canArchiveProject = projectCan('project-archive');
+  const canManageRisks = projectCan('project-risk');
+  const reviewBadge = reviewState === 'pending' ? '<span class="badge warn">待审核</span>' : reviewState === 'returned' ? '<span class="badge danger">审核退回</span>' : '<span class="badge success">审核通过</span>';
+  const requestedBy = PEOPLE[p.reviewRequestedBy]?.name || '—';
+  const reviewedBy = PEOPLE[p.reviewedBy]?.name || '';
+  return `<button class="back-link" data-act="back-projects">${icon('arrow-left')}返回项目列表</button>
+  <div class="project-detail-hero" data-od-id="page-project-detail">
+    <span class="project-detail-mark">${icon('building')}</span>
+    <div class="project-detail-main"><div class="eyebrow" style="margin-bottom:4px"><span class="dot"></span>${esc(p.code)} · ${esc(projectGroupLabel(p.group))}</div><div class="project-detail-title">${esc(p.name)}</div><div class="project-detail-sub">${projectStatusBadge(p)}${projectReviewBadge(p)}<span>${esc(shortDate(p.start))} – ${esc(shortDate(p.due))}</span><span>负责人 ${esc(PEOPLE[p.ownerId]?.name || '—')}</span><span>组长 ${esc(PEOPLE[p.leadId]?.name || '—')}</span></div></div>
+    <div class="project-detail-actions">${canCreateTask ? `<button class="btn ${canReviewProject ? 'btn-secondary' : 'btn-primary'}" data-act="new-task-project" data-project="${p.id}" data-od-id="btn-project-new-task">${icon('plus')}新建任务</button>` : ''}${canEditProject ? `<button class="btn btn-secondary" data-act="project-edit" data-project="${p.id}" data-od-id="btn-project-edit">${icon('sliders')}编辑项目</button>` : ''}${canReviewProject ? `<button class="btn btn-primary" data-act="project-review" data-project="${p.id}" data-od-id="btn-project-review">${icon('check-square')}审核项目</button>` : ''}${canResubmitProject ? `<button class="btn btn-primary" data-act="project-resubmit" data-project="${p.id}">${icon('send')}重新提交审核</button>` : ''}<button class="btn btn-secondary" data-act="nav" data-key="projects">返回列表</button></div>
+  </div>
+  <div class="project-hero-stats">
+    <div class="phs">整体进度<b>${projectProgress(p)}<small>%</small></b></div>
+    <div class="phs">已验收任务<b>${done.done}<small> / ${done.total} 项</small></b></div>
+    <div class="phs">项目成员<b>${members.length}<small>人</small></b></div>
+    <div class="phs">平均负荷<b>${projectAvgLoad(p)}<small>%</small></b></div>
+  </div>
+  <div class="grid-main">
+    <div class="stack">
+      <div class="panel" data-od-id="project-tasks-panel">
+        <div class="panel-head"><div><div class="panel-title">项目任务</div><div class="panel-sub">${isEngineer() ? '只显示你参与的任务' : reviewState === 'approved' ? '任务归属与执行状态 · 不含个人分数汇总' : '项目审核通过后可继续创建与推进任务'}</div></div><span class="panel-count">${tasks.length}</span></div>
+        ${tasks.length ? `<div class="table-wrap"><table class="data project-task-table"><thead><tr><th>任务</th><th>负责人</th><th>状态</th><th>进度</th><th>截止</th><th>计分</th><th></th></tr></thead><tbody>${tasks.map(projectTaskRow).join('')}</tbody></table></div>${tasks.length ? `<div class="mobile-table-note">${icon('info')}<span>移动端精简显示任务、负责人与状态；点击任务可查看进度、截止与分值。</span></div>` : ''}` : `<div class="table-empty">${icon('check')}<div>${isEngineer() ? '你在这个项目下暂无任务' : '这个项目还没有任务'}</div>${canCreateTask ? `<button class="btn btn-secondary btn-sm" style="margin-top:10px" data-act="new-task-project" data-project="${p.id}">${icon('plus')}添加任务</button>` : ''}</div>`}
+        <div class="panel-foot"><span>进度按任务完成率计算 · 跨月任务按 ${crossPrePercent()}/${100 - crossPrePercent()} 预分</span><span>${tasks.length} 项</span></div>
+      </div>
+      <div class="panel" data-od-id="project-milestones-panel">
+        <div class="panel-head"><div><div class="panel-title">里程碑</div><div class="panel-sub">项目节奏与交付节点</div></div><div style="display:flex;align-items:center;gap:8px"><span class="badge neutral">${p.milestones.filter((m) => m.status === 'done').length}/${p.milestones.length}</span>${canManageMilestones && p.milestones.length ? `<button class="panel-link" data-act="project-milestone-add" data-project="${p.id}">${icon('plus')}添加</button>` : ''}</div></div>
+        <div class="panel-body" style="padding-top:5px">${p.milestones.length ? p.milestones.map((m) => `<div class="project-milestone ${m.status}"><span class="node"></span><div class="pm-main"><b>${esc(m.title)}</b><div class="muted" style="font-size:9px;color:var(--muted);margin-top:2px">${m.status === 'done' ? '已完成' : m.status === 'active' ? '进行中' : '待开始'}</div></div><span class="pm-date">${esc(m.date)}</span></div>`).join('') : `<div class="table-empty" style="padding:16px 0">${icon('target')}<div>还没有里程碑</div>${canManageMilestones ? `<button class="btn btn-secondary btn-sm" style="margin-top:8px" data-act="project-milestone-add" data-project="${p.id}">${icon('plus')}添加第一个里程碑</button>` : ''}</div>`}</div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="panel" data-od-id="project-info-panel">
+        <div class="panel-head"><div><div class="panel-title">项目信息</div><div class="panel-sub">只读 · 变更需留痕</div></div></div>
+        <div class="panel-body" style="padding-top:7px">
+          <div class="side-kv"><span>项目编号</span><b class="mono">${esc(p.code)}</b></div>
+          <div class="side-kv"><span>负责人</span><b>${esc(PEOPLE[p.ownerId]?.name || '—')}</b></div>
+          <div class="side-kv"><span>研发组长</span><b>${esc(PEOPLE[p.leadId]?.name || '—')}</b></div>
+          <div class="side-kv"><span>周期</span><b>${esc(shortDate(p.start))} – ${esc(shortDate(p.due))}</b></div>
+          <div class="side-kv"><span>项目状态</span><b>${projectStatusBadge(p)}</b></div>
+          <div class="side-kv"><span>审核状态</span><b>${reviewBadge}</b></div>
+          ${reviewState === 'pending' ? `<div class="help" style="margin-top:2px">由 ${esc(requestedBy)} 于 ${esc(p.reviewRequestedAt || '—')} 提交审核；通过前不可新增项目任务。</div>` : ''}
+          ${reviewState === 'returned' ? `<div class="project-risk-card" style="margin-top:6px">${icon('alert')} ${esc(p.reviewNote || '审核退回，请修改后重新提交。')}</div>` : ''}
+          ${reviewState === 'approved' && reviewedBy ? `<div class="help" style="margin-top:2px">${esc(reviewedBy)} · ${esc(p.reviewedAt || '—')} · 审核通过</div>` : ''}
+          <div class="divider-line"></div>
+          <div class="note">${icon('info')} ${esc(p.summary)}</div>
+          ${(canArchiveProject || canDeleteProject) ? `<div class="divider-line"></div>` : ''}
+          ${canArchiveProject ? `<button class="panel-link" data-act="project-archive" data-project="${p.id}" style="${p.status === 'closed' ? '' : 'color:var(--state-danger)'}">${icon(p.status === 'closed' ? 'refresh' : 'lock')}${p.status === 'closed' ? '恢复项目' : '归档项目'}</button>` : ''}
+          ${canDeleteProject ? `<button class="panel-link" data-act="project-delete" data-project="${p.id}" style="color:var(--state-danger)">${icon('x')}删除项目</button>` : ''}
+        </div>
+      </div>
+      <div class="panel" data-od-id="project-members-panel">
+        <div class="panel-head"><div><div class="panel-title">成员与容量</div><div class="panel-sub">${isEngineer() ? '仅展示项目成员' : '用于排期，不做绩效评价'}</div></div><div style="display:flex;align-items:center;gap:8px"><span class="badge neutral">${members.length} 人</span>${canManageMembers ? `<button class="panel-link" data-act="project-members" data-project="${p.id}">${icon('users')}管理成员</button>` : ''}</div></div>
+        <div class="panel-body" style="padding-top:5px">
+          ${members.map((m) => `<div class="capacity-mini"><span class="cm-name">${esc(m.name)}</span>${isEngineer() ? `<span style="font-size:9px;color:var(--muted)">${esc(m.role)}</span><span></span>` : `<span class="cm-bar"><i class="${m.load > 85 ? 'warn' : ''}" style="width:${m.load}%"></i></span><span class="cm-val">${m.load}%</span>`}</div>`).join('')}
+        </div>
+      </div>
+      <div class="panel" data-od-id="project-risk-panel">
+        <div class="panel-head"><div><div class="panel-title">风险与变更</div><div class="panel-sub">只提示，不自动扣分</div></div><div style="display:flex;align-items:center;gap:8px"><span class="badge ${!p.risks.length ? 'neutral' : p.risks.some((r) => r.tone === 'danger') ? 'danger' : 'warn'}">${p.risks.length} 项</span>${canManageRisks && p.risks.length ? `<button class="panel-link" data-act="project-risk-add" data-project="${p.id}">${icon('plus')}登记</button>` : ''}</div></div>
+        <div class="panel-body" style="padding-top:4px">
+          ${p.risks.length ? p.risks.map((r) => `<div class="project-risk-card">${icon('alert')} ${esc(r.text)}</div>`).join('') : `<div class="table-empty" style="padding:12px 0">${icon('check')}<div>暂无风险提示</div>${canManageRisks ? `<button class="btn btn-secondary btn-sm" style="margin-top:8px" data-act="project-risk-add" data-project="${p.id}">${icon('plus')}登记第一个风险</button>` : ''}</div>`}
+          <div class="divider-line"></div>
+          ${p.changes.map((c) => `<div class="project-change"><time>${esc(c.time)}</time><span>${esc(c.text)}</span></div>`).join('')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+

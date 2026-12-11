@@ -1,0 +1,229 @@
+# P-01 原型片段（只读参考）
+
+## 函数清单
+
+- @login（登录页片段）
+
+## class 名清单
+
+- ${cls}
+- app
+- app-main
+- brand
+- brand-mark
+- brand-name
+- brand-sub
+- btn
+- btn-primary
+- check
+- demo-entry
+- demo-head
+- demo-roles
+- divider
+- field
+- hidden
+- ic
+- ic-sm
+- indigo
+- input
+- login
+- login-art
+- login-brand
+- login-brand-name
+- login-brand-sub
+- login-card
+- login-card-sub
+- login-fact
+- login-facts
+- login-foot
+- login-hero
+- login-kicker
+- login-lead
+- login-left
+- login-privacy
+- login-right
+- login-row
+- login-stack
+- login-terms
+- login-theme-bar
+- login-theme-options
+- lt-label
+- mist
+- nav
+- nav-scroll-hint
+- night
+- on
+- password-wrap
+- peek
+- qr-copy
+- qr-demo
+- qr-refresh
+- qr-row
+- qr-wrap
+- role-try
+- sand
+- screen
+- sep
+- sidebar
+- sidebar-foot
+- theme-pill
+- theme-swatch
+- toast-root
+- topbar
+
+## 源码
+
+symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6L7.1 19.2l.9-5.5-4-3.9L9.6 9 12 4Z"/></symbol>
+</svg>
+
+<!-- ================= LOGIN ================= -->
+<section id="login" class="login" aria-label="登录" tabindex="-1" data-od-id="page-login">
+  <div class="login-left">
+    <div class="login-art" id="loginArt" aria-hidden="true"></div>
+    <div class="login-brand">
+      <svg class="brand-mark" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="27" height="27" rx="7.5" stroke="currentColor" stroke-opacity=".38"/>
+        <path d="M8 10h14M8 14.5h9.5M8 19h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="21.2" cy="19" r="1.8" fill="var(--accent-on-dark)"/>
+      </svg>
+      <div>
+        <div class="login-brand-name">研发工作台</div>
+        <div class="login-brand-sub">月度工作与积分管理</div>
+      </div>
+    </div>
+    <div class="login-hero">
+      <div class="login-kicker"><i></i> 月度研发运营 · 2026 年 11 月</div>
+      <h1>把每个月的投入，<br>变成可核对的成果。</h1>
+      <p class="login-lead">计划、任务、客户支持、技术文档与社区互动，在同一张月度账本上闭环。工作量、结构、依据和异常，都看得见、可解释、可追溯。</p>
+      <div class="login-facts">
+        <div class="login-fact"><b><svg class="ic"><use href="#i-lock"/></svg>权限到字段</b><span>个人分数仅本人可见，范围随角色收敛</span></div>
+        <div class="login-fact"><b><svg class="ic"><use href="#i-paperclip"/></svg>证据可追溯</b><span>每条积分下钻到任务、证据与验收记录</span></div>
+        <div class="login-fact"><b><svg class="ic"><use href="#i-chart"/></svg>公式可解释</b><span>实时分只作过程参考，以结算为准</span></div>
+      </div>
+    </div>
+    <div class="login-foot"><span>内部系统 · 数据不外发</span><span class="sep"></span><span>不提供公开个人排名</span></div>
+  </div>
+  <div class="login-right">
+    <div class="login-stack">
+      <div class="login-theme-bar" data-od-id="login-theme-picker">
+        <span class="lt-label">色调</span>
+        <div class="login-theme-options" role="group" aria-label="选择色调模板">
+          <button type="button" class="theme-pill on" data-act="theme-set" data-theme="indigo" aria-pressed="true"><span class="theme-swatch indigo"></span>靛蓝</button>
+          <button type="button" class="theme-pill" data-act="theme-set" data-theme="sand" aria-pressed="false"><span class="theme-swatch sand"></span>暖砂</button>
+          <button type="button" class="theme-pill" data-act="theme-set" data-theme="mist" aria-pressed="false"><span class="theme-swatch mist"></span>雾青</button>
+          <button type="button" class="theme-pill" data-act="theme-set" data-theme="night" aria-pressed="false"><span class="theme-swatch night"></span>夜墨</button>
+        </div>
+      </div>
+      <div class="login-card" data-od-id="login-card">
+        <h2>登录工作台</h2>
+        <p class="login-card-sub">使用企业微信扫码，或本地账号登录</p>
+        <div class="qr-row">
+          <div class="qr-wrap">
+            <canvas id="qrCanvas" width="188" height="188" role="img" aria-label="演示用企业微信登录二维码"></canvas>
+            <span class="qr-demo">演示</span>
+          </div>
+          <div class="qr-copy">
+            <b>企业微信扫码登录</b>
+            <span>打开企业微信，扫描二维码进入工作台。二维码 5 分钟内有效。</span>
+            <button class="qr-refresh" type="button" data-action="refresh-qr"><svg class="ic"><use href="#i-refresh"/></svg>刷新二维码</button>
+          </div>
+        </div>
+        <div class="divider">或使用本地账号</div>
+        <form id="loginForm" novalidate>
+          <div class="field">
+            <label for="loginAccount">账号</label>
+            <input class="input" id="loginAccount" name="account" autocomplete="username" value="user@example.invalid" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="loginPassword">密码</label>
+            <div class="password-wrap">
+              <input class="input" id="loginPassword" name="password" type="password" autocomplete="current-password" value="Tide@2026">
+              <button class="peek" type="button" aria-label="显示密码" data-action="peek-password"><svg class="ic ic-sm"><use href="#i-eye"/></svg></button>
+            </div>
+          </div>
+          <div class="login-row">
+            <label class="check"><input type="checkbox" id="remember" checked>保持登录</label>
+            <a href="#" data-action="forgot">忘记密码</a>
+          </div>
+          <button class="btn btn-primary" type="submit" id="loginSubmit" data-od-id="btn-login">登录</button>
+          <p class="login-terms">演示账号已填入 · 登录即表示同意《数据使用与隐私说明》<br>个人分数仅本人可见，不参与任何公开排名</p>
+        </form>
+      </div>
+      <div class="demo-entry">
+        <div class="demo-head"><span>快速进入演示视角</span><em>5 个默认角色</em></div>
+        <div class="demo-roles">
+          <button class="role-try" type="button" data-role="engineer" title="以工程师陈默进入">工程师</button>
+          <button class="role-try" type="button" data-role="lead" title="以研发组长李岩进入">研发组长</button>
+          <button class="role-try" type="button" data-role="manager" title="以研发经理周岚进入">研发经理</button>
+          <button class="role-try" type="button" data-role="boss" title="以 BOSS 郑远进入">BOSS</button>
+          <button class="role-try" type="button" data-role="sales" title="以销售苏晴进入">销售</button>
+        </div>
+      </div>
+      <div class="login-privacy"><svg class="ic"><use href="#i-shield"/></svg>个人分数仅本人可见 · 本系统不生成公开排名</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= APP ================= -->
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar" aria-label="主导航">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="27" height="27" rx="7.5" stroke="currentColor" stroke-opacity=".38"/>
+        <path d="M8 10h14M8 14.5h9.5M8 19h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="21.2" cy="19" r="1.8" fill="var(--accent-on-dark)"/>
+      </svg>
+      <div><div class="brand-name">研发工作台</div><div class="brand-sub">月度工作与积分管理</div></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <button class="nav-scroll-hint hidden" id="navScrollHint" data-act="nav-more" aria-label="向下滚动查看更多导航">向下滚动查看更多 <svg class="ic" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+    <div class="sidebar-foot" id="sidebarFoot"></div>
+  </aside>
+  <div class="app-main">
+    <header class="topbar" id="topbar"></header>
+    <main class="screen" id="screen" tabindex="-1"></main>
+  </div>
+</div>
+<div id="overlayRoot"></div>
+<div id="toastRoot" class="toast-root" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   0. 基础工具
+   ============================================================ */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const sum = (arr, key) => arr.reduce((a, b) => a + (Number(key ? b[key] : b) || 0), 0);
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const pct = (n, d) => d ? Math.round((n / d) * 1000) / 10 : 0;
+const cnDate = (iso) => {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${m} 月 ${d} 日`;
+};
+const shortDate = (iso) => {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${m}/${String(d).padStart(2, '0')}`;
+};
+const dayIndex = (iso) => {
+  const d = new Date(iso + 'T00:00:00');
+  return Math.round((d - new Date('2026-11-01T00:00:00')) / 86400000);
+};
+const MONTH_INFO = { year: 2026, month: 11, day: 14, days: 30, label: '2026年11月', short: '2026.11' };
+
+const LS = {
+  get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} },
+  remove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+};
+
+function toast(message, kind = 'ok') {
+  const root = $('#toastRoot');
+  if (!root) return;
+  const t = document.createEl

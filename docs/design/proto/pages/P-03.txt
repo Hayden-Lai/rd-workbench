@@ -1,0 +1,184 @@
+# P-03 原型片段（只读参考）
+
+## 函数清单
+
+- renderMyWork
+- renderPlanTab
+- renderTasksTab
+
+## class 名清单
+
+- ${state.catFilter
+- ${state.taskView
+- ''}
+- 'calendar'
+- 'gantt'
+- 'list'
+- 'on'
+- :
+- ===
+- ?
+- action-cell
+- adv-body
+- advanced-panel
+- btn
+- btn-primary
+- btn-secondary
+- btn-sm
+- c
+- data
+- dot
+- key
+- pl-col
+- pl-col-side
+- pl-count
+- pl-eyebrow
+- pl-head
+- pl-head-actions
+- pl-head-main
+- pl-layout
+- pl-panel
+- pl-panel-foot
+- pl-panel-head
+- pl-panel-score
+- pl-panel-side
+- pl-panel-sub
+- pl-panel-title
+- pl-role
+- pl-state
+- pl-sub
+- pl-title
+- pl-title-row
+- plan-page
+- segmented
+- table-empty
+- table-wrap
+- task-add-btn
+- task-add-row
+- task-merged-table
+- task-workspace
+- tw-body
+- tw-filterbar
+- tw-filters
+- tw-foot
+- tw-reset
+- tw-search
+- tw-search-clear
+- tw-select
+- tw-tab
+- tw-tab-count
+- tw-tabs
+- tw-tools
+- tw-top
+- tw-view-pad
+- wb-month-chip
+
+## 源码
+
+function renderMyWork() {
+  const plan = PLANS[state.role] || PLANS.engineer;
+  return `<div class="plan-page" data-od-id="page-mywork">
+    <div class="pl-head">
+      <div class="pl-head-main">
+        <div class="pl-eyebrow"><span class="dot"></span>${MONTH_INFO.label} · 考核月 · 今日 11/14</div>
+        <div class="pl-title-row"><h1 class="pl-title">我的计划与任务</h1><span class="pl-role">${icon('shield')}${ROLE_NAMES[state.role]}</span><span class="pl-state">计划已锁定</span><span class="wb-month-chip">2026-11</span></div>
+        <div class="pl-sub">计划已确认并锁定 · 版本 ${esc(plan.version)} · ${esc(plan.locked)} · 数据范围：${esc(ROLE_SCOPES[state.role])}</div>
+      </div>
+      <div class="pl-head-actions"><button class="btn btn-secondary" data-act="export-tasks" data-od-id="btn-export-tasks">${icon('download')}导出</button><button class="btn btn-secondary" data-act="plan-log" data-od-id="btn-plan-log">${icon('file')}变更记录</button></div>
+    </div>
+    ${planBanner(plan)}
+    ${renderTasksTab()}
+  </div>`;
+}
+
+
+function renderPlanTab() {
+  const plan = PLANS[state.role] || PLANS.engineer;
+  const s = statsFor();
+  const aTasks = myTasks().filter((t) => t.cat === 'A');
+  const aAccepted = aTasks.filter((t) => t.status === 'accepted').length;
+  const aPlanned = sum(aTasks, 'points');
+  return `${planBanner(plan)}
+    ${planMetrics(plan, s)}
+    <div class="pl-layout">
+      <div class="pl-col">
+        <section class="pl-panel" data-od-id="plan-a-tasks">
+          <div class="pl-panel-head"><div><div class="pl-panel-title">A 任务计划</div><div class="pl-panel-sub">${isBoss() ? '不设 A 目标' : `A 目标 ${plan.target} · A 计划分 ${aPlanned}`}</div></div><div class="pl-panel-side"><span class="pl-panel-score">完成 <b>${aAccepted}</b> / ${aTasks.length}</span><span class="pl-count">${aTasks.length}</span></div></div>
+          ${planATable()}
+          <div class="pl-panel-foot"><span>建议 ${state.role === 'engineer' ? '3–5' : '2–4'} 项 · 每项必须有 DoD</span><span>A 类固定分 · 点击任务查看详情</span></div>
+        </section>
+        ${bcdCards()}
+      </div>
+      <div class="pl-col pl-col-side">
+        ${capacityPanel(plan)}
+      </div>
+    </div>
+    <details class="advanced-panel">
+      <summary>计划口径与锁定规则 ${icon('chevron-down')}</summary>
+      <div class="adv-body">
+        计划锁定后，A 目标、容量与任务清单的调整需重新确认并记录变更；月末验收期只允许追加证据，不允许修改分值。插单优先使用 10% 缓冲，缓冲不足时优先建议普通任务延期，紧急任务不自动顺延。跨月任务按 ${crossPrePercent()}% 预分，验收通过后补 ${100 - crossPrePercent()}% 尾款。
+      </div>
+    </details>`;
+}
+
+
+function renderTasksTab() {
+  const plan = PLANS[state.role] || PLANS.engineer;
+  const s = statsFor();
+  const filtered = filteredMyTasks();
+  const tabs = myTaskCategoryTabs();
+  const canCreate = canCreateTasks();
+  const hasFilters = state.catFilter !== 'all' || state.statusFilter !== 'all' || state.priorityFilter !== 'all' || state.dueFilter !== 'all' || !!state.taskQuery;
+  const emptyBlock = `<div class="table-empty">${icon('search')}<div>当前筛选下没有任务</div><div style="font-size:10px;margin-top:4px">试试重置筛选或换一个关键词。</div>${canCreate ? `<div style="margin-top:12px"><button class="btn btn-secondary btn-sm" data-act="new-task-view">${icon('plus')}新建任务</button></div>` : ''}</div>`;
+  let body = '';
+  if (state.taskView === 'gantt') body = `<div class="tw-view-pad">${ganttView(filtered)}</div>`;
+  else if (state.taskView === 'calendar') body = filtered.length ? `<div class="tw-view-pad">${calendarView(filtered)}</div>` : emptyBlock;
+  else body = filtered.length ? `<div class="table-wrap"><table class="data task-merged-table" data-od-id="table-my-tasks">
+      <thead><tr><th style="width:24%">任务</th><th class="c" style="width:5%">类型</th><th class="c" style="width:6%">优先级</th><th style="width:11%">进度</th><th style="width:6%">人天</th><th style="width:6%">计划分</th><th style="width:9%">截止</th><th style="width:8%">状态</th><th style="width:13%">计划信息</th><th class="action-cell" style="width:9%">操作</th></tr></thead>
+      <tbody>${taskTableRows(filtered)}</tbody>
+      ${canCreate ? `<tfoot><tr class="task-add-row"><td colspan="10"><button type="button" class="task-add-btn" data-act="new-task-view" data-od-id="btn-list-new-task">${icon('plus')}<span>新建任务</span><small>计划外任务会写入变更记录</small></button></td></tr></tfoot>` : ''}
+    </table></div>` : emptyBlock;
+  return `${planMetrics(plan, s)}
+  <div class="task-workspace" data-od-id="my-tasks-panel">
+    <div class="tw-top">
+      <div class="tw-tabs" role="tablist" aria-label="任务分类">
+        ${tabs.map(([key, label]) => `<button class="tw-tab ${state.catFilter === key ? 'on' : ''}" data-act="task-filter" data-filter="${key}" role="tab" aria-selected="${state.catFilter === key}">${label}<span class="tw-tab-count">${myTaskTabCount(key)}</span></button>`).join('')}
+      </div>
+      <div class="tw-tools">
+        <div class="segmented" role="group" aria-label="视图切换">
+          <button class="${state.taskView === 'list' ? 'on' : ''}" data-act="task-view" data-view="list" aria-pressed="${state.taskView === 'list'}">${icon('list')}列表</button>
+          <button class="${state.taskView === 'calendar' ? 'on' : ''}" data-act="task-view" data-view="calendar" aria-pressed="${state.taskView === 'calendar'}">${icon('calendar')}日历</button>
+          <button class="${state.taskView === 'gantt' ? 'on' : ''}" data-act="task-view" data-view="gantt" aria-pressed="${state.taskView === 'gantt'}">${icon('timeline')}甘特图</button>
+        </div>
+        ${canCreate ? `<button class="btn btn-primary" data-act="new-task-view" data-od-id="btn-mywork-new-task">${icon('plus')}新建任务</button>` : ''}
+      </div>
+    </div>
+    <div class="tw-filterbar">
+      <div class="tw-filters">
+        <select class="tw-select" id="taskStatusFilter" aria-label="按状态筛选">
+          <option value="all" ${state.statusFilter === 'all' ? 'selected' : ''}>全部状态</option>
+          <option value="active" ${state.statusFilter === 'active' ? 'selected' : ''}>进行中</option>
+          <option value="todo" ${state.statusFilter === 'todo' ? 'selected' : ''}>未开始</option>
+          <option value="pending" ${state.statusFilter === 'pending' ? 'selected' : ''}>待验收</option>
+          <option value="accepted" ${state.statusFilter === 'accepted' ? 'selected' : ''}>已验收</option>
+          <option value="overdue" ${state.statusFilter === 'overdue' ? 'selected' : ''}>已逾期</option>
+        </select>
+        <select class="tw-select" id="taskPriorityFilter" aria-label="按优先级筛选">
+          <option value="all" ${state.priorityFilter === 'all' ? 'selected' : ''}>全部优先级</option>
+          <option value="P2" ${state.priorityFilter === 'P2' ? 'selected' : ''}>普通</option>
+          <option value="P1" ${state.priorityFilter === 'P1' ? 'selected' : ''}>紧急</option>
+        </select>
+        <select class="tw-select" id="taskDueFilter" aria-label="按截止时间筛选">
+          <option value="all" ${state.dueFilter === 'all' ? 'selected' : ''}>全部截止</option>
+          <option value="week" ${state.dueFilter === 'week' ? 'selected' : ''}>本周到期</option>
+          <option value="overdue" ${state.dueFilter === 'overdue' ? 'selected' : ''}>已逾期</option>
+        </select>
+        <button class="tw-reset" data-act="task-reset" ${hasFilters ? '' : 'disabled'}>重置</button>
+      </div>
+      <div class="tw-search">${icon('search')}<input id="taskQuery" type="search" value="${esc(state.taskQuery)}" placeholder="搜索任务名称或编号" aria-label="搜索任务名称或编号" autocomplete="off">${state.taskQuery ? `<button class="tw-search-clear" data-act="task-clear-query" aria-label="清除搜索">${icon('x')}</button>` : ''}</div>
+    </div>
+    <div class="tw-body">${body}</div>
+    ${state.taskView === 'gantt' ? '' : `<div class="tw-foot"><span>${icon('info')}计划锁定后，任务分值变更需提交计划变更；跨月任务按 ${crossPrePercent()}/${100 - crossPrePercent()} 拆分。</span><span>点击任务打开详情</span></div>`}
+  </div>`;
+}
+

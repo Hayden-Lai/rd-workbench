@@ -1,0 +1,71 @@
+# C-02 原型片段（只读参考）
+
+## 函数清单
+
+- renderTopbar
+- renderChrome
+
+## class 名清单
+
+- account-btn
+- account-name
+- avatar
+- bell-btn
+- bell-dot
+- crumb
+- icon-btn
+- lbl
+- menu-btn
+- role-switch
+- root
+- search-trigger
+- sep
+- t-indigo
+- t-mist
+- t-night
+- t-sand
+- theme-current-${state.theme}
+- theme-switch
+- theme-switch-name
+- theme-tri
+- top-divider
+- top-right
+
+## 源码
+
+function renderTopbar() {
+  const top = $('#topbar');
+  if (!top) return;
+  const [root, leaf] = crumbFor();
+  const role = ROLE_NAMES[state.role];
+  const unread = notificationsForCurrentUser().filter((n) => n.unread).length;
+  top.innerHTML = `
+    <button class="icon-btn menu-btn" data-act="menu-toggle" aria-label="打开导航">${icon('menu')}</button>
+    <div class="crumb"><span class="root">${esc(root)}</span><span class="sep">/</span><b>${esc(leaf)}</b></div>
+    <div class="top-right">
+      <button class="search-trigger" data-act="search-open" aria-label="搜索任务、支持单和页面">
+        ${icon('search')}<span>${isSales() ? '搜索支持单、页面…' : '搜索任务、支持单…'}</span><kbd>⌘K</kbd>
+      </button>
+      <button class="theme-switch theme-current-${state.theme}" data-act="theme-menu" data-od-id="theme-switch" aria-haspopup="menu" aria-label="切换色调模板，当前${esc(THEMES[state.theme].name)}" title="色调模板：${esc(THEMES[state.theme].name)}">
+        <span class="theme-tri" aria-hidden="true"><i class="t-indigo"></i><i class="t-sand"></i><i class="t-mist"></i><i class="t-night"></i></span>
+        <span class="theme-switch-name">${esc(THEMES[state.theme].name)}</span>${icon('chevron-down')}
+      </button>
+      <button class="role-switch" data-act="role-menu" aria-haspopup="menu" aria-label="切换角色视角">
+        <span class="lbl">视角</span><b>${esc(role === 'BOSS（总经理）' ? 'BOSS' : role)}</b>${icon('chevron-down')}
+      </button>
+      <div class="top-divider"></div>
+      <button class="icon-btn bell-btn" data-act="notif-menu" aria-label="通知${unread ? '，' + unread + ' 条未读' : ''}">
+        ${icon('bell')}${unread ? `<span class="bell-dot">${unread}</span>` : ''}
+      </button>
+      <button class="account-btn" data-act="account-menu" aria-haspopup="menu">
+        <span class="avatar">${esc(user().avatar)}</span><span class="account-name">${esc(user().name)}</span>${icon('chevron-down')}
+      </button>
+    </div>`;
+}
+
+
+function renderChrome() {
+  renderSidebar(); renderTopbar();
+  document.title = `${crumbFor()[1]} · 研发工作台`;
+}
+

@@ -1,0 +1,103 @@
+# P-27 原型片段（只读参考）
+
+## 函数清单
+
+- renderSettingsUsers
+
+## class 名清单
+
+- ${kpi.active
+- ${settingsRoleByKey(k)?.system
+- ${statusFilter
+- ${u.status
+- ''}
+- 'accent'
+- 'active'
+- 'disabled'
+- 'muted'
+- 'on'
+- 'settings-row-disabled'
+- :
+- ===
+- ?
+- accent
+- avatar
+- btn
+- btn-primary
+- btn-sm
+- data
+- disabled-link
+- false
+- filter-chip
+- filters
+- info
+- k
+- muted
+- n
+- row-action
+- row-actions
+- select
+- settings-callout
+- settings-card-foot
+- settings-card-v2
+- settings-faint
+- settings-muted
+- settings-pill
+- settings-role-badge
+- settings-role-badges
+- settings-search
+- settings-section
+- settings-table
+- settings-toolbar
+- settings-user
+- spacer
+- su-main
+- success
+- table-empty
+- table-wrap
+
+## 源码
+
+function renderSettingsUsers() {
+  const query = (state.settingsUserQuery || '').trim().toLowerCase();
+  const roleFilter = state.settingsUserRole || 'all';
+  const statusFilter = state.settingsUserStatus || 'all';
+  const list = SETTINGS_USERS.filter((u) => {
+    if (roleFilter !== 'all' && !u.roles.includes(roleFilter)) return false;
+    if (statusFilter !== 'all' && u.status !== statusFilter) return false;
+    if (!query) return true;
+    const kpiName = u.kpiRoleId ? kpiRoleName(u.kpiRoleId) : '';
+    const hay = `${u.name} ${u.account} ${u.dept} ${GROUP_LABELS[u.group] || ''} ${u.roles.map(settingsRoleName).join(' ')} ${kpiName}`.toLowerCase();
+    return hay.includes(query);
+  });
+  const active = SETTINGS_USERS.filter((u) => u.status === 'active').length;
+  const disabled = SETTINGS_USERS.filter((u) => u.status === 'disabled').length;
+  const kpiBound = SETTINGS_USERS.filter((u) => u.kpiRoleId).length;
+  const roleOptions = SETTINGS_ROLES.map((r) => `<option value="${r.key}" ${roleFilter === r.key ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  return `<div class="settings-section">
+    ${settingsSectionHead({ kicker: '人员与权限 · 账号', title: '用户管理', sub: '新增、编辑、停用账号，维护企业微信绑定、邮箱、手机号与登录密码，分配一个或多个角色，并绑定 KPI 角色；停用只影响登录与新建任务，历史任务归属保留。', actions: `<button class="btn btn-primary btn-sm" data-settings-act="user-new">${icon('plus')}新增用户</button>` })}
+    <div class="settings-callout info">${icon('shield')}<span><b>多角色生效：</b>功能权限取并集，字段权限按最严格限制合并；个人分数明细始终只对本人可见。<b>BOSS 不可被最后一位停用。</b></span></div>
+    <div class="settings-card-v2"><div class="settings-toolbar"><div class="settings-search">${icon('search')}<input id="settingsUserSearch" data-settings-search="users" placeholder="搜索姓名、账号、组、角色或 KPI" value="${esc(state.settingsUserQuery || '')}" aria-label="搜索用户"></div><select class="select" data-settings-filter="user-role" aria-label="按角色筛选">${`<option value="all" ${roleFilter === 'all' ? 'selected' : ''}>全部角色</option>`}${roleOptions}</select><div class="filters">${[['all', '全部', SETTINGS_USERS.length], ['active', '启用', active], ['disabled', '停用', disabled]].map(([k, l, n]) => `<button class="filter-chip ${statusFilter === k ? 'on' : ''}" data-settings-act="user-status" data-status="${k}">${l} <span class="n">${n}</span></button>`).join('')}</div><span class="spacer"></span><span class="settings-muted">${list.length} / ${SETTINGS_USERS.length} 个账号</span></div>
+      <div class="settings-table"><div class="table-wrap"><table class="data"><thead><tr><th>用户</th><th>角色</th><th>KPI 角色</th><th>组织 / 组</th><th>状态</th><th>最近登录</th><th style="width:120px">操作</th></tr></thead><tbody>
+      ${list.length ? list.map((u) => {
+        const unit = settingsOrgUnit(u.group);
+        const onlyBoss = u.roles.includes('boss') && SETTINGS_USERS.filter((x) => x.roles.includes('boss') && x.status === 'active').length <= 1;
+        const canDelete = u.id !== user().id && !onlyBoss;
+        const kpi = u.kpiRoleId ? kpiRoleById(u.kpiRoleId) : null;
+        const ov = permissionOverrideCounts(u);
+        return `<tr data-settings-user-row data-search="${esc(`${u.name} ${u.account} ${u.email || ''} ${u.phone || ''} ${u.dept} ${GROUP_LABELS[u.group] || ''} ${u.roles.map(settingsRoleName).join(' ')} ${kpi?.name || ''}`.toLowerCase())}" class="${u.status === 'disabled' ? 'settings-row-disabled' : ''}">
+          <td><div class="settings-user"><span class="avatar">${esc(u.name.slice(0, 1))}</span><span class="su-main"><b>${esc(u.name)} ${u.id === user().id ? '<span class="settings-pill accent">当前</span>' : ''} ${u.wecomBound ? '<span class="settings-pill success" title="企业微信已绑定">企微</span>' : ''}</b><span>${esc(u.account)} · ${esc(u.email || '未设置邮箱')}</span><span>${esc(u.phone || '未设置手机号')} · ${u.wecomBound ? '企业微信已绑定' : '企业微信未绑定'}</span></span></div></td>
+          <td><div class="settings-role-badges">${u.roles.map((k) => `<span class="settings-role-badge ${settingsRoleByKey(k)?.system === false ? 'muted' : ''}">${esc(settingsRoleName(k))}</span>`).join('')}</div><div class="settings-muted" style="margin-top:3px">${ov.allow || ov.deny ? `个人权限 +${ov.allow} / −${ov.deny}` : '个人权限跟随角色'}</div></td>
+          <td>${kpi ? `<span class="settings-pill ${kpi.active ? 'accent' : ''}">${esc(kpi.name)}${kpi.active ? '' : ' · 已停用'}</span>` : '<span class="settings-faint">未绑定</span>'}</td>
+          <td><div><b style="font-size:10px;font-weight:500">${esc(unit?.name || GROUP_LABELS[u.group] || '未分组')}</b><div class="settings-muted">${esc(settingsOrgDeptOf(u.group)?.name || u.dept)}</div></div></td>
+          <td>${settingsUserStatusPill(u.status)}</td>
+          <td><span class="settings-muted">${esc(u.lastLogin)}</span></td>
+          <td><div class="row-actions"><button class="row-action" data-settings-act="user-edit" data-user="${u.id}">编辑</button><button class="row-action" data-settings-act="user-perm" data-user="${u.id}">权限</button>${onlyBoss ? `<span class="disabled-link">唯一 BOSS</span>` : `<button class="row-action ${u.status === 'active' ? 'muted' : ''}" data-settings-act="user-toggle" data-user="${u.id}">${u.status === 'active' ? '停用' : '启用'}</button>`}${canDelete ? `<button class="row-action muted" data-settings-act="user-delete" data-user="${u.id}">删除</button>` : ''}</div></td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="7"><div class="table-empty">${icon('search')}<div>没有匹配的用户</div></div></td></tr>`}
+      </tbody></table></div></div>
+      <div class="settings-card-foot"><span>${icon('lock')}角色分配、KPI 绑定与删除会写入审计；历史任务、验收与审计记录保留。</span><span>共 ${SETTINGS_USERS.length} 个账号 · 启用 ${active} 个 · KPI 已绑定 ${kpiBound} 人</span></div>
+    </div>
+  </div>`;
+}
+

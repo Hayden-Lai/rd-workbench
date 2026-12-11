@@ -1,0 +1,88 @@
+# P-11 原型片段（只读参考）
+
+## 函数清单
+
+- renderCommunity
+
+## class 名清单
+
+- ${accepted
+- ${i
+- ''}
+- 'accent'}
+- 'on'
+- 'pending'
+- 'success'
+- 'warn'
+- :
+- <
+- ===
+- ?
+- ai-kicker
+- badge
+- btn
+- btn-primary
+- btn-secondary
+- community-count
+- community-hero
+- community-hero-main
+- community-hero-side
+- community-log-row
+- community-steps
+- community-topic
+- count
+- d.status
+- divider-line
+- dot
+- grid-main
+- k
+- neutral
+- note
+- panel
+- panel-body
+- panel-count
+- panel-foot
+- panel-head
+- panel-link
+- panel-sub
+- panel-title
+- side-kv
+- small-caption
+- stack
+- success
+- success-inline
+- table-empty
+
+## 源码
+
+function renderCommunity() {
+  if (!userCan('community')) return renderForbidden();
+  const d = communityDTask();
+  const logs = communityLogs();
+  const count = communityDoneCount();
+  const target = communityTarget();
+  const accepted = d?.status === 'accepted';
+  return `${pageHead({
+    eyebrow: `<span class="dot"></span>${MONTH_INFO.label} · 社区互动 · 仅本人数据`, title: '我的社区', titleExtra: roleTag(),
+    sub: `本月 ${count}/${target} 条有效互动 · D 固定 ${dWorkTypePoints()} 分；记录只用于本人任务与抽查，不做个人排名。`,
+    odId: 'page-community',
+    actions: `<button class="btn btn-secondary" data-act="nav" data-key="content-pool">${icon('file')}内容团队池</button>${d && d.status === 'active' && d.ownerId === user().id ? `<button class="btn btn-primary" data-act="d-open" data-task="${d.id}" data-od-id="btn-community-checkin">${icon('plus')}登记互动</button>` : ''}`
+  })}
+  <div class="community-hero">
+    <div class="community-hero-main"><div class="ai-kicker">${icon('star')} D 社区互动</div><div style="display:flex;align-items:flex-end;gap:12px;margin-top:8px"><div class="community-count">${count}<small> / ${target} 条</small></div>${d ? `<span class="badge ${accepted ? 'success' : d.status === 'pending' ? 'warn' : 'accent'}">${accepted ? '已通过抽查' : d.status === 'pending' ? '等待抽查' : '进行中'}</span>` : '<span class="badge neutral">未分配 D 任务</span>'}</div><div class="community-steps">${Array.from({ length: target }, (_, i) => `<i class="${i < count ? 'on' : ''}"></i>`).join('')}</div><div class="note" style="margin-top:9px">${icon('info')} 每条互动需有渠道、链接与技术内容；3 条完成后进入随机抽查，未抽中自动通过。</div></div>
+    <div class="community-hero-side"><div class="k" style="font-size:9px;color:var(--muted)">D 任务状态</div><div style="font-size:12px;font-weight:600;margin-top:3px">${d ? esc(d.title) : '暂无 D 任务'}</div><div class="small-caption">${d ? `截止 ${shortDate(d.due)} · ${d.points} 分` : '由月度计划分配后显示'} ${accepted ? '· 已计入本月' : d?.status === 'pending' ? '· 待抽查' : ''}</div></div>
+  </div>
+  <div class="grid-main">
+    <div class="panel" data-od-id="community-log-panel"><div class="panel-head"><div><div class="panel-title">互动记录</div><div class="panel-sub">渠道与链接可追溯 · 仅本人可见</div></div><span class="panel-count">${logs.length}</span></div>
+      <div class="panel-body" style="padding-top:4px">${logs.length ? logs.map((l) => `<div class="community-log-row"><time>${esc(l.date)}</time><div><b>${esc(l.title)}</b><span>${esc(l.channel)} · ${esc(l.link)}</span></div><span class="badge success">${esc(l.status)}</span></div>`).join('') : `<div class="table-empty">${icon('star')}<div>还没有登记社区互动</div></div>`}</div>
+      <div class="panel-foot"><span>互动链接只用于证据与抽查</span><span>不进入公开看板</span></div>
+    </div>
+    <div class="stack">
+      <div class="panel" data-od-id="community-d-panel"><div class="panel-head"><div><div class="panel-title">D 任务</div><div class="panel-sub">固定 ${dWorkTypePoints()} 分 · 抽查 1 条</div></div>${d ? `<span class="badge ${accepted ? 'success' : d.status === 'pending' ? 'warn' : 'accent'}">${accepted ? '已计入' : d.status === 'pending' ? '待抽查' : '进行中'}</span>` : ''}</div><div class="panel-body" style="padding-top:5px">${d ? `<div class="side-kv"><span>当前进度</span><b>${count}/3 条</b></div><div class="side-kv"><span>截止</span><b>${esc(shortDate(d.due))}</b></div><div class="side-kv"><span>计分</span><b>${accepted ? `已计入 ${dWorkTypePoints()} 分` : d.status === 'pending' ? `通过后计入 ${dWorkTypePoints()} 分` : `完成后可计 ${dWorkTypePoints()} 分`}</b></div><div class="divider-line"></div>${d.status === 'active' && d.ownerId === user().id ? `<button class="btn btn-primary" style="width:100%" data-act="d-open" data-task="${d.id}">${icon('plus')}登记第 ${Math.min(3, count + 1)} 条互动</button>` : `<div class="success-inline">${icon(accepted ? 'check' : 'clock')}${accepted ? '抽查已通过，D 结构已完成' : '等待抽查，当前不需要额外操作'}</div>`}` : `<div class="table-empty" style="padding:24px 10px">${icon('star')}<div>当前没有 D 任务</div></div>`}</div></div>
+      <div class="panel" data-od-id="community-topics-panel"><div class="panel-head"><div><div class="panel-title">可参与的社区主题</div><div class="panel-sub">来自内容团队池</div></div><button class="panel-link" data-act="nav" data-key="content-pool">全部 ${icon('arrow-right')}</button></div><div class="panel-body" style="padding-top:4px">${CONTENT_POOL.filter((c) => c.type === 'D').map((c) => `<div class="community-topic"><b>${esc(c.title)}</b><div style="color:var(--muted);margin-top:3px">${esc(c.summary)}</div><div style="margin-top:4px;font-size:9px;color:var(--faint)">${c.status === 'open' ? '待认领' : '已被认领'} · 截止 ${esc(shortDate(c.due))}</div></div>`).join('') || '<div class="note">暂无 D 主题。</div>'}</div></div>
+    </div>
+  </div>`;
+}
+
+/* ---- D30 销售内容需求 ---- */
+
