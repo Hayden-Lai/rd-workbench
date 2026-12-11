@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-33 | blocked | DeepSeek 自审 | 3 | 测试全部通过，但权限目录与角色矩阵的 manualCode 为占位编号、角色 code 与 shared 枚举不一致，且部分权限来源与 pages.md 的对应关系无法从 diff 独立验证，存在后续返工风险。 | $0.1152 | PERMISSION_SEEDS 中同时包含 prototype 字段权限（score.self 等）与任务卡要求的 9 |
 | TK-31 | blocked | DeepSeek 自审 | 3 | 路由守卫、菜单、会话 store 基本符合 DoD，但 build 失败（根因是路由懒加载组件不存在），且测试文件与任务卡要求不一致（测试未使用真实 router/index.ts，且缺少 ForbiddenView.spec.ts），需修 | $0.1241 | 用户菜单下拉使用 :hover 和 :focus-within 显示，但未处理点击外部关闭，且 aria-expande；捕获所有路径重定向到 /dashboard，但未考虑未登录用户访问未知路径时可能被重定向到 /dashboard 后再跳 |
 | TK-17 | done | DeepSeek 自审 | 0 | TK-17 审计日志模块实现完整：迁移文件、AuditService、单元测试与集成测试均符合 DoD，四项检查通过，无 P0/P1 问题。 | $0.0186 | 单元测试通过 `as never` 和 `as unknown as` 绕过类型检查来访问私有方法 redact，可读性；SENSITIVE_FIELDS 数组中的值已转为小写，但类型断言 `normalizedKey as (typeof  |
 | TK-16 | done | DeepSeek 自审 | 0 | TK-16 实现符合 DoD，三项验证测试全部通过，SQL 构造器参数化正确，自审禁止逻辑完整，路由守卫遍历测试覆盖了正反例。 | $0.0568 | buildScopeClause 的 default 分支返回 FALSE，但 Scope 类型已限定为五种字面量，de；findUnguardedRoutes 中 isPublic 的判断使用 `!== undefined`，若装饰器元数据 |

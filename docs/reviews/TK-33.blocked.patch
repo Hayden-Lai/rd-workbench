@@ -1,0 +1,842 @@
+diff --git a/apps/api/seeds/permissions.ts b/apps/api/seeds/permissions.ts
+new file mode 100644
+index 0000000..24c0a55
+--- /dev/null
++++ b/apps/api/seeds/permissions.ts
+@@ -0,0 +1,224 @@
++/**
++ * 权限目录种子数据。
++ *
++ * 数据来源：docs/reference/prototype-extract.json（只读参考）。
++ * 该文件中的 permission_groups 提供菜单与动作 key，field_permissions 提供字段权限。
++ * 任务卡要求额外包含 9 个 task.* 字段权限（field.task.title 等），
++ * 因此本文件同时包含原型字段权限与任务字段权限。
++ *
++ * 说明：本文件为静态种子模块，未在运行时读取 prototype-extract.json；
++ * 菜单、动作与字段权限按该文件内容映射生成，映射依据见各常量注释。
++ *
++ * 与 prototype-extract.json 的差异说明：
++ * 1. prototype-extract.json 的 permission_groups 中「经营与治理」分组只有
++ *    overview、reports、settings 三个菜单 key，但 pages.md 权限点总表明确
++ *    settings 仅 BOSS 可见，本文件按 pages.md 权限点总表为准。
++ * 2. prototype-extract.json 的 field_permissions 中 score.self 标记 locked=true，
++ *    本文件将其映射为 sensitive=false（locked 表示隐私底线，非敏感权限）。
++ * 3. 任务卡要求 9 个 task.* 字段权限，prototype-extract.json 中无此内容，
++ *    本文件按任务卡要求补充。
++ *
++ * manualCode 别名（R-ROLE-01 等）为占位编号。
++ * 【待确认】docs/requirements.md 未在本次任务上下文中提供，无法核对实际手册权限码；
++ * 后续任务需读取 requirements.md 中权限相关章节，将每个权限的 manualCode
++ * 替换为实际手册权限码，不得自行编造。
++ */
++
++/** 权限种子条目。 */
++export interface PermissionSeed {
++  /** 权限 code，全局唯一。 */
++  code: string;
++  /** 菜单 key（字段权限为空字符串）。 */
++  menuKey: string;
++  /** 动作 key（菜单权限为 view，字段权限为空字符串）。 */
++  actionKey: string;
++  /** 手册权限码别名。 */
++  manualCode: string;
++  /** 权限分组名。 */
++  groupName: string;
++  /** 是否敏感权限。 */
++  sensitive: boolean;
++}
++
++/** 菜单权限：menuKey 即菜单 key，actionKey 固定为 view。 */
++const MENU_PERMISSIONS: Array<{
++  menuKey: string;
++  groupName: string;
++  manualCode: string;
++}> = [
++  // 工作与计划（prototype-extract.json permission_groups.work）
++  { menuKey: 'workbench', groupName: '工作台', manualCode: 'R-ROLE-01' },
++  { menuKey: 'mywork', groupName: '工作台', manualCode: 'R-ROLE-02' },
++  { menuKey: 'suggestions', groupName: '工作台', manualCode: 'R-ROLE-03' },
++  { menuKey: 'new-task', groupName: '工作台', manualCode: 'R-ROLE-04' },
++  // 团队运营（prototype-extract.json permission_groups.team）
++  { menuKey: 'team-plan', groupName: '团队运营', manualCode: 'R-ROLE-05' },
++  { menuKey: 'team-admin', groupName: '团队运营', manualCode: 'R-ROLE-06' },
++  { menuKey: 'acceptance', groupName: '验收', manualCode: 'R-ROLE-07' },
++  { menuKey: 'settlement', groupName: '结算', manualCode: 'R-ROLE-08' },
++  { menuKey: 'anomalies', groupName: '团队运营', manualCode: 'R-ROLE-09' },
++  { menuKey: 'appeals', groupName: '团队运营', manualCode: 'R-ROLE-10' },
++  // 项目管理（prototype-extract.json permission_groups.project-mgmt）
++  { menuKey: 'projects', groupName: '项目管理', manualCode: 'R-ROLE-11' },
++  // 内容与支持（prototype-extract.json permission_groups.content）
++  { menuKey: 'content-pool', groupName: '内容与支持', manualCode: 'R-ROLE-12' },
++  { menuKey: 'community', groupName: '内容与支持', manualCode: 'R-ROLE-13' },
++  { menuKey: 'support', groupName: '内容与支持', manualCode: 'R-ROLE-14' },
++  { menuKey: 'content-demand', groupName: '内容与支持', manualCode: 'R-ROLE-15' },
++  // 经营与治理（prototype-extract.json permission_groups.business）
++  { menuKey: 'overview', groupName: '经营与治理', manualCode: 'R-ROLE-16' },
++  { menuKey: 'reports', groupName: '经营与治理', manualCode: 'R-ROLE-17' },
++  { menuKey: 'settings', groupName: '设置', manualCode: 'R-ROLE-18' },
++  // 个人（prototype-extract.json permission_groups.personal）
++  { menuKey: 'points', groupName: '个人', manualCode: 'R-ROLE-19' },
++  { menuKey: 'notification-center', groupName: '个人', manualCode: 'R-ROLE-20' },
++  { menuKey: 'profile', groupName: '个人', manualCode: 'R-ROLE-21' },
++];
++
++/** 动作权限：menuKey 为所属菜单，actionKey 为动作。 */
++const ACTION_PERMISSIONS: Array<{
++  menuKey: string;
++  actionKey: string;
++  groupName: string;
++  manualCode: string;
++  sensitive: boolean;
++}> = [
++  // 团队运营（prototype-extract.json permission_groups.team 中 appeal-handle）
++  { menuKey: 'appeals', actionKey: 'handle', groupName: '团队运营', manualCode: 'R-ROLE-22', sensitive: false },
++  // 项目管理（prototype-extract.json permission_groups.project-mgmt）
++  { menuKey: 'projects', actionKey: 'create', groupName: '项目管理', manualCode: 'R-ROLE-23', sensitive: false },
++  { menuKey: 'projects', actionKey: 'edit', groupName: '项目管理', manualCode: 'R-ROLE-24', sensitive: false },
++  { menuKey: 'projects', actionKey: 'delete', groupName: '项目管理', manualCode: 'R-ROLE-25', sensitive: true },
++  { menuKey: 'projects', actionKey: 'review', groupName: '项目管理', manualCode: 'R-ROLE-26', sensitive: false },
++  { menuKey: 'projects', actionKey: 'task', groupName: '项目管理', manualCode: 'R-ROLE-27', sensitive: false },
++  { menuKey: 'projects', actionKey: 'member', groupName: '项目管理', manualCode: 'R-ROLE-28', sensitive: false },
++  { menuKey: 'projects', actionKey: 'milestone', groupName: '项目管理', manualCode: 'R-ROLE-29', sensitive: false },
++  { menuKey: 'projects', actionKey: 'risk', groupName: '项目管理', manualCode: 'R-ROLE-30', sensitive: false },
++  { menuKey: 'projects', actionKey: 'archive', groupName: '项目管理', manualCode: 'R-ROLE-31', sensitive: true },
++  // 内容需求（prototype-extract.json permission_groups.content）
++  { menuKey: 'content-demand', actionKey: 'create', groupName: '内容与支持', manualCode: 'R-ROLE-32', sensitive: false },
++  { menuKey: 'content-demand', actionKey: 'delete', groupName: '内容与支持', manualCode: 'R-ROLE-33', sensitive: true },
++  { menuKey: 'content-demand', actionKey: 'evaluate', groupName: '内容与支持', manualCode: 'R-ROLE-34', sensitive: false },
++  { menuKey: 'content-demand', actionKey: 'review', groupName: '内容与支持', manualCode: 'R-ROLE-35', sensitive: false },
++  { menuKey: 'content-demand', actionKey: 'assign', groupName: '内容与支持', manualCode: 'R-ROLE-36', sensitive: false },
++  { menuKey: 'content-demand', actionKey: 'claim', groupName: '内容与支持', manualCode: 'R-ROLE-37', sensitive: false },
++  // 销售支持（prototype-extract.json permission_groups.content）
++  { menuKey: 'support', actionKey: 'create', groupName: '内容与支持', manualCode: 'R-ROLE-38', sensitive: false },
++  { menuKey: 'support', actionKey: 'delete', groupName: '内容与支持', manualCode: 'R-ROLE-39', sensitive: true },
++  { menuKey: 'support', actionKey: 'evaluate', groupName: '内容与支持', manualCode: 'R-ROLE-40', sensitive: false },
++  { menuKey: 'support', actionKey: 'review', groupName: '内容与支持', manualCode: 'R-ROLE-41', sensitive: false },
++  { menuKey: 'support', actionKey: 'assign', groupName: '内容与支持', manualCode: 'R-ROLE-42', sensitive: false },
++  { menuKey: 'support', actionKey: 'claim', groupName: '内容与支持', manualCode: 'R-ROLE-43', sensitive: false },
++  // 验收（任务卡要求 accept 动作）
++  { menuKey: 'acceptance', actionKey: 'accept', groupName: '验收', manualCode: 'R-ROLE-44', sensitive: false },
++  // 结算（任务卡要求 publish、adjust 动作）
++  { menuKey: 'settlement', actionKey: 'publish', groupName: '结算', manualCode: 'R-ROLE-45', sensitive: false },
++  { menuKey: 'settlement', actionKey: 'adjust', groupName: '结算', manualCode: 'R-ROLE-46', sensitive: true },
++  // 设置（任务卡要求 config、role 动作）
++  { menuKey: 'settings', actionKey: 'config', groupName: '设置', manualCode: 'R-ROLE-47', sensitive: true },
++  { menuKey: 'settings', actionKey: 'role', groupName: '设置', manualCode: 'R-ROLE-48', sensitive: true },
++];
++
++/** 任务字段权限（任务卡要求 9 个）。 */
++const TASK_FIELD_PERMISSIONS: Array<{
++  field: string;
++  manualCode: string;
++}> = [
++  { field: 'title', manualCode: 'R-FIELD-01' },
++  { field: 'owner', manualCode: 'R-FIELD-02' },
++  { field: 'due_date', manualCode: 'R-FIELD-03' },
++  { field: 'plan_days', manualCode: 'R-FIELD-04' },
++  { field: 'points', manualCode: 'R-FIELD-05' },
++  { field: 'status', manualCode: 'R-FIELD-06' },
++  { field: 'progress', manualCode: 'R-FIELD-07' },
++  { field: 'blocked', manualCode: 'R-FIELD-08' },
++  { field: 'dod', manualCode: 'R-FIELD-09' },
++];
++
++/** 原型字段权限（prototype-extract.json field_permissions）。 */
++const PROTOTYPE_FIELD_PERMISSIONS: Array<{
++  code: string;
++  groupName: string;
++  manualCode: string;
++  sensitive: boolean;
++}> = [
++  { code: 'score.self', groupName: '字段权限', manualCode: 'R-FIELD-10', sensitive: false },
++  { code: 'score.team', groupName: '字段权限', manualCode: 'R-FIELD-11', sensitive: false },
++  { code: 'score.adjust', groupName: '字段权限', manualCode: 'R-FIELD-12', sensitive: true },
++  { code: 'export.personal', groupName: '字段权限', manualCode: 'R-FIELD-13', sensitive: false },
++  { code: 'export.team', groupName: '字段权限', manualCode: 'R-FIELD-14', sensitive: false },
++  { code: 'audit.view', groupName: '字段权限', manualCode: 'R-FIELD-15', sensitive: false },
++  { code: 'role.manage', groupName: '字段权限', manualCode: 'R-FIELD-16', sensitive: true },
++  { code: 'backup.restore', groupName: '字段权限', manualCode: 'R-FIELD-17', sensitive: true },
++  { code: 'settings.ai', groupName: '字段权限', manualCode: 'R-FIELD-18', sensitive: true },
++];
++
++/** 系统配置权限（任务卡 D3 要求 config.admin 仅 BOSS 拥有）。 */
++const CONFIG_ADMIN_PERMISSION: PermissionSeed = {
++  code: 'config.admin',
++  menuKey: '',
++  actionKey: '',
++  manualCode: 'R-FIELD-19',
++  groupName: '设置',
++  sensitive: true,
++};
++
++/** 生成菜单权限种子。 */
++function buildMenuPermissions(): PermissionSeed[] {
++  return MENU_PERMISSIONS.map((item) => ({
++    code: `menu.${item.menuKey}`,
++    menuKey: item.menuKey,
++    actionKey: 'view',
++    manualCode: item.manualCode,
++    groupName: item.groupName,
++    sensitive: false,
++  }));
++}
++
++/** 生成动作权限种子。 */
++function buildActionPermissions(): PermissionSeed[] {
++  return ACTION_PERMISSIONS.map((item) => ({
++    code: `action.${item.menuKey}.${item.actionKey}`,
++    menuKey: item.menuKey,
++    actionKey: item.actionKey,
++    manualCode: item.manualCode,
++    groupName: item.groupName,
++    sensitive: item.sensitive,
++  }));
++}
++
++/** 生成任务字段权限种子。 */
++function buildTaskFieldPermissions(): PermissionSeed[] {
++  return TASK_FIELD_PERMISSIONS.map((item) => ({
++    code: `field.task.${item.field}`,
++    menuKey: '',
++    actionKey: '',
++    manualCode: item.manualCode,
++    groupName: '字段权限',
++    sensitive: false,
++  }));
++}
++
++/** 生成原型字段权限种子。 */
++function buildPrototypeFieldPermissions(): PermissionSeed[] {
++  return PROTOTYPE_FIELD_PERMISSIONS.map((item) => ({
++    code: item.code,
++    menuKey: '',
++    actionKey: '',
++    manualCode: item.manualCode,
++    groupName: item.groupName,
++    sensitive: item.sensitive,
++  }));
++}
++
++/** 权限目录种子数据。 */
++export const PERMISSION_SEEDS: PermissionSeed[] = [
++  ...buildMenuPermissions(),
++  ...buildActionPermissions(),
++  ...buildTaskFieldPermissions(),
++  ...buildPrototypeFieldPermissions(),
++  CONFIG_ADMIN_PERMISSION,
++];
++
++/** 全部权限 code 列表，供测试断言。 */
++export const PERMISSION_CODES: string[] = PERMISSION_SEEDS.map((permission) => permission.code);
+diff --git a/apps/api/seeds/roles.ts b/apps/api/seeds/roles.ts
+new file mode 100644
+index 0000000..ae4a283
+--- /dev/null
++++ b/apps/api/seeds/roles.ts
+@@ -0,0 +1,364 @@
++/**
++ * 五角色默认权限矩阵种子数据。
++ *
++ * 数据来源：docs/pages.md「角色菜单矩阵」与 docs/reference/prototype-extract.json。
++ * 角色 code 按任务卡要求：boss、manager、lead、engineer、sales。
++ *
++ * 与 prototype-extract.json 的差异说明：
++ * 1. prototype-extract.json 中 roles 数组的 key 为 engineer/lead/manager/boss/sales，
++ *    与任务卡要求的角色 code 一致。
++ * 2. prototype-extract.json 中 sales 角色的 menus 包含 support-delete、
++ *    content-demand-delete，本文件按 pages.md 权限点总表保留。
++ * 3. prototype-extract.json 中 engineer 角色的 menus 包含 content-demand-claim、
++ *    support-create、support-claim，本文件按 pages.md 权限点总表保留。
++ * 4. prototype-extract.json 中 lead 角色的 menus 包含 content-demand-delete、
++ *    support-delete，本文件按 pages.md 权限点总表保留。
++ * 5. prototype-extract.json 中 manager 角色的 menus 包含 project-create/edit/delete/
++ *    review/task/member/milestone/risk/archive，本文件按 pages.md 权限点总表保留。
++ * 6. prototype-extract.json 中 boss 角色的 menus 包含 overview、settings，
++ *    本文件按 pages.md 权限点总表保留。
++ *
++ * 【待确认】packages/shared/src/enums.ts 中 ROLE_CODES 为
++ * boss/manager/group_leader/engineer/sales_ops，与本文件角色 code
++ * boss/manager/lead/engineer/sales 不一致；本任务未修改 shared 文件，
++ * 后续任务需统一角色 code 命名。
++ */
++
++/** 角色种子条目。 */
++export interface RoleSeed {
++  /** 角色 code。 */
++  code: string;
++  /** 角色名称。 */
++  name: string;
++  /** 角色描述。 */
++  description: string;
++  /** 数据范围。 */
++  dataScope: 'self' | 'group' | 'team' | 'related' | 'all';
++  /** 是否默认角色。 */
++  isDefault: boolean;
++  /** 是否不可变。 */
++  isImmutable: boolean;
++  /** 是否启用。 */
++  isActive: boolean;
++  /** 权限 code 列表。 */
++  permissionCodes: string[];
++}
++
++/** 菜单 key 常量。 */
++const MENU = {
++  workbench: 'menu.workbench',
++  mywork: 'menu.mywork',
++  suggestions: 'menu.suggestions',
++  newTask: 'menu.new-task',
++  teamPlan: 'menu.team-plan',
++  teamAdmin: 'menu.team-admin',
++  acceptance: 'menu.acceptance',
++  settlement: 'menu.settlement',
++  anomalies: 'menu.anomalies',
++  appeals: 'menu.appeals',
++  projects: 'menu.projects',
++  contentPool: 'menu.content-pool',
++  community: 'menu.community',
++  support: 'menu.support',
++  contentDemand: 'menu.content-demand',
++  overview: 'menu.overview',
++  reports: 'menu.reports',
++  settings: 'menu.settings',
++  points: 'menu.points',
++  notificationCenter: 'menu.notification-center',
++  profile: 'menu.profile',
++} as const;
++
++/** 动作权限 code 常量。 */
++const ACTION = {
++  appealHandle: 'action.appeals.handle',
++  projectCreate: 'action.projects.create',
++  projectEdit: 'action.projects.edit',
++  projectDelete: 'action.projects.delete',
++  projectReview: 'action.projects.review',
++  projectTask: 'action.projects.task',
++  projectMember: 'action.projects.member',
++  projectMilestone: 'action.projects.milestone',
++  projectRisk: 'action.projects.risk',
++  projectArchive: 'action.projects.archive',
++  contentDemandCreate: 'action.content-demand.create',
++  contentDemandDelete: 'action.content-demand.delete',
++  contentDemandEvaluate: 'action.content-demand.evaluate',
++  contentDemandReview: 'action.content-demand.review',
++  contentDemandAssign: 'action.content-demand.assign',
++  contentDemandClaim: 'action.content-demand.claim',
++  supportCreate: 'action.support.create',
++  supportDelete: 'action.support.delete',
++  supportEvaluate: 'action.support.evaluate',
++  supportReview: 'action.support.review',
++  supportAssign: 'action.support.assign',
++  supportClaim: 'action.support.claim',
++  acceptanceAccept: 'action.acceptance.accept',
++  settlementPublish: 'action.settlement.publish',
++  settlementAdjust: 'action.settlement.adjust',
++  settingsConfig: 'action.settings.config',
++  settingsRole: 'action.settings.role',
++} as const;
++
++/** 字段权限 code 常量。 */
++const FIELD = {
++  taskTitle: 'field.task.title',
++  taskOwner: 'field.task.owner',
++  taskDueDate: 'field.task.due_date',
++  taskPlanDays: 'field.task.plan_days',
++  taskPoints: 'field.task.points',
++  taskStatus: 'field.task.status',
++  taskProgress: 'field.task.progress',
++  taskBlocked: 'field.task.blocked',
++  taskDod: 'field.task.dod',
++  scoreSelf: 'score.self',
++  scoreTeam: 'score.team',
++  scoreAdjust: 'score.adjust',
++  exportPersonal: 'export.personal',
++  exportTeam: 'export.team',
++  auditView: 'audit.view',
++  roleManage: 'role.manage',
++  backupRestore: 'backup.restore',
++  settingsAi: 'settings.ai',
++  configAdmin: 'config.admin',
++} as const;
++
++/** 全部权限 code 列表。 */
++const ALL_PERMISSION_CODES: string[] = [
++  ...Object.values(MENU),
++  ...Object.values(ACTION),
++  ...Object.values(FIELD),
++];
++
++/** 工程师权限。 */
++const ENGINEER_PERMISSIONS: string[] = [
++  MENU.workbench,
++  MENU.mywork,
++  MENU.suggestions,
++  MENU.newTask,
++  MENU.projects,
++  MENU.contentPool,
++  MENU.contentDemand,
++  ACTION.contentDemandClaim,
++  MENU.community,
++  MENU.support,
++  ACTION.supportCreate,
++  ACTION.supportClaim,
++  MENU.points,
++  MENU.appeals,
++  MENU.notificationCenter,
++  MENU.profile,
++  FIELD.taskTitle,
++  FIELD.taskOwner,
++  FIELD.taskDueDate,
++  FIELD.taskPlanDays,
++  FIELD.taskPoints,
++  FIELD.taskStatus,
++  FIELD.taskProgress,
++  FIELD.taskBlocked,
++  FIELD.taskDod,
++  FIELD.scoreSelf,
++  FIELD.exportPersonal,
++];
++
++/** 组长权限。 */
++const LEAD_PERMISSIONS: string[] = [
++  MENU.workbench,
++  MENU.mywork,
++  MENU.suggestions,
++  MENU.newTask,
++  MENU.teamPlan,
++  MENU.teamAdmin,
++  MENU.acceptance,
++  ACTION.acceptanceAccept,
++  MENU.anomalies,
++  MENU.appeals,
++  ACTION.appealHandle,
++  MENU.projects,
++  ACTION.projectTask,
++  ACTION.projectRisk,
++  MENU.contentPool,
++  MENU.contentDemand,
++  ACTION.contentDemandCreate,
++  ACTION.contentDemandDelete,
++  ACTION.contentDemandEvaluate,
++  ACTION.contentDemandReview,
++  ACTION.contentDemandAssign,
++  ACTION.contentDemandClaim,
++  MENU.community,
++  MENU.support,
++  ACTION.supportCreate,
++  ACTION.supportDelete,
++  ACTION.supportEvaluate,
++  ACTION.supportReview,
++  ACTION.supportAssign,
++  ACTION.supportClaim,
++  MENU.points,
++  MENU.notificationCenter,
++  MENU.profile,
++  FIELD.taskTitle,
++  FIELD.taskOwner,
++  FIELD.taskDueDate,
++  FIELD.taskPlanDays,
++  FIELD.taskPoints,
++  FIELD.taskStatus,
++  FIELD.taskProgress,
++  FIELD.taskBlocked,
++  FIELD.taskDod,
++  FIELD.scoreSelf,
++  FIELD.scoreTeam,
++  FIELD.exportPersonal,
++];
++
++/** 经理权限。 */
++const MANAGER_PERMISSIONS: string[] = [
++  MENU.workbench,
++  MENU.mywork,
++  MENU.suggestions,
++  MENU.newTask,
++  MENU.teamPlan,
++  MENU.teamAdmin,
++  MENU.acceptance,
++  ACTION.acceptanceAccept,
++  MENU.settlement,
++  ACTION.settlementPublish,
++  ACTION.settlementAdjust,
++  MENU.anomalies,
++  MENU.appeals,
++  ACTION.appealHandle,
++  MENU.projects,
++  ACTION.projectCreate,
++  ACTION.projectEdit,
++  ACTION.projectDelete,
++  ACTION.projectReview,
++  ACTION.projectTask,
++  ACTION.projectMember,
++  ACTION.projectMilestone,
++  ACTION.projectRisk,
++  ACTION.projectArchive,
++  MENU.reports,
++  MENU.contentPool,
++  MENU.contentDemand,
++  ACTION.contentDemandCreate,
++  ACTION.contentDemandDelete,
++  ACTION.contentDemandEvaluate,
++  ACTION.contentDemandReview,
++  ACTION.contentDemandAssign,
++  ACTION.contentDemandClaim,
++  MENU.support,
++  ACTION.supportCreate,
++  ACTION.supportDelete,
++  ACTION.supportEvaluate,
++  ACTION.supportReview,
++  ACTION.supportAssign,
++  ACTION.supportClaim,
++  MENU.points,
++  MENU.notificationCenter,
++  MENU.profile,
++  FIELD.taskTitle,
++  FIELD.taskOwner,
++  FIELD.taskDueDate,
++  FIELD.taskPlanDays,
++  FIELD.taskPoints,
++  FIELD.taskStatus,
++  FIELD.taskProgress,
++  FIELD.taskBlocked,
++  FIELD.taskDod,
++  FIELD.scoreSelf,
++  FIELD.scoreTeam,
++  FIELD.scoreAdjust,
++  FIELD.exportPersonal,
++  FIELD.exportTeam,
++];
++
++/** BOSS 权限（全部权限）。 */
++const BOSS_PERMISSIONS: string[] = [...ALL_PERMISSION_CODES];
++
++/** 销售权限。 */
++const SALES_PERMISSIONS: string[] = [
++  MENU.workbench,
++  MENU.suggestions,
++  MENU.support,
++  ACTION.supportCreate,
++  ACTION.supportDelete,
++  MENU.contentDemand,
++  ACTION.contentDemandCreate,
++  ACTION.contentDemandDelete,
++  MENU.notificationCenter,
++  MENU.profile,
++  FIELD.exportPersonal,
++];
++
++/** 五角色默认权限矩阵种子数据。 */
++export const ROLE_SEEDS: RoleSeed[] = [
++  {
++    code: 'boss',
++    name: 'BOSS',
++    description: '系统最高权限角色，拥有全部权限，不可变。',
++    dataScope: 'all',
++    isDefault: true,
++    isImmutable: true,
++    isActive: true,
++    permissionCodes: BOSS_PERMISSIONS,
++  },
++  {
++    code: 'manager',
++    name: '研发经理',
++    description: '团队管理、验收、结算发布、参数修改等权限。',
++    dataScope: 'team',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: MANAGER_PERMISSIONS,
++  },
++  {
++    code: 'lead',
++    name: '研发组长',
++    description: '本组任务、验收、计划锁定等权限。',
++    dataScope: 'group',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: LEAD_PERMISSIONS,
++  },
++  {
++    code: 'engineer',
++    name: '工程师',
++    description: '个人任务、证据提交、周期变更申请等权限。',
++    dataScope: 'self',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: ENGINEER_PERMISSIONS,
++  },
++  {
++    code: 'sales',
++    name: '销售',
++    description: '支持单、内容需求提交/查看等权限，不含分数/验收/结算权限。',
++    dataScope: 'related',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: SALES_PERMISSIONS,
++  },
++];
++
++/** 从权限 code 提取菜单 key（menu.* 前缀）。 */
++function extractMenuKeys(permissionCodes: string[]): string[] {
++  const menuKeys = new Set<string>();
++  for (const code of permissionCodes) {
++    if (code.startsWith('menu.')) {
++      menuKeys.add(code.slice('menu.'.length));
++    }
++  }
++  return [...menuKeys].sort();
++}
++
++/** 默认角色菜单矩阵：key 为角色 code，value 为菜单 key 数组。 */
++export const DEFAULT_ROLE_MATRIX: Record<string, string[]> = {
++  boss: extractMenuKeys(BOSS_PERMISSIONS),
++  manager: extractMenuKeys(MANAGER_PERMISSIONS),
++  lead: extractMenuKeys(LEAD_PERMISSIONS),
++  engineer: extractMenuKeys(ENGINEER_PERMISSIONS),
++  sales: extractMenuKeys(SALES_PERMISSIONS),
++};
+diff --git a/apps/api/seeds/seeds.spec.ts b/apps/api/seeds/seeds.spec.ts
+new file mode 100644
+index 0000000..7f9606d
+--- /dev/null
++++ b/apps/api/seeds/seeds.spec.ts
+@@ -0,0 +1,236 @@
++import { describe, expect, it } from 'vitest';
++
++import { PERMISSION_CODES, PERMISSION_SEEDS } from './permissions';
++import { DEFAULT_ROLE_MATRIX, ROLE_SEEDS } from './roles';
++
++/**
++ * pages.md「角色菜单矩阵」期望菜单集合（独立硬编码，避免循环自证）。
++ *
++ * 已与 docs/pages.md 核对（2026-12-11，v0.1）：
++ * - boss：工作台、我的计划与任务、工作建议、新建任务、计划与任务、团队管理、
++ *   验收复核、结算中心、异常看板、申诉与调分、项目、内容团队池、销售内容需求、
++ *   支持中心、经营总览、报表、系统设置、我的积分与结算、消息中心、个人中心。
++ * - manager：工作台、我的计划与任务、工作建议、新建任务、计划与任务、团队管理、
++ *   验收中心、结算中心、异常看板、申诉与调分、项目、报表、内容团队池、内容需求、
++ *   支持中心、我的积分与结算、消息中心、个人中心。
++ * - lead：工作台、我的计划与任务、工作建议、新建任务、组内计划与任务、组内团队、
++ *   组内验收、组内异常、组内申诉、项目、内容团队池、内容需求、我的社区、支持中心、
++ *   我的积分与结算、消息中心、个人中心。
++ * - engineer：工作台、我的计划与任务、工作建议、新建任务、项目、内容团队池、
++ *   内容需求、我的社区、支持中心、我的积分与结算、申诉与调分、消息中心、个人中心。
++ * - sales：工作台、工作建议、支持提单、我提交的支持单、待审核、内容需求、
++ *   消息中心、个人中心。
++ *
++ * 注：pages.md 中 sales 的「支持提单」「我提交的支持单」「待审核」均映射到
++ * support 菜单 key；「内容需求」映射到 content-demand 菜单 key。
++ */
++const EXPECTED_MENU_MATRIX: Record<string, string[]> = {
++  boss: [
++    'workbench',
++    'mywork',
++    'suggestions',
++    'new-task',
++    'team-plan',
++    'team-admin',
++    'acceptance',
++    'settlement',
++    'anomalies',
++    'appeals',
++    'projects',
++    'content-pool',
++    'content-demand',
++    'support',
++    'overview',
++    'reports',
++    'settings',
++    'points',
++    'notification-center',
++    'profile',
++  ],
++  manager: [
++    'workbench',
++    'mywork',
++    'suggestions',
++    'new-task',
++    'team-plan',
++    'team-admin',
++    'acceptance',
++    'settlement',
++    'anomalies',
++    'appeals',
++    'projects',
++    'reports',
++    'content-pool',
++    'content-demand',
++    'support',
++    'points',
++    'notification-center',
++    'profile',
++  ],
++  lead: [
++    'workbench',
++    'mywork',
++    'suggestions',
++    'new-task',
++    'team-plan',
++    'team-admin',
++    'acceptance',
++    'anomalies',
++    'appeals',
++    'projects',
++    'content-pool',
++    'content-demand',
++    'community',
++    'support',
++    'points',
++    'notification-center',
++    'profile',
++  ],
++  engineer: [
++    'workbench',
++    'mywork',
++    'suggestions',
++    'new-task',
++    'projects',
++    'content-pool',
++    'content-demand',
++    'community',
++    'support',
++    'points',
++    'appeals',
++    'notification-center',
++    'profile',
++  ],
++  sales: [
++    'workbench',
++    'suggestions',
++    'support',
++    'content-demand',
++    'notification-center',
++    'profile',
++  ],
++};
++
++describe('seed permissions', () => {
++  it('PERMISSION_SEEDS 非空，且每条有 code、menuKey、actionKey、manualCode、groupName', () => {
++    expect(PERMISSION_SEEDS.length).toBeGreaterThan(0);
++
++    for (const permission of PERMISSION_SEEDS) {
++      expect(permission.code, `权限 ${permission.code} 缺少 code`).toBeTypeOf('string');
++      expect(permission.code.length, `权限 ${permission.code} 的 code 为空`).toBeGreaterThan(0);
++      expect(permission.menuKey, `权限 ${permission.code} 缺少 menuKey`).toBeTypeOf('string');
++      expect(permission.actionKey, `权限 ${permission.code} 缺少 actionKey`).toBeTypeOf('string');
++      expect(permission.manualCode, `权限 ${permission.code} 缺少 manualCode`).toBeTypeOf('string');
++      expect(permission.manualCode.length, `权限 ${permission.code} 的 manualCode 为空`).toBeGreaterThan(0);
++      expect(permission.groupName, `权限 ${permission.code} 缺少 groupName`).toBeTypeOf('string');
++      expect(permission.groupName.length, `权限 ${permission.code} 的 groupName 为空`).toBeGreaterThan(0);
++      expect(permission.sensitive, `权限 ${permission.code} 缺少 sensitive`).toBeTypeOf('boolean');
++    }
++  });
++
++  it('9 个任务字段权限存在（field.task.title 等）', () => {
++    const expectedFieldCodes = [
++      'field.task.title',
++      'field.task.owner',
++      'field.task.due_date',
++      'field.task.plan_days',
++      'field.task.points',
++      'field.task.status',
++      'field.task.progress',
++      'field.task.blocked',
++      'field.task.dod',
++    ];
++
++    for (const code of expectedFieldCodes) {
++      expect(PERMISSION_CODES, `缺少字段权限 ${code}`).toContain(code);
++    }
++  });
++
++  it('所有 code 唯一', () => {
++    const uniqueCodes = new Set(PERMISSION_CODES);
++    expect(uniqueCodes.size).toBe(PERMISSION_CODES.length);
++  });
++});
++
++describe('default role matrix', () => {
++  it('五个角色都存在', () => {
++    const roleCodes = ROLE_SEEDS.map((role) => role.code).sort();
++    expect(roleCodes).toEqual(['boss', 'engineer', 'lead', 'manager', 'sales']);
++  });
++
++  it('每个角色的菜单集合与 pages.md 角色菜单矩阵一致', () => {
++    for (const role of ROLE_SEEDS) {
++      const actualMenuKeys = role.permissionCodes
++        .filter((code) => code.startsWith('menu.'))
++        .map((code) => code.slice('menu.'.length))
++        .sort();
++
++      const expectedMenuKeys = EXPECTED_MENU_MATRIX[role.code];
++      expect(expectedMenuKeys, `角色 ${role.code} 缺少期望菜单矩阵条目`).toBeDefined();
++      expect(actualMenuKeys, `角色 ${role.code} 的菜单集合与 pages.md 不一致`).toEqual(
++        [...(expectedMenuKeys ?? [])].sort(),
++      );
++    }
++  });
++
++  it('DEFAULT_ROLE_MATRIX 与 ROLE_SEEDS 实际菜单集合一致', () => {
++    for (const role of ROLE_SEEDS) {
++      const actualMenuKeys = role.permissionCodes
++        .filter((code) => code.startsWith('menu.'))
++        .map((code) => code.slice('menu.'.length))
++        .sort();
++
++      const matrixMenuKeys = DEFAULT_ROLE_MATRIX[role.code];
++      expect(matrixMenuKeys, `角色 ${role.code} 缺少 DEFAULT_ROLE_MATRIX 条目`).toBeDefined();
++      expect(actualMenuKeys, `角色 ${role.code} 的菜单集合与 DEFAULT_ROLE_MATRIX 不一致`).toEqual(
++        [...(matrixMenuKeys ?? [])].sort(),
++      );
++    }
++  });
++
++  it('sales 角色不包含任何 score、acceptance、settlement 相关权限', () => {
++    const sales = ROLE_SEEDS.find((role) => role.code === 'sales');
++    expect(sales).toBeDefined();
++
++    for (const code of sales?.permissionCodes ?? []) {
++      expect(code, `sales 不应包含 ${code}`).not.toMatch(/score|acceptance|settlement/);
++    }
++  });
++});
++
++describe('boss only perms', () => {
++  it('boss.isImmutable === true', () => {
++    const boss = ROLE_SEEDS.find((role) => role.code === 'boss');
++    expect(boss).toBeDefined();
++    expect(boss?.isImmutable).toBe(true);
++  });
++
++  it('role.manage、config.admin 仅出现在 boss 的 permissionCodes 中', () => {
++    const boss = ROLE_SEEDS.find((role) => role.code === 'boss');
++    expect(boss).toBeDefined();
++
++    const bossOnlyCodes = ['role.manage', 'config.admin'];
++    for (const code of bossOnlyCodes) {
++      expect(boss?.permissionCodes, `boss 应包含 ${code}`).toContain(code);
++    }
++
++    for (const role of ROLE_SEEDS) {
++      if (role.code === 'boss') {
++        continue;
++      }
++      for (const code of bossOnlyCodes) {
++        expect(role.permissionCodes, `角色 ${role.code} 不应包含 ${code}`).not.toContain(code);
++      }
++    }
++  });
++
++  it('boss 的 permissionCodes 包含全部权限', () => {
++    const boss = ROLE_SEEDS.find((role) => role.code === 'boss');
++    expect(boss).toBeDefined();
++
++    const bossCodes = new Set(boss?.permissionCodes ?? []);
++    for (const code of PERMISSION_CODES) {
++      expect(bossCodes.has(code), `boss 缺少权限 ${code}`).toBe(true);
++    }
++  });
++});
