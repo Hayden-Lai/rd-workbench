@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-11 | blocked | DeepSeek 自审 | 3 | CI 工作流与路由检查脚本主体实现正确，但 check:contract 脚本引用了不存在的 openapi-merge.mjs，导致检查失败；另有若干健壮性与规范问题需修复。 | $0.0284 | 脚本使用 console.warn 输出警告，但未在最终结果中体现警告数量，且警告信息可能被 CI 日志淹没。；gitleaks-action 使用 GITHUB_TOKEN 环境变量，虽非密钥硬编码，但需确认该 token 权限最 |
 | TK-08 | done | DeepSeek 自审 | 3 | TK-08 骨架任务全部 DoD 满足，四项检查通过，代码符合分层与安全约定，无 P0/P1 问题。 | $0.0393 | FALLBACK_MESSAGES_ZH 为本地硬编码中文文案，而任务要求使用 @rdw/shared 的 ERROR_；request<T> 对成功响应直接 `return data as T`，未对未知数据做运行时校验。当前骨架阶段可接受 |
 | TK-07 | blocked | DeepSeek 自审 | 3 |  | $0.0016 | — |
 | TK-06 | blocked | DeepSeek 自审 | 3 | 迁移执行器核心逻辑与测试基本满足 DoD，但 typecheck 失败（根因：测试文件引用了不存在的 src/db/type-parsers 模块），且 D3 的『每个文件一个事务』语义与实现不符（外层大事务+savepoint，失败文件回 | $0.0306 | advisory lock 使用 pg_advisory_xact_lock 且与外层大事务绑定，若改为逐文件独立事务，；测试中 createTempDatabase 使用 admin 连接创建数据库，但未处理连接池/客户端在异常路径下的资源 |
