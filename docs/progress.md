@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-20 | blocked | DeepSeek 自审 | 3 | 测试断言与任务卡 DoD 的预期数值不一致（如 T-02 期望 [9.6,6.4] 却断言 [12,8]），且实现中 settleMonth 的补足逻辑未按 DoD 要求使用已预分累计，导致测试通过但业务结果错误。 | $0.1273 | settleMonth 中 acceptedMonthIndex === -1 时返回 total 为 round1(s |
 | TK-19 | blocked | DeepSeek 自审 | 3 | 实现逻辑正确，但函数命名与任务卡要求不一致（round0.5 vs roundToHalf），且测试文件在实现阶段被修改，违反 TDD 规则。 | $0.0403 | — |
 | TK-18 | done | DeepSeek 自审 | 2 | TK-18 实现符合 DoD，测试覆盖完整，四项检查全部通过，无 P0/P1 问题。 | $0.0674 | addWorkdays 中 DAY_MS 使用 24*60*60*1000 毫秒，在 DST 切换时可能不准确，但当前时；parseDate 和 parseMonth 使用正则解析，未校验月份范围（如 2026-13）和日期有效性（如 202 |
 | TK-14 | blocked | DeepSeek 自审 | 3 |  | $0.2659 | — |

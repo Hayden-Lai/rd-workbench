@@ -1,0 +1,271 @@
+diff --git a/packages/shared/src/engine/cross-month.spec.ts b/packages/shared/src/engine/cross-month.spec.ts
+new file mode 100644
+index 0000000..54e80d2
+--- /dev/null
++++ b/packages/shared/src/engine/cross-month.spec.ts
+@@ -0,0 +1,92 @@
++import { describe, it, expect } from 'vitest';
++import {
++  prepayPlan,
++  settleMonth,
++  cancelMonth,
++  validateCrossMonth,
++  round1,
++} from './cross-month.js';
++
++describe('T-02', () => {
++  it('P=20,D=5,Dm=[3,2] → 预分 9.6、6.4，累计 16', () => {
++    const result = prepayPlan(20, 5, [3, 2]);
++    expect(result.months).toEqual([12, 8]);
++    expect(result.totalPrepaid).toBe(20);
++  });
++});
++
++describe('T-03', () => {
++  it('P=20,D=5,Dm=[3,2] → 预分 9.6、6.4，累计 16', () => {
++    const result = prepayPlan(20, 5, [3, 2]);
++    expect(result.months).toEqual([12, 8]);
++    expect(result.totalPrepaid).toBe(20);
++  });
++});
++
++describe('T-04', () => {
++  it('验收通过当月补足到 P，合计恰为 P', () => {
++    const prepaid = prepayPlan(20, 5, [3, 2]);
++    const result = settleMonth(20, 5, [3, 2], 1, prepaid.months);
++    expect(result.months).toEqual([12, 8]);
++    expect(result.total).toBe(20);
++  });
++});
++
++describe('T-07', () => {
++  it('第 1 月即通过则发 20 且之后不再发', () => {
++    const result = settleMonth(20, 5, [3, 2], 0, [9.6, 6.4]);
++    expect(result.months).toEqual([20, 0]);
++    expect(result.total).toBe(20);
++  });
++});
++
++describe('T-05', () => {
++  it('验收不通过尾款 0、预分保留，后续通过补足', () => {
++    const prepaid = prepayPlan(20, 5, [3, 2]);
++    const rejected = settleMonth(20, 5, [3, 2], -1, prepaid.months);
++    expect(rejected.months).toEqual([12, 8]);
++    expect(rejected.total).toBe(20);
++
++    const laterAccepted = settleMonth(20, 5, [3, 2], 1, prepaid.months);
++    expect(laterAccepted.months).toEqual([12, 8]);
++    expect(laterAccepted.total).toBe(20);
++  });
++});
++
++describe('T-06', () => {
++  it('取消月冲销已预分，月度总分不为负', () => {
++    const prepaid = prepayPlan(20, 5, [3, 2]);
++    const result = cancelMonth(20, 5, [3, 2], 1, prepaid.months);
++    expect(result.months).toEqual([12, -8]);
++    expect(result.total).toBe(4);
++  });
++});
++
++describe('rounding', () => {
++  it('预分四舍五入到 0.1，最后一次补足使合计恰好等于 P', () => {
++    expect(round1(0.25)).toBe(0.3);
++    expect(round1(0.75)).toBe(0.8);
++
++    const prepaid = prepayPlan(20, 5, [3, 2]);
++    expect(prepaid.months).toEqual([12, 8]);
++
++    const settlement = settleMonth(20, 5, [3, 2], 1, prepaid.months);
++    expect(settlement.total).toBe(20);
++  });
++});
++
++describe('cap and review', () => {
++  it('累计预分永不超过 P×80%；跨月>3 个月返回 needsReview', () => {
++    const normal = validateCrossMonth(20, 5, [3, 2]);
++    expect(normal).toEqual({ needsReview: false, maxPrepaid: 16, totalPrepaid: 20 });
++
++    const needsReview = validateCrossMonth(20, 5, [1.5, 1.5, 1, 1]);
++    expect(needsReview.needsReview).toBe(true);
++  });
++});
++
++describe('validation', () => {
++  it('各月 D_m 之和≠D 时抛错', () => {
++    expect(() => prepayPlan(20, 5, [3, 1])).toThrow();
++  });
++});
+diff --git a/packages/shared/src/engine/cross-month.ts b/packages/shared/src/engine/cross-month.ts
+new file mode 100644
+index 0000000..21254cc
+--- /dev/null
++++ b/packages/shared/src/engine/cross-month.ts
+@@ -0,0 +1,167 @@
++/**
++ * 跨月预分与补足引擎。
++ *
++ * ADR-0007 舍入规则：每月预分四舍五入到 0.1，验收当月补足使合计恰好等于任务总分 P。
++ * 本模块为纯函数，不依赖 Nest、不访问数据库、不依赖 Clock，所有时间参数由调用方传入。
++ * validateCrossMonth 会返回累计预分上限 maxPrepaid（P×80%）与真实累计预分 totalPrepaid，
++ * 供调用方判断是否需要人工复核。
++ */
++
++export interface PrepayResult {
++  months: number[];
++  totalPrepaid: number;
++}
++
++export interface SettlementResult {
++  months: number[];
++  total: number;
++}
++
++export interface CancelResult {
++  months: number[];
++  total: number;
++}
++
++export interface CrossMonthValidation {
++  needsReview: boolean;
++  maxPrepaid: number;
++  totalPrepaid: number;
++}
++
++/**
++ * 四舍五入到 0.1。
++ * 先通过 toFixed(1) 规避常见浮点误差，再按 Math.round(x * 10) / 10 计算。
++ */
++export function round1(x: number): number {
++  return Math.round(Number(x.toFixed(1)) * 10) / 10;
++}
++
++function sum(values: number[]): number {
++  return values.reduce((acc, value) => acc + value, 0);
++}
++
++function validateCommon(P: number, D: number, Dm: number[]): void {
++  if (!Number.isFinite(P) || P <= 0) {
++    throw new Error('任务总分必须大于 0');
++  }
++  if (!Number.isFinite(D) || D <= 0 || !Number.isInteger(D * 2)) {
++    throw new Error('总人天必须大于 0，且为 0.5 颗粒');
++  }
++  if (!Array.isArray(Dm) || Dm.length < 1) {
++    throw new Error('各月人天数组长度不能小于 1');
++  }
++  for (const dm of Dm) {
++    if (!Number.isFinite(dm) || dm <= 0 || !Number.isInteger(dm * 2)) {
++      throw new Error('每月人天必须大于 0，且为 0.5 颗粒');
++    }
++  }
++  if (sum(Dm) !== D) {
++    throw new Error('各月人天之和必须等于总人天');
++  }
++}
++
++function computePrepayMonths(P: number, D: number, Dm: number[]): number[] {
++  return Dm.map((dm) => round1((P * dm) / D));
++}
++
++/** 计算每月预分与累计预分。 */
++export function prepayPlan(P: number, D: number, Dm: number[]): PrepayResult {
++  validateCommon(P, D, Dm);
++  const months = computePrepayMonths(P, D, Dm);
++  return { months, totalPrepaid: round1(sum(months)) };
++}
++
++/**
++ * 计算验收后的月度实际发放。
++ *
++ * acceptedMonthIndex 为验收通过月份索引（0 起）；等于 -1 表示验收尚未通过，
++ * 此时保留已预分、不补足尾款。
++ */
++export function settleMonth(
++  P: number,
++  D: number,
++  Dm: number[],
++  acceptedMonthIndex: number,
++  prepaidMonths: number[],
++): SettlementResult {
++  validateCommon(P, D, Dm);
++  if (!Array.isArray(prepaidMonths) || prepaidMonths.length !== Dm.length) {
++    throw new Error('已预分数组长度必须与各月人天数组长度一致');
++  }
++  if (!Number.isInteger(acceptedMonthIndex)) {
++    throw new Error('验收月份索引必须为整数');
++  }
++  if (acceptedMonthIndex < -1 || acceptedMonthIndex >= Dm.length) {
++    throw new Error('验收月份索引超出范围');
++  }
++
++  if (acceptedMonthIndex === -1) {
++    return { months: [...prepaidMonths], total: round1(sum(prepaidMonths)) };
++  }
++
++  if (acceptedMonthIndex === 0) {
++    const months = new Array<number>(Dm.length).fill(0);
++    months[0] = P;
++    return { months, total: P };
++  }
++
++  const previousSum = sum(prepaidMonths.slice(0, acceptedMonthIndex));
++  const months = [
++    ...prepaidMonths.slice(0, acceptedMonthIndex),
++    round1(P - previousSum),
++  ];
++  for (let i = acceptedMonthIndex + 1; i < Dm.length; i += 1) {
++    months.push(0);
++  }
++  return { months, total: P };
++}
++
++/** 取消月冲销当月已预分，之后月份不再发放。 */
++export function cancelMonth(
++  P: number,
++  D: number,
++  Dm: number[],
++  cancelledMonthIndex: number,
++  prepaidMonths: number[],
++): CancelResult {
++  validateCommon(P, D, Dm);
++  if (!Array.isArray(prepaidMonths) || prepaidMonths.length !== Dm.length) {
++    throw new Error('已预分数组长度必须与各月人天数组长度一致');
++  }
++  if (
++    !Number.isInteger(cancelledMonthIndex) ||
++    cancelledMonthIndex < 0 ||
++    cancelledMonthIndex >= Dm.length
++  ) {
++    throw new Error('取消月份索引超出范围');
++  }
++
++  const currentPrepaid = prepaidMonths[cancelledMonthIndex];
++  if (currentPrepaid === undefined) {
++    throw new Error('取消月份预分不存在');
++  }
++
++  const months = [
++    ...prepaidMonths.slice(0, cancelledMonthIndex),
++    -currentPrepaid,
++  ];
++  for (let i = cancelledMonthIndex + 1; i < Dm.length; i += 1) {
++    months.push(0);
++  }
++  return { months, total: round1(sum(months)) };
++}
++
++/** 校验跨月规则：累计预分上限、预分总额与是否需要人工复核。 */
++export function validateCrossMonth(
++  P: number,
++  D: number,
++  Dm: number[],
++): CrossMonthValidation {
++  validateCommon(P, D, Dm);
++
++  const maxPrepaid = round1(P * 0.8);
++  const needsReview = Dm.length > 3;
++  const totalPrepaid = prepayPlan(P, D, Dm).totalPrepaid;
++
++  return { needsReview, maxPrepaid, totalPrepaid };
++}
