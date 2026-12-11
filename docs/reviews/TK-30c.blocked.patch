@@ -1,15 +1,15 @@
 diff --git a/apps/web/src/components/form/HalfStepInput.spec.ts b/apps/web/src/components/form/HalfStepInput.spec.ts
 new file mode 100644
-index 0000000..2b9ff69
+index 0000000..1d734c0
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.spec.ts
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,60 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
 +import HalfStepInput from './HalfStepInput.vue';
 +
 +describe('half step input', () => {
-+  it('输入合法 0.5 倍数时触发 update:modelValue', async () => {
++  it('输入合法 0.5 倍数时提交更新', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -19,9 +19,10 @@ index 0000000..2b9ff69
 +    await input.trigger('change');
 +
 +    expect(wrapper.emitted('update:modelValue')).toEqual([[1.5]]);
++    expect(wrapper.find('.field-error').exists()).toBe(false);
 +  });
 +
-+  it('输入非 0.5 倍数时回退并显示错误', async () => {
++  it('输入非 0.5 倍数时回退并提示', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -35,7 +36,7 @@ index 0000000..2b9ff69
 +    expect(wrapper.find('.field-error').text()).toBe('请输入 0.5 的倍数');
 +  });
 +
-+  it('输入越界值时回退并显示范围错误', async () => {
++  it('输入越界值时回退并提示范围', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -49,7 +50,7 @@ index 0000000..2b9ff69
 +    expect(wrapper.find('.field-error').text()).toBe('请输入 0 到 100 之间的值');
 +  });
 +
-+  it('输入空值或非数字时回退并显示错误', async () => {
++  it('输入空值或非数字时回退并提示', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -65,12 +66,12 @@ index 0000000..2b9ff69
 +});
 diff --git a/apps/web/src/components/form/HalfStepInput.vue b/apps/web/src/components/form/HalfStepInput.vue
 new file mode 100644
-index 0000000..ad27aea
+index 0000000..f240f22
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.vue
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,147 @@
 +<script setup lang="ts">
-+import { ref, useId, watch } from 'vue';
++import { ref, watch } from 'vue';
 +
 +const props = withDefaults(
 +  defineProps<{
@@ -94,8 +95,8 @@ index 0000000..ad27aea
 +  'update:modelValue': [value: number];
 +}>();
 +
-+const inputId = useId();
-+const inputRef = ref<HTMLInputElement | null>(null);
++let inputIdCounter = 0;
++const inputId = `half-step-input-${++inputIdCounter}`;
 +
 +const text = ref(String(props.modelValue));
 +const innerError = ref('');
@@ -113,32 +114,29 @@ index 0000000..ad27aea
 +}
 +
 +function commit() {
++  if (text.value.trim() === '') {
++    innerError.value = '请输入 0.5 的倍数';
++    text.value = String(props.modelValue);
++    return;
++  }
++
 +  const value = Number(text.value);
 +
 +  if (!Number.isFinite(value)) {
 +    innerError.value = '请输入 0.5 的倍数';
 +    text.value = String(props.modelValue);
-+    if (inputRef.value) {
-+      inputRef.value.value = String(props.modelValue);
-+    }
 +    return;
 +  }
 +
 +  if (value < props.min || value > props.max) {
 +    innerError.value = `请输入 ${props.min} 到 ${props.max} 之间的值`;
 +    text.value = String(props.modelValue);
-+    if (inputRef.value) {
-+      inputRef.value.value = String(props.modelValue);
-+    }
 +    return;
 +  }
 +
 +  if (!Number.isInteger(value * 2)) {
 +    innerError.value = '请输入 0.5 的倍数';
 +    text.value = String(props.modelValue);
-+    if (inputRef.value) {
-+      inputRef.value.value = String(props.modelValue);
-+    }
 +    return;
 +  }
 +
@@ -152,7 +150,6 @@ index 0000000..ad27aea
 +    <label v-if="label" class="half-step-input__label" :for="inputId">{{ label }}</label>
 +    <input
 +      :id="inputId"
-+      ref="inputRef"
 +      class="half-step-input__control"
 +      :class="{ 'half-step-input__control--error': innerError || error }"
 +      type="number"
@@ -165,7 +162,9 @@ index 0000000..ad27aea
 +      @input="handleInput"
 +      @change="commit"
 +    />
-+    <p v-if="innerError || error" class="field-error" role="alert">{{ innerError || error }}</p>
++    <p v-if="innerError || error" class="field-error" role="alert">
++      {{ innerError || error }}
++    </p>
 +  </div>
 +</template>
 +
@@ -190,6 +189,7 @@ index 0000000..ad27aea
 +  background: var(--surface);
 +  color: var(--fg);
 +  font-size: 13px;
++  line-height: 1;
 +  transition:
 +    border-color var(--motion) var(--ease),
 +    box-shadow var(--motion) var(--ease);
