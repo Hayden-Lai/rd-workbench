@@ -1,0 +1,342 @@
+diff --git a/apps/api/migrations/0003_audit.sql b/apps/api/migrations/0003_audit.sql
+new file mode 100644
+index 0000000..a6a95ce
+--- /dev/null
++++ b/apps/api/migrations/0003_audit.sql
+@@ -0,0 +1,34 @@
++-- 审计日志迁移 0003：追加表、防篡改触发器。
++-- 迁移只新增、不修改已有文件；本文件内容变更会导致迁移执行器校验失败。
++BEGIN;
++
++CREATE TABLE audit_log (
++  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
++  actor_id bigint,
++  action text NOT NULL,
++  target_type text NOT NULL,
++  target_id text,
++  before jsonb,
++  after jsonb,
++  reason text,
++  result text,
++  request_id text,
++  created_at timestamptz NOT NULL DEFAULT now()
++);
++
++CREATE INDEX idx_audit_log_actor_created ON audit_log (actor_id, created_at DESC);
++CREATE INDEX idx_audit_log_target ON audit_log (target_type, target_id);
++CREATE INDEX idx_audit_log_action_created ON audit_log (action, created_at DESC);
++
++CREATE FUNCTION audit_log_append_only() RETURNS trigger AS $$
++BEGIN
++  RAISE EXCEPTION '审计日志只允许追加，禁止修改或删除';
++END;
++$$ LANGUAGE plpgsql;
++
++CREATE TRIGGER audit_log_append_only_trigger
++BEFORE UPDATE OR DELETE ON audit_log
++FOR EACH ROW
++EXECUTE FUNCTION audit_log_append_only();
++
++COMMIT;
+diff --git a/apps/api/src/modules/audit/audit.module.ts b/apps/api/src/modules/audit/audit.module.ts
+new file mode 100644
+index 0000000..fdd9ad5
+--- /dev/null
++++ b/apps/api/src/modules/audit/audit.module.ts
+@@ -0,0 +1,12 @@
++import { Module } from '@nestjs/common';
++import { AuditService } from './audit.service';
++
++/**
++ * 审计模块：提供审计日志写入服务。
++ * DbModule 为全局模块，无需显式导入即可注入 DbService。
++ */
++@Module({
++  providers: [AuditService],
++  exports: [AuditService],
++})
++export class AuditModule {}
+diff --git a/apps/api/src/modules/audit/audit.service.spec.ts b/apps/api/src/modules/audit/audit.service.spec.ts
+new file mode 100644
+index 0000000..c91af08
+--- /dev/null
++++ b/apps/api/src/modules/audit/audit.service.spec.ts
+@@ -0,0 +1,23 @@
++import { describe, expect, it } from 'vitest';
++import { AuditService } from './audit.service';
++
++describe('AuditService redact', () => {
++  it('递归脱敏敏感字段，其他字段不变', () => {
++    const service = new AuditService({} as never);
++    const input = {
++      password: 'secret',
++      nested: { apiKey: 'key' },
++      arr: [{ token: 't' }],
++      normal: 'value',
++    };
++
++    const result = service.redact(input);
++
++    expect(result).toEqual({
++      password: '***',
++      nested: { apiKey: '***' },
++      arr: [{ token: '***' }],
++      normal: 'value',
++    });
++  });
++});
+diff --git a/apps/api/src/modules/audit/audit.service.ts b/apps/api/src/modules/audit/audit.service.ts
+new file mode 100644
+index 0000000..2c8e1b4
+--- /dev/null
++++ b/apps/api/src/modules/audit/audit.service.ts
+@@ -0,0 +1,96 @@
++import { Injectable } from '@nestjs/common';
++import { DbService } from '../../db/db.service';
++import type { Queryable } from '../../db/types';
++
++/** 审计日志条目。 */
++export interface AuditEntry {
++  actorId?: number | null;
++  action: string;
++  targetType: string;
++  targetId?: string | null;
++  before?: unknown;
++  after?: unknown;
++  reason?: string | null;
++  result?: string | null;
++  requestId?: string | null;
++}
++
++/** 敏感字段名（不区分大小写，递归检查对象键名）。 */
++const SENSITIVE_FIELDS = [
++  'password',
++  'passwordhash',
++  'apikey',
++  'apikeyciphertext',
++  'secret',
++  'token',
++  'accesstoken',
++  'refreshtoken',
++] as const;
++
++const INSERT_AUDIT_SQL = `
++  INSERT INTO audit_log
++    (actor_id, action, target_type, target_id, before, after, reason, result, request_id)
++  VALUES
++    ($1, $2, $3, $4, $5, $6, $7, $8, $9)
++`;
++
++/**
++ * 审计服务：在业务事务内写入审计日志。
++ * 敏感字段在写入前脱敏为 '***'。
++ */
++@Injectable()
++export class AuditService {
++  constructor(private readonly db: DbService) {}
++
++  /**
++   * 写入一条审计日志。
++   * 若传入 q（事务连接），则使用 q.query；否则使用 DbService.query。
++   */
++  async write(entry: AuditEntry, q?: Queryable): Promise<void> {
++    const queryable: Queryable = q ?? this.db;
++    const before = this.serialize(this.redact(entry.before));
++    const after = this.serialize(this.redact(entry.after));
++
++    await queryable.query(INSERT_AUDIT_SQL, [
++      entry.actorId ?? null,
++      entry.action,
++      entry.targetType,
++      entry.targetId ?? null,
++      before,
++      after,
++      entry.reason ?? null,
++      entry.result ?? null,
++      entry.requestId ?? null,
++    ]);
++  }
++
++  /** 递归脱敏：键名（小写）命中敏感字段时替换为 '***'。 */
++  redact(value: unknown): unknown {
++    if (Array.isArray(value)) {
++      return value.map((item) => this.redact(item));
++    }
++
++    if (value !== null && typeof value === 'object') {
++      const result: Record<string, unknown> = {};
++      for (const [key, item] of Object.entries(value)) {
++        const normalizedKey = key.toLowerCase();
++        if (SENSITIVE_FIELDS.includes(normalizedKey as (typeof SENSITIVE_FIELDS)[number])) {
++          result[key] = '***';
++        } else {
++          result[key] = this.redact(item);
++        }
++      }
++      return result;
++    }
++
++    return value;
++  }
++
++  /** 将值序列化为 jsonb 参数；undefined 转为 null。 */
++  private serialize(value: unknown): string | null {
++    if (value === undefined) {
++      return null;
++    }
++    return JSON.stringify(value);
++  }
++}
+diff --git a/apps/api/test/audit.spec.ts b/apps/api/test/audit.spec.ts
+new file mode 100644
+index 0000000..e1dc80f
+--- /dev/null
++++ b/apps/api/test/audit.spec.ts
+@@ -0,0 +1,147 @@
++import { randomBytes } from 'node:crypto';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { Test } from '@nestjs/testing';
++import { DbModule } from '../src/db/db.module';
++import { DbService } from '../src/db/db.service';
++import { DB_POOL } from '../src/db/db.tokens';
++import { AuditModule } from '../src/modules/audit/audit.module';
++import { AuditService } from '../src/modules/audit/audit.service';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++let db!: TestDatabase;
++let app: { get: <T>(typeOrToken: unknown) => T; close: () => Promise<void> };
++let dbService!: DbService;
++let auditService!: AuditService;
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  process.env.DATABASE_URL = db.url;
++
++  const moduleRef = await Test.createTestingModule({
++    imports: [DbModule, AuditModule],
++  })
++    .overrideProvider(DB_POOL)
++    .useValue(db.pool)
++    .compile();
++
++  app = moduleRef.createNestApplication();
++  await app.init();
++
++  dbService = app.get(DbService);
++  auditService = app.get(AuditService);
++}, 120000);
++
++afterAll(async () => {
++  await app?.close();
++  await db?.drop();
++  delete process.env.DATABASE_URL;
++}, 120000);
++
++describe('audit append only', () => {
++  it('UPDATE audit_log 被触发器拒绝', async () => {
++    const inserted = await dbService.query<{ id: number }>(
++      `INSERT INTO audit_log (action, target_type)
++       VALUES ($1, $2)
++       RETURNING id`,
++      ['test.update', 'test'],
++    );
++    const id = inserted.rows[0]?.id;
++    expect(id).toBeTypeOf('number');
++
++    await expect(
++      dbService.query('UPDATE audit_log SET action = $1 WHERE id = $2', ['changed', id]),
++    ).rejects.toThrow(/只允许追加/);
++  });
++
++  it('DELETE audit_log 被触发器拒绝', async () => {
++    const inserted = await dbService.query<{ id: number }>(
++      `INSERT INTO audit_log (action, target_type)
++       VALUES ($1, $2)
++       RETURNING id`,
++      ['test.delete', 'test'],
++    );
++    const id = inserted.rows[0]?.id;
++    expect(id).toBeTypeOf('number');
++
++    await expect(dbService.query('DELETE FROM audit_log WHERE id = $1', [id])).rejects.toThrow(
++      /只允许追加/,
++    );
++  });
++});
++
++describe('audit in tx', () => {
++  it('事务回滚时审计也回滚', async () => {
++    await expect(
++      dbService.tx(async (q) => {
++        await auditService.write(
++          {
++            actorId: 1,
++            action: 'test.rollback',
++            targetType: 'test',
++            targetId: 'rollback-target',
++          },
++          q,
++        );
++        throw new Error('强制回滚');
++      }),
++    ).rejects.toThrow('强制回滚');
++
++    const result = await dbService.query<{ count: number }>(
++      `SELECT count(*)::int AS count
++         FROM audit_log
++        WHERE action = $1`,
++      ['test.rollback'],
++    );
++    expect(result.rows[0]?.count).toBe(0);
++  });
++
++  it('事务提交后审计存在', async () => {
++    await dbService.tx(async (q) => {
++      await auditService.write(
++        {
++          actorId: 2,
++          action: 'test.commit',
++          targetType: 'test',
++          targetId: 'commit-target',
++        },
++        q,
++      );
++    });
++
++    const result = await dbService.query<{ count: number }>(
++      `SELECT count(*)::int AS count
++         FROM audit_log
++        WHERE action = $1`,
++      ['test.commit'],
++    );
++    expect(result.rows[0]?.count).toBe(1);
++  });
++});
++
++describe('audit redact', () => {
++  it('before 中敏感字段脱敏为 ***，普通字段保留', async () => {
++    const requestId = randomBytes(8).toString('hex');
++    await auditService.write({
++      actorId: 3,
++      action: 'test.redact',
++      targetType: 'test',
++      targetId: 'redact-target',
++      before: { password: 'secret', apiKey: 'key', normal: 'value' },
++      requestId,
++    });
++
++    const result = await dbService.query<{ before: Record<string, unknown> }>(
++      `SELECT before
++         FROM audit_log
++        WHERE request_id = $1`,
++      [requestId],
++    );
++    const row = result.rows[0];
++    expect(row).toBeDefined();
++    expect(row?.before).toEqual({
++      password: '***',
++      apiKey: '***',
++      normal: 'value',
++    });
++  });
++});
