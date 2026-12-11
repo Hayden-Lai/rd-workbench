@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-27 | done | DeepSeek 自审 | 1 | TK-27 实现符合 DoD，纯函数引擎正确实现插单缓冲计算与 P3 延后建议，测试覆盖完整，四项检查全部通过。 | $0.0183 | — |
 | TK-24 | done | DeepSeek 自审 | 0 | TK-24 实现符合 DoD 全部要求，测试覆盖完整，四项检查通过，无 P0/P1 问题。 | $0.0123 | validatePlan 中当 input.specialMonth 存在时，会调用 validateSpecialMo；PlanTaskInput 中的 planDays 字段已定义但未在规则中使用，可能造成 API 表面与实现不一致。 |
 | TK-20 | blocked | DeepSeek 自审 | 3 | 实现与测试基本符合 DoD，但测试文件第 63 行存在 TS 类型错误（number / undefined 传给 number），导致 typecheck、test、build 三项检查失败，必须修复。 | $0.0830 | — |
 | TK-19 | done | DeepSeek 自审 | 0 | TK-19 引擎纯函数实现与测试均符合 DoD，四项检查通过，无超范围改动。 | $0.0197 | — |
