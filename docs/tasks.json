@@ -1048,7 +1048,7 @@
   "key": "eng_acc",
   "title": "引擎：验收规则（抽检、自审排除、证据字数、自动通过）",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-13"
   ],
@@ -1090,7 +1090,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.0305
  },
  {
   "id": "TK-26",
