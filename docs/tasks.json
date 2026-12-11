@@ -358,7 +358,7 @@
   "key": "shared0",
   "title": "shared 骨架：错误码、枚举、OpenAPI 类型生成脚本",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-02"
   ],
@@ -391,9 +391,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0297
+  "costUSD": 0.0067
  },
  {
   "id": "TK-10",
