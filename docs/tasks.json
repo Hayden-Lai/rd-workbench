@@ -469,7 +469,7 @@
   "dod": [
    {
     "id": "D1",
-    "text": "ci.yml 在 PG18 服务容器下跑 lint/typecheck/test/build、redocly lint、gitleaks",
+    "text": "ci.yml 在 embedded-postgres（12/11 已确认，无需服务容器）下跑 lint/typecheck/test/build、redocly lint、gitleaks",
     "verify": "目检（总管）"
    },
    {

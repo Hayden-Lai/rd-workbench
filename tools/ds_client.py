@@ -45,7 +45,7 @@ def _ledger(rec):
 
 
 def call(messages, model="deepseek-flash", *, task="", round_no=0, role="writer",
-         json_mode=False, max_tokens=32000, retries=3, timeout=900):
+         json_mode=False, max_tokens=32000, retries=3, timeout=900, thinking=False):
     """返回 (content, rec)。rec 含 token 与费用。"""
     if model not in ALLOWED_MODELS:
         raise ValueError("不允许的模型名：" + model)
@@ -53,7 +53,7 @@ def call(messages, model="deepseek-flash", *, task="", round_no=0, role="writer"
     if not key:
         raise RuntimeError("缺少环境变量 DEEPSEEK_API_KEY")
     body = {"model": model, "messages": messages, "max_tokens": max_tokens,
-            "temperature": 0, "thinking": {"type": "disabled"}}
+            "temperature": 0, "thinking": {"type": "enabled" if thinking else "disabled"}}
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     data = json.dumps(body).encode("utf-8")

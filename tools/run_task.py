@@ -77,13 +77,14 @@ def parse_output(text):
 
 
 def ctx_block(paths):
-    out = []
+    out, total = [], 0
     for pat in paths:
         hits = sorted(glob.glob(pat, recursive=True)) or [pat]
         for p in hits:
             if Path(p).is_file() and not guard.ignored(p) and ".env" not in Path(p).name:
                 t = read(p)
-                if t is not None:
+                if t is not None and total + len(t) <= 160000:  # 上下文总量上限，避免 token 失控
+                    total += len(t)
                     out.append("### %s\n```\n%s\n```" % (p, t))
     return "\n\n".join(out)
 
@@ -163,13 +164,15 @@ def review(spec, diff, checks, rnd):
 def main():
     tid = sys.argv[1]
     manual = "--manual" in sys.argv
-    specs = json.loads(Path("tools/specs/m0.json").read_text(encoding="utf-8"))
+    specs = {}
+    for f in sorted(glob.glob("tools/specs/m*.json")):
+        specs.update(json.loads(Path(f).read_text(encoding="utf-8")))
     spec = specs[tid]
     spec["id"] = tid
     dirty = [p for p in changed_paths() if not p.startswith(("docs/cost-ledger/", "docs/reviews/")) and p not in ("docs/progress.md", "docs/tasks.json")]
     if not manual and dirty:
         print("工作树不干净，先提交或清理：", dirty[:10]); sys.exit(2)
-    model = "deepseek-v4-pro" if spec["model"] == "pro" else "deepseek-flash"
+    model = "deepseek-v4-pro"  # 12/11 决定：所有写代码任务统一用 v4-pro
     cost, rounds, history, feedback, written = 0.0, 0, [], "", set()
     base_round = 0
     if manual:  # 总管自写任务：每次重跑算一轮返工，超过上限即 blocked
@@ -185,7 +188,7 @@ def main():
             current = ctx_block(sorted(written)) if written else ""
             msgs = [{"role": "system", "content": system_prompt(spec)}, {"role": "user", "content": task_prompt(spec, feedback, current)}]
             try:
-                text, rec = ds_client.call(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 32000))
+                text, rec = ds_client.call(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 32000), thinking=bool(spec.get("thinking")))
             except Exception as e:
                 history.append({"round": rnd, "error": str(e)}); final = "blocked"; break
             cost += rec["cost_usd"]
