@@ -299,7 +299,9 @@
    }
   ],
   "cut": "总管需要你批准在 devDependencies 里加 embedded-postgres",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.0016
  },
  {
   "id": "TK-08",
