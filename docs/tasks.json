@@ -1513,7 +1513,7 @@
   "key": "seed_tpl",
   "title": "种子 C：DoD 模板、通知模板、11 条建议规则",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-34"
   ],
@@ -1547,7 +1547,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0236
  },
  {
   "id": "TK-37",

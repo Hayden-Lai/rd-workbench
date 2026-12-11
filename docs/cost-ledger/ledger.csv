@@ -235,3 +235,5 @@ ts_utc,task,round,role,model,finish,hit,miss,out,secs,peak,cost_usd
 2026-12-11T18:39:26+00:00,TK-35,2,reviewer,deepseek-v4-pro,stop,11008,7258,871,6.5,False,0.006757
 2026-12-11T18:39:56+00:00,TK-35,3,writer,deepseek-v4-pro,stop,16768,6878,6513,30.0,False,0.017804
 2026-12-11T18:40:24+00:00,TK-35,3,reviewer,deepseek-v4-pro,stop,18048,59,506,4.1,False,0.001438
+2026-12-11T18:40:58+00:00,TK-36,0,writer,deepseek-v4-pro,stop,7552,8867,6510,34.7,False,0.018908
+2026-12-11T18:41:25+00:00,TK-36,0,reviewer,deepseek-v4-pro,stop,9088,5370,495,4.1,False,0.004724
