@@ -44,3 +44,6 @@ apps/api/package.json                        |   2 +
  packages/shared/src/api-types.gen.ts         | 322 ++++++++++++++++++++++++++-
  10 files changed, 1209 insertions(+), 3 deletions(-)
 ```
+
+## 总管修复+亲审 12/12
+见 progress.md。

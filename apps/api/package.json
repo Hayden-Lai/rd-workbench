@@ -10,11 +10,14 @@
     "migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.0.0",
+    "@fastify/jwt": "^10.0.0",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-fastify": "^11.2.12",
     "@rdw/shared": "workspace:*",
     "argon2": "^0.45.0",
+    "fastify": "5.12.8",
     "pg": "^8.23.1",
     "pg-boss": "^11.1.2",
     "reflect-metadata": "^0.2.2",

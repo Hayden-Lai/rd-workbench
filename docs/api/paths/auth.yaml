@@ -1,0 +1,198 @@
+# 认证接口：登录、登出、当前用户、修改密码。
+/auth/login:
+  post:
+    tags: [认证]
+    operationId: authLogin
+    summary: 登录
+    description: |
+      成功后通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
+      写操作必须携带请求头 `X-Requested-With: rdw`。
+    security: []
+    parameters:
+      - name: X-Requested-With
+        in: header
+        required: true
+        description: 写操作防护头，固定值 rdw。
+        schema:
+          type: string
+          enum: [rdw]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [username, password]
+            properties:
+              username:
+                type: string
+                minLength: 1
+                maxLength: 64
+              password:
+                type: string
+                format: password
+                minLength: 1
+                maxLength: 256
+              remember:
+                type: boolean
+                default: false
+                description: 为 true 时延长会话有效期（7 天），否则为 8 小时。
+    responses:
+      '200':
+        description: 登录成功；通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
+        headers:
+          Set-Cookie:
+            description: 会话 Cookie。
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user:
+                  type: object
+                  required: [id, username, displayName, mustChangePassword]
+                  properties:
+                    id:
+                      type: integer
+                      format: int64
+                    username:
+                      type: string
+                    displayName:
+                      type: string
+                    mustChangePassword:
+                      type: boolean
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        description: |
+          认证失败，可能错误码：
+          - AUTH_INVALID_CREDENTIALS：账号或密码错误（不泄露账号是否存在）
+          - AUTH_LOCKED：账号已锁定
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: 账号已停用；错误码：AUTH_DISABLED。
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/auth/logout:
+  post:
+    tags: [认证]
+    operationId: authLogout
+    summary: 登出
+    description: |
+      清除会话 Cookie，幂等；无需登录态。
+      写操作必须携带请求头 `X-Requested-With: rdw`。
+    security: []
+    parameters:
+      - name: X-Requested-With
+        in: header
+        required: true
+        description: 写操作防护头，固定值 rdw。
+        schema:
+          type: string
+          enum: [rdw]
+    responses:
+      '204':
+        description: 已清除会话 Cookie。
+      '400':
+        description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/auth/me:
+  get:
+    tags: [认证]
+    operationId: authMe
+    summary: 查询当前登录用户
+    responses:
+      '200':
+        description: 当前登录用户。
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user:
+                  type: object
+                  required: [id, username, displayName, mustChangePassword]
+                  properties:
+                    id:
+                      type: integer
+                      format: int64
+                    username:
+                      type: string
+                    displayName:
+                      type: string
+                    mustChangePassword:
+                      type: boolean
+      '401':
+        description: 未登录或会话已失效（AUTH_UNAUTHENTICATED）。
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/auth/change-password:
+  post:
+    tags: [认证]
+    operationId: authChangePassword
+    summary: 修改当前登录用户密码
+    description: |
+      修改成功后 token_version+1，旧 Cookie 立即失效，同时清除当前 Cookie；
+      客户端需引导用户重新登录。
+      写操作必须携带请求头 `X-Requested-With: rdw`。
+    parameters:
+      - name: X-Requested-With
+        in: header
+        required: true
+        description: 写操作防护头，固定值 rdw。
+        schema:
+          type: string
+          enum: [rdw]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [oldPassword, newPassword]
+            properties:
+              oldPassword:
+                type: string
+                format: password
+                minLength: 1
+                maxLength: 256
+              newPassword:
+                type: string
+                format: password
+                minLength: 8
+                maxLength: 256
+    responses:
+      '204':
+        description: 修改成功；当前 Cookie 被清除，旧会话因 token_version 增加而失效，请重新登录。
+      '400':
+        description: |
+          请求校验失败或新密码强度不足：
+          - VALIDATION_FAILED：字段校验失败
+          - AUTH_PASSWORD_WEAK：密码至少 8 位且包含字母和数字
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: |
+          认证失败，可能错误码：
+          - AUTH_UNAUTHENTICATED：未登录或会话已失效
+          - AUTH_INVALID_CREDENTIALS：原密码错误
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
