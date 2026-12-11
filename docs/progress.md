@@ -58,3 +58,5 @@
 - 12/12 02:00 TK-07 done (审核方式：总管修复+亲审)。DeepSeek 3 轮都卡在 typecheck（审核员没拿到具体报错）。总管修了 3 处：import.meta→__dirname（CJS）、去掉未声明依赖 fastify 的类型导入、beforeAll 里不支持 context.skip。审核员说 %I 有注入风险，判定为误报（format %I 本来就是安全的标识符引用）。四项检查全过，真实 PG18 上 fixture 3/3 通过。
 
 - 12/12 04:10 TK-14b done（审核方式：总管修复+亲审）。修复内容：apps/api 显式依赖 fastify@5.12.8（pnpm 严格模式下 DeepSeek 反复 import fastify 类型而失败的根因）；ExceptionFilter 去掉 @Injectable；修正一处测试类型。亲审结果：argon2id 加密、5 次失败锁 15 分钟、用户名不可枚举（假哈希均衡耗时）、token_version 校验、改密后旧会话失效、httpOnly+lax cookie、SQL 全参数化，均通过。遗留 P2：停用账号暂用 PERM_FORBIDDEN 错误码，内网 HTTP 部署所以未加 secure。
+
+- 12/12 04:00 TK-30b done（审核方式：总管修复）：测试里数组下标加非空断言（noUncheckedIndexedAccess），四项检查全过，17/17 通过。
