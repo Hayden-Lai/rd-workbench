@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-35 | done | DeepSeek 自审 | 0 | TK-35 种子 B 任务符合 DoD，三个种子文件与测试均通过四项检查，数据与 requirements §5.1/§5.2 及手册数值一致。 | $0.0274 | — |
 | TK-30 | blocked | DeepSeek 自审 | 3 | HalfStepInput 的非法值回退逻辑与测试期望不一致，导致 typecheck 和 half step input 测试失败；其余组件基本满足 DoD。 | $0.1474 | inputId 使用 Math.random 生成，每次渲染都会变化，可能导致 label 与 input 关联不稳定。；DataTableColumn 的 formatter 参数类型为 any，不符合 AGENTS.md 中禁止使用 an |
 | TK-27 | done | DeepSeek 自审 | 1 | TK-27 实现符合 DoD，纯函数引擎正确实现插单缓冲计算与 P3 延后建议，测试覆盖完整，四项检查全部通过。 | $0.0183 | — |
 | TK-24 | done | DeepSeek 自审 | 0 | TK-24 实现符合 DoD 全部要求，测试覆盖完整，四项检查通过，无 P0/P1 问题。 | $0.0123 | validatePlan 中当 input.specialMonth 存在时，会调用 validateSpecialMo；PlanTaskInput 中的 planDays 字段已定义但未在规则中使用，可能造成 API 表面与实现不一致。 |
@@ -17,7 +18,6 @@
 | TK-19 | done | DeepSeek 自审 | 0 | TK-19 引擎纯函数实现与测试均符合 DoD，四项检查通过，无超范围改动。 | $0.0197 | — |
 | TK-14 | blocked | DeepSeek 自审 | 3 | 认证模块整体实现完整，DoD 测试用例齐全且通过，但 typecheck 与 build 失败（根因是 AuthModule 中 Fastify 插件注册的类型不匹配），且存在若干 P1 缺陷（登录锁定逻辑与任务卡不一致、错误码映射不完整、 | $0.3319 | changePassword 中先调用 findById 再调用 findPasswordHashById，两次查询可合；login 方法中用户不存在时直接抛出 invalidCredentials，未执行 argon2.verify，存在时；parseTtlSeconds 函数对无效输入抛出 Error，但 loadAuthConfig 中 authEnvSc |
 | TK-36 | done | DeepSeek 自审 | 0 | TK-36 种子 C 三个种子文件及测试均符合 DoD 要求，四项检查通过，无超范围改动。 | $0.0236 | — |
-| TK-35 | blocked | DeepSeek 自审 | 3 | 种子数据内容与 DoD 一致，但 lint 检查失败（seeds.spec.ts 中直接 import pg 违反 no-restricted-imports 规则），必须修复后才能合入。 | $0.0904 | — |
 | TK-34 | done | DeepSeek 自审 | 1 | 迁移 0004 与 schema 测试符合 DoD，四项检查通过，未发现 P0/P1 问题。 | $0.0335 | 测试文件直接 import '../scripts/migrate' 的 runMigrations，未使用任务卡中提到；rule_version 的 created_by、approved_by 未加外键约束（任务卡未要求，但可能影响后续引 |
 | TK-26 | done | DeepSeek 自审 | 0 | TK-26 周期变更规则引擎实现符合 DoD，测试覆盖全部要求，四项检查通过，无 P0/P1 问题。 | $0.0258 | 错误码 RULE_CYCLE_EXTENSION_TOO_LONG、RULE_CYCLE_APPROVER_INVALI |
 | TK-18 | done | DeepSeek 自审 | 2 | TK-18 实现符合 DoD，测试覆盖完整，四项检查全部通过，无 P0/P1 问题。 | $0.0674 | addWorkdays 中 DAY_MS 使用 24*60*60*1000 毫秒，在 DST 切换时可能不准确，但当前时；parseDate 和 parseMonth 使用正则解析，未校验月份范围（如 2026-13）和日期有效性（如 202 |

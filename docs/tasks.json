@@ -1474,7 +1474,7 @@
   "key": "seed_cfg",
   "title": "种子 B：19 个工作类型、参数默认值、KPI 角色",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-34"
   ],
@@ -1508,9 +1508,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0904
+  "costUSD": 0.0274
  },
  {
   "id": "TK-36",
