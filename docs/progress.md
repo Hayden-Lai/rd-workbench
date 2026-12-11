@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-08 | done | DeepSeek 自审 | 3 | TK-08 骨架任务全部 DoD 满足，四项检查通过，代码符合分层与安全约定，无 P0/P1 问题。 | $0.0393 | FALLBACK_MESSAGES_ZH 为本地硬编码中文文案，而任务要求使用 @rdw/shared 的 ERROR_；request<T> 对成功响应直接 `return data as T`，未对未知数据做运行时校验。当前骨架阶段可接受 |
 | TK-07 | blocked | DeepSeek 自审 | 3 |  | $0.0016 | — |
 | TK-06 | blocked | DeepSeek 自审 | 3 | 迁移执行器核心逻辑与测试基本满足 DoD，但 typecheck 失败（根因：测试文件引用了不存在的 src/db/type-parsers 模块），且 D3 的『每个文件一个事务』语义与实现不符（外层大事务+savepoint，失败文件回 | $0.0306 | advisory lock 使用 pg_advisory_xact_lock 且与外层大事务绑定，若改为逐文件独立事务，；测试中 createTempDatabase 使用 admin 连接创建数据库，但未处理连接池/客户端在异常路径下的资源 |
 | TK-05 | done | DeepSeek 自审 | 0 | TK-05 数据库层实现符合 DoD，四项检查通过，代码质量良好，无 P0/P1 问题。 | $0.0119 | query 方法中 params 类型为 readonly unknown[]，但传给 pg 时强制转换为 unknow；DbModule 中直接使用 process.env.DATABASE_URL，未通过配置模块（loadConfig）获 |

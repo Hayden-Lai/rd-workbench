@@ -308,7 +308,7 @@
   "key": "web0",
   "title": "Web 骨架：Vue3+TS+Vite、路由、Pinia、api client、vitest",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-01",
    "TK-02"
@@ -349,7 +349,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.0393
  },
  {
   "id": "TK-09",

@@ -76,5 +76,29 @@ export default [
       ],
     },
   },
+  {
+    // 页面与组件不得直接发起 HTTP，统一经 src/api/client.ts。
+    files: ['apps/web/src/views/**/*.{ts,vue}', 'apps/web/src/components/**/*.{ts,vue}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message: '请通过 src/api/client.ts 发起请求，不要在页面/组件中直接使用 fetch。',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'axios',
+              message: '请通过 src/api/client.ts 发起请求，不要在页面/组件中直接使用 axios。',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 ];
