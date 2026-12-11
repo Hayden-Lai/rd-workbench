@@ -1,0 +1,589 @@
+diff --git a/apps/api/seeds/kpi-roles.ts b/apps/api/seeds/kpi-roles.ts
+new file mode 100644
+index 0000000..3065982
+--- /dev/null
++++ b/apps/api/seeds/kpi-roles.ts
+@@ -0,0 +1,90 @@
++/**
++ * KPI 角色种子数据（requirements 手册数值）。
++ * 仅导出常量数组，插入由调用方负责。
++ */
++
++/** 四类底线/上限。 */
++export interface KpiBand {
++  A: number;
++  B: number;
++  C: number;
++  D: number;
++}
++
++/** 等级区间 JSON。 */
++export interface KpiBandJson {
++  'A+': [number, number];
++  A: [number, number];
++  'B+': [number, number];
++  B: [number, number];
++  C: [number, number];
++  D: [number, number];
++}
++
++export interface KpiRoleSeed {
++  /** 角色代码。 */
++  code: 'senior' | 'intermediate' | 'junior';
++  /** 中文名称。 */
++  name: string;
++  /** 四类底线。 */
++  floor: KpiBand;
++  /** 四类上限。 */
++  cap: KpiBand;
++  /** 可兑换总分。 */
++  redeemableTotal: number;
++  /** 等级区间 JSON。 */
++  bandJson: KpiBandJson;
++  /** 是否启用。 */
++  isActive: boolean;
++}
++
++export const KPI_ROLE_SEEDS: KpiRoleSeed[] = [
++  {
++    code: 'senior',
++    name: '高级',
++    floor: { A: 90, B: 15, C: 10, D: 3 },
++    cap: { A: 120, B: 30, C: 20, D: 10 },
++    redeemableTotal: 180,
++    bandJson: {
++      'A+': [95, 105],
++      A: [85, 95],
++      'B+': [75, 85],
++      B: [65, 75],
++      C: [55, 65],
++      D: [0, 55],
++    },
++    isActive: true,
++  },
++  {
++    code: 'intermediate',
++    name: '中级',
++    floor: { A: 70, B: 10, C: 8, D: 2 },
++    cap: { A: 100, B: 25, C: 15, D: 8 },
++    redeemableTotal: 148,
++    bandJson: {
++      'A+': [90, 100],
++      A: [80, 90],
++      'B+': [70, 80],
++      B: [60, 70],
++      C: [50, 60],
++      D: [0, 50],
++    },
++    isActive: true,
++  },
++  {
++    code: 'junior',
++    name: '初级',
++    floor: { A: 50, B: 5, C: 5, D: 1 },
++    cap: { A: 80, B: 15, C: 10, D: 5 },
++    redeemableTotal: 110,
++    bandJson: {
++      'A+': [85, 95],
++      A: [75, 85],
++      'B+': [65, 75],
++      B: [55, 65],
++      C: [45, 55],
++      D: [0, 45],
++    },
++    isActive: true,
++  },
++];
+diff --git a/apps/api/seeds/params.ts b/apps/api/seeds/params.ts
+new file mode 100644
+index 0000000..08076b6
+--- /dev/null
++++ b/apps/api/seeds/params.ts
+@@ -0,0 +1,136 @@
++/**
++ * 规则参数种子数据（requirements §5.2 相关参数）。
++ * 仅导出常量数组，插入由调用方负责。
++ */
++
++/** A 目标分。 */
++export interface ATargetValue {
++  engineer: number;
++  lead: number;
++  manager: number;
++  boss: number;
++}
++
++/** B/C 目标分。 */
++export interface BCTargetValue {
++  normal: number;
++  low_support: number;
++}
++
++/** 超时提醒天数。 */
++export interface OverdueReminderValue {
++  evidence: [number, number];
++  cycle_change: number;
++  settlement: number;
++}
++
++/** 参数值联合类型。 */
++export type ParamValue =
++  | ATargetValue
++  | BCTargetValue
++  | number
++  | OverdueReminderValue;
++
++export interface ParamSeed {
++  /** 参数键。 */
++  key: string;
++  /** 参数值（JSON 兼容值）。 */
++  value: ParamValue;
++  /** 生效月份。 */
++  effectiveMonth: string;
++  /** 中文说明。 */
++  description: string;
++}
++
++export const PARAM_SEEDS: ParamSeed[] = [
++  {
++    key: 'a_target',
++    value: { engineer: 45, lead: 40, manager: 40, boss: 30 },
++    effectiveMonth: '2026-12',
++    description: 'A 目标分：工程师 45、组长 40、经理 40、BOSS 30',
++  },
++  {
++    key: 'b_target',
++    value: { normal: 15, low_support: 5 },
++    effectiveMonth: '2026-12',
++    description: 'B 目标分：普通 15、低支持 5',
++  },
++  {
++    key: 'c_target',
++    value: { normal: 5, low_support: 4 },
++    effectiveMonth: '2026-12',
++    description: 'C 目标分：普通 5、低支持 4',
++  },
++  {
++    key: 'd_target',
++    value: 3,
++    effectiveMonth: '2026-12',
++    description: 'D 目标分：3',
++  },
++  {
++    key: 'sample_rate',
++    value: 0.2,
++    effectiveMonth: '2026-12',
++    description: '抽检比例：20%',
++  },
++  {
++    key: 'cross_month_cap',
++    value: 0.8,
++    effectiveMonth: '2026-12',
++    description: '跨月预分上限：80%',
++  },
++  {
++    key: 'buffer_rate',
++    value: 0.1,
++    effectiveMonth: '2026-12',
++    description: '缓冲比例：10%',
++  },
++  {
++    key: 'cycle_change_max_count',
++    value: 3,
++    effectiveMonth: '2026-12',
++    description: '周期变更最多 3 次',
++  },
++  {
++    key: 'cycle_change_min_reason_chars',
++    value: 20,
++    effectiveMonth: '2026-12',
++    description: '周期变更原因最少 20 字',
++  },
++  {
++    key: 'cycle_change_max_extend_days',
++    value: 5,
++    effectiveMonth: '2026-12',
++    description: '周期变更最多顺延 5 个工作日',
++  },
++  {
++    key: 'evidence_deadline_days',
++    value: 3,
++    effectiveMonth: '2026-12',
++    description: '证据截止：锁定日后第 3 个工作日',
++  },
++  {
++    key: 'acceptance_window_days',
++    value: 5,
++    effectiveMonth: '2026-12',
++    description: '验收窗口：证据截止后 5 个工作日',
++  },
++  {
++    key: 'settlement_publish_day',
++    value: 5,
++    effectiveMonth: '2026-12',
++    description: '结算发布：次月第 5 个工作日',
++  },
++  {
++    key: 'appeal_window_days',
++    value: 3,
++    effectiveMonth: '2026-12',
++    description: '申诉窗口：发布后 3 个工作日',
++  },
++  {
++    key: 'overdue_reminder_days',
++    value: { evidence: [3, 1], cycle_change: 2, settlement: 5 },
++    effectiveMonth: '2026-12',
++    description: '超时提醒天数：证据 [3,1]、周期变更 2、结算 5',
++  },
++];
+diff --git a/apps/api/seeds/seeds.spec.ts b/apps/api/seeds/seeds.spec.ts
+new file mode 100644
+index 0000000..d85d170
+--- /dev/null
++++ b/apps/api/seeds/seeds.spec.ts
+@@ -0,0 +1,285 @@
++import { randomBytes } from 'node:crypto';
++import { join } from 'node:path';
++import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
++import pg from 'pg';
++import { runMigrations } from '../scripts/migrate';
++import { WORK_TYPE_SEEDS } from './work-types';
++import { PARAM_SEEDS } from './params';
++import { KPI_ROLE_SEEDS } from './kpi-roles';
++
++const databaseUrl = (() => {
++  try {
++    return inject('TEST_DATABASE_URL');
++  } catch {
++    return process.env.TEST_DATABASE_URL;
++  }
++})();
++
++const hasDb = typeof databaseUrl === 'string' && databaseUrl.length > 0;
++const realMigrationsDir = join(process.cwd(), 'migrations');
++
++const SCHEMA_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
++
++function uniqueSchemaName(): string {
++  return `seed_${randomBytes(8).toString('hex')}`;
++}
++
++function assertSafeSchemaName(schema: string): void {
++  if (!SCHEMA_NAME_PATTERN.test(schema)) {
++    throw new Error(`非法 schema 名：${schema}`);
++  }
++}
++
++async function createTestSchema(pool: pg.Pool, schema: string): Promise<void> {
++  assertSafeSchemaName(schema);
++  await pool.query(`CREATE SCHEMA "${schema}"`);
++}
++
++async function dropTestSchema(pool: pg.Pool, schema: string): Promise<void> {
++  assertSafeSchemaName(schema);
++  await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
++}
++
++function schemaPool(schema: string): pg.Pool {
++  assertSafeSchemaName(schema);
++  return new pg.Pool({
++    connectionString: databaseUrl,
++    options: `-c search_path="${schema}"`,
++  });
++}
++
++describe.skipIf(!hasDb)('seed work types', () => {
++  const schema = uniqueSchemaName();
++  let adminPool: pg.Pool;
++  let pool: pg.Pool;
++
++  beforeAll(async () => {
++    adminPool = new pg.Pool({ connectionString: databaseUrl });
++    await createTestSchema(adminPool, schema);
++    pool = schemaPool(schema);
++    await runMigrations(pool, realMigrationsDir);
++  });
++
++  afterAll(async () => {
++    await pool.end();
++    await dropTestSchema(adminPool, schema);
++    await adminPool.end();
++  });
++
++  it('19 个工作类型的 code/category/fixedPoints/defaultDays/acceptMode 与 requirements §5.1 表逐行一致', async () => {
++    const expected = [
++      { code: 'A_L', category: 'A', name: '大型项目', fixedPoints: 20, defaultDays: 5, acceptMode: 'full' },
++      { code: 'A_M', category: 'A', name: '中型项目', fixedPoints: 13, defaultDays: 3, acceptMode: 'full' },
++      { code: 'A_S', category: 'A', name: '小型项目', fixedPoints: 7, defaultDays: 2, acceptMode: 'full' },
++      { code: 'A_D', category: 'A', name: '缺陷修复', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample' },
++      { code: 'A_I', category: 'A', name: '改进', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample' },
++      { code: 'B_S1', category: 'B', name: '支持单 S1', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'full' },
++      { code: 'B_S2', category: 'B', name: '支持单 S2', fixedPoints: 7, defaultDays: 1, acceptMode: 'full' },
++      { code: 'B_S2L', category: 'B', name: '支持单 S2L', fixedPoints: 13, defaultDays: 2, acceptMode: 'full' },
++      { code: 'B_PROJ', category: 'B', name: '项目支持', fixedPoints: 20, defaultDays: 5, acceptMode: 'full' },
++      { code: 'C_LONG', category: 'C', name: '长文档', fixedPoints: 8, defaultDays: 2, acceptMode: 'full' },
++      { code: 'C_SHORT', category: 'C', name: '短文档', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample' },
++      { code: 'C_VIDEO', category: 'C', name: '视频', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample' },
++      { code: 'C_OTHER', category: 'C', name: '其他内容', fixedPoints: 4, defaultDays: 1, acceptMode: 'sample' },
++      { code: 'D_COMMUNITY', category: 'D', name: '社区互动', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'sample' },
++      { code: 'W4_MEETING', category: 'W4', name: '会议', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full' },
++      { code: 'W4_TRAINING', category: 'W4', name: '培训', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full' },
++      { code: 'W4_SUPPORT', category: 'W4', name: '内部支持', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full' },
++      { code: 'W4_RECRUIT', category: 'W4', name: '招聘', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full' },
++      { code: 'W4_OTHER', category: 'W4', name: '其他事务', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full' },
++    ] as const;
++
++    expect(WORK_TYPE_SEEDS).toHaveLength(19);
++
++    for (const [index, seed] of WORK_TYPE_SEEDS.entries()) {
++      const exp = expected[index];
++      expect(seed.code).toBe(exp.code);
++      expect(seed.category).toBe(exp.category);
++      expect(seed.name).toBe(exp.name);
++      expect(seed.fixedPoints).toBe(exp.fixedPoints);
++      expect(seed.defaultDays).toBe(exp.defaultDays);
++      expect(seed.acceptMode).toBe(exp.acceptMode);
++      expect(seed.isSystem).toBe(true);
++      expect(seed.isActive).toBe(true);
++    }
++
++    for (const seed of WORK_TYPE_SEEDS) {
++      await pool.query(
++        `INSERT INTO work_type (code, category, name, fixed_points, default_days, accept_mode, is_system, is_active)
++         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
++        [seed.code, seed.category, seed.name, seed.fixedPoints, seed.defaultDays, seed.acceptMode, seed.isSystem, seed.isActive],
++      );
++    }
++
++    const result = await pool.query<{ code: string; category: string; fixed_points: number; default_days: number; accept_mode: string }>(
++      `SELECT code, category, fixed_points, default_days, accept_mode
++       FROM work_type
++       ORDER BY code`,
++    );
++
++    expect(result.rows).toHaveLength(19);
++    for (const [index, row] of result.rows.entries()) {
++      const exp = expected[index];
++      expect(row.code).toBe(exp.code);
++      expect(row.category).toBe(exp.category);
++      expect(Number(row.fixed_points)).toBe(exp.fixedPoints);
++      expect(Number(row.default_days)).toBe(exp.defaultDays);
++      expect(row.accept_mode).toBe(exp.acceptMode);
++    }
++  });
++});
++
++describe.skipIf(!hasDb)('seed params', () => {
++  const schema = uniqueSchemaName();
++  let adminPool: pg.Pool;
++  let pool: pg.Pool;
++
++  beforeAll(async () => {
++    adminPool = new pg.Pool({ connectionString: databaseUrl });
++    await createTestSchema(adminPool, schema);
++    pool = schemaPool(schema);
++    await runMigrations(pool, realMigrationsDir);
++  });
++
++  afterAll(async () => {
++    await pool.end();
++    await dropTestSchema(adminPool, schema);
++    await adminPool.end();
++  });
++
++  it('所有参数 key 存在且 value 正确', async () => {
++    const expected = new Map<string, unknown>([
++      ['a_target', { engineer: 45, lead: 40, manager: 40, boss: 30 }],
++      ['b_target', { normal: 15, low_support: 5 }],
++      ['c_target', { normal: 5, low_support: 4 }],
++      ['d_target', 3],
++      ['sample_rate', 0.2],
++      ['cross_month_cap', 0.8],
++      ['buffer_rate', 0.1],
++      ['cycle_change_max_count', 3],
++      ['cycle_change_min_reason_chars', 20],
++      ['cycle_change_max_extend_days', 5],
++      ['evidence_deadline_days', 3],
++      ['acceptance_window_days', 5],
++      ['settlement_publish_day', 5],
++      ['appeal_window_days', 3],
++      ['overdue_reminder_days', { evidence: [3, 1], cycle_change: 2, settlement: 5 }],
++    ]);
++
++    expect(PARAM_SEEDS).toHaveLength(expected.size);
++
++    for (const seed of PARAM_SEEDS) {
++      expect(expected.has(seed.key)).toBe(true);
++      expect(seed.value).toEqual(expected.get(seed.key));
++      expect(seed.effectiveMonth).toBe('2026-12');
++      expect(typeof seed.description).toBe('string');
++      expect(seed.description.length).toBeGreaterThan(0);
++
++      await pool.query(
++        `INSERT INTO rule_param (key, value, effective_month)
++         VALUES ($1, $2::jsonb, $3)`,
++        [seed.key, JSON.stringify(seed.value), seed.effectiveMonth],
++      );
++    }
++
++    const result = await pool.query<{ key: string; value: unknown }>(
++      `SELECT key, value
++       FROM rule_param
++       ORDER BY key`,
++    );
++
++    expect(result.rows).toHaveLength(expected.size);
++    for (const row of result.rows) {
++      expect(expected.has(row.key)).toBe(true);
++      expect(row.value).toEqual(expected.get(row.key));
++    }
++  });
++});
++
++describe.skipIf(!hasDb)('seed kpi', () => {
++  const schema = uniqueSchemaName();
++  let adminPool: pg.Pool;
++  let pool: pg.Pool;
++
++  beforeAll(async () => {
++    adminPool = new pg.Pool({ connectionString: databaseUrl });
++    await createTestSchema(adminPool, schema);
++    pool = schemaPool(schema);
++    await runMigrations(pool, realMigrationsDir);
++  });
++
++  afterAll(async () => {
++    await pool.end();
++    await dropTestSchema(adminPool, schema);
++    await adminPool.end();
++  });
++
++  it('3 个 KPI 角色的 floor/cap/redeemableTotal/bandJson 与手册数值一致', async () => {
++    const expected = [
++      {
++        code: 'senior',
++        name: '高级',
++        floor: { A: 90, B: 15, C: 10, D: 3 },
++        cap: { A: 120, B: 30, C: 20, D: 10 },
++        redeemableTotal: 180,
++        bandJson: {
++          'A+': [95, 105],
++          A: [85, 95],
++          'B+': [75, 85],
++          B: [65, 75],
++          C: [55, 65],
++          D: [0, 55],
++        },
++      },
++      {
++        code: 'intermediate',
++        name: '中级',
++        floor: { A: 70, B: 10, C: 8, D: 2 },
++        cap: { A: 100, B: 25, C: 15, D: 8 },
++        redeemableTotal: 148,
++        bandJson: {
++          'A+': [90, 100],
++          A: [80, 90],
++          'B+': [70, 80],
++          B: [60, 70],
++          C: [50, 60],
++          D: [0, 50],
++        },
++      },
++      {
++        code: 'junior',
++        name: '初级',
++        floor: { A: 50, B: 5, C: 5, D: 1 },
++        cap: { A: 80, B: 15, C: 10, D: 5 },
++        redeemableTotal: 110,
++        bandJson: {
++          'A+': [85, 95],
++          A: [75, 85],
++          'B+': [65, 75],
++          B: [55, 65],
++          C: [45, 55],
++          D: [0, 45],
++        },
++      },
++    ] as const;
++
++    expect(KPI_ROLE_SEEDS).toHaveLength(3);
++
++    for (const [index, seed] of KPI_ROLE_SEEDS.entries()) {
++      const exp = expected[index];
++      expect(seed.code).toBe(exp.code);
++      expect(seed.name).toBe(exp.name);
++      expect(seed.floor).toEqual(exp.floor);
++      expect(seed.cap).toEqual(exp.cap);
++      expect(seed.redeemableTotal).toBe(exp.redeemableTotal);
++      expect(seed.bandJson).toEqual(exp.bandJson);
++      expect(seed.isActive).toBe(true);
++    }
++  });
++});
++
++describe.runIf(!hasDb)('seed（无数据库）', () => {
++  it('集成测试未运行：无可用 PG18', () => {
++    console.warn('集成测试未运行：无可用 PG18');
++  });
++});
+diff --git a/apps/api/seeds/work-types.ts b/apps/api/seeds/work-types.ts
+new file mode 100644
+index 0000000..299f717
+--- /dev/null
++++ b/apps/api/seeds/work-types.ts
+@@ -0,0 +1,54 @@
++/**
++ * 工作类型种子数据（requirements §5.1 表，共 19 个）。
++ * 仅导出常量数组，插入由调用方负责。
++ */
++
++export interface WorkTypeSeed {
++  /** 工作类型代码，如 'A_L'。 */
++  code: string;
++  /** 工作类别：A/B/C/D/W4。 */
++  category: 'A' | 'B' | 'C' | 'D' | 'W4';
++  /** 中文名称。 */
++  name: string;
++  /** 固定分值。 */
++  fixedPoints: number;
++  /** 默认人天（0.5 颗粒）。 */
++  defaultDays: number;
++  /** 验收方式：full 全检 / sample 抽检。 */
++  acceptMode: 'full' | 'sample';
++  /** 是否系统内置。 */
++  isSystem: boolean;
++  /** 是否启用。 */
++  isActive: boolean;
++}
++
++export const WORK_TYPE_SEEDS: WorkTypeSeed[] = [
++  // A 类：项目与研发（5 个）
++  { code: 'A_L', category: 'A', name: '大型项目', fixedPoints: 20, defaultDays: 5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'A_M', category: 'A', name: '中型项目', fixedPoints: 13, defaultDays: 3, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'A_S', category: 'A', name: '小型项目', fixedPoints: 7, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'A_D', category: 'A', name: '缺陷修复', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'A_I', category: 'A', name: '改进', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++
++  // B 类：支持（4 个）
++  { code: 'B_S1', category: 'B', name: '支持单 S1', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'B_S2', category: 'B', name: '支持单 S2', fixedPoints: 7, defaultDays: 1, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'B_S2L', category: 'B', name: '支持单 S2L', fixedPoints: 13, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'B_PROJ', category: 'B', name: '项目支持', fixedPoints: 20, defaultDays: 5, acceptMode: 'full', isSystem: true, isActive: true },
++
++  // C 类：内容（4 个）
++  { code: 'C_LONG', category: 'C', name: '长文档', fixedPoints: 8, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'C_SHORT', category: 'C', name: '短文档', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'C_VIDEO', category: 'C', name: '视频', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'C_OTHER', category: 'C', name: '其他内容', fixedPoints: 4, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++
++  // D 类：社区（1 个）
++  { code: 'D_COMMUNITY', category: 'D', name: '社区互动', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'sample', isSystem: true, isActive: true },
++
++  // W4 类：事务（5 个）
++  { code: 'W4_MEETING', category: 'W4', name: '会议', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_TRAINING', category: 'W4', name: '培训', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_SUPPORT', category: 'W4', name: '内部支持', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_RECRUIT', category: 'W4', name: '招聘', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_OTHER', category: 'W4', name: '其他事务', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++];
