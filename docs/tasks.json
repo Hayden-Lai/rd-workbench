@@ -566,60 +566,6 @@
   "costUSD": 0.0354
  },
  {
-  "id": "TK-14",
-  "key": "auth",
-  "title": "认证：登录/登出/当前用户/改密/锁定（JWT httpOnly Cookie）",
-  "milestone": "M1",
-  "status": "blocked",
-  "dependsOn": [
-   "TK-12",
-   "TK-05",
-   "TK-02"
-  ],
-  "owner": "DS",
-  "model": "deepseek-v4-pro",
-  "thinking": "on",
-  "tdd": false,
-  "pages": "P-01,P-18",
-  "requirements": "Q06",
-  "allowedPaths": [
-   "apps/api/src/modules/auth/**",
-   "docs/api/paths/auth.yaml",
-   "apps/api/test/auth*.spec.ts"
-  ],
-  "dod": [
-   {
-    "id": "D1",
-    "text": "密码用 argon2id 哈希；`POST /api/auth/login` 成功写 cookie `rdw_session`（HttpOnly、SameSite=Lax）",
-    "verify": "pnpm --filter @rdw/api test -t \"login ok\""
-   },
-   {
-    "id": "D2",
-    "text": "登录失败不泄露账号是否存在（两种失败返回相同状态码与文案）",
-    "verify": "pnpm --filter @rdw/api test -t \"login no enumeration\""
-   },
-   {
-    "id": "D3",
-    "text": "连续 5 次错误锁 15 分钟，锁定期内正确密码也被拒",
-    "verify": "pnpm --filter @rdw/api test -t \"lockout\""
-   },
-   {
-    "id": "D4",
-    "text": "改密码或停用用户后 `token_version` 递增，旧 cookie 立即失效",
-    "verify": "pnpm --filter @rdw/api test -t \"token version\""
-   },
-   {
-    "id": "D5",
-    "text": "密码策略：≥8 位含字母数字，弱密码返回 `AUTH_PASSWORD_WEAK`",
-    "verify": "pnpm --filter @rdw/api test -t \"password policy\""
-   }
-  ],
-  "cut": "",
-  "reworkCount": 3,
-  "review": "deepseek-self",
-  "costUSD": 0.3319
- },
- {
   "id": "TK-15",
   "key": "rbac",
   "title": "权限服务与守卫：PermissionService、@RequirePerm、@Public、当前用户",
@@ -627,7 +573,7 @@
   "status": "blocked",
   "dependsOn": [
    "TK-13",
-   "TK-14"
+   "TK-14b"
   ],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -1263,47 +1209,6 @@
   "costUSD": 0.0945
  },
  {
-  "id": "TK-30",
-  "key": "web_base2",
-  "title": "基础组件 B：DataTable/Pagination/表单控件/Tabs/日期与 0.5 步进数字",
-  "milestone": "M1",
-  "status": "blocked",
-  "dependsOn": [
-   "TK-29"
-  ],
-  "owner": "DS",
-  "model": "deepseek-flash",
-  "thinking": "off",
-  "tdd": false,
-  "pages": "C-03",
-  "requirements": "",
-  "allowedPaths": [
-   "apps/web/src/components/form/**",
-   "apps/web/src/components/table/**"
-  ],
-  "dod": [
-   {
-    "id": "D1",
-    "text": "DataTable 支持列定义、排序事件、分页事件、空态；Pagination 对应 `{page,pageSize,total}`",
-    "verify": "pnpm --filter @rdw/web test -t \"data table\""
-   },
-   {
-    "id": "D2",
-    "text": "数字输入按 0.5 步进，非法值回退上一个合法值",
-    "verify": "pnpm --filter @rdw/web test -t \"half step input\""
-   },
-   {
-    "id": "D3",
-    "text": "表单控件支持 error 文案与禁用态，键盘可达",
-    "verify": "pnpm --filter @rdw/web test -t \"form controls\""
-   }
-  ],
-  "cut": "",
-  "reworkCount": 3,
-  "review": "deepseek-self",
-  "costUSD": 0.1474
- },
- {
   "id": "TK-31",
   "key": "web_shell",
   "title": "应用外壳：侧栏、顶栏（无视角切换）、路由守卫、403 页",
@@ -1311,7 +1216,7 @@
   "status": "blocked",
   "dependsOn": [
    "TK-29",
-   "TK-14"
+   "TK-14b"
   ],
   "owner": "DS",
   "model": "deepseek-flash",
@@ -1565,7 +1470,7 @@
    "TK-33",
    "TK-35",
    "TK-36",
-   "TK-14"
+   "TK-14b"
   ],
   "owner": "DS",
   "model": "deepseek-flash",
@@ -2606,7 +2511,7 @@
   "milestone": "M2",
   "status": "blocked",
   "dependsOn": [
-   "TK-14",
+   "TK-14b",
    "TK-56"
   ],
   "owner": "DS",
@@ -4093,5 +3998,192 @@
   ],
   "cut": "",
   "reworkCount": 0
+ },
+ {
+  "id": "TK-30a",
+  "key": "web_base2",
+  "title": "基础组件 B-1：DataTable/Pagination",
+  "milestone": "M1",
+  "status": "blocked",
+  "dependsOn": [
+   "TK-29"
+  ],
+  "owner": "DS",
+  "model": "deepseek-flash",
+  "thinking": "off",
+  "tdd": false,
+  "pages": "C-03",
+  "requirements": "",
+  "allowedPaths": [
+   "apps/web/src/components/table/**"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "DataTable 支持列定义、排序事件、分页事件、空态；Pagination 对应 `{page,pageSize,total}`",
+    "verify": "pnpm --filter @rdw/web test -t \"data table\""
+   }
+  ],
+  "cut": "",
+  "reworkCount": 0,
+  "costUSD": 0
+ },
+ {
+  "id": "TK-30b",
+  "key": "web_base2",
+  "title": "基础组件 B-2：表单控件/Tabs",
+  "milestone": "M1",
+  "status": "blocked",
+  "dependsOn": [
+   "TK-29"
+  ],
+  "owner": "DS",
+  "model": "deepseek-flash",
+  "thinking": "off",
+  "tdd": false,
+  "pages": "C-03",
+  "requirements": "",
+  "allowedPaths": [
+   "apps/web/src/components/form/FormInput.vue",
+   "apps/web/src/components/form/FormSelect.vue",
+   "apps/web/src/components/form/FormTextarea.vue",
+   "apps/web/src/components/form/Tabs.vue",
+   "apps/web/src/components/form/FormControls.spec.ts"
+  ],
+  "dod": [
+   {
+    "id": "D3",
+    "text": "表单控件支持 error 文案与禁用态，键盘可达",
+    "verify": "pnpm --filter @rdw/web test -t \"form controls\""
+   }
+  ],
+  "cut": "",
+  "reworkCount": 0,
+  "costUSD": 0
+ },
+ {
+  "id": "TK-30c",
+  "key": "web_base2",
+  "title": "基础组件 B-3：0.5 步进数字输入",
+  "milestone": "M1",
+  "status": "blocked",
+  "dependsOn": [
+   "TK-29"
+  ],
+  "owner": "DS",
+  "model": "deepseek-flash",
+  "thinking": "off",
+  "tdd": false,
+  "pages": "C-03",
+  "requirements": "",
+  "allowedPaths": [
+   "apps/web/src/components/form/HalfStepInput.vue",
+   "apps/web/src/components/form/HalfStepInput.spec.ts"
+  ],
+  "dod": [
+   {
+    "id": "D2",
+    "text": "数字输入按 0.5 步进，非法值回退上一个合法值",
+    "verify": "pnpm --filter @rdw/web test -t \"half step input\""
+   }
+  ],
+  "cut": "",
+  "reworkCount": 0,
+  "costUSD": 0
+ },
+ {
+  "id": "TK-14a",
+  "key": "auth",
+  "title": "认证 A：用户查询/密码/登录锁定/token 版本（业务层）",
+  "milestone": "M1",
+  "status": "blocked",
+  "dependsOn": [
+   "TK-12",
+   "TK-05",
+   "TK-02"
+  ],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "thinking": "on",
+  "tdd": false,
+  "pages": "P-01,P-18",
+  "requirements": "Q06",
+  "allowedPaths": [
+   "apps/api/src/modules/auth/auth.types.ts",
+   "apps/api/src/modules/auth/password.ts",
+   "apps/api/src/modules/auth/auth.repository.ts",
+   "apps/api/src/modules/auth/auth.service.ts",
+   "apps/api/test/auth-service.spec.ts",
+   "apps/api/package.json"
+  ],
+  "dod": [
+   {
+    "id": "D3",
+    "text": "连续 5 次错误锁 15 分钟，锁定期内正确密码也被拒",
+    "verify": "pnpm --filter @rdw/api test -t \"lockout\""
+   },
+   {
+    "id": "D4",
+    "text": "改密码或停用用户后 `token_version` 递增，旧 cookie 立即失效",
+    "verify": "pnpm --filter @rdw/api test -t \"token version\""
+   },
+   {
+    "id": "D5",
+    "text": "密码策略：≥8 位含字母数字，弱密码返回 `AUTH_PASSWORD_WEAK`",
+    "verify": "pnpm --filter @rdw/api test -t \"password policy\""
+   }
+  ],
+  "cut": "",
+  "reworkCount": 0,
+  "costUSD": 0
+ },
+ {
+  "id": "TK-14b",
+  "key": "auth",
+  "title": "认证 B：登录/登出/当前用户/改密 HTTP 接口（JWT httpOnly Cookie）",
+  "milestone": "M1",
+  "status": "blocked",
+  "dependsOn": [
+   "TK-12",
+   "TK-05",
+   "TK-02",
+   "TK-14a"
+  ],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "thinking": "on",
+  "tdd": false,
+  "pages": "P-01,P-18",
+  "requirements": "Q06",
+  "allowedPaths": [
+   "apps/api/src/modules/auth/auth.module.ts",
+   "apps/api/src/modules/auth/auth.controller.ts",
+   "apps/api/src/modules/auth/auth.dto.ts",
+   "apps/api/src/common/guards/auth.guard.ts",
+   "apps/api/src/app.module.ts",
+   "docs/api/paths/auth.yaml",
+   "apps/api/test/auth.spec.ts",
+   "apps/api/package.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "密码用 argon2id 哈希；`POST /api/auth/login` 成功写 cookie `rdw_session`（HttpOnly、SameSite=Lax）",
+    "verify": "pnpm --filter @rdw/api test -t \"login ok\""
+   },
+   {
+    "id": "D2",
+    "text": "登录失败不泄露账号是否存在（两种失败返回相同状态码与文案）",
+    "verify": "pnpm --filter @rdw/api test -t \"login no enumeration\""
+   },
+   {
+    "id": "D3",
+    "text": "改密码后旧 cookie 立即失效（HTTP 级）",
+    "verify": "pnpm --filter @rdw/api test -t \"http token version\""
+   }
+  ],
+  "cut": "",
+  "reworkCount": 0,
+  "costUSD": 0
  }
 ]

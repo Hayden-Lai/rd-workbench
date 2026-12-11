@@ -182,7 +182,7 @@ def review(spec, diff, checks, rnd):
 def lock_tests(spec, tid, feedback=""):
     """TDD 第一阶段：只让模型写测试文件（spec["tdd_tests"]），写完即锁定。返回 {路径: 内容} 与费用。"""
     tpat = spec["tdd_tests"]
-    sp = dict(spec, allowed=tpat, instructions=spec.get("instructions", "") + "\n\n【当前为 TDD 第一阶段：只输出测试文件（%s），不要输出实现文件；测试期望值必须逐字取自任务卡与 requirements 测试向量，不得自行推算。】" % "、".join(tpat))
+    sp = dict(spec, allowed=tpat, instructions=spec.get("instructions", "") + "\n\n【当前为 TDD 第一阶段：只输出测试文件（%s），不要输出实现文件；测试期望值必须逐字取自任务卡与 requirements 测试向量，不得自行推算；tsconfig 开启 noUncheckedIndexedAccess，数组/对象下标取值会是 T | undefined，断言请对整个数组用 toEqual 比较，不要写 arr[0] 参与算术或传参。】" % "、".join(tpat))
     vec = "\n".join(l for l in (read("docs/requirements.md", 400000) or "").splitlines() if l.startswith("| T-"))
     fb = ("## 测试向量（requirements 第 20 节，期望值以此为准）\n" + vec + ("\n\n## 审核意见（测试与验收标准矛盾，请据此重写测试）\n" + feedback if feedback else ""))
     msgs = [{"role": "system", "content": system_prompt(sp)}, {"role": "user", "content": task_prompt(sp, fb, "")}]
@@ -284,12 +284,14 @@ def main():
             if manual:
                 rounds = base_round
             break
-        if rv.get("tests_contradict_dod") and locked and not manual and rnd < MAX_REWORK:
+        locked_bad = [c for c in checks if c["ok"] is False and c["name"] in ("typecheck", "lint") and any(lp in c["out"] for lp in locked)]
+        if (rv.get("tests_contradict_dod") or locked_bad) and locked and not manual and rnd < MAX_REWORK:
             # 测试与验收标准矛盾：按 T-xx 测试向量重写并重新锁定，计一轮返工
             try:
                 for p in list(locked):
                     revert(p)
                 bad = "\n".join("- %s：%s → %s" % (f.get("file", ""), f.get("issue", ""), f.get("fix", "")) for f in rv.get("findings", []) if f.get("level") in ("P0", "P1"))
+                bad += "".join("\n- [%s 失败，涉及锁定的测试文件]\n%s" % (c["name"], c["out"][:3000]) for c in locked_bad)
                 locked, c1 = lock_tests(spec, tid, bad); cost += c1; written |= set(locked)
                 feedback = "测试已按 T-xx 测试向量重写并重新锁定（只读）。请让实现通过这些测试。\n" + "\n".join(["- [%s] %s：%s → %s" % (f.get("level"), f.get("file", ""), f.get("issue", ""), f.get("fix", "")) for f in rv.get("findings", []) if f.get("level") in ("P0", "P1") and f.get("file") not in locked] + [])
                 history[-1]["tests_rewritten"] = True
@@ -329,7 +331,8 @@ def main():
                           "checks": {c["name"]: c["ok"] for c in checks}, "p2": len([f for f in rv.get("findings", []) if f.get("level") == "P2"])}, ensure_ascii=False))
     else:
         sh("git add docs/reviews docs/cost-ledger docs/progress.md docs/tasks.json && git commit -q -m %s -- docs/reviews docs/cost-ledger docs/progress.md docs/tasks.json" % json.dumps("docs(review): 记录 %s 未通过（%s）" % (tid, final), ensure_ascii=False))
-        print(json.dumps({"task": tid, "status": final, "rework": rounds, "cost_usd": round(cost, 4), "last": history[-1] if history else {}}, ensure_ascii=False)[:3000])
+        lh = {k: (str(v)[:300] if k in ("summary", "error") else v) for k, v in (history[-1] if history else {}).items() if k in ("round", "verdict", "summary", "error")}
+        print(json.dumps({"task": tid, "status": final, "rework": rounds, "cost_usd": round(cost, 4), "last": lh}, ensure_ascii=False))
 
 
 def write_report(spec, final, rounds, history, checks, stat, files, cost, manual):

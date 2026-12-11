@@ -129,103 +129,6 @@
   "checks": true,
   "thinking": true
  },
- "TK-14": {
-  "title": "认证：登录/登出/当前用户/改密/锁定（JWT httpOnly Cookie）",
-  "model": "pro",
-  "allowed": [
-   "apps/api/src/modules/auth/**",
-   "docs/api/paths/auth.yaml",
-   "apps/api/test/auth*.spec.ts",
-   "apps/api/package.json",
-   "apps/api/src/app.module.ts",
-   "apps/api/src/common/decorators/public.decorator.ts",
-   "apps/api/src/common/guards/auth.guard.ts"
-  ],
-  "instructions": "实现认证模块（NestJS + Fastify），密码哈希使用 argon2（argon2 包，上一代稳定主版本 0.45.x），JWT 使用 @fastify/jwt 与 @fastify/cookie。\n\n1. apps/api/src/modules/auth/auth.module.ts：注册 AuthModule，导入 DbModule（来自 TK-05 的全局模块，提供 DbService），注册 @fastify/jwt 与 @fastify/cookie 插件（在模块的 configure 或通过 FastifyAdapter 注册，确保全局可用）。提供 AuthService、AuthController、AuthRepository。\n\n2. apps/api/src/modules/auth/auth.repository.ts：AuthRepository 注入 DbService。方法：\n   - findByUsername(username: string): Promise<AuthUserRow | null>，SQL：SELECT id, username, display_name, password_hash, status, token_version, failed_login_count, locked_until, must_change_password FROM app_user WHERE username = $1。\n   - updateFailedLogin(username: string, count: number, lockedUntil: Date | null): Promise<void>，SQL：UPDATE app_user SET failed_login_count = $2, locked_until = $3 WHERE username = $1。\n   - resetFailedLogin(username: string): Promise<void>，SQL：UPDATE app_user SET failed_login_count = 0, locked_until = NULL WHERE username = $1。\n   - incrementTokenVersion(userId: number): Promise<void>，SQL：UPDATE app_user SET token_version = token_version + 1 WHERE id = $1。\n   - findById(userId: number): Promise<AuthUserRow | null>，SQL：SELECT id, username, display_name, status, token_version, must_change_password FROM app_user WHERE id = $1。\n   - updatePassword(userId: number, passwordHash: string): Promise<void>，SQL：UPDATE app_user SET password_hash = $2, must_change_password = false, token_version = token_version + 1 WHERE id = $1。\n   所有 SQL 参数化，禁止拼接。\n\n3. apps/api/src/modules/auth/auth.service.ts：AuthService 注入 AuthRepository、JwtService（@fastify/jwt 的 sign/verify 封装）、ConfigService（读取 JWT_SECRET、JWT_EXPIRES_IN、JWT_REMEMBER_EXPIRES_IN、LOCK_THRESHOLD=5、LOCK_DURATION_MINUTES=15）。方法：\n   - login(username, password, remember): Promise<{ accessToken: string; user: SafeUser }>：\n     a. 查询用户，若不存在或密码不匹配（argon2.verify），抛出 AppError(AUTH_INVALID_CREDENTIALS, 401, '账号或密码错误')。\n     b. 若用户 status !== 'active'，抛出 AppError(AUTH_DISABLED, 403, '账号已停用')。\n     c. 若 locked_until 存在且 > now，抛出 AppError(AUTH_LOCKED, 401, `账号已锁定，请 ${minutes} 分钟后重试`)。\n     d. 若 failed_login_count >= 5 且 locked_until 为空或已过期，设置 locked_until = now + 15 分钟，failed_login_count = 0，抛出 AUTH_LOCKED。\n     e. 密码正确：重置 failed_login_count，生成 JWT（payload: { sub: user.id, username: user.username, tv: user.token_version }，expiresIn 根据 remember 选择 8h 或 7d），返回 token 与用户信息（不含 password_hash）。\n   - logout(): 无服务端状态，前端清除 cookie 即可。\n   - me(userId): 查询用户，若不存在或 status !== 'active' 抛出 AUTH_UNAUTHENTICATED，返回 SafeUser。\n   - changePassword(userId, oldPassword, newPassword): 校验新密码强度（≥8 位，含字母和数字，否则 AUTH_PASSWORD_WEAK），验证旧密码（argon2.verify），更新密码哈希并递增 token_version，返回成功。\n   - validatePasswordStrength(password): 纯函数，返回 boolean。\n\n4. apps/api/src/modules/auth/auth.controller.ts：\n   - POST /api/auth/login：body { username, password, remember? }，调用 AuthService.login，成功设置 cookie rdw_session（HttpOnly, SameSite=Lax, Path=/, Max-Age 根据 remember），返回 { user }。\n   - POST /api/auth/logout：清除 cookie rdw_session，返回 204。\n   - GET /api/auth/me：从请求中解析 JWT（@fastify/jwt 的 authenticate 装饰器或手动验证），调用 AuthService.me，返回 { user }。\n   - POST /api/auth/change-password：body { oldPassword, newPassword }，调用 AuthService.changePassword，返回 204。\n   所有路由使用 @Public() 装饰器（来自 TK-15，若尚未实现则先定义在 auth 模块内或 common/decorators，确保全局守卫不会拦截）。\n\n5. apps/api/src/modules/auth/auth.dto.ts：使用 zod 定义 LoginDto、ChangePasswordDto，并在 controller 中使用 ZodValidationPipe（来自 TK-04）。\n\n6. apps/api/src/modules/auth/auth.types.ts：定义 AuthUserRow、SafeUser 接口。\n\n7. docs/api/paths/auth.yaml：定义上述 4 个接口的 OpenAPI 路径，包含请求/响应 schema，错误码使用 AUTH_INVALID_CREDENTIALS、AUTH_LOCKED、AUTH_PASSWORD_WEAK、AUTH_UNAUTHENTICATED、AUTH_DISABLED。响应格式遵循 ADR-0006（成功直接返回资源，错误统一结构）。\n\n8. apps/api/test/auth.spec.ts：使用测试夹具（TK-07 的 createTestApp、resetDb），测试用例：\n   - describe(\"login ok\")：创建用户（密码哈希用 argon2.hash），POST /api/auth/login 返回 200，Set-Cookie 包含 rdw_session，HttpOnly 与 SameSite=Lax。\n   - describe(\"login no enumeration\")：不存在的用户名与错误密码返回相同的 401 状态码与错误码 AUTH_INVALID_CREDENTIALS，响应体 message 相同。\n   - describe(\"lockout\")：连续 5 次错误密码后，第 6 次即使密码正确也返回 401 AUTH_LOCKED；等待 15 分钟后（使用 Clock 模拟或直接修改 locked_until）可登录。\n   - describe(\"token version\")：登录后获取 token，调用 change-password 或模拟 token_version 递增，旧 token 访问 /api/auth/me 返回 401 AUTH_UNAUTHENTICATED。\n   - describe(\"password policy\")：新密码为 '1234567'（长度不足）、'abcdefgh'（无数字）、'12345678'（无字母）均返回 400 AUTH_PASSWORD_WEAK；'abc12345' 通过。\n\n9. 依赖：在 apps/api/package.json 中添加 argon2、@fastify/jwt、@fastify/cookie（版本：argon2 0.45.x，@fastify/jwt 10.x，@fastify/cookie 11.x）。\n\n10. 注意：所有错误使用 @rdw/shared 的 ErrorCode 枚举（若尚未生成，则先定义在 shared 中）。密码哈希使用 argon2id（argon2.hash 默认）。JWT 密钥从环境变量 JWT_SECRET 读取，不得硬编码。\n\n（流水线说明：不要手写 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts，它们由流水线在你写完后自动生成。）\n\n【输出规模提示】本任务文件多，请保持代码精炼（不写冗长注释、不重复贴 DoD）；若输出被截断，系统会让你从断点续写，续写时不要重复已输出内容。",
-  "context": [
-   "apps/api/AGENTS.md",
-   "apps/api/package.json",
-   "apps/api/src/app.module.ts",
-   "apps/api/src/config/env.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/src/db/db.module.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/common/pipes/zod-validation.pipe.ts",
-   "apps/api/test/helpers/pg-server.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "docs/api/openapi.base.yaml",
-   "docs/api/components/common.yaml",
-   "apps/api/test/schema-identity*.spec.ts",
-   "docs/architecture/data-model.md",
-   "apps/api/src/db/**",
-   "apps/api/test/db*.spec.ts",
-   "docs/api/components/*.yaml",
-   "docs/api/paths/.gitkeep",
-   "scripts/openapi-merge.mjs",
-   "docs/glossary.md"
-  ],
-  "extra_checks": [
-   [
-    "OpenAPI 校验",
-    "pnpm exec redocly lint docs/api/openapi.yaml"
-   ],
-   [
-    "路由与契约一致",
-    "node scripts/check-openapi-routes.mjs"
-   ],
-   [
-    "OpenAPI 合并一致",
-    "node scripts/openapi-merge.mjs --check"
-   ]
-  ],
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "commit": "feat(api): 实现认证模块（登录/登出/当前用户/改密/锁定）",
-  "sensitive": "认证",
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "dod": [
-   {
-    "id": "D1",
-    "text": "密码用 argon2id 哈希；`POST /api/auth/login` 成功写 cookie `rdw_session`（HttpOnly、SameSite=Lax）",
-    "verify": "pnpm --filter @rdw/api test -t \"login ok\""
-   },
-   {
-    "id": "D2",
-    "text": "登录失败不泄露账号是否存在（两种失败返回相同状态码与文案）",
-    "verify": "pnpm --filter @rdw/api test -t \"login no enumeration\""
-   },
-   {
-    "id": "D3",
-    "text": "连续 5 次错误锁 15 分钟，锁定期内正确密码也被拒",
-    "verify": "pnpm --filter @rdw/api test -t \"lockout\""
-   },
-   {
-    "id": "D4",
-    "text": "改密码或停用用户后 `token_version` 递增，旧 cookie 立即失效",
-    "verify": "pnpm --filter @rdw/api test -t \"token version\""
-   },
-   {
-    "id": "D5",
-    "text": "密码策略：≥8 位含字母数字，弱密码返回 `AUTH_PASSWORD_WEAK`",
-    "verify": "pnpm --filter @rdw/api test -t \"password policy\""
-   }
-  ],
-  "install": false,
-  "checks": true,
-  "thinking": true
- },
  "TK-15": {
   "title": "权限服务与守卫：PermissionService、@RequirePerm、@Public、当前用户",
   "model": "pro",
@@ -1296,72 +1199,6 @@
   "checks": true,
   "thinking": false
  },
- "TK-30": {
-  "title": "基础组件 B：DataTable/Pagination/表单控件/Tabs/日期与 0.5 步进数字",
-  "model": "pro",
-  "allowed": [
-   "apps/web/src/components/form/**",
-   "apps/web/src/components/table/**"
-  ],
-  "instructions": "本任务在 apps/web 下实现基础组件 B，全部为 Vue 3 + TypeScript + `<script setup lang=\"ts\">`，样式沿用原型 tokens.css 的 CSS 变量，不引入第三方 UI 库。\n\n1. apps/web/src/components/table/DataTable.vue：\n   - Props：`columns: DataTableColumn[]`（每列 `{ key: string; title: string; sortable?: boolean; width?: string; align?: 'left'|'center'|'right'; formatter?: (row: any) => string }`）、`items: any[]`、`loading?: boolean`、`emptyText?: string`（默认「暂无数据」）、`sort?: { key: string; order: 'asc'|'desc' } | null`、`rowKey?: string`（默认 'id'）。\n   - 事件：`update:sort`（点击可排序列时发出 `{ key, order }`，同列点击在 asc/desc 间切换，异列点击重置为 asc）、`row-click`（参数为行数据）。\n   - 渲染：`<table>` 语义化，表头用 `<th>`，可排序列显示排序箭头（↑/↓），空态显示 `emptyText`，加载态显示 BaseLoading 组件（从 `../base/BaseLoading.vue` 导入）。\n   - 测试 describe(\"data table\")：列渲染、排序事件、空态、行点击。\n\n2. apps/web/src/components/table/Pagination.vue：\n   - Props：`page: number`（从 1 起）、`pageSize: number`、`total: number`、`pageSizeOptions?: number[]`（默认 [10,20,50,100]）。\n   - 事件：`update:page`、`update:pageSize`。\n   - 显示：总条数、上一页/下一页按钮、页码列表（最多显示 5 个页码，当前页高亮，首尾省略号）、每页条数下拉。\n   - 边界：page=1 时上一页禁用，最后一页时下一页禁用；total=0 时显示「共 0 条」。\n   - 测试 describe(\"data table\") 中一并覆盖分页事件与边界。\n\n3. apps/web/src/components/form/FormInput.vue：\n   - Props：`modelValue: string`、`label?: string`、`type?: string`（默认 'text'）、`placeholder?: string`、`disabled?: boolean`、`error?: string`、`required?: boolean`、`ariaLabel?: string`。\n   - 事件：`update:modelValue`、`blur`。\n   - 渲染：`<label>` 包裹，error 时显示红色错误文案并给 input 加 `aria-invalid=\"true\"` 和 `aria-describedby`；disabled 时 input 禁用。\n   - 测试 describe(\"form controls\")：输入更新、error 显示、disabled 禁用。\n\n4. apps/web/src/components/form/FormSelect.vue：\n   - Props：`modelValue: string | number`、`label?: string`、`options: { value: string | number; label: string }[]`、`disabled?: boolean`、`error?: string`、`required?: boolean`。\n   - 事件：`update:modelValue`。\n   - 渲染：原生 `<select>`，error 时显示错误文案。\n   - 测试 describe(\"form controls\")：选择更新、error 显示。\n\n5. apps/web/src/components/form/FormTextarea.vue：\n   - Props：`modelValue: string`、`label?: string`、`rows?: number`（默认 4）、`disabled?: boolean`、`error?: string`、`required?: boolean`。\n   - 事件：`update:modelValue`。\n   - 测试 describe(\"form controls\")：输入更新、error 显示。\n\n6. apps/web/src/components/form/HalfStepInput.vue：\n   - Props：`modelValue: number`、`label?: string`、`min?: number`（默认 0）、`max?: number`（默认 100）、`step?: number`（固定 0.5，不可改）、`disabled?: boolean`、`error?: string`。\n   - 事件：`update:modelValue`。\n   - 行为：输入框 type=\"number\"，step=0.5；用户输入非法值（非数字、超出 min/max、不是 0.5 的倍数）时，在 blur 或 change 时回退到上一个合法值（即 modelValue 不变），并显示 error（如「请输入 0.5 的倍数」）。\n   - 测试 describe(\"half step input\")：输入 1.5 正常更新；输入 1.3 回退；输入超出 max 回退；输入非数字回退。\n\n7. apps/web/src/components/form/Tabs.vue：\n   - Props：`tabs: { key: string; label: string; disabled?: boolean }[]`、`modelValue: string`。\n   - 事件：`update:modelValue`。\n   - 渲染：横向 tab 列表，当前 tab 高亮，disabled tab 不可点击；键盘可达（tab 键聚焦，Enter/Space 切换）。\n   - 测试 describe(\"form controls\")：切换事件、disabled 不可切换。\n\n8. 测试文件：apps/web/src/components/table/DataTable.spec.ts、apps/web/src/components/table/Pagination.spec.ts、apps/web/src/components/form/FormControls.spec.ts、apps/web/src/components/form/HalfStepInput.spec.ts。使用 @vue/test-utils + jsdom，describe 名称必须包含上述指定字符串。\n\n9. 所有组件必须通过 `pnpm --filter @rdw/web test` 和 `pnpm --filter @rdw/web typecheck`。\n\n【基础组件清单（已用 ls 核对，仅这些存在，路径 apps/web/src/components/base/）】BaseButton.vue、BaseCard.vue、BaseEmpty.vue、BaseError.vue、BaseLoading.vue、BaseModal.vue、BaseStatCard.vue、BaseTag.vue、BaseToast.vue、ThemeSwitcher.vue，另有 index.ts（统一导出）。只能 import 这些；不存在的组件（如 Loading.vue、Empty.vue）不得引用，也不得去新建 base 目录下文件（写入范围仅 form/、table/）。",
-  "context": [
-   "apps/web/package.json",
-   "apps/web/vitest.config.ts",
-   "apps/web/src/components/base/BaseLoading.vue",
-   "apps/web/src/components/base/BaseEmpty.vue",
-   "apps/web/src/styles/tokens.css",
-   "apps/web/src/styles/base.css",
-   "apps/web/AGENTS.md",
-   "apps/web/src/components/base/**",
-   "apps/web/src/components/base/*.spec.ts"
-  ],
-  "extra_checks": [
-   [
-    "pnpm --filter @rdw/web test -t \"data table\"",
-    "pnpm --filter @rdw/web test -t \"data table\""
-   ],
-   [
-    "pnpm --filter @rdw/web test -t \"half step input\"",
-    "pnpm --filter @rdw/web test -t \"half step input\""
-   ],
-   [
-    "pnpm --filter @rdw/web test -t \"form controls\"",
-    "pnpm --filter @rdw/web test -t \"form controls\""
-   ]
-  ],
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "commit": "feat(web): 新增 DataTable、Pagination、表单控件与 0.5 步进数字输入",
-  "sensitive": "",
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json"
-  ],
-  "dod": [
-   {
-    "id": "D1",
-    "text": "DataTable 支持列定义、排序事件、分页事件、空态；Pagination 对应 `{page,pageSize,total}`",
-    "verify": "pnpm --filter @rdw/web test -t \"data table\""
-   },
-   {
-    "id": "D2",
-    "text": "数字输入按 0.5 步进，非法值回退上一个合法值",
-    "verify": "pnpm --filter @rdw/web test -t \"half step input\""
-   },
-   {
-    "id": "D3",
-    "text": "表单控件支持 error 文案与禁用态，键盘可达",
-    "verify": "pnpm --filter @rdw/web test -t \"form controls\""
-   }
-  ],
-  "install": false,
-  "checks": true,
-  "thinking": false
- },
  "TK-31": {
   "title": "应用外壳：侧栏、顶栏（无视角切换）、路由守卫、403 页",
   "model": "pro",
@@ -2126,6 +1963,321 @@
     "id": "D3",
     "text": "修改写审计并使相关用户有效权限在下一请求生效；至少保留一个活跃 BOSS 拥有 role.manage/config.admin",
     "verify": "pnpm --filter @rdw/api test -t \"role change effect\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-30a": {
+  "title": "基础组件 B-1：DataTable/Pagination",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/components/table/**"
+  ],
+  "instructions": "本任务在 apps/web 下实现基础组件 B，全部为 Vue 3 + TypeScript + `<script setup lang=\"ts\">`，样式沿用原型 tokens.css 的 CSS 变量，不引入第三方 UI 库。\n\n1. apps/web/src/components/table/DataTable.vue：\n   - Props：`columns: DataTableColumn[]`（每列 `{ key: string; title: string; sortable?: boolean; width?: string; align?: 'left'|'center'|'right'; formatter?: (row: any) => string }`）、`items: any[]`、`loading?: boolean`、`emptyText?: string`（默认「暂无数据」）、`sort?: { key: string; order: 'asc'|'desc' } | null`、`rowKey?: string`（默认 'id'）。\n   - 事件：`update:sort`（点击可排序列时发出 `{ key, order }`，同列点击在 asc/desc 间切换，异列点击重置为 asc）、`row-click`（参数为行数据）。\n   - 渲染：`<table>` 语义化，表头用 `<th>`，可排序列显示排序箭头（↑/↓），空态显示 `emptyText`，加载态显示 BaseLoading 组件（从 `../base/BaseLoading.vue` 导入）。\n   - 测试 describe(\"data table\")：列渲染、排序事件、空态、行点击。\n\n2. apps/web/src/components/table/Pagination.vue：\n   - Props：`page: number`（从 1 起）、`pageSize: number`、`total: number`、`pageSizeOptions?: number[]`（默认 [10,20,50,100]）。\n   - 事件：`update:page`、`update:pageSize`。\n   - 显示：总条数、上一页/下一页按钮、页码列表（最多显示 5 个页码，当前页高亮，首尾省略号）、每页条数下拉。\n   - 边界：page=1 时上一页禁用，最后一页时下一页禁用；total=0 时显示「共 0 条」。\n   - 测试 describe(\"data table\") 中一并覆盖分页事件与边界。\n\n测试文件：apps/web/src/components/table/DataTable.spec.ts、Pagination.spec.ts（@vue/test-utils + jsdom），describe 名称含 \"data table\"。\n\n【基础组件清单（已用 ls 核对，仅这些存在，路径 apps/web/src/components/base/）】BaseButton.vue、BaseCard.vue、BaseEmpty.vue、BaseError.vue、BaseLoading.vue、BaseModal.vue、BaseStatCard.vue、BaseTag.vue、BaseToast.vue、ThemeSwitcher.vue，另有 index.ts（统一导出）。只能 import 这些；不存在的组件（如 Loading.vue、Empty.vue）不得引用，也不得去新建 base 目录下文件（写入范围仅 form/、table/）。\n\n通用：所有组件通过 `pnpm --filter @rdw/web test` 与 typecheck；基础组件仅能 import 清单中存在的文件。",
+  "context": [
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "apps/web/src/components/base/BaseLoading.vue",
+   "apps/web/src/components/base/BaseEmpty.vue",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/styles/base.css",
+   "apps/web/AGENTS.md",
+   "apps/web/src/components/base/**",
+   "apps/web/src/components/base/*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "data table",
+    "pnpm --filter @rdw/web test -t \"data table\""
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 新增 DataTable 与 Pagination",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "DataTable 支持列定义、排序事件、分页事件、空态；Pagination 对应 `{page,pageSize,total}`",
+    "verify": "pnpm --filter @rdw/web test -t \"data table\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-30b": {
+  "title": "基础组件 B-2：表单控件/Tabs",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/components/form/FormInput.vue",
+   "apps/web/src/components/form/FormSelect.vue",
+   "apps/web/src/components/form/FormTextarea.vue",
+   "apps/web/src/components/form/Tabs.vue",
+   "apps/web/src/components/form/FormControls.spec.ts"
+  ],
+  "instructions": "本任务在 apps/web 下实现基础组件 B，全部为 Vue 3 + TypeScript + `<script setup lang=\"ts\">`，样式沿用原型 tokens.css 的 CSS 变量，不引入第三方 UI 库。\n\n3. apps/web/src/components/form/FormInput.vue：\n   - Props：`modelValue: string`、`label?: string`、`type?: string`（默认 'text'）、`placeholder?: string`、`disabled?: boolean`、`error?: string`、`required?: boolean`、`ariaLabel?: string`。\n   - 事件：`update:modelValue`、`blur`。\n   - 渲染：`<label>` 包裹，error 时显示红色错误文案并给 input 加 `aria-invalid=\"true\"` 和 `aria-describedby`；disabled 时 input 禁用。\n   - 测试 describe(\"form controls\")：输入更新、error 显示、disabled 禁用。\n\n4. apps/web/src/components/form/FormSelect.vue：\n   - Props：`modelValue: string | number`、`label?: string`、`options: { value: string | number; label: string }[]`、`disabled?: boolean`、`error?: string`、`required?: boolean`。\n   - 事件：`update:modelValue`。\n   - 渲染：原生 `<select>`，error 时显示错误文案。\n   - 测试 describe(\"form controls\")：选择更新、error 显示。\n\n5. apps/web/src/components/form/FormTextarea.vue：\n   - Props：`modelValue: string`、`label?: string`、`rows?: number`（默认 4）、`disabled?: boolean`、`error?: string`、`required?: boolean`。\n   - 事件：`update:modelValue`。\n   - 测试 describe(\"form controls\")：输入更新、error 显示。\n\n7. apps/web/src/components/form/Tabs.vue：\n   - Props：`tabs: { key: string; label: string; disabled?: boolean }[]`、`modelValue: string`。\n   - 事件：`update:modelValue`。\n   - 渲染：横向 tab 列表，当前 tab 高亮，disabled tab 不可点击；键盘可达（tab 键聚焦，Enter/Space 切换）。\n   - 测试 describe(\"form controls\")：切换事件、disabled 不可切换。\n\n测试文件：apps/web/src/components/form/FormControls.spec.ts，describe 名称含 \"form controls\"。不要创建 HalfStepInput（另一个任务）。\n\n【基础组件清单（已用 ls 核对，仅这些存在，路径 apps/web/src/components/base/）】BaseButton.vue、BaseCard.vue、BaseEmpty.vue、BaseError.vue、BaseLoading.vue、BaseModal.vue、BaseStatCard.vue、BaseTag.vue、BaseToast.vue、ThemeSwitcher.vue，另有 index.ts（统一导出）。只能 import 这些；不存在的组件（如 Loading.vue、Empty.vue）不得引用，也不得去新建 base 目录下文件（写入范围仅 form/、table/）。\n\n通用：所有组件通过 `pnpm --filter @rdw/web test` 与 typecheck；基础组件仅能 import 清单中存在的文件。",
+  "context": [
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "apps/web/src/components/base/BaseLoading.vue",
+   "apps/web/src/components/base/BaseEmpty.vue",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/styles/base.css",
+   "apps/web/AGENTS.md",
+   "apps/web/src/components/base/**",
+   "apps/web/src/components/base/*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "form controls",
+    "pnpm --filter @rdw/web test -t \"form controls\""
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 新增表单控件与 Tabs",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D3",
+    "text": "表单控件支持 error 文案与禁用态，键盘可达",
+    "verify": "pnpm --filter @rdw/web test -t \"form controls\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-30c": {
+  "title": "基础组件 B-3：0.5 步进数字输入",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/components/form/HalfStepInput.vue",
+   "apps/web/src/components/form/HalfStepInput.spec.ts"
+  ],
+  "instructions": "本任务在 apps/web 下实现基础组件 B，全部为 Vue 3 + TypeScript + `<script setup lang=\"ts\">`，样式沿用原型 tokens.css 的 CSS 变量，不引入第三方 UI 库。\n\napps/web/src/components/form/HalfStepInput.vue：Vue 3 `<script setup lang=\"ts\">`。\n- Props：modelValue: number、label?: string、min?: number（默认 0）、max?: number（默认 100）、disabled?: boolean、error?: string（外部错误文案）。步进固定 0.5。\n- Emits：update:modelValue(value: number)。\n- 渲染：`<label>` + `<input type=\"number\" step=\"0.5\" :value=\"text\" ...>` + 内部错误文案 `<p class=\"field-error\" role=\"alert\">`。\n- 实现要点（必须这样做，避免 v-model 与 @input 混用）：用 `const text = ref(String(props.modelValue))` 和 `const innerError = ref('')`；监听 props.modelValue 变化时同步 text。绑定 `:value=\"text\"` 与 `@input=\"text = ($event.target as HTMLInputElement).value\"`，`@change=\"commit\"` 与 `@blur=\"commit\"`。\n- commit()：把 text 转 Number；若是有限数、在 [min,max] 内、且 `value * 2` 为整数 → 合法：emit('update:modelValue', value)，innerError=''；否则非法：不 emit，text 恢复为 String(props.modelValue)（回退上一个合法值），innerError 为「请输入 0.5 的倍数」（不是 0.5 倍数/非数字）或「请输入 min 到 max 之间的值」（越界）。DOM 的 input 值必须随之回到 modelValue 的字符串。\n- 不要用 defineExpose 暴露内部方法，测试只通过 DOM 事件驱动。\n测试 apps/web/src/components/form/HalfStepInput.spec.ts，describe(\"half step input\")：mount 时 modelValue=2；① setValue('1.5') 后 trigger('change') → emitted('update:modelValue') 为 [[1.5]]；② setValue('1.3') + trigger('change') → 无 emit，input 元素的 value 为 '2'，出现「请输入 0.5 的倍数」；③ setValue('101') + trigger('change') → 无 emit，value '2'，出现范围提示；④ setValue('') 或 'abc'（jsdom 的 number 输入会得到空串）+ trigger('change') → 无 emit，value '2'。\n\n【基础组件清单（已用 ls 核对，仅这些存在，路径 apps/web/src/components/base/）】BaseButton.vue、BaseCard.vue、BaseEmpty.vue、BaseError.vue、BaseLoading.vue、BaseModal.vue、BaseStatCard.vue、BaseTag.vue、BaseToast.vue、ThemeSwitcher.vue，另有 index.ts（统一导出）。只能 import 这些；不存在的组件（如 Loading.vue、Empty.vue）不得引用，也不得去新建 base 目录下文件（写入范围仅 form/、table/）。\n\n通用：所有组件通过 `pnpm --filter @rdw/web test` 与 typecheck；基础组件仅能 import 清单中存在的文件。",
+  "context": [
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "apps/web/src/components/base/BaseLoading.vue",
+   "apps/web/src/components/base/BaseEmpty.vue",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/styles/base.css",
+   "apps/web/AGENTS.md",
+   "apps/web/src/components/base/**",
+   "apps/web/src/components/base/*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "half step input",
+    "pnpm --filter @rdw/web test -t \"half step input\""
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 新增 0.5 步进数字输入",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D2",
+    "text": "数字输入按 0.5 步进，非法值回退上一个合法值",
+    "verify": "pnpm --filter @rdw/web test -t \"half step input\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-14a": {
+  "title": "认证 A：用户查询/密码/登录锁定/token 版本（业务层）",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/auth/auth.types.ts",
+   "apps/api/src/modules/auth/password.ts",
+   "apps/api/src/modules/auth/auth.repository.ts",
+   "apps/api/src/modules/auth/auth.service.ts",
+   "apps/api/test/auth-service.spec.ts",
+   "apps/api/package.json"
+  ],
+  "instructions": "认证模块（NestJS 11 + Fastify），密码用 argon2（argon2 0.45.x，默认 argon2id）。本任务只做「业务层」：类型、repository、service、密码工具，不涉及 HTTP/插件注册。\n【通用约束】① 构造函数依赖一律显式 `@Inject(Token)`（测试走 esbuild，没有装饰器元数据），写法参考 apps/api/src/db/db.service.ts 与 apps/api/src/health/**；② 业务时间只用 apps/api/src/common/clock 导出的 `Clock`（已有，不要新建 ClockService，不要 new Date()）；构造时注入 Clock，测试里用 `new Clock(() => fixedDate)`；③ 错误用 apps/api/src/common/errors/app-error.ts 的 AppError（先读该文件看构造签名与错误码类型，错误码缺则加在 packages/shared 之外无需处理——直接用字符串码 AUTH_INVALID_CREDENTIALS 等，以 AppError 实际签名为准）；④ SQL 全部参数化。\n文件（全部在 apps/api/src/modules/auth/）：\n1. auth.types.ts：AuthUserRow（id,username,display_name,password_hash,status,token_version,failed_login_count,locked_until(Date|null),must_change_password）、SafeUser（id,username,displayName,mustChangePassword）、TokenPayload（sub:number,username:string,tv:number）。\n2. password.ts：hashPassword(plain)→argon2.hash；verifyPassword(hash,plain)→boolean（argon2.verify，异常返回 false）；validatePasswordStrength(plain)→boolean（≥8 位且含字母和数字）。\n3. auth.repository.ts：AuthRepository 注入 DbService；方法 findByUsername、findById、updateFailedLogin(userId,count,lockedUntil)、resetFailedLogin(userId)、updatePassword(userId,hash)（同时 token_version+1、must_change_password=false、failed_login_count=0、locked_until=NULL）、bumpTokenVersion(userId)。表为 app_user（字段以 docs/architecture/data-model.md 与迁移为准）。\n4. auth.service.ts：AuthService 注入 AuthRepository 与 Clock；常量 LOCK_THRESHOLD=5、LOCK_MINUTES=15。方法：\n   - login(username,password,remember): Promise<{ user: SafeUser; payload: TokenPayload; expiresInSeconds: number }>（本层不签发 JWT，由控制器签发）。顺序：① 用户不存在 → 对常量假哈希做一次 verifyPassword 以均衡耗时，抛 AppError AUTH_INVALID_CREDENTIALS（401，「账号或密码错误」）；② locked_until > now → 抛 AUTH_LOCKED（401，「账号已锁定，请 N 分钟后重试」，N 向上取整），即使密码正确也拒绝；③ 密码错误 → failed_login_count+1；达到 5 次则 locked_until=now+15 分钟、count 置 0 并抛 AUTH_LOCKED；否则抛 AUTH_INVALID_CREDENTIALS（两种失败 message 相同）；④ 密码正确但 status !== 'active' → AUTH_DISABLED（403，「账号已停用」）；⑤ 成功：resetFailedLogin，expiresInSeconds = remember ? 7*86400 : 8*3600，payload={sub,username,tv:token_version}。\n   - verifyPayload(payload: TokenPayload): Promise<SafeUser>：用户不存在、status!=='active' 或 token_version !== payload.tv → 抛 AUTH_UNAUTHENTICATED（401）。\n   - changePassword(userId,oldPassword,newPassword): Promise<void>：新密码不满足强度 → AUTH_PASSWORD_WEAK（400）；旧密码不对 → AUTH_INVALID_CREDENTIALS；通过则 updatePassword(hash)（token_version 随之+1，使旧 token 失效）。\n   - 停用用户时递增 token_version 的方法 bumpTokenVersion(userId) 暴露给后续用户管理任务使用。\n5. apps/api/package.json 添加依赖 argon2（0.45.x）。\n测试 apps/api/test/auth-service.spec.ts：用 test/helpers/test-db.ts 的 createTestDatabase（返回 pool，禁止 import pg；先 runMigrations，参考 apps/api/test/schema-config.spec.ts），直接用 pool.query 插入用户（密码用 hashPassword），用 `new AuthService(new AuthRepository(<DbService>), new Clock(() => now))` 手动构造（DbService 的构造方式参考 apps/api/test/db.spec.ts）。describe 名与断言：\n   - describe(\"lockout\")：5 次错误密码，第 5 次抛 AUTH_LOCKED；第 6 次即使密码正确也抛 AUTH_LOCKED；把 Clock 推进 16 分钟后用正确密码可登录；不存在用户与错误密码的 message 相同。\n   - describe(\"token version\")：login 得 payload；changePassword 后 verifyPayload(旧 payload) 抛 AUTH_UNAUTHENTICATED；bumpTokenVersion 同理。\n   - describe(\"password policy\")：'1234567'、'abcdefgh'、'12345678' → AUTH_PASSWORD_WEAK；'abc12345' 通过。\n   - describe(\"password hash\")：hashPassword 结果以 '$argon2id$' 开头；verifyPassword 正确/错误。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/package.json",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/common/pipes/zod-validation.pipe.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "docs/api/openapi.base.yaml",
+   "docs/api/components/common.yaml",
+   "apps/api/test/schema-identity*.spec.ts",
+   "docs/architecture/data-model.md",
+   "apps/api/src/db/**",
+   "apps/api/test/db*.spec.ts",
+   "docs/api/components/*.yaml",
+   "docs/api/paths/.gitkeep",
+   "scripts/openapi-merge.mjs",
+   "docs/glossary.md",
+   "apps/api/src/common/clock/clock.ts",
+   "apps/api/src/health/**",
+   "apps/api/test/schema-config.spec.ts",
+   "apps/api/test/db.spec.ts",
+   "apps/api/test/helpers/test-db.ts",
+   "apps/api/src/common/errors/**"
+  ],
+  "extra_checks": [],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 认证业务层（登录锁定、token 版本、密码策略）",
+  "sensitive": "认证",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D3",
+    "text": "连续 5 次错误锁 15 分钟，锁定期内正确密码也被拒",
+    "verify": "pnpm --filter @rdw/api test -t \"lockout\""
+   },
+   {
+    "id": "D4",
+    "text": "改密码或停用用户后 `token_version` 递增，旧 cookie 立即失效",
+    "verify": "pnpm --filter @rdw/api test -t \"token version\""
+   },
+   {
+    "id": "D5",
+    "text": "密码策略：≥8 位含字母数字，弱密码返回 `AUTH_PASSWORD_WEAK`",
+    "verify": "pnpm --filter @rdw/api test -t \"password policy\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-14b": {
+  "title": "认证 B：登录/登出/当前用户/改密 HTTP 接口（JWT httpOnly Cookie）",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/auth/auth.module.ts",
+   "apps/api/src/modules/auth/auth.controller.ts",
+   "apps/api/src/modules/auth/auth.dto.ts",
+   "apps/api/src/common/guards/auth.guard.ts",
+   "apps/api/src/app.module.ts",
+   "docs/api/paths/auth.yaml",
+   "apps/api/test/auth.spec.ts",
+   "apps/api/package.json"
+  ],
+  "instructions": "本任务做 HTTP 层，业务层已由 TK-14a 完成并合入（auth.types.ts / password.ts / auth.repository.ts / auth.service.ts，见下方上下文，不得修改它们）。\n【Fastify 插件类型（硬性，上次因此 typecheck 失败）】不要自定义任何 Fastify 实例接口类型。写法：`import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'`；`import fastifyCookie from '@fastify/cookie'`；`import fastifyJwt from '@fastify/jwt'`；AuthModule 实现 OnModuleInit，注入 `HttpAdapterHost`，`const fastify = this.adapterHost.httpAdapter.getInstance<FastifyInstance>()`，然后 `await fastify.register(fastifyCookie)`、`await fastify.register(fastifyJwt, { secret: <JWT_SECRET，从 apps/api/src/config/env.ts 的配置读取，禁止硬编码>, cookie: { cookieName: 'rdw_session', signed: false } })`。需要类型扩展时在文件顶部 `import '@fastify/cookie'; import '@fastify/jwt';`。控制器用 `@Req() req: FastifyRequest`、`@Res({ passthrough: true }) reply: FastifyReply`，`reply.jwtSign(payload, { expiresIn: expiresInSeconds })` 签发，`reply.setCookie('rdw_session', token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: expiresInSeconds })`（内网 HTTP 部署，不设 secure），`reply.clearCookie('rdw_session', { path: '/' })`，`req.jwtVerify<TokenPayload>()` 读取 cookie 中的 token。构造函数依赖一律显式 @Inject；时间只用 common/clock 的 Clock（不得 new Date()）。\n文件：\n1. apps/api/src/modules/auth/auth.dto.ts：zod LoginDto{username,password,remember?}、ChangePasswordDto{oldPassword,newPassword}，配合 common/pipes/zod-validation.pipe.ts。\n2. apps/api/src/common/guards/auth.guard.ts：AuthGuard，从 cookie 校验 JWT（req.jwtVerify），再调 AuthService.verifyPayload，把 SafeUser 挂到 request.user（用声明合并或自定义属性类型，不用 any）；失败抛 AUTH_UNAUTHENTICATED。仅用 @UseGuards(AuthGuard) 加在需要登录的路由上（me、change-password），全局权限守卫由后续 TK-15 负责，本任务不做。\n3. apps/api/src/modules/auth/auth.controller.ts：POST /api/auth/login（200，body {user}，写 cookie）、POST /api/auth/logout（204，清 cookie）、GET /api/auth/me（需登录，{user}）、POST /api/auth/change-password（需登录，204；成功后因 token_version+1 旧 cookie 失效，同时清除当前 cookie）。\n4. apps/api/src/modules/auth/auth.module.ts：providers AuthService、AuthRepository、`{ provide: Clock, useValue: clock }`、AuthGuard；controllers AuthController；exports AuthService、AuthGuard。并在 apps/api/src/app.module.ts 的 imports 中加入 AuthModule。\n5. docs/api/paths/auth.yaml：上述 4 个接口的 OpenAPI 路径（请求/响应 schema；错误码 AUTH_INVALID_CREDENTIALS、AUTH_LOCKED、AUTH_PASSWORD_WEAK、AUTH_UNAUTHENTICATED、AUTH_DISABLED；错误统一结构按 docs/api/components/common.yaml 与 ADR-0006）。\n6. apps/api/package.json 添加 @fastify/jwt（10.x）、@fastify/cookie（11.x）。\n测试 apps/api/test/auth.spec.ts（用 test/helpers/test-app.ts 的 createTestApp 与 test-db.ts；禁止 import pg；用户用 pool.query 插入，密码用 password.ts 的 hashPassword）：\n   - describe(\"login ok\")：POST /api/auth/login 返回 200，响应头 set-cookie 含 rdw_session、HttpOnly、SameSite=Lax；随后带 cookie GET /api/auth/me 返回 200 和同一用户。\n   - describe(\"login no enumeration\")：不存在的用户名与错误密码都返回 401 AUTH_INVALID_CREDENTIALS 且响应体 message 相同。\n   - describe(\"http token version\")：登录后 POST change-password（新密码 'abc12345'），再用旧 cookie GET /api/auth/me 返回 401 AUTH_UNAUTHENTICATED。\n（流水线说明：不要手写 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts，由流水线自动生成。）",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/package.json",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/common/pipes/zod-validation.pipe.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "docs/api/openapi.base.yaml",
+   "docs/api/components/common.yaml",
+   "apps/api/test/schema-identity*.spec.ts",
+   "docs/architecture/data-model.md",
+   "apps/api/src/db/**",
+   "apps/api/test/db*.spec.ts",
+   "docs/api/components/*.yaml",
+   "docs/api/paths/.gitkeep",
+   "scripts/openapi-merge.mjs",
+   "docs/glossary.md",
+   "apps/api/src/modules/auth/auth.types.ts",
+   "apps/api/src/modules/auth/password.ts",
+   "apps/api/src/modules/auth/auth.repository.ts",
+   "apps/api/src/modules/auth/auth.service.ts",
+   "apps/api/src/common/clock/clock.ts",
+   "apps/api/src/health/**",
+   "apps/api/test/helpers/test-db.ts"
+  ],
+  "extra_checks": [
+   [
+    "OpenAPI 校验",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "路由与契约一致",
+    "node scripts/check-openapi-routes.mjs"
+   ],
+   [
+    "OpenAPI 合并一致",
+    "node scripts/openapi-merge.mjs --check"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 认证接口（登录/登出/当前用户/改密）",
+  "sensitive": "认证",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "密码用 argon2id 哈希；`POST /api/auth/login` 成功写 cookie `rdw_session`（HttpOnly、SameSite=Lax）",
+    "verify": "pnpm --filter @rdw/api test -t \"login ok\""
+   },
+   {
+    "id": "D2",
+    "text": "登录失败不泄露账号是否存在（两种失败返回相同状态码与文案）",
+    "verify": "pnpm --filter @rdw/api test -t \"login no enumeration\""
+   },
+   {
+    "id": "D3",
+    "text": "改密码后旧 cookie 立即失效（HTTP 级）",
+    "verify": "pnpm --filter @rdw/api test -t \"http token version\""
    }
   ],
   "install": false,
