@@ -66,3 +66,5 @@
 - 12/12 04:00 TK-30b done（审核方式：总管修复）：测试里数组下标加非空断言（noUncheckedIndexedAccess），四项检查全过，17/17 通过。
 
 - TK-15 权限服务与守卫：done（总管修复+亲审，12/12）。修复：AuthGuard 未注册为全局守卫→改为 APP_GUARD 全局默认拒绝；删除“显式挂 AuthGuard 即放行”的绕过分支；health/login/logout 标 @Public，me/change-password 标 @RequirePerm()（仅需登录）；shared index 显式导出。SQL 全参数化。四项检查通过。
+
+- TK-21 积分聚合：done（总管亲写+亲审，12/12）。根因：生成的任务规格偏离需求（A 完成率分母应为 max(A计划,A目标)、反馈只有正常/关注两档，规格里写成了 A/目标 和三档 warning），DeepSeek 三轮都卡在自相矛盾的测试上。已按 R-A-02/R-B-04/R-POINT-01/R-XM-04 重写并补边界测试。M1 第二轮（m1f）合入 0，费用 $0.547，累计 $5.114。

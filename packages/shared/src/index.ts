@@ -25,3 +25,4 @@ export type {
   DirectAdjustDecision,
 } from './engine/cycle-change.js';
 export * from './engine/insert-buffer.js';
+export * from './engine/points.js';
