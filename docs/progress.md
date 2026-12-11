@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-13 | done | DeepSeek 自审 | 0 | TK-13 权限解析纯函数实现符合 DoD，TDD 测试覆盖了并集、个人覆盖、移除优先、范围取大、硬规则与 BOSS 不可变规则，四项检查及三个指定测试均通过。 | $0.0354 | resolveDataScope 在无角色且无 scopeOverride 时默认返回 'self'，未显式处理空角色列 |
 | TK-11 | done | DeepSeek 自审 | 0 | TK-11 实现符合 DoD：CI workflow 完整覆盖四项检查、契约检查与安全扫描；check-openapi-routes.mjs 正确实现双向缺失检测并退出码 1；package.json 仅新增 check:contract  | $0.0154 | 扫描逻辑假设控制器装饰器均为单行且 @Controller 与 @Get 等装饰器独立成行；若未来出现多行装饰器或同一行；gitleaks-action 使用 GITHUB_TOKEN 环境变量，若仓库未配置该 secret 会导致步骤失败； |
 | TK-07 | blocked | DeepSeek 自审 | 3 | 夹具主体实现合理，但 typecheck 失败（P0），且 resetDb 的 SQL 存在潜在注入风险（P1），需修复后才能合入。 | $0.1805 | — |
 | TK-06 | done | DeepSeek 自审 | 0 | 迁移执行器实现符合 DoD，测试覆盖幂等、校验和、顺序与事务回滚，四项检查通过。 | $0.0584 | advisory lock 使用常量 2026121106，建议在注释中说明其来源或含义，避免后续维护时误改。；runMigrations 中读取文件与计算校验和在获取锁之前完成，若文件在读取后被修改，校验和可能不准确。 |
