@@ -1,0 +1,416 @@
+diff --git a/apps/api/migrations/0001_baseline.sql b/apps/api/migrations/0001_baseline.sql
+new file mode 100644
+index 0000000..267d900
+--- /dev/null
++++ b/apps/api/migrations/0001_baseline.sql
+@@ -0,0 +1,5 @@
++-- 基线迁移
++-- 规则：迁移文件只新增、不修改已有文件；执行器会校验已执行文件的 sha256，改动即失败。
++-- 本文件仅建立基础扩展，不创建 schema_migration（由迁移执行器负责）。
++
++create extension if not exists pgcrypto;
+diff --git a/apps/api/package.json b/apps/api/package.json
+index 906bc0e..f43eeb5 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -6,6 +6,7 @@
+     "build": "tsc -p tsconfig.build.json",
+     "typecheck": "tsc -p tsconfig.json --noEmit",
+     "test": "vitest run --passWithNoTests",
++    "migrate": "tsx scripts/migrate.ts",
+     "start": "node dist/main.js"
+   },
+   "dependencies": {
+diff --git a/apps/api/scripts/migrate.ts b/apps/api/scripts/migrate.ts
+new file mode 100644
+index 0000000..c150ce7
+--- /dev/null
++++ b/apps/api/scripts/migrate.ts
+@@ -0,0 +1,193 @@
++import { createHash } from 'node:crypto';
++import { readdir, readFile } from 'node:fs/promises';
++import { dirname, join, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import pg from 'pg';
++
++/** 迁移文件名规则：4 位序号 + 下划线 + 小写字母数字下划线 + .sql */
++const MIGRATION_FILE_PATTERN = /^\d{4}_[a-z0-9_]+\.sql$/;
++
++/** 并发保护用的 advisory lock 常量（固定值，避免与其他业务锁冲突）。 */
++const MIGRATION_ADVISORY_LOCK_KEY = 728_401_001;
++
++/** 迁移执行结果。 */
++export interface MigrationResult {
++  /** 本次实际执行的迁移文件名（按执行顺序）。 */
++  applied: string[];
++  /** 本次跳过的迁移文件名（已执行且校验和一致）。 */
++  skipped: string[];
++}
++
++/** 日志函数，默认不输出。 */
++export type MigrationLogger = (message: string) => void;
++
++/** 迁移执行器可接受的连接来源：连接池或已建立的连接。 */
++export type MigrationConnection = pg.Pool | pg.PoolClient;
++
++/** 已执行迁移记录。 */
++interface AppliedMigrationRow {
++  version: string;
++  checksum: string;
++}
++
++/** 计算文件内容的 sha256 校验和（十六进制小写）。 */
++function sha256(content: string): string {
++  return createHash('sha256').update(content, 'utf8').digest('hex');
++}
++
++/** 读取目录下符合命名规则的迁移文件，按文件名升序排序。 */
++async function listMigrationFiles(dir: string): Promise<string[]> {
++  const entries = await readdir(dir, { withFileTypes: true });
++  return entries
++    .filter((entry) => entry.isFile() && MIGRATION_FILE_PATTERN.test(entry.name))
++    .map((entry) => entry.name)
++    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
++}
++
++/** 查询已执行的迁移记录，返回 version → checksum 映射。 */
++async function loadAppliedMigrations(client: pg.PoolClient): Promise<Map<string, string>> {
++  const result = await client.query<AppliedMigrationRow>(
++    'select version, checksum from schema_migration order by version',
++  );
++  const map = new Map<string, string>();
++  for (const row of result.rows) {
++    map.set(row.version, row.checksum);
++  }
++  return map;
++}
++
++/** 判断传入的是连接池还是已建立的连接。 */
++function isPool(connection: MigrationConnection): connection is pg.Pool {
++  return typeof (connection as pg.Pool).connect === 'function';
++}
++
++/**
++ * 执行迁移。
++ * - 传入连接池时获取专用连接，全程在该连接上执行；传入已建立的连接时直接复用，由调用方负责释放。
++ * - 并发保护：在单个外层事务中通过 pg_advisory_xact_lock 获取锁，锁随事务结束自动释放，
++ *   保证锁的持有期覆盖整个迁移执行过程，防止两个进程同时执行迁移。
++ * - 每个迁移文件用 SAVEPOINT 包裹：失败时回滚到该 savepoint 并中止后续文件，
++ *   已成功的文件不受影响（满足「失败文件只回滚自身」）。
++ * - 已执行文件比对 sha256，不一致抛错并停止。
++ * - 全部成功后提交外层事务。
++ */
++export async function runMigrations(
++  connection: MigrationConnection,
++  dir: string,
++  log: MigrationLogger = () => undefined,
++): Promise<MigrationResult> {
++  const files = await listMigrationFiles(dir);
++
++  const client = isPool(connection) ? await connection.connect() : connection;
++  const ownsClient = isPool(connection);
++  try {
++    await client.query('begin');
++    try {
++      // 事务级 advisory lock：随事务提交/回滚自动释放，覆盖整个迁移过程。
++      await client.query('select pg_advisory_xact_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
++
++      await client.query(
++        `create table if not exists schema_migration (
++           version text primary key,
++           checksum text not null,
++           applied_at timestamptz not null default now()
++         )`,
++      );
++
++      const appliedMap = await loadAppliedMigrations(client);
++
++      const applied: string[] = [];
++      const skipped: string[] = [];
++
++      for (const file of files) {
++        const filePath = join(dir, file);
++        const content = await readFile(filePath, 'utf8');
++        const checksum = sha256(content);
++        const existingChecksum = appliedMap.get(file);
++
++        if (existingChecksum !== undefined) {
++          if (existingChecksum !== checksum) {
++            throw new Error(
++              `迁移文件 ${file} 的内容与已执行记录不一致（校验和不匹配），拒绝继续执行迁移`,
++            );
++          }
++          skipped.push(file);
++          log(`跳过已执行迁移：${file}`);
++          continue;
++        }
++
++        // 每个文件用 savepoint 隔离：失败只回滚该文件，已成功文件保留。
++        await client.query('savepoint migration_step');
++        try {
++          await client.query(content);
++          await client.query('insert into schema_migration (version, checksum) values ($1, $2)', [
++            file,
++            checksum,
++          ]);
++          await client.query('release savepoint migration_step');
++        } catch (error) {
++          try {
++            await client.query('rollback to savepoint migration_step');
++          } catch {
++            // 回滚失败时保留原始错误，避免掩盖迁移异常。
++          }
++          throw error;
++        }
++
++        applied.push(file);
++        log(`已执行迁移：${file}`);
++      }
++
++      await client.query('commit');
++      return { applied, skipped };
++    } catch (error) {
++      try {
++        await client.query('rollback');
++      } catch {
++        // 回滚失败时保留原始错误，避免掩盖迁移异常。
++      }
++      throw error;
++    }
++  } finally {
++    if (ownsClient) {
++      client.release();
++    }
++  }
++}
++
++/** 直接运行入口：读取 DATABASE_URL 并执行 apps/api/migrations。 */
++async function main(): Promise<void> {
++  const connectionString = process.env.DATABASE_URL;
++  if (!connectionString) {
++    throw new Error('缺少环境变量 DATABASE_URL，无法执行迁移');
++  }
++
++  const currentDir = dirname(fileURLToPath(import.meta.url));
++  const migrationsDir = resolve(currentDir, '..', 'migrations');
++
++  const pool = new pg.Pool({ connectionString });
++  try {
++    const result = await runMigrations(pool, migrationsDir, (message) => {
++      console.log(message);
++    });
++    console.log(`迁移完成：执行 ${result.applied.length} 个，跳过 ${result.skipped.length} 个`);
++  } finally {
++    await pool.end();
++  }
++}
++
++const isDirectRun = (() => {
++  const entry = process.argv[1];
++  if (!entry) {
++    return false;
++  }
++  return resolve(entry) === fileURLToPath(import.meta.url);
++})();
++
++if (isDirectRun) {
++  main().catch((error: unknown) => {
++    const message = error instanceof Error ? error.message : String(error);
++    console.error(`迁移失败：${message}`);
++    process.exitCode = 1;
++  });
++}
+diff --git a/apps/api/test/migrate.spec.ts b/apps/api/test/migrate.spec.ts
+new file mode 100644
+index 0000000..c91fdc5
+--- /dev/null
++++ b/apps/api/test/migrate.spec.ts
+@@ -0,0 +1,188 @@
++import { randomBytes } from 'node:crypto';
++import { mkdtemp, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
++import pg from 'pg';
++import { runMigrations } from '../scripts/migrate';
++import { registerTypeParsers } from '../src/db/type-parsers';
++
++const databaseUrl = (() => {
++  try {
++    return inject('TEST_DATABASE_URL');
++  } catch {
++    return process.env.TEST_DATABASE_URL;
++  }
++})();
++
++const hasDb = typeof databaseUrl === 'string' && databaseUrl.length > 0;
++
++/** 数据库名白名单：仅允许小写字母、数字、下划线，防止 DDL 拼接注入。 */
++const DATABASE_NAME_PATTERN = /^[a-z0-9_]+$/;
++
++/** 从连接串构造指向指定数据库的连接串。 */
++function withDatabase(connectionString: string, database: string): string {
++  const url = new URL(connectionString);
++  url.pathname = `/${database}`;
++  return url.toString();
++}
++
++/** 创建独立测试数据库，返回连接串与清理函数。 */
++async function createTempDatabase(): Promise<{ url: string; drop: () => Promise<void> }> {
++  if (!hasDb) {
++    throw new Error('集成测试未运行：缺少 TEST_DATABASE_URL');
++  }
++  const adminUrl = withDatabase(databaseUrl, 'postgres');
++  const admin = new pg.Client({ connectionString: adminUrl });
++  await admin.connect();
++  const dbName = `rdw_mig_${randomBytes(6).toString('hex')}`;
++  if (!DATABASE_NAME_PATTERN.test(dbName)) {
++    await admin.end();
++    throw new Error('测试数据库名不合法');
++  }
++  try {
++    // 数据库名无法参数化（PG DDL 限制），已通过白名单校验，仅含小写字母数字下划线。
++    await admin.query(`create database ${dbName}`);
++  } finally {
++    await admin.end();
++  }
++
++  return {
++    url: withDatabase(databaseUrl, dbName),
++    drop: async () => {
++      const cleanup = new pg.Client({ connectionString: adminUrl });
++      await cleanup.connect();
++      try {
++        // 数据库名无法参数化（PG DDL 限制），已通过白名单校验，仅含小写字母数字下划线。
++        await cleanup.query(`drop database if exists ${dbName} with (force)`);
++      } finally {
++        await cleanup.end();
++      }
++    },
++  };
++}
++
++/** 创建临时迁移目录并写入文件。 */
++async function createTempMigrationsDir(files: Record<string, string>): Promise<string> {
++  const dir = await mkdtemp(join(tmpdir(), 'rdw-mig-'));
++  for (const [name, content] of Object.entries(files)) {
++    await writeFile(join(dir, name), content, 'utf8');
++  }
++  return dir;
++}
++
++describe.skipIf(!hasDb)('migrate idempotent', () => {
++  let pool: pg.Pool;
++  let tempDb: { url: string; drop: () => Promise<void> };
++  let dir: string;
++
++  beforeAll(async () => {
++    registerTypeParsers();
++    tempDb = await createTempDatabase();
++    pool = new pg.Pool({ connectionString: tempDb.url });
++    dir = await createTempMigrationsDir({
++      '0001_init.sql': 'create table demo_item (id int primary key);',
++    });
++  });
++
++  afterAll(async () => {
++    await pool.end();
++    await tempDb.drop();
++    await rm(dir, { recursive: true, force: true });
++  });
++
++  it('空库执行后建 schema_migration 并记录，二次执行为 no-op', async () => {
++    const first = await runMigrations(pool, dir);
++    expect(first.applied).toEqual(['0001_init.sql']);
++    expect(first.skipped).toEqual([]);
++
++    const tableResult = await pool.query<{ count: number }>(
++      "select count(*)::int as count from information_schema.tables where table_name = 'schema_migration'",
++    );
++    expect(tableResult.rows[0]?.count).toBe(1);
++
++    const recordResult = await pool.query<{ version: string }>(
++      'select version from schema_migration order by version',
++    );
++    expect(recordResult.rows.map((row) => row.version)).toEqual(['0001_init.sql']);
++
++    const second = await runMigrations(pool, dir);
++    expect(second.applied).toEqual([]);
++    expect(second.skipped).toEqual(['0001_init.sql']);
++  });
++});
++
++describe.skipIf(!hasDb)('checksum mismatch', () => {
++  let pool: pg.Pool;
++  let tempDb: { url: string; drop: () => Promise<void> };
++  let dir: string;
++
++  beforeAll(async () => {
++    registerTypeParsers();
++    tempDb = await createTempDatabase();
++    pool = new pg.Pool({ connectionString: tempDb.url });
++    dir = await createTempMigrationsDir({
++      '0001_init.sql': 'create table checksum_item (id int primary key);',
++    });
++  });
++
++  afterAll(async () => {
++    await pool.end();
++    await tempDb.drop();
++    await rm(dir, { recursive: true, force: true });
++  });
++
++  it('已执行迁移文件被改动后抛错并停止', async () => {
++    const first = await runMigrations(pool, dir);
++    expect(first.applied).toEqual(['0001_init.sql']);
++
++    await writeFile(
++      join(dir, '0001_init.sql'),
++      'create table checksum_item (id int primary key, note text);',
++      'utf8',
++    );
++
++    await expect(runMigrations(pool, dir)).rejects.toThrow('0001_init.sql');
++  });
++});
++
++describe.skipIf(!hasDb)('migrate order', () => {
++  let pool: pg.Pool;
++  let tempDb: { url: string; drop: () => Promise<void> };
++  let dir: string;
++
++  beforeAll(async () => {
++    registerTypeParsers();
++    tempDb = await createTempDatabase();
++    pool = new pg.Pool({ connectionString: tempDb.url });
++    dir = await createTempMigrationsDir({
++      '0002_b.sql': 'create table order_b (id int primary key); this is invalid sql;',
++      '0001_a.sql': 'create table order_a (id int primary key);',
++    });
++  });
++
++  afterAll(async () => {
++    await pool.end();
++    await tempDb.drop();
++    await rm(dir, { recursive: true, force: true });
++  });
++
++  it('按文件名顺序执行，失败文件只回滚自身', async () => {
++    await expect(runMigrations(pool, dir)).rejects.toThrow();
++
++    const aResult = await pool.query<{ count: number }>(
++      "select count(*)::int as count from information_schema.tables where table_name = 'order_a'",
++    );
++    expect(aResult.rows[0]?.count).toBe(1);
++
++    const bResult = await pool.query<{ count: number }>(
++      "select count(*)::int as count from information_schema.tables where table_name = 'order_b'",
++    );
++    expect(bResult.rows[0]?.count).toBe(0);
++
++    const recordResult = await pool.query<{ version: string }>(
++      'select version from schema_migration order by version',
++    );
++    expect(recordResult.rows.map((row) => row.version)).toEqual(['0001_a.sql']);
++  });
++});

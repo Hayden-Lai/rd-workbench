@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-06 | blocked | DeepSeek 自审 | 3 | 迁移执行器核心逻辑与测试基本满足 DoD，但 typecheck 失败（根因：测试文件引用了不存在的 src/db/type-parsers 模块），且 D3 的『每个文件一个事务』语义与实现不符（外层大事务+savepoint，失败文件回 | $0.0306 | advisory lock 使用 pg_advisory_xact_lock 且与外层大事务绑定，若改为逐文件独立事务，；测试中 createTempDatabase 使用 admin 连接创建数据库，但未处理连接池/客户端在异常路径下的资源 |
 | TK-05 | done | DeepSeek 自审 | 0 | TK-05 数据库层实现符合 DoD，四项检查通过，代码质量良好，无 P0/P1 问题。 | $0.0119 | query 方法中 params 类型为 readonly unknown[]，但传给 pg 时强制转换为 unknow；DbModule 中直接使用 process.env.DATABASE_URL，未通过配置模块（loadConfig）获 |
 | TK-04 | blocked | DeepSeek 自审 | 3 | 核心功能与测试基本满足 DoD，但 typecheck 与 build 失败（根因是错误码常量未按方案从 @rdw/shared 引入，且本地定义与任务要求不符），且 openapi 合并脚本缺失导致契约检查无法执行，需修复后才能合入。 | $0.0366 | APP_VERSION 硬编码为 '0.1.0'，任务卡允许使用 package.json version 或 '0.1；DATABASE_URL 使用 z.string().url() 校验，但 PostgreSQL 连接串可能包含特殊字符 |
 | TK-09 | blocked | DeepSeek 自审 | 3 | D1/D3 基本满足，但 D2 的 gen:api 脚本路径错误导致检查失败，且测试因缺少 yaml 依赖而失败，需修复。 | $0.0297 | 生成的 api-types.gen.ts 中 paths 和 operations 为空对象，可能因 openapi.y |
