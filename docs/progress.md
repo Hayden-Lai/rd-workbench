@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-09 | blocked | DeepSeek 自审 | 3 | D1/D3 基本满足，但 D2 的 gen:api 脚本路径错误导致检查失败，且测试因缺少 yaml 依赖而失败，需修复。 | $0.0297 | 生成的 api-types.gen.ts 中 paths 和 operations 为空对象，可能因 openapi.y |
 | TK-03 | done | DeepSeek 自审 | 0 | TK-03 原型切片脚本与产物符合 DoD，四项检查通过，脱敏与页面数量验证通过，未发现 P0/P1 问题。 | $0.0393 | 脚本未在 diff 中展示，无法确认其内部实现细节（如 CSS 花括号嵌套解析、@login 定位逻辑、截断逻辑）是否完；README 中未明确列出所有 P-xx 与 C-xx 的映射关系，仅说明文件含义。 |
 | TK-02 | blocked | DeepSeek 自审 | 3 | 契约基线内容基本符合要求，但 openapi.yaml 生成物与脚本输出不一致（检查失败），且 data-model.md 表清单与 plan-db 参考资料存在多处偏差，需修正后重新生成。 | $0.0475 | common.yaml 仅含空 schemas: {}，作为占位文件意义不大，且可能引起混淆。；关闭 no-unused-components 规则的理由不充分，且该规则在 recommended 中默认开启，关闭可 |
 | TK-01 | done | DeepSeek 自审 | 0 | TK-01 脚手架搭建符合任务卡要求，四项检查全部通过，DoD 全部满足，无 P0/P1 问题。 | $0.0062 | env.d.ts 中声明了 *.vue 模块，但 tsconfig.json 已配置 types: ["vite/cli；globals.node 应用于所有 js/ts 文件，包括 apps/web 下的文件，但 apps/web 的 ts |

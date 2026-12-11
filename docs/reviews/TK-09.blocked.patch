@@ -1,0 +1,336 @@
+diff --git a/packages/shared/package.json b/packages/shared/package.json
+index b3adf48..9b9185d 100644
+--- a/packages/shared/package.json
++++ b/packages/shared/package.json
+@@ -15,10 +15,13 @@
+   "scripts": {
+     "build": "tsc -p tsconfig.build.json",
+     "typecheck": "tsc -p tsconfig.json --noEmit",
+-    "test": "vitest run --passWithNoTests"
++    "test": "vitest run --passWithNoTests",
++    "gen:api": "node ../../scripts/openapi-merge.mjs && openapi-typescript ../../docs/api/openapi.yaml -o src/api-types.gen.ts"
+   },
+   "devDependencies": {
++    "openapi-typescript": "^7.13.0",
+     "typescript": "~5.9.3",
+-    "vitest": "^3.2.7"
++    "vitest": "^3.2.7",
++    "yaml": "^2.8.0"
+   }
+ }
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+new file mode 100644
+index 0000000..ea58497
+--- /dev/null
++++ b/packages/shared/src/api-types.gen.ts
+@@ -0,0 +1,24 @@
++/**
++ * 本文件由 openapi-typescript 根据 docs/api/openapi.yaml 生成，请勿手动修改。
++ * 重新生成：pnpm --filter @rdw/shared gen:api
++ */
++
++export interface paths {
++  [key: string]: unknown;
++}
++
++export interface components {
++  schemas: {
++    ErrorCode: 'VALIDATION_FAILED' | 'AUTH_UNAUTHENTICATED' | 'AUTH_INVALID_CREDENTIALS' | 'AUTH_LOCKED' | 'AUTH_PASSWORD_WEAK' | 'AUTH_MUST_CHANGE_PASSWORD' | 'PERM_FORBIDDEN' | 'PERM_SCOPE_DENIED' | 'PERM_SELF_REVIEW' | 'NOT_FOUND' | 'CONFLICT_DUPLICATE' | 'CONFLICT_CLAIMED' | 'CONFLICT_VERSION' | 'FILE_TOO_LARGE' | 'FILE_TYPE_NOT_ALLOWED' | 'RULE_DOD_REQUIRED' | 'RULE_EVIDENCE_TOO_SHORT' | 'RULE_CYCLE_REASON_TOO_SHORT' | 'RULE_CYCLE_LIMIT_REACHED' | 'RULE_CYCLE_LOCKED' | 'RULE_TASK_STATE_INVALID' | 'RULE_PERIOD_LOCKED' | 'RULE_SETTLEMENT_PUBLISHED' | 'RULE_LAST_BOSS' | 'RULE_ROLE_IMMUTABLE' | 'RULE_PLAN_NOT_CONFIRMED' | 'RULE_INIT_REQUIRED' | 'RULE_APPEAL_WINDOW_CLOSED' | 'RATE_LIMITED' | 'AI_DISABLED' | 'AI_PROVIDER_ERROR' | 'INTERNAL_ERROR';
++    ErrorResponse: {
++      code: components['schemas']['ErrorCode'];
++      message: string;
++      details?: Record<string, unknown>;
++      requestId?: string;
++    };
++  };
++}
++
++export interface operations {
++  [key: string]: unknown;
++}
+diff --git a/packages/shared/src/enums.spec.ts b/packages/shared/src/enums.spec.ts
+new file mode 100644
+index 0000000..07e3e84
+--- /dev/null
++++ b/packages/shared/src/enums.spec.ts
+@@ -0,0 +1,40 @@
++import { describe, it, expect } from 'vitest';
++import {
++  ROLE_CODES,
++  DATA_SCOPES,
++  TASK_STATUSES,
++  WORK_CATEGORIES,
++  PRIORITIES,
++} from './enums.js';
++
++describe('enums', () => {
++  it('角色代码包含五个角色', () => {
++    expect([...ROLE_CODES]).toEqual(['boss', 'manager', 'group_leader', 'engineer', 'sales_ops']);
++  });
++
++  it('数据范围包含五个层级', () => {
++    expect([...DATA_SCOPES]).toEqual(['self', 'group', 'team', 'related', 'all']);
++  });
++
++  it('任务状态包含九个状态', () => {
++    expect([...TASK_STATUSES]).toEqual([
++      'draft',
++      'todo',
++      'active',
++      'blocked',
++      'pending',
++      'accepted',
++      'rejected',
++      'cancelled',
++      'closed',
++    ]);
++  });
++
++  it('工作类别包含 A/B/C/D/W4', () => {
++    expect([...WORK_CATEGORIES]).toEqual(['A', 'B', 'C', 'D', 'W4']);
++  });
++
++  it('优先级包含 P0-P3', () => {
++    expect([...PRIORITIES]).toEqual(['P0', 'P1', 'P2', 'P3']);
++  });
++});
+diff --git a/packages/shared/src/enums.ts b/packages/shared/src/enums.ts
+new file mode 100644
+index 0000000..1af962c
+--- /dev/null
++++ b/packages/shared/src/enums.ts
+@@ -0,0 +1,27 @@
++// 角色、数据范围、任务状态、工作类别、优先级等枚举集中定义。
++// 与 requirements §3.1 保持一致；两端共用，不重复定义。
++
++export const ROLE_CODES = ['boss', 'manager', 'group_leader', 'engineer', 'sales_ops'] as const;
++export type RoleCode = (typeof ROLE_CODES)[number];
++
++export const DATA_SCOPES = ['self', 'group', 'team', 'related', 'all'] as const;
++export type DataScope = (typeof DATA_SCOPES)[number];
++
++export const TASK_STATUSES = [
++  'draft',
++  'todo',
++  'active',
++  'blocked',
++  'pending',
++  'accepted',
++  'rejected',
++  'cancelled',
++  'closed',
++] as const;
++export type TaskStatus = (typeof TASK_STATUSES)[number];
++
++export const WORK_CATEGORIES = ['A', 'B', 'C', 'D', 'W4'] as const;
++export type WorkCategory = (typeof WORK_CATEGORIES)[number];
++
++export const PRIORITIES = ['P0', 'P1', 'P2', 'P3'] as const;
++export type Priority = (typeof PRIORITIES)[number];
+diff --git a/packages/shared/src/errors.spec.ts b/packages/shared/src/errors.spec.ts
+new file mode 100644
+index 0000000..9f453d2
+--- /dev/null
++++ b/packages/shared/src/errors.spec.ts
+@@ -0,0 +1,59 @@
++import { readFileSync, existsSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { dirname, resolve } from 'node:path';
++import { describe, it, expect } from 'vitest';
++import { parse } from 'yaml';
++import { ERROR_CODES, ERROR_MESSAGES_ZH, ERROR_HTTP_STATUS } from './errors.js';
++
++// 本文件位于 packages/shared/src，仓库根在其上两级
++const here = dirname(fileURLToPath(import.meta.url));
++const openapiPath = resolve(here, '../../../docs/api/openapi.yaml');
++
++interface OpenApiDoc {
++  components?: {
++    schemas?: {
++      ErrorCode?: {
++        enum?: unknown;
++      };
++    };
++  };
++}
++
++function loadErrorCodeEnum(): string[] {
++  if (!existsSync(openapiPath)) {
++    throw new Error(
++      `未找到契约文件：${openapiPath}。请先在仓库根运行 node scripts/openapi-merge.mjs 生成 docs/api/openapi.yaml 后再跑测试。`,
++    );
++  }
++  const raw = readFileSync(openapiPath, 'utf8');
++  const doc = parse(raw) as OpenApiDoc;
++  const enumValues = doc.components?.schemas?.ErrorCode?.enum;
++  if (!Array.isArray(enumValues)) {
++    throw new Error('openapi.yaml 中缺少 components.schemas.ErrorCode.enum');
++  }
++  return enumValues.map((v) => String(v));
++}
++
++describe('error codes', () => {
++  it('error codes 与 openapi ErrorCode.enum 完全一致且同顺序', () => {
++    const contractEnum = loadErrorCodeEnum();
++    expect([...ERROR_CODES]).toEqual(contractEnum);
++  });
++
++  it('每个错误码都有中文文案', () => {
++    for (const code of ERROR_CODES) {
++      const message = ERROR_MESSAGES_ZH[code];
++      expect(typeof message).toBe('string');
++      expect(message.length).toBeGreaterThan(0);
++    }
++  });
++
++  it('每个错误码都有 HTTP 状态码', () => {
++    for (const code of ERROR_CODES) {
++      const status = ERROR_HTTP_STATUS[code];
++      expect(typeof status).toBe('number');
++      expect(status).toBeGreaterThanOrEqual(400);
++      expect(status).toBeLessThanOrEqual(599);
++    }
++  });
++});
+diff --git a/packages/shared/src/errors.ts b/packages/shared/src/errors.ts
+new file mode 100644
+index 0000000..a290022
+--- /dev/null
++++ b/packages/shared/src/errors.ts
+@@ -0,0 +1,111 @@
++// 错误码单一来源：与 docs/api/openapi.yaml 中 components.schemas.ErrorCode.enum 完全一致、同顺序。
++// 新增错误码必须先改契约，再同步本文件（由 errors.spec.ts 校验一致性）。
++
++export const ERROR_CODES = [
++  'VALIDATION_FAILED',
++  'AUTH_UNAUTHENTICATED',
++  'AUTH_INVALID_CREDENTIALS',
++  'AUTH_LOCKED',
++  'AUTH_PASSWORD_WEAK',
++  'AUTH_MUST_CHANGE_PASSWORD',
++  'PERM_FORBIDDEN',
++  'PERM_SCOPE_DENIED',
++  'PERM_SELF_REVIEW',
++  'NOT_FOUND',
++  'CONFLICT_DUPLICATE',
++  'CONFLICT_CLAIMED',
++  'CONFLICT_VERSION',
++  'FILE_TOO_LARGE',
++  'FILE_TYPE_NOT_ALLOWED',
++  'RULE_DOD_REQUIRED',
++  'RULE_EVIDENCE_TOO_SHORT',
++  'RULE_CYCLE_REASON_TOO_SHORT',
++  'RULE_CYCLE_LIMIT_REACHED',
++  'RULE_CYCLE_LOCKED',
++  'RULE_TASK_STATE_INVALID',
++  'RULE_PERIOD_LOCKED',
++  'RULE_SETTLEMENT_PUBLISHED',
++  'RULE_LAST_BOSS',
++  'RULE_ROLE_IMMUTABLE',
++  'RULE_PLAN_NOT_CONFIRMED',
++  'RULE_INIT_REQUIRED',
++  'RULE_APPEAL_WINDOW_CLOSED',
++  'RATE_LIMITED',
++  'AI_DISABLED',
++  'AI_PROVIDER_ERROR',
++  'INTERNAL_ERROR',
++] as const;
++
++export type ErrorCode = (typeof ERROR_CODES)[number];
++
++// 中文默认文案：可直接展示给用户；具体场景可在后端覆盖 message
++export const ERROR_MESSAGES_ZH: Record<ErrorCode, string> = {
++  VALIDATION_FAILED: '请求参数校验失败',
++  AUTH_UNAUTHENTICATED: '未登录或登录已失效',
++  AUTH_INVALID_CREDENTIALS: '账号或密码错误',
++  AUTH_LOCKED: '账号已被锁定，请稍后再试',
++  AUTH_PASSWORD_WEAK: '密码强度不足',
++  AUTH_MUST_CHANGE_PASSWORD: '首次登录需修改密码',
++  PERM_FORBIDDEN: '没有操作权限',
++  PERM_SCOPE_DENIED: '超出数据范围权限',
++  PERM_SELF_REVIEW: '不能审核自己提交的内容',
++  NOT_FOUND: '资源不存在',
++  CONFLICT_DUPLICATE: '数据重复',
++  CONFLICT_CLAIMED: '该任务已被认领',
++  CONFLICT_VERSION: '数据已被他人修改，请刷新后重试',
++  FILE_TOO_LARGE: '文件超出大小限制',
++  FILE_TYPE_NOT_ALLOWED: '不支持的文件类型',
++  RULE_DOD_REQUIRED: '缺少完成定义（DoD）',
++  RULE_EVIDENCE_TOO_SHORT: '证据说明不足 50 字',
++  RULE_CYCLE_REASON_TOO_SHORT: '周期变更原因说明过短',
++  RULE_CYCLE_LIMIT_REACHED: '周期变更次数已达上限',
++  RULE_CYCLE_LOCKED: '当前周期已锁定，无法变更',
++  RULE_TASK_STATE_INVALID: '任务当前状态不允许该操作',
++  RULE_PERIOD_LOCKED: '该周期已锁定',
++  RULE_SETTLEMENT_PUBLISHED: '结算已发布，无法修改',
++  RULE_LAST_BOSS: '不能移除最后一个老板账号',
++  RULE_ROLE_IMMUTABLE: '该角色不可修改',
++  RULE_PLAN_NOT_CONFIRMED: '计划尚未确认',
++  RULE_INIT_REQUIRED: '系统尚未初始化',
++  RULE_APPEAL_WINDOW_CLOSED: '申诉窗口已关闭',
++  RATE_LIMITED: '操作过于频繁，请稍后再试',
++  AI_DISABLED: 'AI 功能未启用',
++  AI_PROVIDER_ERROR: 'AI 服务异常',
++  INTERNAL_ERROR: '服务器内部错误',
++};
++
++// HTTP 状态码映射：按 plan-core §8.3
++export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
++  VALIDATION_FAILED: 400,
++  AUTH_UNAUTHENTICATED: 401,
++  AUTH_INVALID_CREDENTIALS: 401,
++  AUTH_LOCKED: 401,
++  AUTH_PASSWORD_WEAK: 401,
++  AUTH_MUST_CHANGE_PASSWORD: 401,
++  PERM_FORBIDDEN: 403,
++  PERM_SCOPE_DENIED: 403,
++  PERM_SELF_REVIEW: 403,
++  NOT_FOUND: 404,
++  CONFLICT_DUPLICATE: 409,
++  CONFLICT_CLAIMED: 409,
++  CONFLICT_VERSION: 409,
++  FILE_TOO_LARGE: 413,
++  FILE_TYPE_NOT_ALLOWED: 415,
++  RULE_DOD_REQUIRED: 422,
++  RULE_EVIDENCE_TOO_SHORT: 422,
++  RULE_CYCLE_REASON_TOO_SHORT: 422,
++  RULE_CYCLE_LIMIT_REACHED: 422,
++  RULE_CYCLE_LOCKED: 422,
++  RULE_TASK_STATE_INVALID: 422,
++  RULE_PERIOD_LOCKED: 422,
++  RULE_SETTLEMENT_PUBLISHED: 422,
++  RULE_LAST_BOSS: 422,
++  RULE_ROLE_IMMUTABLE: 422,
++  RULE_PLAN_NOT_CONFIRMED: 422,
++  RULE_INIT_REQUIRED: 422,
++  RULE_APPEAL_WINDOW_CLOSED: 422,
++  RATE_LIMITED: 429,
++  AI_DISABLED: 503,
++  AI_PROVIDER_ERROR: 502,
++  INTERNAL_ERROR: 500,
++};
+diff --git a/packages/shared/src/index.ts b/packages/shared/src/index.ts
+index e11ead3..c686b3a 100644
+--- a/packages/shared/src/index.ts
++++ b/packages/shared/src/index.ts
+@@ -1 +1,5 @@
+ export const SHARED_VERSION = '0.0.0';
++
++export * from './errors.js';
++export * from './enums.js';
++export type { paths, components, operations } from './api-types.gen.js';
+diff --git a/packages/shared/vitest.config.ts b/packages/shared/vitest.config.ts
+new file mode 100644
+index 0000000..f051eb1
+--- /dev/null
++++ b/packages/shared/vitest.config.ts
+@@ -0,0 +1,9 @@
++import { defineConfig } from 'vitest/config';
++
++// shared 包测试运行在 Node 环境，仅做纯函数与契约一致性校验
++export default defineConfig({
++  test: {
++    environment: 'node',
++    include: ['src/**/*.spec.ts'],
++  },
++});
