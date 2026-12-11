@@ -1,18 +1,24 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
 new file mode 100644
-index 0000000..c52bfad
+index 0000000..648caa9
 --- /dev/null
 +++ b/.github/workflows/ci.yml
-@@ -0,0 +1,51 @@
-+name: CI
+@@ -0,0 +1,68 @@
++# CI：四项检查 + 契约检查 + 密钥扫描 + 依赖审计。
++# 集成测试使用 embedded-postgres（devDependency），无需 PG 服务容器。
++name: ci
 +
 +on:
 +  push:
 +  pull_request:
 +
++permissions:
++  contents: read
++  pull-requests: read
++
 +jobs:
-+  quality:
-+    name: 质量检查
++  checks:
++    name: lint / typecheck / test / build / contract
 +    runs-on: ubuntu-latest
 +    steps:
 +      - name: 检出代码
@@ -23,7 +29,7 @@ index 0000000..c52bfad
 +        with:
 +          version: 10
 +
-+      - name: 安装 Node.js
++      - name: 安装 Node
 +        uses: actions/setup-node@v4
 +        with:
 +          node-version: 22
@@ -32,29 +38,40 @@ index 0000000..c52bfad
 +      - name: 安装依赖
 +        run: pnpm install --frozen-lockfile
 +
-+      - name: Lint
++      - name: lint
 +        run: pnpm lint
 +
-+      - name: 类型检查
++      - name: typecheck
 +        run: pnpm typecheck
 +
-+      - name: 单元与集成测试
++      - name: test
 +        run: pnpm test
 +
-+      - name: 构建
++      - name: build
 +        run: pnpm build
 +
 +      - name: 契约检查
 +        run: pnpm check:contract
 +
-+      - name: 密钥扫描
-+        uses: gitleaks/gitleaks-action@v2
-+        env:
-+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-+
-+      - name: 依赖漏洞审计
++      - name: 依赖审计（允许失败，但输出结果）
 +        run: pnpm audit --prod --audit-level high
 +        continue-on-error: true
++
++  gitleaks:
++    name: 密钥扫描
++    runs-on: ubuntu-latest
++    steps:
++      - name: 检出代码
++        uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++
++      - name: gitleaks
++        uses: gitleaks/gitleaks-action@v2
++        env:
++          # GITHUB_TOKEN 由 GitHub Actions 自动注入，是只读的仓库令牌，
++          # 供 gitleaks-action 读取 PR 事件与写入注释使用；不是自定义密钥。
++          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 diff --git a/package.json b/package.json
 index 16c6711..da7226f 100644
 --- a/package.json
@@ -71,445 +88,256 @@ index 16c6711..da7226f 100644
      "@eslint/js": "^9.39.5",
 diff --git a/scripts/check-openapi-routes.mjs b/scripts/check-openapi-routes.mjs
 new file mode 100644
-index 0000000..0706f6c
+index 0000000..13178dd
 --- /dev/null
 +++ b/scripts/check-openapi-routes.mjs
-@@ -0,0 +1,438 @@
+@@ -0,0 +1,249 @@
 +#!/usr/bin/env node
-+/**
-+ * 契约与路由一致性检查。
-+ *
-+ * 静态扫描 apps/api/src 下所有 *.controller.ts，解析 @Controller('前缀') 与
-+ * @Get/@Post/@Put/@Patch/@Delete('子路径')，得到 Nest 实际暴露的 (METHOD, path) 集合；
-+ * 再读取 docs/api/openapi.yaml 的 paths（servers 已含 /api 前缀，故 paths 不含 /api）。
-+ * 两边互相缺失时逐条列出并以退出码 1 结束；完全一致时打印「契约与路由一致：N 条」。
-+ *
-+ * 仅依赖 node 内置模块与 yaml 包。
-+ */
-+import { readFileSync, readdirSync } from 'node:fs';
-+import { join, relative, resolve } from 'node:path';
++// 契约与路由一致性检查：静态扫描 Nest 控制器装饰器，与 docs/api/openapi.yaml 的 paths 双向比对。
++// 用法：node scripts/check-openapi-routes.mjs
++// 规则：
++//   - @Controller('前缀') 与 @Get/@Post/@Put/@Patch/@Delete('子路径')（无参数视为空）组合出 (METHOD, /前缀/子路径)；
++//   - Nest 的 :id 形式转成 OpenAPI 的 {id}；
++//   - openapi.yaml 的 servers 已含 /api 前缀，故 paths 不含 /api，本脚本也不加；
++//   - 两边互相缺失时逐条列出并退出码 1，否则打印「契约与路由一致：N 条」。
++import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
++import { join, dirname, relative } from 'node:path';
 +import { fileURLToPath } from 'node:url';
-+import { parse as parseYaml } from 'yaml';
++import { parse } from 'yaml';
++
++const HERE = dirname(fileURLToPath(import.meta.url));
++const ROOT = join(HERE, '..');
++const CONTROLLERS_DIR = join(ROOT, 'apps', 'api', 'src');
++const OPENAPI_FILE = join(ROOT, 'docs', 'api', 'openapi.yaml');
 +
 +const HTTP_METHODS = ['Get', 'Post', 'Put', 'Patch', 'Delete'];
 +
-+/** 仓库根目录（本脚本位于 scripts/ 下）。 */
-+const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-+const apiSrcDir = join(repoRoot, 'apps', 'api', 'src');
-+const openapiPath = join(repoRoot, 'docs', 'api', 'openapi.yaml');
-+
-+/**
-+ * 递归收集目录下所有匹配后缀的文件。
-+ * @param {string} dir 起始目录
-+ * @param {string} suffix 文件名后缀
-+ * @returns {string[]} 绝对路径列表
-+ */
-+function collectFiles(dir, suffix) {
-+  /** @type {string[]} */
-+  const result = [];
-+  /** @type {import('node:fs').Dirent[]} */
-+  let entries;
-+  try {
-+    entries = readdirSync(dir, { withFileTypes: true });
-+  } catch {
-+    return result;
++// 递归收集目录下所有 *.controller.ts 文件。
++function collectControllerFiles(dir) {
++  if (!existsSync(dir)) {
++    return [];
 +  }
-+  for (const entry of entries) {
-+    const full = join(dir, entry.name);
-+    if (entry.isDirectory()) {
-+      result.push(...collectFiles(full, suffix));
-+    } else if (entry.isFile() && entry.name.endsWith(suffix)) {
-+      result.push(full);
++  const out = [];
++  for (const name of readdirSync(dir)) {
++    const full = join(dir, name);
++    const info = statSync(full);
++    if (info.isDirectory()) {
++      out.push(...collectControllerFiles(full));
++    } else if (name.endsWith('.controller.ts')) {
++      out.push(full);
 +    }
 +  }
-+  return result;
++  return out.sort();
 +}
 +
-+/**
-+ * 判断某个字符位置是否处于「正则字面量」的起始处。
-+ * 采用启发式：前一个非空白字符为 `(`、`,`、`=`、`:`、`[`、`!`、`&`、`|`、`?`、`{`、`}`、`;`
-+ * 或位于行首时，视为正则起始。
-+ * @param {string} source 源码
-+ * @param {number} index 当前 `/` 的位置
-+ * @returns {boolean} 是否为正则起始
-+ */
-+function isRegexStart(source, index) {
-+  let j = index - 1;
-+  while (j >= 0 && (source[j] === ' ' || source[j] === '\t' || source[j] === '\n' || source[j] === '\r')) {
-+    j -= 1;
++// 从装饰器参数文本中取出第一个字符串字面量作为路径；无参数或非字符串字面量视为空串。
++// 支持多参数（如 @Controller('prefix', { version: '1' })），只取第一个字符串字面量。
++function extractPathArg(rawArgs) {
++  const trimmed = rawArgs.trim();
++  if (trimmed === '') {
++    return '';
 +  }
-+  if (j < 0) return true;
-+  const prev = source[j];
-+  return '([,=:[!&|?{};'.includes(prev);
++  const match = /(['"`])((?:\\.|(?!\1).)*)\1/s.exec(trimmed);
++  if (match === null) {
++    return '';
++  }
++  return match[2];
 +}
 +
-+/**
-+ * 去掉源码中的注释、字符串字面量与正则字面量内容，避免装饰器正则误匹配到
-+ * 注释、字符串或正则里的形如 `Get(` 的文本。被清洗内容替换为等长空白，
-+ * 保留换行与字符位置。模板字符串的 `${...}` 插值内部按代码递归清洗。
-+ * @param {string} source 原始源码
-+ * @returns {string} 清洗后的源码
-+ */
-+function stripCommentsAndStrings(source) {
-+  let out = '';
-+  let i = 0;
-+  const n = source.length;
-+  while (i < n) {
-+    const ch = source[i];
-+    const next = source[i + 1];
-+    // 行注释
-+    if (ch === '/' && next === '/') {
-+      while (i < n && source[i] !== '\n') {
-+        out += ' ';
-+        i += 1;
-+      }
-+      continue;
-+    }
-+    // 块注释
-+    if (ch === '/' && next === '*') {
-+      out += '  ';
-+      i += 2;
-+      while (i < n && !(source[i] === '*' && source[i + 1] === '/')) {
-+        out += source[i] === '\n' ? '\n' : ' ';
-+        i += 1;
-+      }
-+      if (i < n) {
-+        out += '  ';
-+        i += 2;
-+      }
-+      continue;
-+    }
-+    // 正则字面量
-+    if (ch === '/' && isRegexStart(source, i)) {
-+      out += ' ';
-+      i += 1;
-+      let inClass = false;
-+      while (i < n) {
-+        const c = source[i];
-+        if (c === '\\') {
-+          out += '  ';
-+          i += 2;
-+          continue;
-+        }
-+        if (c === '[') {
-+          inClass = true;
-+        } else if (c === ']') {
-+          inClass = false;
-+        } else if (c === '/' && !inClass) {
-+          out += ' ';
-+          i += 1;
-+          break;
-+        } else if (c === '\n') {
-+          // 未闭合，视为普通除号，回退处理
-+          break;
-+        }
-+        out += ' ';
-+        i += 1;
-+      }
-+      continue;
-+    }
-+    // 字符串字面量（单引号、双引号）
-+    if (ch === "'" || ch === '"') {
-+      const quote = ch;
-+      out += quote;
-+      i += 1;
-+      while (i < n) {
-+        const c = source[i];
-+        if (c === '\\') {
-+          out += '  ';
-+          i += 2;
-+          continue;
-+        }
-+        if (c === quote) {
-+          out += quote;
-+          i += 1;
-+          break;
-+        }
-+        out += c === '\n' ? '\n' : ' ';
-+        i += 1;
-+      }
-+      continue;
-+    }
-+    // 模板字符串
-+    if (ch === '`') {
-+      out += '`';
-+      i += 1;
-+      while (i < n) {
-+        const c = source[i];
-+        if (c === '\\') {
-+          out += '  ';
-+          i += 2;
-+          continue;
-+        }
-+        if (c === '`') {
-+          out += '`';
-+          i += 1;
-+          break;
-+        }
-+        if (c === '$' && source[i + 1] === '{') {
-+          // 插值：保留 ${ 与 }，内部按代码递归清洗
-+          out += '${';
-+          i += 2;
-+          let depth = 1;
-+          let inner = '';
-+          while (i < n && depth > 0) {
-+            const ic = source[i];
-+            if (ic === '{') {
-+              depth += 1;
-+            } else if (ic === '}') {
-+              depth -= 1;
-+              if (depth === 0) break;
-+            }
-+            inner += ic;
-+            i += 1;
-+          }
-+          out += stripCommentsAndStrings(inner);
-+          if (i < n && source[i] === '}') {
-+            out += '}';
-+            i += 1;
-+          }
-+          continue;
-+        }
-+        out += c === '\n' ? '\n' : ' ';
-+        i += 1;
-+      }
-+      continue;
-+    }
-+    out += ch;
-+    i += 1;
-+  }
-+  return out;
-+}
-+
-+/**
-+ * 从指定位置开始，按括号配对扫描，返回括号内的原始文本与结束位置。
-+ * 起始位置应指向 `(`。若未找到匹配的 `)`，返回 null。
-+ * @param {string} source 源码
-+ * @param {number} openIndex `(` 的位置
-+ * @returns {{ inner: string, end: number } | null} 括号内文本与 `)` 之后的位置
-+ */
-+function readBalancedParens(source, openIndex) {
-+  if (source[openIndex] !== '(') return null;
++// 从 openIndex 处的 '(' 开始，找到与之配对的右括号，返回括号内的原始参数文本。
++// 处理嵌套括号与字符串字面量中的括号，避免误判。
++function readBalancedArgs(text, openIndex) {
 +  let depth = 0;
-+  let i = openIndex;
-+  const n = source.length;
-+  while (i < n) {
-+    const c = source[i];
-+    if (c === '(') {
++  let quote = null;
++  for (let i = openIndex; i < text.length; i += 1) {
++    const ch = text[i];
++    if (quote !== null) {
++      if (ch === '\\') {
++        i += 1;
++      } else if (ch === quote) {
++        quote = null;
++      }
++      continue;
++    }
++    if (ch === '"' || ch === "'" || ch === '`') {
++      quote = ch;
++    } else if (ch === '(') {
 +      depth += 1;
-+    } else if (c === ')') {
++    } else if (ch === ')') {
 +      depth -= 1;
 +      if (depth === 0) {
-+        return { inner: source.slice(openIndex + 1, i), end: i + 1 };
++        return text.slice(openIndex + 1, i);
 +      }
 +    }
-+    i += 1;
 +  }
 +  return null;
 +}
 +
-+/**
-+ * 从装饰器参数中提取字符串字面量；无参数或非字面量返回 null。
-+ * 参数可能跨行，故先压缩空白再匹配。
-+ * @param {string | undefined} raw 括号内原始文本
-+ * @returns {string | null} 提取到的路径片段；非字面量返回 null
-+ */
-+function extractLiteral(raw) {
-+  if (raw === undefined) return null;
-+  const trimmed = raw.trim();
-+  if (trimmed === '') return '';
-+  const match = /^(['"`])((?:\\.|(?!\1).)*)\1$/.exec(trimmed);
-+  if (!match) return null;
-+  return match[2];
++// 在文本中查找某个装饰器名（如 "Controller"）后紧跟的括号参数，返回 { args, endIndex }。
++// 找不到返回 null。endIndex 为右括号之后的位置。
++function findDecoratorArgs(text, decoratorName, fromIndex) {
++  const re = new RegExp(`@${decoratorName}\\b`, 'g');
++  re.lastIndex = fromIndex;
++  const match = re.exec(text);
++  if (match === null) {
++    return null;
++  }
++  // 跳过装饰器名与 '(' 之间的空白。
++  let i = match.index + match[0].length;
++  while (i < text.length && /\s/.test(text[i])) {
++    i += 1;
++  }
++  if (text[i] !== '(') {
++    // 无参数装饰器（如 @Get 后直接换行），视为空参数。
++    return { args: '', endIndex: i };
++  }
++  const args = readBalancedArgs(text, i);
++  if (args === null) {
++    return null;
++  }
++  return { args, endIndex: i + args.length + 2 };
 +}
 +
-+/**
-+ * 拼接前缀与子路径，规范化为以 / 开头、无尾斜杠的形式。
-+ * 空前缀与空子路径均返回 '/'；仅一方为空时返回另一方。
-+ * @param {string} prefix 控制器前缀
-+ * @param {string} sub 方法子路径
-+ * @returns {string} 规范化路径
-+ */
-+function normalizePath(prefix, sub) {
-+  const parts = [prefix, sub]
-+    .map((p) => p.replace(/^\/+|\/+$/g, ''))
-+    .filter((p) => p.length > 0);
-+  if (parts.length === 0) return '/';
-+  return '/' + parts.join('/');
-+}
-+
-+/**
-+ * 把 Nest 的 `:id` 参数形式转换为 OpenAPI 的 `{id}` 形式。
-+ * @param {string} path 路径
-+ * @returns {string} 转换后的路径
-+ */
++// 把 Nest 的 :id 段转成 OpenAPI 的 {id}。
 +function toOpenApiPath(path) {
 +  return path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
 +}
 +
-+/**
-+ * 解析单个 controller 文件，返回其暴露的路由列表。
-+ * 若文件无 @Controller 装饰器，或 @Controller 参数非字符串字面量（如对象形式），
-+ * 则跳过该文件并打印警告，避免误报。
-+ * @param {string} filePath 文件绝对路径
-+ * @returns {{ method: string, path: string, file: string }[]}
-+ */
-+function parseController(filePath) {
-+  const rawSource = readFileSync(filePath, 'utf8');
-+  const source = stripCommentsAndStrings(rawSource);
-+  const relFile = relative(repoRoot, filePath);
-+
-+  // 找到 @Controller 装饰器及其括号配对内容。
-+  const controllerMatch = /@Controller\b/.exec(source);
-+  if (!controllerMatch) return [];
-+  const afterName = controllerMatch.index + controllerMatch[0].length;
-+  let k = afterName;
-+  while (k < source.length && /\s/.test(source[k])) k += 1;
-+  if (source[k] !== '(') {
-+    // 无括号的 @Controller（极少见），视为空前缀
-+    console.warn(`[警告] ${relFile} 的 @Controller 无参数，按空前缀处理`);
++// 规范化路径：合并多余斜杠，去掉末尾斜杠（根路径保留 "/"）。
++function normalizePath(path) {
++  const collapsed = path.replace(/\/{2,}/g, '/');
++  if (collapsed.length > 1 && collapsed.endsWith('/')) {
++    return collapsed.slice(0, -1);
 +  }
-+  let prefix = '';
-+  if (source[k] === '(') {
-+    const balanced = readBalancedParens(source, k);
-+    if (balanced === null) {
-+      console.warn(`[警告] ${relFile} 的 @Controller 括号未闭合，跳过该文件`);
-+      return [];
-+    }
-+    const literal = extractLiteral(balanced.inner);
-+    if (literal === null) {
-+      console.warn(
-+        `[警告] ${relFile} 的 @Controller 参数不是字符串字面量（可能是对象形式），跳过该文件`,
-+      );
-+      return [];
-+    }
-+    prefix = literal;
-+  }
++  return collapsed;
++}
 +
-+  /** @type {{ method: string, path: string, file: string }[]} */
++// 拼接控制器前缀与子路径。
++function joinPath(prefix, sub) {
++  const parts = [];
++  if (prefix !== '') {
++    parts.push(prefix.replace(/^\/+|\/+$/g, ''));
++  }
++  if (sub !== '') {
++    parts.push(sub.replace(/^\/+|\/+$/g, ''));
++  }
++  const joined = parts.filter((p) => p !== '').join('/');
++  return normalizePath(`/${joined}`);
++}
++
++// 解析单个控制器文件，返回 [{ method, path, file }]。
++function parseControllerFile(file) {
++  const text = readFileSync(file, 'utf8');
 +  const routes = [];
-+  const methodPattern = new RegExp(`@(${HTTP_METHODS.join('|')})\\b`, 'g');
-+  let m;
-+  while ((m = methodPattern.exec(source)) !== null) {
-+    const method = m[1].toUpperCase();
-+    let p = m.index + m[0].length;
-+    while (p < source.length && /\s/.test(source[p])) p += 1;
-+    let sub = '';
-+    if (source[p] === '(') {
-+      const balanced = readBalancedParens(source, p);
-+      if (balanced === null) {
-+        console.warn(`[警告] ${relFile} 的 @${m[1]} 括号未闭合，跳过该路由`);
-+        continue;
-+      }
-+      const literal = extractLiteral(balanced.inner);
-+      if (literal === null) {
-+        console.warn(
-+          `[警告] ${relFile} 的 @${m[1]} 参数不是字符串字面量，按空子路径处理`,
-+        );
-+        sub = '';
-+      } else {
-+        sub = literal;
++
++  // 逐个定位 @Controller 装饰器，其作用域到下一个 @Controller 之前。
++  let searchFrom = 0;
++  for (;;) {
++    const controller = findDecoratorArgs(text, 'Controller', searchFrom);
++    if (controller === null) {
++      break;
++    }
++    const prefix = extractPathArg(controller.args);
++    const scopeStart = controller.endIndex;
++    const nextController = findDecoratorArgs(text, 'Controller', scopeStart);
++    const scopeEnd = nextController === null ? text.length : nextController.endIndex - (nextController.args.length + 2);
++    const scope = text.slice(scopeStart, scopeEnd);
++
++    for (const method of HTTP_METHODS) {
++      let methodFrom = 0;
++      for (;;) {
++        const found = findDecoratorArgs(scope, method, methodFrom);
++        if (found === null) {
++          break;
++        }
++        const sub = extractPathArg(found.args);
++        routes.push({
++          method: method.toUpperCase(),
++          path: toOpenApiPath(joinPath(prefix, sub)),
++          file: relative(ROOT, file),
++        });
++        methodFrom = found.endIndex;
 +      }
 +    }
-+    const path = normalizePath(prefix, sub);
-+    routes.push({ method, path, file: relFile });
++
++    searchFrom = controller.endIndex;
 +  }
++
 +  return routes;
 +}
 +
-+/**
-+ * 读取 openapi.yaml 的 paths，展开为 (METHOD, path) 列表。
-+ * @returns {{ method: string, path: string }[]}
-+ */
-+function parseOpenApiPaths() {
-+  const raw = readFileSync(openapiPath, 'utf8');
-+  const doc = parseYaml(raw);
-+  /** @type {{ method: string, path: string }[]} */
-+  const result = [];
-+  if (!doc || typeof doc !== 'object' || !doc.paths || typeof doc.paths !== 'object') {
-+    return result;
-+  }
-+  const methodSet = new Set(HTTP_METHODS.map((x) => x.toUpperCase()));
-+  for (const [path, item] of Object.entries(doc.paths)) {
-+    if (!item || typeof item !== 'object') continue;
-+    for (const key of Object.keys(item)) {
-+      const upper = key.toUpperCase();
-+      if (methodSet.has(upper)) {
-+        result.push({ method: upper, path });
-+      }
-+    }
-+  }
-+  return result;
-+}
-+
-+/**
-+ * 生成用于比较的键。
-+ * @param {string} method HTTP 方法
-+ * @param {string} path 路径
-+ * @returns {string} 键
-+ */
-+function keyOf(method, path) {
-+  return `${method} ${path}`;
++function fail(message) {
++  process.stderr.write(`check-openapi-routes: ${message}\n`);
++  process.exit(1);
 +}
 +
 +function main() {
-+  const controllerFiles = collectFiles(apiSrcDir, '.controller.ts');
-+  /** @type {Map<string, string[]>} */
-+  const nestRoutes = new Map();
++  if (!existsSync(OPENAPI_FILE)) {
++    fail(`缺少契约文件：${relative(ROOT, OPENAPI_FILE)}`);
++  }
++
++  const controllerFiles = collectControllerFiles(CONTROLLERS_DIR);
++  const routeMap = new Map();
 +  for (const file of controllerFiles) {
-+    for (const route of parseController(file)) {
-+      const openApiPath = toOpenApiPath(route.path);
-+      const key = keyOf(route.method, openApiPath);
-+      const files = nestRoutes.get(key);
-+      if (files) {
-+        files.push(route.file);
-+      } else {
-+        nestRoutes.set(key, [route.file]);
++    for (const route of parseControllerFile(file)) {
++      const key = `${route.method} ${route.path}`;
++      if (!routeMap.has(key)) {
++        routeMap.set(key, route.file);
 +      }
 +    }
 +  }
 +
-+  const openApiRoutes = parseOpenApiPaths();
-+  /** @type {Set<string>} */
-+  const contractRoutes = new Set();
-+  for (const route of openApiRoutes) {
-+    contractRoutes.add(keyOf(route.method, route.path));
++  const contractText = readFileSync(OPENAPI_FILE, 'utf8');
++  const contract = parse(contractText);
++  const paths =
++    contract !== null && typeof contract === 'object' && contract.paths !== null && typeof contract.paths === 'object'
++      ? contract.paths
++      : {};
++
++  const contractMap = new Map();
++  for (const [pathKey, pathItem] of Object.entries(paths)) {
++    if (pathItem === null || typeof pathItem !== 'object') {
++      continue;
++    }
++    for (const method of HTTP_METHODS) {
++      const lower = method.toLowerCase();
++      if (Object.prototype.hasOwnProperty.call(pathItem, lower)) {
++        contractMap.set(`${method.toUpperCase()} ${normalizePath(pathKey)}`, pathKey);
++      }
++    }
 +  }
 +
-+  /** @type {string[]} */
 +  const missingInContract = [];
-+  for (const [key, files] of nestRoutes) {
-+    if (!contractRoutes.has(key)) {
-+      missingInContract.push(`${key}  （来自 ${files.join(', ')}）`);
++  for (const [key, file] of routeMap) {
++    if (!contractMap.has(key)) {
++      missingInContract.push(`${key}（来自 ${file}）`);
 +    }
 +  }
 +
-+  /** @type {string[]} */
-+  const missingInCode = [];
-+  for (const key of contractRoutes) {
-+    if (!nestRoutes.has(key)) {
-+      missingInCode.push(key);
++  const missingInRoutes = [];
++  for (const [key, pathKey] of contractMap) {
++    if (!routeMap.has(key)) {
++      missingInRoutes.push(`${key}（契约路径 ${pathKey}）`);
 +    }
 +  }
 +
-+  if (missingInContract.length === 0 && missingInCode.length === 0) {
-+    console.log(`契约与路由一致：${nestRoutes.size} 条`);
-+    return;
++  if (missingInContract.length > 0 || missingInRoutes.length > 0) {
++    if (missingInContract.length > 0) {
++      process.stderr.write('契约缺失（代码有路由、openapi.yaml 无对应路径）：\n');
++      for (const line of missingInContract) {
++        process.stderr.write(`  - ${line}\n`);
++      }
++    }
++    if (missingInRoutes.length > 0) {
++      process.stderr.write('路由缺失（openapi.yaml 有路径、代码无对应路由）：\n');
++      for (const line of missingInRoutes) {
++        process.stderr.write(`  - ${line}\n`);
++      }
++    }
++    process.exit(1);
 +  }
 +
-+  if (missingInContract.length > 0) {
-+    console.error('以下路由在代码中存在，但契约 docs/api/openapi.yaml 缺失：');
-+    for (const line of missingInContract) {
-+      console.error(`  - ${line}`);
-+    }
-+  }
-+  if (missingInCode.length > 0) {
-+    console.error('以下契约路径在代码中找不到对应路由：');
-+    for (const line of missingInCode) {
-+      console.error(`  - ${line}`);
-+    }
-+  }
-+  process.exitCode = 1;
++  process.stdout.write(`契约与路由一致：${routeMap.size} 条\n`);
 +}
 +
 +main();
