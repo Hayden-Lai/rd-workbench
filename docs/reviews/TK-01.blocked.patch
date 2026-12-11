@@ -1,0 +1,449 @@
+diff --git a/.editorconfig b/.editorconfig
+new file mode 100644
+index 0000000..86a63dc
+--- /dev/null
++++ b/.editorconfig
+@@ -0,0 +1,9 @@
++root = true
++
++[*]
++charset = utf-8
++end_of_line = lf
++indent_style = space
++indent_size = 2
++insert_final_newline = true
++trim_trailing_whitespace = true
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..909cc29
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,9 @@
++node_modules
++dist
++coverage
++.env
++.env.*
++!.env.example
++.ai-runs
++.data
++*.tsbuildinfo
+diff --git a/.nvmrc b/.nvmrc
+new file mode 100644
+index 0000000..2bd5a0a
+--- /dev/null
++++ b/.nvmrc
+@@ -0,0 +1 @@
++22
+diff --git a/.prettierignore b/.prettierignore
+new file mode 100644
+index 0000000..ceac6a8
+--- /dev/null
++++ b/.prettierignore
+@@ -0,0 +1,3 @@
++docs
++pnpm-lock.yaml
++dist
+diff --git a/.prettierrc b/.prettierrc
+new file mode 100644
+index 0000000..0981b7c
+--- /dev/null
++++ b/.prettierrc
+@@ -0,0 +1,4 @@
++{
++  "singleQuote": true,
++  "printWidth": 120
++}
+diff --git a/apps/api/package.json b/apps/api/package.json
+new file mode 100644
+index 0000000..906bc0e
+--- /dev/null
++++ b/apps/api/package.json
+@@ -0,0 +1,32 @@
++{
++  "name": "@rdw/api",
++  "version": "0.0.0",
++  "private": true,
++  "scripts": {
++    "build": "tsc -p tsconfig.build.json",
++    "typecheck": "tsc -p tsconfig.json --noEmit",
++    "test": "vitest run --passWithNoTests",
++    "start": "node dist/main.js"
++  },
++  "dependencies": {
++    "@nestjs/common": "^11.2.12",
++    "@nestjs/core": "^11.2.12",
++    "@nestjs/platform-fastify": "^11.2.12",
++    "@rdw/shared": "workspace:*",
++    "pg": "^8.23.1",
++    "pg-boss": "^11.1.2",
++    "reflect-metadata": "^0.2.2",
++    "rxjs": "^7.8.2",
++    "zod": "^3.25.76"
++  },
++  "devDependencies": {
++    "@nestjs/testing": "^11.2.12",
++    "@swc/core": "^1.16.30",
++    "@types/pg": "^8.23.1",
++    "embedded-postgres": "18.3.0-beta.17",
++    "tsx": "^4.23.15",
++    "typescript": "~5.9.3",
++    "unplugin-swc": "^2.0.0",
++    "vitest": "^3.2.7"
++  }
++}
+diff --git a/apps/api/src/main.ts b/apps/api/src/main.ts
+new file mode 100644
+index 0000000..43f069b
+--- /dev/null
++++ b/apps/api/src/main.ts
+@@ -0,0 +1 @@
++export const API_PLACEHOLDER = true;
+diff --git a/apps/api/tsconfig.build.json b/apps/api/tsconfig.build.json
+new file mode 100644
+index 0000000..4da8a98
+--- /dev/null
++++ b/apps/api/tsconfig.build.json
+@@ -0,0 +1,12 @@
++{
++  "extends": "../../tsconfig.base.json",
++  "compilerOptions": {
++    "module": "nodenext",
++    "moduleResolution": "nodenext",
++    "experimentalDecorators": true,
++    "emitDecoratorMetadata": true,
++    "rootDir": "src",
++    "outDir": "dist"
++  },
++  "include": ["src"]
++}
+diff --git a/apps/api/tsconfig.json b/apps/api/tsconfig.json
+new file mode 100644
+index 0000000..3bbd092
+--- /dev/null
++++ b/apps/api/tsconfig.json
+@@ -0,0 +1,11 @@
++{
++  "extends": "../../tsconfig.base.json",
++  "compilerOptions": {
++    "module": "nodenext",
++    "moduleResolution": "nodenext",
++    "experimentalDecorators": true,
++    "emitDecoratorMetadata": true,
++    "noEmit": true
++  },
++  "include": ["src", "test", "scripts", "*.ts"]
++}
+diff --git a/apps/web/index.html b/apps/web/index.html
+new file mode 100644
+index 0000000..d88836e
+--- /dev/null
++++ b/apps/web/index.html
+@@ -0,0 +1,12 @@
++<!doctype html>
++<html lang="zh-CN">
++  <head>
++    <meta charset="UTF-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++    <title>研发工作台</title>
++  </head>
++  <body>
++    <div id="app"></div>
++    <script type="module" src="/src/main.ts"></script>
++  </body>
++</html>
+diff --git a/apps/web/package.json b/apps/web/package.json
+new file mode 100644
+index 0000000..62a8da4
+--- /dev/null
++++ b/apps/web/package.json
+@@ -0,0 +1,28 @@
++{
++  "name": "@rdw/web",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module",
++  "scripts": {
++    "build": "vite build",
++    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
++    "test": "vitest run --passWithNoTests",
++    "dev": "vite"
++  },
++  "dependencies": {
++    "@rdw/shared": "workspace:*",
++    "echarts": "^5.6.0",
++    "pinia": "^3.0.4",
++    "vue": "^3.5.13",
++    "vue-router": "^4.6.5"
++  },
++  "devDependencies": {
++    "@vitejs/plugin-vue": "^6.1.1",
++    "@vue/test-utils": "^2.6.0",
++    "jsdom": "^26.1.0",
++    "typescript": "~5.9.3",
++    "vite": "^7.3.8",
++    "vitest": "^3.2.7",
++    "vue-tsc": "^3.4.1"
++  }
++}
+diff --git a/apps/web/src/App.vue b/apps/web/src/App.vue
+new file mode 100644
+index 0000000..b1343b7
+--- /dev/null
++++ b/apps/web/src/App.vue
+@@ -0,0 +1,5 @@
++<script setup lang="ts"></script>
++
++<template>
++  <div class="app-root">研发工作台</div>
++</template>
+diff --git a/apps/web/src/env.d.ts b/apps/web/src/env.d.ts
+new file mode 100644
+index 0000000..a204e36
+--- /dev/null
++++ b/apps/web/src/env.d.ts
+@@ -0,0 +1,5 @@
++declare module '*.vue' {
++  import type { DefineComponent } from 'vue';
++  const component: DefineComponent<Record<string, never>, Record<string, never>, unknown>;
++  export default component;
++}
+diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
+new file mode 100644
+index 0000000..684d042
+--- /dev/null
++++ b/apps/web/src/main.ts
+@@ -0,0 +1,4 @@
++import { createApp } from 'vue';
++import App from './App.vue';
++
++createApp(App).mount('#app');
+diff --git a/apps/web/tsconfig.json b/apps/web/tsconfig.json
+new file mode 100644
+index 0000000..133283c
+--- /dev/null
++++ b/apps/web/tsconfig.json
+@@ -0,0 +1,11 @@
++{
++  "extends": "../../tsconfig.base.json",
++  "compilerOptions": {
++    "module": "ESNext",
++    "moduleResolution": "bundler",
++    "jsx": "preserve",
++    "types": ["vite/client"],
++    "noEmit": true
++  },
++  "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts"]
++}
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+new file mode 100644
+index 0000000..1ebc4fc
+--- /dev/null
++++ b/apps/web/vite.config.ts
+@@ -0,0 +1,6 @@
++import { defineConfig } from 'vite';
++import vue from '@vitejs/plugin-vue';
++
++export default defineConfig({
++  plugins: [vue()],
++});
+diff --git a/eslint.config.js b/eslint.config.js
+new file mode 100644
+index 0000000..75d721b
+--- /dev/null
++++ b/eslint.config.js
+@@ -0,0 +1,57 @@
++import js from '@eslint/js';
++import tseslint from 'typescript-eslint';
++import pluginVue from 'eslint-plugin-vue';
++import vueParser from 'vue-eslint-parser';
++import prettier from 'eslint-config-prettier';
++import globals from 'globals';
++
++export default [
++  {
++    ignores: [
++      '**/dist/**',
++      '**/node_modules/**',
++      'docs/**',
++      'tools/**',
++      'coverage/**',
++      '.ai-runs/**',
++      '**/*.gen.ts',
++    ],
++  },
++  js.configs.recommended,
++  ...tseslint.configs.recommended,
++  ...pluginVue.configs['flat/recommended'],
++  {
++    files: ['**/*.vue'],
++    languageOptions: {
++      parser: vueParser,
++      parserOptions: {
++        parser: tseslint.parser,
++        ecmaVersion: 'latest',
++        sourceType: 'module',
++      },
++    },
++  },
++  {
++    rules: {
++      '@typescript-eslint/no-explicit-any': 'error',
++      '@typescript-eslint/ban-ts-comment': 'error',
++    },
++  },
++  {
++    files: ['**/*.js', '**/*.mjs', '**/*.cjs', '**/*.ts', '**/*.mts', '**/*.cts'],
++    languageOptions: {
++      globals: {
++        ...globals.node,
++      },
++    },
++  },
++  {
++    files: ['apps/web/**/*.ts', 'apps/web/**/*.vue'],
++    languageOptions: {
++      globals: {
++        ...globals.browser,
++      },
++    },
++  },
++  prettier,
++];
+diff --git a/package.json b/package.json
+new file mode 100644
+index 0000000..16c6711
+--- /dev/null
++++ b/package.json
+@@ -0,0 +1,31 @@
++{
++  "name": "rd-workbench",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module",
++  "packageManager": "pnpm@10.34.6",
++  "engines": {
++    "node": ">=22.12"
++  },
++  "scripts": {
++    "lint": "eslint .",
++    "typecheck": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run typecheck",
++    "test": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run test",
++    "build": "pnpm -r --if-present run build",
++    "format": "prettier --write ."
++  },
++  "devDependencies": {
++    "@eslint/js": "^9.39.5",
++    "@redocly/cli": "^2.0.0",
++    "@types/node": "^22.0.0",
++    "eslint": "^9.39.5",
++    "eslint-config-prettier": "^10.2.0",
++    "eslint-plugin-vue": "^10.13.0",
++    "globals": "^16.0.0",
++    "prettier": "^3.10.2",
++    "typescript": "~5.9.3",
++    "typescript-eslint": "^8.75.0",
++    "vue-eslint-parser": "^10.5.1",
++    "yaml": "^2.9.1"
++  }
++}
+diff --git a/packages/shared/package.json b/packages/shared/package.json
+new file mode 100644
+index 0000000..b3adf48
+--- /dev/null
++++ b/packages/shared/package.json
+@@ -0,0 +1,24 @@
++{
++  "name": "@rdw/shared",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module",
++  "main": "dist/index.js",
++  "types": "dist/index.d.ts",
++  "exports": {
++    ".": {
++      "types": "./dist/index.d.ts",
++      "import": "./dist/index.js",
++      "default": "./dist/index.js"
++    }
++  },
++  "scripts": {
++    "build": "tsc -p tsconfig.build.json",
++    "typecheck": "tsc -p tsconfig.json --noEmit",
++    "test": "vitest run --passWithNoTests"
++  },
++  "devDependencies": {
++    "typescript": "~5.9.3",
++    "vitest": "^3.2.7"
++  }
++}
+diff --git a/packages/shared/src/index.ts b/packages/shared/src/index.ts
+new file mode 100644
+index 0000000..e11ead3
+--- /dev/null
++++ b/packages/shared/src/index.ts
+@@ -0,0 +1 @@
++export const SHARED_VERSION = '0.0.0';
+diff --git a/packages/shared/tsconfig.build.json b/packages/shared/tsconfig.build.json
+new file mode 100644
+index 0000000..605e818
+--- /dev/null
++++ b/packages/shared/tsconfig.build.json
+@@ -0,0 +1,10 @@
++{
++  "extends": "../../tsconfig.base.json",
++  "compilerOptions": {
++    "module": "nodenext",
++    "moduleResolution": "nodenext",
++    "outDir": "dist",
++    "declaration": true
++  },
++  "include": ["src"]
++}
+diff --git a/packages/shared/tsconfig.json b/packages/shared/tsconfig.json
+new file mode 100644
+index 0000000..6963e93
+--- /dev/null
++++ b/packages/shared/tsconfig.json
+@@ -0,0 +1,9 @@
++{
++  "extends": "../../tsconfig.base.json",
++  "compilerOptions": {
++    "module": "nodenext",
++    "moduleResolution": "nodenext",
++    "noEmit": true
++  },
++  "include": ["src", "test"]
++}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+new file mode 100644
+index 0000000..d321990
+--- /dev/null
++++ b/pnpm-workspace.yaml
+@@ -0,0 +1,9 @@
++packages:
++  - "apps/*"
++  - "packages/*"
++
++onlyBuiltDependencies:
++  - esbuild
++  - "@swc/core"
++  - embedded-postgres
++  - "@embedded-postgres/linux-x64"
+diff --git a/tsconfig.base.json b/tsconfig.base.json
+new file mode 100644
+index 0000000..ae02ca1
+--- /dev/null
++++ b/tsconfig.base.json
+@@ -0,0 +1,11 @@
++{
++  "compilerOptions": {
++    "target": "ES2022",
++    "strict": true,
++    "noUncheckedIndexedAccess": true,
++    "skipLibCheck": true,
++    "forceConsistentCasingInFileNames": true,
++    "esModuleInterop": true,
++    "resolveJsonModule": true
++  }
++}
