@@ -1,21 +1,28 @@
 diff --git a/apps/web/src/components/table/DataTable.spec.ts b/apps/web/src/components/table/DataTable.spec.ts
 new file mode 100644
-index 0000000..809728e
+index 0000000..80db3e2
 --- /dev/null
 +++ b/apps/web/src/components/table/DataTable.spec.ts
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,109 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
 +import DataTable from './DataTable.vue';
 +import type { DataTableColumn } from './DataTable.vue';
 +
-+const columns: DataTableColumn[] = [
++interface TaskRow extends Record<string, unknown> {
++  id: number;
++  name: string;
++  status: string;
++  score: number;
++}
++
++const columns: DataTableColumn<TaskRow>[] = [
 +  { key: 'name', title: '名称', sortable: true },
 +  { key: 'status', title: '状态' },
-+  { key: 'score', title: '分数', align: 'right', formatter: (row) => `${String(row.score)} 分` },
++  { key: 'score', title: '积分', align: 'right', formatter: (row) => `${String(row.score)} 分` },
 +];
 +
-+const items = [
++const items: TaskRow[] = [
 +  { id: 1, name: '任务一', status: '进行中', score: 10 },
 +  { id: 2, name: '任务二', status: '已完成', score: 20 },
 +];
@@ -28,28 +35,29 @@ index 0000000..809728e
 +
 +    const headers = wrapper.findAll('th');
 +    expect(headers).toHaveLength(3);
-+    expect(headers[0]?.text()).toContain('名称');
-+    expect(headers[1]?.text()).toContain('状态');
-+    expect(headers[2]?.text()).toContain('分数');
++    expect(headers[0].text()).toContain('名称');
++    expect(headers[1].text()).toContain('状态');
++    expect(headers[2].text()).toContain('积分');
 +
 +    const rows = wrapper.findAll('tbody tr');
 +    expect(rows).toHaveLength(2);
-+    expect(rows[0]?.text()).toContain('任务一');
-+    expect(rows[0]?.text()).toContain('进行中');
-+    expect(rows[0]?.text()).toContain('10 分');
++    expect(rows[0].text()).toContain('任务一');
++    expect(rows[0].text()).toContain('进行中');
++    expect(rows[0].text()).toContain('10 分');
 +  });
 +
 +  it('点击可排序列发出 update:sort 事件，同列切换 asc/desc', async () => {
 +    const wrapper = mount(DataTable, {
-+      props: { columns, items, sort: { key: 'name', order: 'asc' } },
++      props: { columns, items, sort: null },
 +    });
 +
 +    const sortButton = wrapper.find('.data-table-sort-button');
 +    await sortButton.trigger('click');
-+    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'name', order: 'desc' }]);
++    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'name', order: 'asc' }]);
 +
++    await wrapper.setProps({ sort: { key: 'name', order: 'asc' } });
 +    await sortButton.trigger('click');
-+    expect(wrapper.emitted('update:sort')?.[1]).toEqual([{ key: 'name', order: 'asc' }]);
++    expect(wrapper.emitted('update:sort')?.[1]).toEqual([{ key: 'name', order: 'desc' }]);
 +  });
 +
 +  it('点击异列重置为 asc', async () => {
@@ -65,22 +73,30 @@ index 0000000..809728e
 +    });
 +
 +    const sortButtons = wrapper.findAll('.data-table-sort-button');
-+    await sortButtons[1]?.trigger('click');
++    await sortButtons[1].trigger('click');
 +    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'status', order: 'asc' }]);
 +  });
 +
 +  it('空态显示 emptyText', () => {
 +    const wrapper = mount(DataTable, {
-+      props: { columns, items: [], emptyText: '没有任务' },
++      props: { columns, items: [], emptyText: '还没有任务' },
 +    });
 +
-+    expect(wrapper.find('.data-table-empty-text').text()).toBe('没有任务');
++    expect(wrapper.find('.data-table-empty-text').text()).toBe('还没有任务');
 +    expect(wrapper.find('table').exists()).toBe(false);
++  });
++
++  it('默认空态文案为「暂无数据」', () => {
++    const wrapper = mount(DataTable, {
++      props: { columns, items: [] },
++    });
++
++    expect(wrapper.find('.data-table-empty-text').text()).toBe('暂无数据');
 +  });
 +
 +  it('loading 时显示加载组件', () => {
 +    const wrapper = mount(DataTable, {
-+      props: { columns, items: [], loading: true },
++      props: { columns, items, loading: true },
 +    });
 +
 +    expect(wrapper.find('.data-table-loading').exists()).toBe(true);
@@ -92,39 +108,43 @@ index 0000000..809728e
 +      props: { columns, items },
 +    });
 +
-+    const firstRow = wrapper.find('tbody tr');
-+    await firstRow.trigger('click');
++    const rows = wrapper.findAll('tbody tr');
++    await rows[0].trigger('click');
 +    expect(wrapper.emitted('row-click')?.[0]).toEqual([items[0]]);
 +  });
 +});
 diff --git a/apps/web/src/components/table/DataTable.vue b/apps/web/src/components/table/DataTable.vue
 new file mode 100644
-index 0000000..87f1b50
+index 0000000..3b04c5c
 --- /dev/null
 +++ b/apps/web/src/components/table/DataTable.vue
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,282 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
 +import BaseLoading from '../base/BaseLoading.vue';
 +
-+export type DataTableColumn = {
++defineOptions({ name: 'DataTable' });
++
++export type SortOrder = 'asc' | 'desc';
++
++export interface DataTableSort {
++  key: string;
++  order: SortOrder;
++}
++
++export interface DataTableColumn<T extends Record<string, unknown> = Record<string, unknown>> {
 +  key: string;
 +  title: string;
 +  sortable?: boolean;
 +  width?: string;
 +  align?: 'left' | 'center' | 'right';
-+  formatter?: (row: any) => string;
-+};
-+
-+export type DataTableSort = {
-+  key: string;
-+  order: 'asc' | 'desc';
-+};
++  formatter?: (row: T) => string;
++}
 +
 +const props = withDefaults(
 +  defineProps<{
 +    columns: DataTableColumn[];
-+    items: any[];
++    items: Record<string, unknown>[];
 +    loading?: boolean;
 +    emptyText?: string;
 +    sort?: DataTableSort | null;
@@ -140,12 +160,12 @@ index 0000000..87f1b50
 +
 +const emit = defineEmits<{
 +  'update:sort': [value: DataTableSort];
-+  'row-click': [row: any];
++  'row-click': [row: Record<string, unknown>];
 +}>();
 +
 +const isEmpty = computed(() => !props.loading && props.items.length === 0);
 +
-+function getRowKey(row: any, index: number): string | number {
++function getRowKey(row: Record<string, unknown>, index: number): string | number {
 +  const value = row[props.rowKey];
 +  if (typeof value === 'string' || typeof value === 'number') {
 +    return value;
@@ -153,7 +173,7 @@ index 0000000..87f1b50
 +  return index;
 +}
 +
-+function getCellText(row: any, column: DataTableColumn): string {
++function getCellText(row: Record<string, unknown>, column: DataTableColumn): string {
 +  const value = row[column.key];
 +  if (column.formatter) {
 +    return column.formatter(row);
@@ -164,17 +184,11 @@ index 0000000..87f1b50
 +  return String(value);
 +}
 +
-+function getSortIcon(column: DataTableColumn): string {
-+  if (!props.sort || props.sort.key !== column.key) {
-+    return '↕';
-+  }
-+  return props.sort.order === 'asc' ? '↑' : '↓';
-+}
-+
 +function handleSortClick(column: DataTableColumn) {
 +  if (!column.sortable) {
 +    return;
 +  }
++
 +  let nextSort: DataTableSort;
 +  if (props.sort && props.sort.key === column.key) {
 +    nextSort = {
@@ -187,10 +201,11 @@ index 0000000..87f1b50
 +      order: 'asc',
 +    };
 +  }
++
 +  emit('update:sort', nextSort);
 +}
 +
-+function handleRowClick(row: any) {
++function handleRowClick(row: Record<string, unknown>) {
 +  emit('row-click', row);
 +}
 +</script>
@@ -210,10 +225,10 @@ index 0000000..87f1b50
 +            v-for="column in columns"
 +            :key="column.key"
 +            class="data-table-th"
-+            :class="{
-+              'data-table-th--sortable': column.sortable,
-+              [`data-table-th--${column.align ?? 'left'}`]: true,
-+            }"
++            :class="[
++              `data-table-th--${column.align ?? 'left'}`,
++              { 'data-table-th--sortable': column.sortable },
++            ]"
 +            :style="column.width ? { width: column.width } : undefined"
 +            :aria-sort="
 +              column.sortable && sort && sort.key === column.key
@@ -230,7 +245,16 @@ index 0000000..87f1b50
 +              @click="handleSortClick(column)"
 +            >
 +              <span>{{ column.title }}</span>
-+              <span class="data-table-sort-icon" aria-hidden="true">{{ getSortIcon(column) }}</span>
++              <span class="data-table-sort-indicator" aria-hidden="true">
++                <span
++                  v-if="sort && sort.key === column.key"
++                  class="data-table-sort-arrow"
++                  :class="`data-table-sort-arrow--${sort.order}`"
++                >
++                  {{ sort.order === 'asc' ? '↑' : '↓' }}
++                </span>
++                <span v-else class="data-table-sort-arrow data-table-sort-arrow--idle">↕</span>
++              </span>
 +            </button>
 +            <span v-else>{{ column.title }}</span>
 +          </th>
@@ -240,14 +264,14 @@ index 0000000..87f1b50
 +        <tr
 +          v-for="(row, index) in items"
 +          :key="getRowKey(row, index)"
-+          class="data-table-row"
++          class="data-table-tr"
 +          @click="handleRowClick(row)"
 +        >
 +          <td
 +            v-for="column in columns"
 +            :key="column.key"
 +            class="data-table-td"
-+            :class="[`data-table-td--${column.align ?? 'left'}`]"
++            :class="`data-table-td--${column.align ?? 'left'}`"
 +          >
 +            {{ getCellText(row, column) }}
 +          </td>
@@ -308,12 +332,19 @@ index 0000000..87f1b50
 +  text-align: right;
 +}
 +
++.data-table-th--sortable {
++  padding: 0;
++}
++
 +.data-table-sort-button {
 +  display: inline-flex;
 +  align-items: center;
 +  gap: 4px;
++  width: 100%;
++  padding: 10px 12px;
 +  color: inherit;
 +  font-weight: inherit;
++  text-align: inherit;
 +  transition: color var(--motion) var(--ease);
 +}
 +
@@ -321,27 +352,34 @@ index 0000000..87f1b50
 +  color: var(--accent);
 +}
 +
-+.data-table-sort-icon {
++.data-table-sort-indicator {
 +  display: inline-flex;
 +  align-items: center;
 +  justify-content: center;
 +  width: 14px;
++  height: 14px;
++  flex: none;
++}
++
++.data-table-sort-arrow {
 +  font-size: 11px;
++  line-height: 1;
++}
++
++.data-table-sort-arrow--asc,
++.data-table-sort-arrow--desc {
++  color: var(--accent);
++  font-weight: 700;
++}
++
++.data-table-sort-arrow--idle {
 +  color: var(--muted);
-+}
-+
-+.data-table-row {
-+  border-bottom: 1px solid var(--border-soft);
-+  transition: background var(--motion) var(--ease);
-+  cursor: pointer;
-+}
-+
-+.data-table-row:hover {
-+  background: var(--surface-2);
++  opacity: 0.55;
 +}
 +
 +.data-table-td {
 +  padding: 10px 12px;
++  border-bottom: 1px solid var(--border-soft);
 +  color: var(--fg);
 +  text-align: left;
 +}
@@ -353,115 +391,154 @@ index 0000000..87f1b50
 +.data-table-td--right {
 +  text-align: right;
 +}
++
++.data-table-tr {
++  cursor: pointer;
++  transition: background var(--motion) var(--ease);
++}
++
++.data-table-tr:hover {
++  background: var(--surface-2);
++}
 +</style>
 diff --git a/apps/web/src/components/table/Pagination.spec.ts b/apps/web/src/components/table/Pagination.spec.ts
 new file mode 100644
-index 0000000..4342eb1
+index 0000000..0b5a11c
 --- /dev/null
 +++ b/apps/web/src/components/table/Pagination.spec.ts
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,122 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
-+import BasePagination from './Pagination.vue';
++import Pagination from './Pagination.vue';
 +
 +describe('data table', () => {
-+  it('显示总条数与页码', () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 1, pageSize: 10, total: 45 },
++  it('显示总条数', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 1, pageSize: 20, total: 135 },
 +    });
 +
-+    expect(wrapper.find('.pagination-total').text()).toBe('共 45 条');
-+    const pageButtons = wrapper.findAll('.pagination-button');
-+    // 上一页 + 5 个页码 + 下一页
-+    expect(pageButtons).toHaveLength(7);
-+    expect(pageButtons[1]?.text()).toBe('1');
-+    expect(pageButtons[5]?.text()).toBe('5');
++    expect(wrapper.find('.pagination-total').text()).toBe('共 135 条');
 +  });
 +
-+  it('点击页码发出 update:page 事件', async () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 1, pageSize: 10, total: 45 },
-+    });
-+
-+    const pageButtons = wrapper.findAll('.pagination-button');
-+    await pageButtons[3]?.trigger('click');
-+    expect(wrapper.emitted('update:page')?.[0]).toEqual([3]);
-+  });
-+
-+  it('点击上一页/下一页发出事件', async () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 3, pageSize: 10, total: 45 },
-+    });
-+
-+    const pageButtons = wrapper.findAll('.pagination-button');
-+    await pageButtons[0]?.trigger('click');
-+    expect(wrapper.emitted('update:page')?.[0]).toEqual([2]);
-+
-+    await pageButtons[pageButtons.length - 1]?.trigger('click');
-+    expect(wrapper.emitted('update:page')?.[1]).toEqual([4]);
-+  });
-+
-+  it('page=1 时上一页禁用', () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 1, pageSize: 10, total: 45 },
-+    });
-+
-+    const pageButtons = wrapper.findAll('.pagination-button');
-+    expect(pageButtons[0]?.attributes('disabled')).toBeDefined();
-+  });
-+
-+  it('最后一页时下一页禁用', () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 5, pageSize: 10, total: 45 },
-+    });
-+
-+    const pageButtons = wrapper.findAll('.pagination-button');
-+    expect(pageButtons[pageButtons.length - 1]?.attributes('disabled')).toBeDefined();
-+  });
-+
-+  it('total=0 时显示共 0 条且无页码', () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 1, pageSize: 10, total: 0 },
++  it('total 为 0 时显示「共 0 条」', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 1, pageSize: 20, total: 0 },
 +    });
 +
 +    expect(wrapper.find('.pagination-total').text()).toBe('共 0 条');
-+    const pageButtons = wrapper.findAll('.pagination-button');
-+    // 只有上一页和下一页，且都禁用
-+    expect(pageButtons).toHaveLength(2);
-+    expect(pageButtons[0]?.attributes('disabled')).toBeDefined();
-+    expect(pageButtons[1]?.attributes('disabled')).toBeDefined();
++    expect(wrapper.findAll('.pagination-button')).toHaveLength(2);
 +  });
 +
-+  it('页码超过 5 个时显示省略号', () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 5, pageSize: 10, total: 100 },
++  it('点击页码发出 update:page 事件', async () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 1, pageSize: 20, total: 135 },
 +    });
 +
-+    expect(wrapper.findAll('.pagination-ellipsis').length).toBeGreaterThan(0);
++    const pageButtons = wrapper.findAll('.pagination-button');
++    const pageTwoButton = pageButtons.find((button) => button.text() === '2');
++    expect(pageTwoButton).toBeDefined();
++    await pageTwoButton!.trigger('click');
++    expect(wrapper.emitted('update:page')?.[0]).toEqual([2]);
++  });
++
++  it('点击上一页/下一页发出事件', async () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 2, pageSize: 20, total: 135 },
++    });
++
++    const buttons = wrapper.findAll('.pagination-button');
++    const previousButton = buttons[0];
++    const nextButton = buttons[buttons.length - 1];
++
++    await previousButton.trigger('click');
++    expect(wrapper.emitted('update:page')?.[0]).toEqual([1]);
++
++    await nextButton.trigger('click');
++    expect(wrapper.emitted('update:page')?.[1]).toEqual([3]);
++  });
++
++  it('page=1 时上一页禁用', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 1, pageSize: 20, total: 135 },
++    });
++
++    const previousButton = wrapper.findAll('.pagination-button')[0];
++    expect(previousButton.attributes('disabled')).toBeDefined();
++  });
++
++  it('最后一页时下一页禁用', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 7, pageSize: 20, total: 135 },
++    });
++
++    const buttons = wrapper.findAll('.pagination-button');
++    const nextButton = buttons[buttons.length - 1];
++    expect(nextButton.attributes('disabled')).toBeDefined();
++  });
++
++  it('最多显示 5 个页码，首尾省略号', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 5, pageSize: 20, total: 200 },
++    });
++
++    const pageButtons = wrapper
++      .findAll('.pagination-button')
++      .filter((button) => /^\d+$/.test(button.text()));
++    expect(pageButtons).toHaveLength(5);
++    expect(wrapper.findAll('.pagination-ellipsis')).toHaveLength(2);
++  });
++
++  it('总页数不超过 5 时显示全部页码且无省略号', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 2, pageSize: 20, total: 80 },
++    });
++
++    const pageButtons = wrapper
++      .findAll('.pagination-button')
++      .filter((button) => /^\d+$/.test(button.text()));
++    expect(pageButtons).toHaveLength(4);
++    expect(wrapper.findAll('.pagination-ellipsis')).toHaveLength(0);
++  });
++
++  it('当前页高亮', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 3, pageSize: 20, total: 135 },
++    });
++
++    const activeButton = wrapper.find('.pagination-button--active');
++    expect(activeButton.exists()).toBe(true);
++    expect(activeButton.text()).toBe('3');
 +  });
 +
 +  it('切换每页条数发出 update:pageSize 事件', async () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 1, pageSize: 10, total: 45 },
++    const wrapper = mount(Pagination, {
++      props: { page: 1, pageSize: 20, total: 135 },
 +    });
 +
 +    const select = wrapper.find('.pagination-select');
-+    await select.setValue('20');
-+    expect(wrapper.emitted('update:pageSize')?.[0]).toEqual([20]);
++    await select.setValue('50');
++    expect(wrapper.emitted('update:pageSize')?.[0]).toEqual([50]);
++  });
++
++  it('使用默认 pageSizeOptions', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 1, pageSize: 20, total: 135 },
++    });
++
++    const options = wrapper.findAll('option');
++    expect(options.map((option) => option.attributes('value'))).toEqual(['10', '20', '50', '100']);
 +  });
 +});
 diff --git a/apps/web/src/components/table/Pagination.vue b/apps/web/src/components/table/Pagination.vue
 new file mode 100644
-index 0000000..287d959
+index 0000000..8d974aa
 --- /dev/null
 +++ b/apps/web/src/components/table/Pagination.vue
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,237 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
 +
-+defineOptions({
-+  name: 'BasePagination',
-+});
++defineOptions({ name: 'BasePagination' });
 +
 +const props = withDefaults(
 +  defineProps<{
@@ -488,43 +565,44 @@ index 0000000..287d959
 +});
 +
 +const isFirstPage = computed(() => props.page <= 1);
-+const isLastPage = computed(() => totalPages.value === 0 || props.page >= totalPages.value);
++const isLastPage = computed(() => props.page >= totalPages.value);
 +
-+const pageNumbers = computed(() => {
++const visiblePages = computed<number[]>(() => {
 +  const pages = totalPages.value;
 +  if (pages <= 5) {
 +    return Array.from({ length: pages }, (_, index) => index + 1);
 +  }
 +
-+  const result: (number | '...')[] = [];
-+  const current = Math.min(Math.max(props.page, 1), pages);
++  const result: number[] = [];
++  const start = Math.max(1, Math.min(props.page - 2, pages - 4));
++  const end = Math.min(pages, start + 4);
 +
-+  if (current <= 3) {
-+    result.push(1, 2, 3, 4, '...', pages);
-+  } else if (current >= pages - 2) {
-+    result.push(1, '...', pages - 3, pages - 2, pages - 1, pages);
-+  } else {
-+    result.push(1, '...', current - 1, current, current + 1, '...', pages);
++  for (let current = start; current <= end; current += 1) {
++    result.push(current);
 +  }
-+
 +  return result;
 +});
 +
-+function goToPage(page: number) {
-+  if (page < 1 || page > totalPages.value || page === props.page) {
++const showLeadingEllipsis = computed(() => visiblePages.value[0] > 1);
++const showTrailingEllipsis = computed(
++  () => visiblePages.value[visiblePages.value.length - 1] < totalPages.value,
++);
++
++function goToPage(target: number) {
++  if (target < 1 || target > totalPages.value || target === props.page) {
 +    return;
 +  }
-+  emit('update:page', page);
++  emit('update:page', target);
 +}
 +
-+function goToPreviousPage() {
++function goToPrevious() {
 +  if (isFirstPage.value) {
 +    return;
 +  }
 +  emit('update:page', props.page - 1);
 +}
 +
-+function goToNextPage() {
++function goToNext() {
 +  if (isLastPage.value) {
 +    return;
 +  }
@@ -534,7 +612,7 @@ index 0000000..287d959
 +function handlePageSizeChange(event: Event) {
 +  const target = event.target as HTMLSelectElement;
 +  const value = Number(target.value);
-+  if (!Number.isInteger(value) || value <= 0) {
++  if (!Number.isFinite(value) || value <= 0) {
 +    return;
 +  }
 +  emit('update:pageSize', value);
@@ -544,44 +622,51 @@ index 0000000..287d959
 +<template>
 +  <div class="pagination">
 +    <span class="pagination-total">共 {{ total }} 条</span>
++
 +    <div class="pagination-controls">
 +      <button
 +        type="button"
 +        class="pagination-button"
 +        :disabled="isFirstPage"
 +        aria-label="上一页"
-+        @click="goToPreviousPage"
++        @click="goToPrevious"
 +      >
 +        ‹
 +      </button>
-+      <template v-for="item in pageNumbers" :key="item">
-+        <span v-if="item === '...'" class="pagination-ellipsis">…</span>
++
++      <template v-if="totalPages > 0">
++        <span v-if="showLeadingEllipsis" class="pagination-ellipsis" aria-hidden="true">…</span>
 +        <button
-+          v-else
++          v-for="pageNumber in visiblePages"
++          :key="pageNumber"
 +          type="button"
 +          class="pagination-button"
-+          :class="{ 'pagination-button--active': item === page }"
-+          :aria-current="item === page ? 'page' : undefined"
-+          @click="goToPage(item)"
++          :class="{ 'pagination-button--active': pageNumber === page }"
++          :aria-current="pageNumber === page ? 'page' : undefined"
++          @click="goToPage(pageNumber)"
 +        >
-+          {{ item }}
++          {{ pageNumber }}
 +        </button>
++        <span v-if="showTrailingEllipsis" class="pagination-ellipsis" aria-hidden="true">…</span>
 +      </template>
++
 +      <button
 +        type="button"
 +        class="pagination-button"
 +        :disabled="isLastPage"
 +        aria-label="下一页"
-+        @click="goToNextPage"
++        @click="goToNext"
 +      >
 +        ›
 +      </button>
 +    </div>
++
 +    <label class="pagination-size">
-+      <span>每页</span>
++      <span class="pagination-size-label">每页</span>
 +      <select
 +        class="pagination-select"
 +        :value="pageSize"
++        aria-label="每页条数"
 +        @change="handlePageSizeChange"
 +      >
 +        <option v-for="option in pageSizeOptions" :key="option" :value="option">
@@ -598,7 +683,7 @@ index 0000000..287d959
 +  align-items: center;
 +  justify-content: space-between;
 +  gap: 12px;
-+  padding: 10px 0;
++  padding: 10px 12px;
 +  font-size: 12px;
 +  color: var(--muted);
 +}
@@ -642,6 +727,7 @@ index 0000000..287d959
 +  background: var(--accent);
 +  border-color: var(--accent);
 +  color: var(--accent-on);
++  font-weight: 600;
 +}
 +
 +.pagination-button--active:hover:not(:disabled) {
@@ -670,6 +756,10 @@ index 0000000..287d959
 +  align-items: center;
 +  gap: 6px;
 +  white-space: nowrap;
++}
++
++.pagination-size-label {
++  font-size: 12px;
 +}
 +
 +.pagination-select {

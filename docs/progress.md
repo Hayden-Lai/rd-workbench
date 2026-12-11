@@ -10,11 +10,11 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-30a | blocked | DeepSeek 自审 | 3 | DataTable/Pagination 功能与测试基本满足 DoD，但 typecheck 失败（DataTableColumn 泛型默认值不兼容 Record<string, unknown>），必须修复后才能合入。 | $0.0790 | DataTableColumn 中 formatter 参数类型为 (row: any) => string，与泛型 T；totalPages 计算在 total <= 0 时返回 0，但 isLastPage 在 totalPages 为  |
 | TK-21 | blocked | DeepSeek 自审 | 3 | 实现逻辑与任务卡 DoD 存在矛盾：T-10 期望 aRate=33.3 但按规则应为 44.4；attention 测试用例同时触发 warning 条件，导致测试失败。需修正测试期望或实现逻辑。 | $0.0496 | — |
 | TK-31 | blocked | DeepSeek 自审 | 3 | 路由守卫、菜单、session store 基本符合 DoD，但 typecheck/test/build 失败，且存在测试与实现不一致、路由守卫逻辑缺陷、菜单隐藏项未实现等问题。 | $0.1577 | 菜单项使用 button 而非 RouterLink，不利于 SEO 和可访问性。 |
 | TK-15 | blocked | DeepSeek 自审 | 3 | 核心 DoD 测试通过，但 typecheck 与 build 失败，且存在默认拒绝被显式 AuthGuard 分支绕过的架构缺陷，需修复后才能合入。 | $0.3736 | getEffectivePermissions 返回的 scopes 被硬编码为 [resolved.dataScope；测试中通过 spyOn DbService.query 并检查 SQL 文本包含 'FROM user_role' 来验 |
 | TK-30c | blocked | DeepSeek 自审 | 3 | 测试失败：合法输入触发两次 update:modelValue，非法输入错误地 emit 了 0 或 2，根因是 @change 与 @blur 未绑定、commit 在非法分支未阻止 emit 且 DOM 回退逻辑不完整。 | $0.0299 | 使用 useId() 生成 inputId，但 Vue 3.5 的 useId 在测试环境中可能不稳定，且未在模板中正确 |
-| TK-30a | blocked | DeepSeek 自审 | 3 | DataTable 与 Pagination 功能基本符合 DoD，但 DataTable 中多处使用 any 导致 lint 失败，且排序事件测试期望值与实现行为不一致导致测试失败，需修复后才能合入。 | $0.0578 | 空态测试期望 table 不存在，但实现中空态时 table 确实不渲染，符合预期。但 loading 态测试期望 ta |
 | TK-14b | blocked | DeepSeek 自审 | 3 | typecheck 与 build 失败，根因是 auth.controller.ts 中 `@Catch` 装饰器被错误地用于 `@Injectable` 类（ExceptionFilter 应通过 `@Catch` 装饰器注册，但当前写 | $0.2819 | `asErrorCode` 函数使用类型断言 `code as ErrorCode`，虽然当前错误码字符串与 `Erro；`AuthHttpExceptionFilter` 中 `mapErrorToStatus` 的 default 分支返 |
 | TK-14a | done | DeepSeek 自审 | 1 | TK-14a 业务层实现符合 DoD，四项检查通过，测试覆盖锁定、token 版本、密码策略与哈希，无 P0/P1 问题。 | $0.1315 | AUTH_DISABLED 错误码暂用 PERM_FORBIDDEN 承载，注释已说明待契约新增后替换。；asErrorCode 使用类型断言绕过 ErrorCode 类型检查，若契约未包含某错误码会静默通过。 |
 | TK-30b | blocked | DeepSeek 自审 | 3 | typecheck 失败（根因：Tabs.vue 中 defineProps 返回值未赋值给变量，却在 handleKeydown 中引用 props.tabs），必须修复后才能合入。 | $0.0799 | aria-label 使用 `ariaLabel // label // undefined`，当 label 为空且 ；select 的 value 使用 String(modelValue)，当 modelValue 为 number 时；键盘 ArrowLeft/ArrowRight 切换逻辑基于 enabledTabs 数组，但当前 tab 的 key  |
