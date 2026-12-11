@@ -614,7 +614,7 @@
   "key": "scope",
   "title": "数据范围 SQL 构造器与自审禁止",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-15"
   ],
@@ -647,9 +647,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.1847
+  "costUSD": 0.0568
  },
  {
   "id": "TK-17",
