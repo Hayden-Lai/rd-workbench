@@ -929,7 +929,7 @@
   "key": "eng_kpi",
   "title": "引擎：KPI 结算分与等级",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-09"
   ],
@@ -961,7 +961,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 2,
+  "review": "deepseek-self",
+  "costUSD": 0.058
  },
  {
   "id": "TK-23",

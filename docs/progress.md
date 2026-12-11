@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-22 | done | DeepSeek 自审 | 2 | TK-22 实现符合 DoD，纯函数模块无副作用，测试覆盖 T-09、等级边界与配置校验，四项检查及专项测试均通过。 | $0.0580 | validateKpiConfig 未校验 bands 是否为空、区间是否重叠或 min>max，也未校验 floor/；测试中部分注释（如 'capped = min(80,90) + 15 + 10 + 3 = 108'）与实际断言值不完 |
 | TK-13 | done | DeepSeek 自审 | 0 | TK-13 权限解析纯函数实现符合 DoD，TDD 测试覆盖了并集、个人覆盖、移除优先、范围取大、硬规则与 BOSS 不可变规则，四项检查及三个指定测试均通过。 | $0.0354 | resolveDataScope 在无角色且无 scopeOverride 时默认返回 'self'，未显式处理空角色列 |
 | TK-11 | done | DeepSeek 自审 | 0 | TK-11 实现符合 DoD：CI workflow 完整覆盖四项检查、契约检查与安全扫描；check-openapi-routes.mjs 正确实现双向缺失检测并退出码 1；package.json 仅新增 check:contract  | $0.0154 | 扫描逻辑假设控制器装饰器均为单行且 @Controller 与 @Get 等装饰器独立成行；若未来出现多行装饰器或同一行；gitleaks-action 使用 GITHUB_TOKEN 环境变量，若仓库未配置该 secret 会导致步骤失败； |
 | TK-07 | blocked | DeepSeek 自审 | 3 | 夹具主体实现合理，但 typecheck 失败（P0），且 resetDb 的 SQL 存在潜在注入风险（P1），需修复后才能合入。 | $0.1805 | — |
