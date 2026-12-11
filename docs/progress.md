@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-10 | needs_changes | DeepSeek 自审（总管编写） | 1 | 工具链核心功能基本实现，selftest 通过，但存在几个会导致后续任务失败或安全问题的缺陷，需修复后合入。 | $0.0236 | PRICES 中 deepseek-flash 的 miss 价格 0.30 可能过高（通常 miss 与 hit 价格；SECRET 正则可能误报包含 'password' 字样的正常代码（如变量名 password），建议增加上下文判断。 |
+| TK-10 | needs_changes | DeepSeek 自审（总管编写） | 2 | 工具链核心功能基本实现，selftest 通过，但存在若干 P1 缺陷：run_task 的返工轮次计数在非 manual 模式下可能超过 3 轮、审核失败时可能错误合入、范围检查对未跟踪文件处理不完整，以及 ds_client 的密钥可能 | $0.0209 | write_report() 中 progress.md 的更新逻辑使用字符串替换，如果表头格式变化或存在多个表头，可能；SECRET 正则可能误报包含 'password' 字样的正常代码（如变量名 password），导致误报。 |
 
 ## 里程碑汇报
 （M0～M3 各一段：做完什么、下一步、风险）
