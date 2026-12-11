@@ -656,7 +656,7 @@
   "key": "audit",
   "title": "审计日志：追加表、写入服务、防篡改触发器",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-12",
    "TK-15"
@@ -690,9 +690,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0479
+  "costUSD": 0.0186
  },
  {
   "id": "TK-18",
