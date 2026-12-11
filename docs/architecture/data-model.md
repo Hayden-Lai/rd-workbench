@@ -17,14 +17,31 @@
 ### 2.1 身份与权限（迁移 0002）
 
 - `app_user`：username(unique)、display_name、email、phone、password_hash、status(active/disabled)、primary_role_id、kpi_role_id、org_unit_id、wecom_userid(预留)、token_version、failed_login_count、locked_until、must_change_password、assess_adjust(jsonb，新人/请假/免考核)。
-- `role`：code(unique)、name、description、data_scope、is_default、is_immutable、is_active。
+- `role`：code(unique)、name、description、data_scope(self/group/team/related/all)、is_default、is_immutable、is_active。
 - `permission`：code(unique)、menu_key、action_key、manual_code(手册权限码别名)、group_name、sensitive。
-- `role_permission`：(role_id, permission_id)。
-- `user_role`：(user_id, role_id, is_primary)。
+- `role_permission`：(role_id, permission_id)，unique(role_id, permission_id)。
+- `user_role`：(user_id, role_id, is_primary)，unique(user_id, role_id)。
 - `user_permission_override`：(user_id, permission_id, effect grant/revoke, reason, granted_by)。
-- `user_scope_override`：(user_id, scope, reason, confirmed_by)。
+- `user_scope_override`：(user_id, scope self/group/team/related/all, reason, confirmed_by)。
 - `org_unit`：type(team/group)、name、parent_id、leader_user_id。
-- `kpi_role`：code、floor/cap(A、B、C、D 各两列)、redeemable_total、band_json、is_active。
+- `kpi_role`：code(unique)、floor/cap(A、B、C、D 各两列)、redeemable_total、band_json、is_active。
+
+外键关系（均 ON DELETE RESTRICT）：
+
+- `app_user.primary_role_id → role.id`
+- `app_user.kpi_role_id → kpi_role.id`
+- `app_user.org_unit_id → org_unit.id`
+- `org_unit.parent_id → org_unit.id`
+- `org_unit.leader_user_id → app_user.id`（循环引用，建表后通过 ALTER TABLE 补外键）
+- `role_permission.role_id → role.id`
+- `role_permission.permission_id → permission.id`
+- `user_role.user_id → app_user.id`
+- `user_role.role_id → role.id`
+- `user_permission_override.user_id → app_user.id`
+- `user_permission_override.permission_id → permission.id`
+- `user_permission_override.granted_by → app_user.id`
+- `user_scope_override.user_id → app_user.id`
+- `user_scope_override.confirmed_by → app_user.id`
 
 ### 2.2 审计（迁移 0003）
 
