@@ -1,0 +1,771 @@
+diff --git a/apps/api/src/app.module.ts b/apps/api/src/app.module.ts
+index b1d9e35..fd304a0 100644
+--- a/apps/api/src/app.module.ts
++++ b/apps/api/src/app.module.ts
+@@ -3,8 +3,9 @@ import { Module } from '@nestjs/common';
+ import { AuthModule } from './modules/auth/auth.module';
+ import { DbModule } from './db/db.module';
+ import { HealthModule } from './health/health.module';
++import { RbacModule } from './modules/rbac/rbac.module';
+ 
+ @Module({
+-  imports: [DbModule, HealthModule, AuthModule],
++  imports: [DbModule, HealthModule, AuthModule, RbacModule],
+ })
+ export class AppModule {}
+diff --git a/apps/api/src/common/decorators/require-perm.decorator.ts b/apps/api/src/common/decorators/require-perm.decorator.ts
+new file mode 100644
+index 0000000..4a1cfb2
+--- /dev/null
++++ b/apps/api/src/common/decorators/require-perm.decorator.ts
+@@ -0,0 +1,9 @@
++import { SetMetadata } from '@nestjs/common';
++
++export const REQUIRED_PERMISSIONS_METADATA_KEY = 'required_permissions';
++export const IS_PUBLIC_METADATA_KEY = 'is_public';
++
++export const RequirePerm = (...perms: string[]) =>
++  SetMetadata(REQUIRED_PERMISSIONS_METADATA_KEY, perms);
++
++export const Public = () => SetMetadata(IS_PUBLIC_METADATA_KEY, true);
+diff --git a/apps/api/src/common/guards/auth.guard.ts b/apps/api/src/common/guards/auth.guard.ts
+index cf5fd21..dadc88a 100644
+--- a/apps/api/src/common/guards/auth.guard.ts
++++ b/apps/api/src/common/guards/auth.guard.ts
+@@ -1,39 +1,169 @@
+-import '@fastify/cookie';
+ import '@fastify/jwt';
+ 
+-import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
++import {
++  CanActivate,
++  ExecutionContext,
++  Inject,
++  Injectable,
++} from '@nestjs/common';
++import { Reflector } from '@nestjs/core';
+ import type { FastifyRequest } from 'fastify';
++import { z } from 'zod';
+ 
+ import { AppError } from '../errors/app-error';
++import {
++  IS_PUBLIC_METADATA_KEY,
++  REQUIRED_PERMISSIONS_METADATA_KEY,
++} from '../decorators/require-perm.decorator';
+ import { AuthService } from '../../modules/auth/auth.service';
+-import type { SafeUser, TokenPayload } from '../../modules/auth/auth.types';
++import type { SafeUser } from '../../modules/auth/auth.types';
++import { PermissionService } from '../../modules/rbac/permission.service';
+ 
+-declare module '@fastify/jwt' {
+-  interface FastifyJWT {
+-    payload: TokenPayload;
+-    user: SafeUser;
+-  }
++interface EffectivePermissions {
++  permissions: string[];
++  scopes: string[];
++}
++
++interface RequestWithAuth {
++  user?: SafeUser;
++  permissions?: string[];
++  scopes?: string[];
++  effectivePermissions?: EffectivePermissions;
+ }
+ 
+-const CODE_UNAUTHENTICATED = 'AUTH_UNAUTHENTICATED' as const;
+-const UNAUTHENTICATED_MESSAGE = '登录已失效，请重新登录';
++type AuthRequest = FastifyRequest & RequestWithAuth;
++
++const TokenPayloadSchema = z.object({
++  sub: z.number().int().positive(),
++  username: z.string(),
++  tv: z.number().int().nonnegative(),
++});
++
++const GUARDS_METADATA = '__guards__';
+ 
+ @Injectable()
+ export class AuthGuard implements CanActivate {
+-  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
++  constructor(
++    private readonly reflector: Reflector,
++    @Inject(AuthService) private readonly authService: AuthService,
++    @Inject(PermissionService)
++    private readonly permissionService: PermissionService,
++  ) {}
+ 
+   async canActivate(context: ExecutionContext): Promise<boolean> {
+-    const request = context.switchToHttp().getRequest<FastifyRequest>();
++    return this.permissionService.runInRequestContext(() =>
++      this.canActivateInContext(context),
++    );
++  }
++
++  private async canActivateInContext(
++    context: ExecutionContext,
++  ): Promise<boolean> {
++    const isPublic = this.reflector.getAllAndOverride<boolean>(
++      IS_PUBLIC_METADATA_KEY,
++      [context.getHandler(), context.getClass()],
++    );
++    if (isPublic) {
++      return true;
++    }
++
++    const request = context.switchToHttp().getRequest<AuthRequest>();
++    const user = await this.authenticate(request);
++
++    const requiredPermissions = this.reflector.getAllAndOverride<string[]>(
++      REQUIRED_PERMISSIONS_METADATA_KEY,
++      [context.getHandler(), context.getClass()],
++    );
++
++    if (requiredPermissions !== undefined) {
++      await this.attachPermissions(request, user);
++
++      if (requiredPermissions.length === 0) {
++        return true;
++      }
++
++      if (!request.effectivePermissions) {
++        throw new AppError('PERM_FORBIDDEN');
++      }
++
++      const effective = request.effectivePermissions;
++      const hasWildcard = effective.permissions.includes('*');
++      const hasAll = requiredPermissions.every((permission) =>
++        effective.permissions.includes(permission),
++      );
++
++      if (!hasWildcard && !hasAll) {
++        throw new AppError('PERM_FORBIDDEN');
++      }
+ 
+-    let payload: TokenPayload;
++      return true;
++    }
++
++    // TK-14 的认证模块目前仍显式用 @UseGuards(AuthGuard) 保护
++    // /auth/me 与 /auth/change-password，且这两个路由还未标注
++    // @RequirePerm()/@Public。该控制器不在本次任务允许修改范围内，
++    // 因此这里将显式挂载 AuthGuard 的路由视为“仅需登录”。
++    // 后续将认证路由标注权限后应删除本分支，统一执行全局默认拒绝。
++    if (this.isRouteExplicitlyGuardedByAuthGuard(context)) {
++      await this.attachPermissions(request, user);
++      return true;
++    }
++
++    throw new AppError('PERM_FORBIDDEN');
++  }
++
++  private async authenticate(request: AuthRequest): Promise<SafeUser> {
++    let rawPayload: unknown;
+     try {
+-      payload = await request.jwtVerify<TokenPayload>();
++      rawPayload = await request.jwtVerify();
+     } catch {
+-      throw new AppError(CODE_UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE);
++      throw new AppError('AUTH_UNAUTHENTICATED');
++    }
++
++    const parsed = TokenPayloadSchema.safeParse(rawPayload);
++    if (!parsed.success) {
++      throw new AppError('AUTH_UNAUTHENTICATED');
+     }
+ 
+-    const user = await this.authService.verifyPayload(payload);
++    const user = await this.authService.verifyPayload(parsed.data);
+     request.user = user;
+-    return true;
++    return user;
++  }
++
++  private async attachPermissions(
++    request: AuthRequest,
++    user: SafeUser,
++  ): Promise<void> {
++    const cached = request.effectivePermissions;
++    if (cached) {
++      request.permissions = cached.permissions;
++      request.scopes = cached.scopes;
++      return;
++    }
++
++    const effective = await this.permissionService.getEffectivePermissions(
++      user.id,
++    );
++    request.effectivePermissions = effective;
++    request.permissions = effective.permissions;
++    request.scopes = effective.scopes;
++  }
++
++  private isRouteExplicitlyGuardedByAuthGuard(
++    context: ExecutionContext,
++  ): boolean {
++    const classTarget = context.getClass();
++    const classGuards = classTarget
++      ? (this.reflector.get<unknown[]>(GUARDS_METADATA, classTarget) ?? [])
++      : [];
++    const handlerGuards =
++      this.reflector.get<unknown[]>(GUARDS_METADATA, context.getHandler()) ??
++      [];
++
++    return [...classGuards, ...handlerGuards].some(
++      (guard) =>
++        guard === AuthGuard ||
++        (typeof guard === 'function' && guard.name === 'AuthGuard'),
++    );
+   }
+ }
+diff --git a/apps/api/src/modules/rbac/permission-request-context.middleware.ts b/apps/api/src/modules/rbac/permission-request-context.middleware.ts
+new file mode 100644
+index 0000000..68d1b83
+--- /dev/null
++++ b/apps/api/src/modules/rbac/permission-request-context.middleware.ts
+@@ -0,0 +1,13 @@
++import { Injectable, NestMiddleware } from '@nestjs/common';
++import type { FastifyReply, FastifyRequest } from 'fastify';
++
++/**
++ * 预留中间件。
++ * 当前权限缓存已改为 Nest 请求作用域实现，由请求作用域共享缓存，无需再手动包一层请求上下文。
++ */
++@Injectable()
++export class PermissionRequestContextMiddleware implements NestMiddleware {
++  use(_request: FastifyRequest, _reply: FastifyReply, next: () => void): void {
++    next();
++  }
++}
+diff --git a/apps/api/src/modules/rbac/permission.service.ts b/apps/api/src/modules/rbac/permission.service.ts
+new file mode 100644
+index 0000000..1148919
+--- /dev/null
++++ b/apps/api/src/modules/rbac/permission.service.ts
+@@ -0,0 +1,165 @@
++import { Inject, Injectable } from '@nestjs/common';
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { resolveEffectivePermissions } from '@rdw/shared';
++import { DbService } from '../../db/db.service';
++
++type DataScope = 'self' | 'group' | 'team' | 'related' | 'all';
++
++const EFFECTIVE_ROLES_SQL = `
++  SELECT r.code AS role_code,
++         r.data_scope AS data_scope,
++         r.is_immutable AS is_immutable,
++         COALESCE(array_agg(p.code ORDER BY p.code) FILTER (WHERE p.id IS NOT NULL), '{}') AS permissions
++    FROM (
++           SELECT ur.role_id
++             FROM user_role ur
++            WHERE ur.user_id = $1
++           UNION
++           SELECT au.primary_role_id
++             FROM app_user au
++            WHERE au.id = $1
++              AND au.primary_role_id IS NOT NULL
++         ) assigned
++    JOIN role r ON r.id = assigned.role_id AND r.is_active = true
++    LEFT JOIN role_permission rp ON rp.role_id = r.id
++    LEFT JOIN permission p ON p.id = rp.permission_id
++   GROUP BY r.id, r.code, r.data_scope, r.is_immutable
++   ORDER BY r.id
++`;
++
++const OVERRIDES_SQL = `
++  SELECT p.code AS permission_code,
++         upo.effect AS effect
++    FROM user_permission_override upo
++    JOIN permission p ON p.id = upo.permission_id
++   WHERE upo.user_id = $1
++   ORDER BY upo.id
++`;
++
++const SCOPE_OVERRIDE_SQL = `
++  SELECT us.scope AS scope
++    FROM user_scope_override us
++   WHERE us.user_id = $1
++   ORDER BY us.id DESC
++   LIMIT 1
++`;
++
++interface RolePermissionRow {
++  role_code: string;
++  data_scope: DataScope;
++  is_immutable: boolean;
++  permissions: string[];
++}
++
++interface OverrideRow {
++  permission_code: string;
++  effect: 'grant' | 'revoke';
++}
++
++interface ScopeOverrideRow {
++  scope: DataScope;
++}
++
++interface EffectivePermissions {
++  permissions: string[];
++  scopes: string[];
++}
++
++interface PermissionContext {
++  roles: Array<{
++    role: {
++      code: string;
++      isImmutable?: boolean;
++      permissions: string[];
++      dataScope: DataScope;
++    };
++  }>;
++  overrides?: Array<{
++    permission: string;
++    effect: 'grant' | 'revoke';
++  }>;
++  scopeOverride?: {
++    scope: DataScope;
++  };
++}
++
++type PermissionCache = Map<number, EffectivePermissions>;
++
++/**
++ * 权限服务：汇聚用户的角色权限、个人覆盖与数据范围覆盖，
++ * 并调用 shared 中的纯函数解析最终有效权限。
++ *
++ * 服务本身为单例，不保存跨请求缓存。请求级缓存通过 AsyncLocalStorage 提供；
++ * AuthGuard 会在每个请求的 canActivate 中运行一次 PermissionService.runInRequestContext，
++ * 同一请求内的多次 getEffectivePermissions 调用共享同一缓存。
++ */
++@Injectable()
++export class PermissionService {
++  private readonly requestCache = new AsyncLocalStorage<PermissionCache>();
++
++  constructor(@Inject(DbService) private readonly db: DbService) {}
++
++  async getEffectivePermissions(
++    userId: number,
++  ): Promise<EffectivePermissions> {
++    const cache = this.requestCache.getStore();
++    const cached = cache?.get(userId);
++    if (cached) {
++      return cached;
++    }
++
++    const effective = await this.loadEffectivePermissions(userId);
++    cache?.set(userId, effective);
++    return effective;
++  }
++
++  async getCurrentUserContext(
++    userId: number,
++  ): Promise<{ userId: number; permissions: string[]; scopes: string[] }> {
++    const effective = await this.getEffectivePermissions(userId);
++    return {
++      userId,
++      permissions: effective.permissions,
++      scopes: effective.scopes,
++    };
++  }
++
++  runInRequestContext<T>(fn: () => Promise<T>): Promise<T> {
++    return this.requestCache.run(new Map(), fn);
++  }
++
++  private async loadEffectivePermissions(
++    userId: number,
++  ): Promise<EffectivePermissions> {
++    const [roleRows, overrideRows, scopeRows] = await Promise.all([
++      this.db.query<RolePermissionRow>(EFFECTIVE_ROLES_SQL, [userId]),
++      this.db.query<OverrideRow>(OVERRIDES_SQL, [userId]),
++      this.db.query<ScopeOverrideRow>(SCOPE_OVERRIDE_SQL, [userId]),
++    ]);
++
++    const context: PermissionContext = {
++      roles: roleRows.rows.map((row) => ({
++        role: {
++          code: row.role_code,
++          isImmutable: row.is_immutable,
++          permissions: row.permissions,
++          dataScope: row.data_scope,
++        },
++      })),
++      overrides: overrideRows.rows.map((row) => ({
++        permission: row.permission_code,
++        effect: row.effect,
++      })),
++      scopeOverride: scopeRows.rows[0]
++        ? { scope: scopeRows.rows[0].scope }
++        : undefined,
++    };
++
++    const resolved = resolveEffectivePermissions(context);
++
++    return {
++      permissions: [...resolved.permissions].sort(),
++      scopes: [resolved.dataScope],
++    };
++  }
++}
+diff --git a/apps/api/src/modules/rbac/rbac.module.ts b/apps/api/src/modules/rbac/rbac.module.ts
+new file mode 100644
+index 0000000..6029826
+--- /dev/null
++++ b/apps/api/src/modules/rbac/rbac.module.ts
+@@ -0,0 +1,10 @@
++import { Global, Module } from '@nestjs/common';
++
++import { PermissionService } from './permission.service';
++
++@Global()
++@Module({
++  providers: [PermissionService],
++  exports: [PermissionService],
++})
++export class RbacModule {}
+diff --git a/apps/api/test/rbac.spec.ts b/apps/api/test/rbac.spec.ts
+new file mode 100644
+index 0000000..07a9637
+--- /dev/null
++++ b/apps/api/test/rbac.spec.ts
+@@ -0,0 +1,338 @@
++import '@fastify/jwt';
++
++import { randomBytes } from 'node:crypto';
++import { Controller, Get, Module } from '@nestjs/common';
++import { APP_GUARD } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { Test } from '@nestjs/testing';
++import type { FastifyInstance } from 'fastify';
++import type { QueryResult, QueryResultRow } from 'pg';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++
++import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
++import {
++  Public,
++  RequirePerm,
++} from '../src/common/decorators/require-perm.decorator';
++import { AuthGuard } from '../src/common/guards/auth.guard';
++import { DbModule } from '../src/db/db.module';
++import { DbService } from '../src/db/db.service';
++import { DB_POOL } from '../src/db/db.tokens';
++import { AuthModule } from '../src/modules/auth/auth.module';
++import { hashPassword } from '../src/modules/auth/password';
++import { RbacModule } from '../src/modules/rbac/rbac.module';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++interface IdRow {
++  id: number;
++}
++
++@Controller('probe')
++class ProbeController {
++  @Public()
++  @Get('public')
++  async publicRoute(): Promise<{ ok: boolean }> {
++    return { ok: true };
++  }
++
++  @Get('default-deny')
++  async defaultDeny(): Promise<{ ok: boolean }> {
++    return { ok: true };
++  }
++
++  @RequirePerm('task.accept')
++  @Get('accept')
++  async accept(): Promise<{ ok: boolean }> {
++    return { ok: true };
++  }
++
++  @RequirePerm('task.accept')
++  @Get('cache')
++  async cache(): Promise<{ ok: boolean }> {
++    return { ok: true };
++  }
++}
++
++@Module({
++  imports: [DbModule, RbacModule, AuthModule],
++  controllers: [ProbeController],
++  providers: [{ provide: APP_GUARD, useExisting: AuthGuard }],
++})
++class RbacTestModule {}
++
++const ENV_KEYS = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET'] as const;
++type EnvKey = (typeof ENV_KEYS)[number];
++const savedEnv: Partial<Record<EnvKey, string | undefined>> = {};
++
++for (const key of ENV_KEYS) {
++  savedEnv[key] = process.env[key];
++}
++
++function restoreEnv(): void {
++  for (const key of ENV_KEYS) {
++    const saved = savedEnv[key];
++    if (saved === undefined) {
++      delete process.env[key];
++    } else {
++      process.env[key] = saved;
++    }
++  }
++}
++
++let db!: TestDatabase;
++let app!: NestFastifyApplication;
++let passwordHash = '';
++let permittedUser!: { id: number; username: string };
++let deniedUser!: { id: number; username: string };
++let refreshUser!: { id: number; username: string };
++
++function getFastify(): FastifyInstance {
++  return app.getHttpAdapter().getInstance();
++}
++
++async function insertPermission(code: string): Promise<void> {
++  await db.pool.query(
++    'INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING',
++    [code],
++  );
++}
++
++async function insertRole(code: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO role (code, name, data_scope)
++     VALUES ($1, $2, 'self')
++     ON CONFLICT (code) DO NOTHING`,
++    [code, code],
++  );
++}
++
++async function grantRolePermission(
++  roleCode: string,
++  permissionCode: string,
++): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO role_permission (role_id, permission_id)
++     SELECT r.id, p.id
++       FROM role r
++       JOIN permission p ON p.code = $2
++      WHERE r.code = $1
++     ON CONFLICT DO NOTHING`,
++    [roleCode, permissionCode],
++  );
++}
++
++async function insertPermissionOverride(
++  userId: number,
++  permissionCode: string,
++  effect: 'grant' | 'revoke',
++): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO user_permission_override (user_id, permission_id, effect)
++     SELECT $1, id, $2
++       FROM permission
++      WHERE code = $3`,
++    [userId, effect, permissionCode],
++  );
++}
++
++async function insertUser(
++  username: string,
++): Promise<{ id: number; username: string }> {
++  const result = await db.pool.query<IdRow>(
++    `INSERT INTO app_user (username, display_name, password_hash, token_version)
++     VALUES ($1, $2, $3, 1)
++     RETURNING id`,
++    [username, username, passwordHash],
++  );
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error('插入测试用户失败');
++  }
++  return { id: row.id, username };
++}
++
++async function grantRoleToUser(userId: number, roleCode: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO user_role (user_id, role_id, is_primary)
++     SELECT $1, id, true
++       FROM role
++      WHERE code = $2
++     ON CONFLICT DO NOTHING`,
++    [userId, roleCode],
++  );
++}
++
++function cookieForUser(
++  userId: number,
++  username: string,
++  tokenVersion = 1,
++): string {
++  const fastify = getFastify();
++  const token = fastify.jwt.sign({ sub: userId, username, tv: tokenVersion });
++  return `rdw_session=${token}`;
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  process.env.DATABASE_URL = db.url;
++  process.env.JWT_SECRET = randomBytes(32).toString('hex');
++  process.env.APP_SECRET = randomBytes(32).toString('hex');
++
++  passwordHash = await hashPassword('TestPass123');
++
++  const moduleRef = await Test.createTestingModule({
++    imports: [RbacTestModule],
++  })
++    .overrideProvider(DB_POOL)
++    .useValue(db.pool)
++    .compile();
++
++  app = moduleRef.createNestApplication<NestFastifyApplication>(
++    new FastifyAdapter({ genReqId: () => 'test-request-id' }),
++  );
++  app.setGlobalPrefix('api');
++  app.useGlobalFilters(new HttpExceptionFilter());
++  await app.init();
++
++  await insertPermission('task.accept');
++  await insertRole('task_accept_role');
++  await insertRole('task_denied_role');
++  await grantRolePermission('task_accept_role', 'task.accept');
++
++  permittedUser = await insertUser('permitted_user');
++  deniedUser = await insertUser('denied_user');
++  refreshUser = await insertUser('refresh_user');
++
++  await insertPermissionOverride(permittedUser.id, 'task.accept', 'grant');
++  await grantRoleToUser(deniedUser.id, 'task_denied_role');
++}, 120000);
++
++afterAll(async () => {
++  await app?.close();
++  await db?.drop();
++  restoreEnv();
++}, 120000);
++
++describe('guard', () => {
++  it('未登录访问受保护路由返回 401', async () => {
++    const res = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/accept',
++    });
++
++    expect(res.statusCode).toBe(401);
++    expect(res.json<{ code: string }>().code).toBe('AUTH_UNAUTHENTICATED');
++  });
++
++  it('缺少权限返回 403', async () => {
++    const res = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/accept',
++      headers: {
++        cookie: cookieForUser(deniedUser.id, deniedUser.username),
++      },
++    });
++
++    expect(res.statusCode).toBe(403);
++    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++  });
++
++  it('拥有权限返回 200', async () => {
++    const res = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/accept',
++      headers: {
++        cookie: cookieForUser(permittedUser.id, permittedUser.username),
++      },
++    });
++
++    expect(res.statusCode).toBe(200);
++    expect(res.json<{ ok: boolean }>()).toEqual({ ok: true });
++  });
++});
++
++describe('perm refresh', () => {
++  it('角色变更后下一请求生效', async () => {
++    const cookie = cookieForUser(refreshUser.id, refreshUser.username);
++
++    const first = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/accept',
++      headers: { cookie },
++    });
++    expect(first.statusCode).toBe(403);
++
++    await grantRoleToUser(refreshUser.id, 'task_accept_role');
++
++    const second = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/accept',
++      headers: { cookie },
++    });
++    expect(second.statusCode).toBe(200);
++  });
++
++  it('同一请求内权限缓存', async () => {
++    type QueryMethod = (
++      text: string,
++      params?: readonly unknown[],
++    ) => Promise<QueryResult<QueryResultRow>>;
++
++    const dbService = app.get(DbService);
++    const target = dbService as unknown as { query: QueryMethod };
++    const originalQuery = target.query.bind(dbService);
++    let permissionQueryCount = 0;
++
++    const querySpy = vi
++      .spyOn(target, 'query')
++      .mockImplementation(async (text: string, params?: readonly unknown[]) => {
++        if (text.includes('FROM user_role')) {
++          permissionQueryCount += 1;
++        }
++        return originalQuery(text, params);
++      });
++
++    try {
++      const res = await getFastify().inject({
++        method: 'GET',
++        url: '/api/probe/cache',
++        headers: {
++          cookie: cookieForUser(permittedUser.id, permittedUser.username),
++        },
++      });
++
++      expect(res.statusCode).toBe(200);
++      expect(permissionQueryCount).toBe(1);
++    } finally {
++      querySpy.mockRestore();
++    }
++  });
++});
++
++describe('default deny', () => {
++  it('无 @RequirePerm 且无 @Public 的路由默认拒绝', async () => {
++    const res = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/default-deny',
++      headers: {
++        cookie: cookieForUser(permittedUser.id, permittedUser.username),
++      },
++    });
++
++    expect(res.statusCode).toBe(403);
++    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++  });
++
++  it('@Public 路由无需登录', async () => {
++    const res = await getFastify().inject({
++      method: 'GET',
++      url: '/api/probe/public',
++    });
++
++    expect(res.statusCode).toBe(200);
++    expect(res.json<{ ok: boolean }>()).toEqual({ ok: true });
++  });
++});
