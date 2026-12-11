@@ -1,0 +1,679 @@
+diff --git a/apps/api/src/app.module.ts b/apps/api/src/app.module.ts
+new file mode 100644
+index 0000000..df9d000
+--- /dev/null
++++ b/apps/api/src/app.module.ts
+@@ -0,0 +1,7 @@
++import { Module } from '@nestjs/common';
++import { HealthModule } from './health/health.module';
++
++@Module({
++  imports: [HealthModule],
++})
++export class AppModule {}
+diff --git a/apps/api/src/common/errors/app-error.ts b/apps/api/src/common/errors/app-error.ts
+new file mode 100644
+index 0000000..7952db7
+--- /dev/null
++++ b/apps/api/src/common/errors/app-error.ts
+@@ -0,0 +1,19 @@
++import { ERROR_HTTP_STATUS, ERROR_MESSAGES_ZH, type ErrorCode } from './error-codes';
++
++/**
++ * 业务错误。携带错误码、可展示的中文文案与可选 details。
++ * 由统一异常过滤器转换为标准响应体。
++ */
++export class AppError extends Error {
++  readonly code: ErrorCode;
++  readonly details?: unknown;
++  readonly httpStatus: number;
++
++  constructor(code: ErrorCode, message?: string, details?: unknown) {
++    super(message ?? ERROR_MESSAGES_ZH[code]);
++    this.name = 'AppError';
++    this.code = code;
++    this.details = details;
++    this.httpStatus = ERROR_HTTP_STATUS[code];
++  }
++}
+diff --git a/apps/api/src/common/errors/error-codes.ts b/apps/api/src/common/errors/error-codes.ts
+new file mode 100644
+index 0000000..d91e8aa
+--- /dev/null
++++ b/apps/api/src/common/errors/error-codes.ts
+@@ -0,0 +1,29 @@
++/**
++ * 错误码 → HTTP 状态码 与 中文文案映射。
++ *
++ * TODO(shared): 按方案，错误码单一来源应为 packages/shared（由 openapi 生成）。
++ * 当前 shared 尚未提供这些常量，且本任务写入范围不含 packages/shared，
++ * 故在此本地定义本任务用到的子集；后续 shared 提供后应替换为引用。
++ */
++export type ErrorCode =
++  | 'VALIDATION_FAILED'
++  | 'AUTH_UNAUTHENTICATED'
++  | 'PERM_FORBIDDEN'
++  | 'NOT_FOUND'
++  | 'INTERNAL_ERROR';
++
++export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
++  VALIDATION_FAILED: 400,
++  AUTH_UNAUTHENTICATED: 401,
++  PERM_FORBIDDEN: 403,
++  NOT_FOUND: 404,
++  INTERNAL_ERROR: 500,
++};
++
++export const ERROR_MESSAGES_ZH: Record<ErrorCode, string> = {
++  VALIDATION_FAILED: '请求参数校验失败',
++  AUTH_UNAUTHENTICATED: '未登录或登录已失效',
++  PERM_FORBIDDEN: '没有权限执行该操作',
++  NOT_FOUND: '资源不存在',
++  INTERNAL_ERROR: '服务器内部错误',
++};
+diff --git a/apps/api/src/common/filters/http-exception.filter.ts b/apps/api/src/common/filters/http-exception.filter.ts
+new file mode 100644
+index 0000000..71a7b3e
+--- /dev/null
++++ b/apps/api/src/common/filters/http-exception.filter.ts
+@@ -0,0 +1,117 @@
++import {
++  ArgumentsHost,
++  Catch,
++  ExceptionFilter,
++  HttpException,
++  Logger,
++} from '@nestjs/common';
++import { ZodError } from 'zod';
++import type { FastifyReply, FastifyRequest } from 'fastify';
++import { AppError } from '../errors/app-error';
++import { ERROR_MESSAGES_ZH, type ErrorCode } from '../errors/error-codes';
++
++interface ErrorBody {
++  code: ErrorCode;
++  message: string;
++  details?: unknown;
++  requestId: string;
++}
++
++/**
++ * 统一异常过滤器：所有异常输出 {code,message,details?,requestId}。
++ * - AppError：按其 code 与状态码
++ * - ZodError：400 VALIDATION_FAILED，details 为 [{path,message}]
++ * - Nest HttpException：404→NOT_FOUND，401→AUTH_UNAUTHENTICATED，403→PERM_FORBIDDEN，其它 4xx→VALIDATION_FAILED
++ * - 未知异常：500 INTERNAL_ERROR，不返回 stack 与原始 message
++ */
++@Catch()
++export class HttpExceptionFilter implements ExceptionFilter {
++  private readonly logger = new Logger(HttpExceptionFilter.name);
++
++  catch(exception: unknown, host: ArgumentsHost): void {
++    const ctx = host.switchToHttp();
++    const reply = ctx.getResponse<FastifyReply>();
++    const request = ctx.getRequest<FastifyRequest>();
++    const requestId = String(request.id ?? '');
++
++    const { status, body } = this.toResponse(exception, requestId);
++
++    if (status >= 500) {
++      // 只记录异常本身，不记录请求体，避免泄露敏感数据。
++      this.logger.error(
++        `未处理异常 requestId=${requestId}`,
++        exception instanceof Error ? exception.stack : String(exception),
++      );
++    }
++
++    reply.status(status).send(body);
++  }
++
++  private toResponse(
++    exception: unknown,
++    requestId: string,
++  ): { status: number; body: ErrorBody } {
++    if (exception instanceof AppError) {
++      return {
++        status: exception.httpStatus,
++        body: {
++          code: exception.code,
++          message: exception.message,
++          details: exception.details,
++          requestId,
++        },
++      };
++    }
++
++    if (exception instanceof ZodError) {
++      const details = exception.issues.map((issue) => ({
++        path: issue.path.join('.'),
++        message: issue.message,
++      }));
++      return {
++        status: 400,
++        body: {
++          code: 'VALIDATION_FAILED',
++          message: ERROR_MESSAGES_ZH.VALIDATION_FAILED,
++          details,
++          requestId,
++        },
++      };
++    }
++
++    if (exception instanceof HttpException) {
++      const status = exception.getStatus();
++      const code = this.mapHttpStatus(status);
++      return {
++        status,
++        body: {
++          code,
++          message: ERROR_MESSAGES_ZH[code],
++          requestId,
++        },
++      };
++    }
++
++    return {
++      status: 500,
++      body: {
++        code: 'INTERNAL_ERROR',
++        message: ERROR_MESSAGES_ZH.INTERNAL_ERROR,
++        requestId,
++      },
++    };
++  }
++
++  private mapHttpStatus(status: number): ErrorCode {
++    if (status === 404) {
++      return 'NOT_FOUND';
++    }
++    if (status === 401) {
++      return 'AUTH_UNAUTHENTICATED';
++    }
++    if (status === 403) {
++      return 'PERM_FORBIDDEN';
++    }
++    return 'VALIDATION_FAILED';
++  }
++}
+diff --git a/apps/api/src/common/pipes/zod-validation.pipe.ts b/apps/api/src/common/pipes/zod-validation.pipe.ts
+new file mode 100644
+index 0000000..a885fcf
+--- /dev/null
++++ b/apps/api/src/common/pipes/zod-validation.pipe.ts
+@@ -0,0 +1,14 @@
++import { Injectable, type PipeTransform } from '@nestjs/common';
++import type { ZodType } from 'zod';
++
++/**
++ * 基于 zod 的校验管道。校验失败时抛出 ZodError，由统一异常过滤器转为 400。
++ */
++@Injectable()
++export class ZodValidationPipe implements PipeTransform {
++  constructor(private readonly schema: ZodType) {}
++
++  transform(value: unknown): unknown {
++    return this.schema.parse(value);
++  }
++}
+diff --git a/apps/api/src/config/env.ts b/apps/api/src/config/env.ts
+new file mode 100644
+index 0000000..cb3d067
+--- /dev/null
++++ b/apps/api/src/config/env.ts
+@@ -0,0 +1,31 @@
++import { z } from 'zod';
++
++/**
++ * 环境变量校验 schema。
++ * 只声明本任务需要的变量；后续任务可在此扩展。
++ */
++const envSchema = z.object({
++  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
++  PORT: z.coerce.number().int().positive().default(3000),
++  DATABASE_URL: z.string().url(),
++  JWT_SECRET: z.string().min(16),
++  APP_SECRET: z.string().min(16),
++  UPLOAD_DIR: z.string().min(1).default('./.data/uploads'),
++});
++
++export type AppConfig = z.infer<typeof envSchema>;
++
++/**
++ * 校验并加载配置。
++ * 失败时抛出 Error，message 只列出缺失/非法的变量名，绝不包含变量值。
++ */
++export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
++  const result = envSchema.safeParse(env);
++  if (!result.success) {
++    const names = Array.from(
++      new Set(result.error.issues.map((issue) => issue.path.join('.') || '(root)')),
++    );
++    throw new Error(`环境变量校验失败：${names.join(', ')}`);
++  }
++  return result.data;
++}
+diff --git a/apps/api/src/health/health.controller.ts b/apps/api/src/health/health.controller.ts
+new file mode 100644
+index 0000000..f67561e
+--- /dev/null
++++ b/apps/api/src/health/health.controller.ts
+@@ -0,0 +1,34 @@
++import { Controller, Get, Inject, Optional } from '@nestjs/common';
++
++/** 数据库健康检查函数；未提供时视为 down。 */
++export const DB_HEALTH_CHECK = 'DB_HEALTH_CHECK';
++
++export interface HealthResponse {
++  status: 'ok';
++  version: string;
++  db: 'up' | 'down';
++}
++
++const APP_VERSION = '0.1.0';
++
++@Controller('health')
++export class HealthController {
++  constructor(
++    @Optional()
++    @Inject(DB_HEALTH_CHECK)
++    private readonly dbHealthCheck?: () => Promise<boolean>,
++  ) {}
++
++  @Get()
++  async check(): Promise<HealthResponse> {
++    let db: 'up' | 'down' = 'down';
++    if (this.dbHealthCheck) {
++      try {
++        db = (await this.dbHealthCheck()) ? 'up' : 'down';
++      } catch {
++        db = 'down';
++      }
++    }
++    return { status: 'ok', version: APP_VERSION, db };
++  }
++}
+diff --git a/apps/api/src/health/health.module.ts b/apps/api/src/health/health.module.ts
+new file mode 100644
+index 0000000..7476abe
+--- /dev/null
++++ b/apps/api/src/health/health.module.ts
+@@ -0,0 +1,7 @@
++import { Module } from '@nestjs/common';
++import { HealthController } from './health.controller';
++
++@Module({
++  controllers: [HealthController],
++})
++export class HealthModule {}
+diff --git a/apps/api/src/main.ts b/apps/api/src/main.ts
+index 43f069b..a248af0 100644
+--- a/apps/api/src/main.ts
++++ b/apps/api/src/main.ts
+@@ -1 +1,54 @@
+-export const API_PLACEHOLDER = true;
++import 'reflect-metadata';
++import { randomUUID } from 'node:crypto';
++import { NestFactory } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { AppModule } from './app.module';
++import { loadConfig, type AppConfig } from './config/env';
++import { HttpExceptionFilter } from './common/filters/http-exception.filter';
++
++/**
++ * 创建并初始化应用（不 listen），供测试与 bootstrap 复用。
++ */
++export async function createApp(config: AppConfig): Promise<NestFastifyApplication> {
++  const adapter = new FastifyAdapter({
++    genReqId: () => randomUUID(),
++  });
++
++  const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
++    logger: config.NODE_ENV === 'test' ? false : undefined,
++  });
++
++  // 回传请求 ID 响应头。
++  app
++    .getHttpAdapter()
++    .getInstance()
++    .addHook('onRequest', (request, reply, done) => {
++      reply.header('X-Request-Id', String(request.id));
++      done();
++    });
++
++  app.setGlobalPrefix('api');
++  app.useGlobalFilters(new HttpExceptionFilter());
++
++  await app.init();
++  return app;
++}
++
++/**
++ * 启动入口：校验配置 → 创建应用 → 监听。
++ */
++export async function bootstrap(): Promise<void> {
++  const config = loadConfig(process.env);
++  const app = await createApp(config);
++  await app.listen(config.PORT, '127.0.0.1');
++}
++
++// 仅在作为入口脚本直接运行时启动，避免被测试 import 时触发 listen。
++// 使用 __filename 与 process.argv[1] 比较（CommonJS 下可用），
++// 避免 require.main 在 nodenext 类型定义下的报错。
++if (process.argv[1] && process.argv[1] === __filename) {
++  void bootstrap();
++}
+diff --git a/apps/api/test/config.spec.ts b/apps/api/test/config.spec.ts
+new file mode 100644
+index 0000000..88a2f0b
+--- /dev/null
++++ b/apps/api/test/config.spec.ts
+@@ -0,0 +1,53 @@
++import { describe, expect, it } from 'vitest';
++import { loadConfig } from '../src/config/env';
++
++describe('config', () => {
++  it('缺少 DATABASE_URL 时抛错且 message 含变量名', () => {
++    expect(() =>
++      loadConfig({
++        NODE_ENV: 'test',
++        JWT_SECRET: 'fake-jwt-secret-placeholder-0001',
++        APP_SECRET: 'fake-app-secret-placeholder-0001',
++      }),
++    ).toThrowError(/DATABASE_URL/);
++  });
++
++  it('缺少 JWT_SECRET 时抛错且 message 含变量名', () => {
++    expect(() =>
++      loadConfig({
++        NODE_ENV: 'test',
++        DATABASE_URL: 'postgres://fake:fake@localhost:5432/fake',
++        APP_SECRET: 'fake-app-secret-placeholder-0001',
++      }),
++    ).toThrowError(/JWT_SECRET/);
++  });
++
++  it('错误 message 不含任何变量值', () => {
++    const secretValue = 'fake-secret-value-should-not-leak-0001';
++    try {
++      loadConfig({
++        NODE_ENV: 'test',
++        DATABASE_URL: 'postgres://fake:fake@localhost:5432/fake',
++        JWT_SECRET: secretValue,
++        APP_SECRET: 'fake-app-secret-placeholder-0001',
++      });
++      throw new Error('应当抛出错误');
++    } catch (err) {
++      const message = err instanceof Error ? err.message : String(err);
++      expect(message).not.toContain(secretValue);
++      expect(message).not.toContain('postgres://fake:fake@localhost:5432/fake');
++    }
++  });
++
++  it('合法配置返回解析后的对象', () => {
++    const config = loadConfig({
++      NODE_ENV: 'test',
++      PORT: '4000',
++      DATABASE_URL: 'postgres://fake:fake@localhost:5432/fake',
++      JWT_SECRET: 'fake-jwt-secret-placeholder-0001',
++      APP_SECRET: 'fake-app-secret-placeholder-0001',
++    });
++    expect(config.PORT).toBe(4000);
++    expect(config.UPLOAD_DIR).toBe('./.data/uploads');
++  });
++});
+diff --git a/apps/api/test/error-filter.spec.ts b/apps/api/test/error-filter.spec.ts
+new file mode 100644
+index 0000000..583513a
+--- /dev/null
++++ b/apps/api/test/error-filter.spec.ts
+@@ -0,0 +1,50 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { Controller, Get, Module } from '@nestjs/common';
++import { NestFactory } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
++
++@Controller('boom')
++class BoomController {
++  @Get()
++  boom(): never {
++    throw new Error('内部细节不应泄露');
++  }
++}
++
++@Module({ controllers: [BoomController] })
++class BoomModule {}
++
++describe('error filter', () => {
++  let app: NestFastifyApplication;
++
++  beforeAll(async () => {
++    const adapter = new FastifyAdapter({ genReqId: () => 'test-req-id' });
++    app = await NestFactory.create<NestFastifyApplication>(BoomModule, adapter, {
++      logger: false,
++    });
++    app.setGlobalPrefix('api');
++    app.useGlobalFilters(new HttpExceptionFilter());
++    await app.init();
++  });
++
++  afterAll(async () => {
++    await app.close();
++  });
++
++  it('未捕获异常返回 500 INTERNAL_ERROR 且不含 stack', async () => {
++    const res = await app.getHttpAdapter().getInstance().inject({
++      method: 'GET',
++      url: '/api/boom',
++    });
++    expect(res.statusCode).toBe(500);
++    const body = res.json() as Record<string, unknown>;
++    expect(body.code).toBe('INTERNAL_ERROR');
++    expect(body.requestId).toBe('test-req-id');
++    expect(body).not.toHaveProperty('stack');
++    expect(JSON.stringify(body)).not.toContain('内部细节不应泄露');
++  });
++});
+diff --git a/apps/api/test/health.spec.ts b/apps/api/test/health.spec.ts
+new file mode 100644
+index 0000000..f9d13ca
+--- /dev/null
++++ b/apps/api/test/health.spec.ts
+@@ -0,0 +1,44 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { NestFastifyApplication } from '@nestjs/platform-fastify';
++import { createApp } from '../src/main';
++import { loadConfig } from '../src/config/env';
++
++describe('health', () => {
++  let app: NestFastifyApplication;
++
++  beforeAll(async () => {
++    const config = loadConfig({
++      NODE_ENV: 'test',
++      PORT: '3000',
++      DATABASE_URL: 'postgres://fake:fake@localhost:5432/fake',
++      JWT_SECRET: 'fake-jwt-secret-placeholder-0001',
++      APP_SECRET: 'fake-app-secret-placeholder-0001',
++      UPLOAD_DIR: './.data/uploads',
++    });
++    app = await createApp(config);
++  });
++
++  afterAll(async () => {
++    await app.close();
++  });
++
++  it('GET /api/health 返回 200 且 status 为 ok', async () => {
++    const res = await app.getHttpAdapter().getInstance().inject({
++      method: 'GET',
++      url: '/api/health',
++    });
++    expect(res.statusCode).toBe(200);
++    const body = res.json() as { status: string; version: string; db: string };
++    expect(body.status).toBe('ok');
++    expect(typeof body.version).toBe('string');
++    expect(['up', 'down']).toContain(body.db);
++  });
++
++  it('响应头包含 x-request-id', async () => {
++    const res = await app.getHttpAdapter().getInstance().inject({
++      method: 'GET',
++      url: '/api/health',
++    });
++    expect(res.headers['x-request-id']).toBeTruthy();
++  });
++});
+diff --git a/apps/api/test/validation.spec.ts b/apps/api/test/validation.spec.ts
+new file mode 100644
+index 0000000..99a5f81
+--- /dev/null
++++ b/apps/api/test/validation.spec.ts
+@@ -0,0 +1,62 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { Body, Controller, Module, Post } from '@nestjs/common';
++import { NestFactory } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { z } from 'zod';
++import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
++import { ZodValidationPipe } from '../src/common/pipes/zod-validation.pipe';
++
++const bodySchema = z.object({
++  name: z.string().min(1),
++  age: z.number().int().positive(),
++});
++
++@Controller('echo')
++class EchoController {
++  @Post()
++  echo(@Body(new ZodValidationPipe(bodySchema)) body: unknown): unknown {
++    return body;
++  }
++}
++
++@Module({ controllers: [EchoController] })
++class EchoModule {}
++
++describe('validation', () => {
++  let app: NestFastifyApplication;
++
++  beforeAll(async () => {
++    const adapter = new FastifyAdapter({ genReqId: () => 'val-req-id' });
++    app = await NestFactory.create<NestFastifyApplication>(EchoModule, adapter, {
++      logger: false,
++    });
++    app.setGlobalPrefix('api');
++    app.useGlobalFilters(new HttpExceptionFilter());
++    await app.init();
++  });
++
++  afterAll(async () => {
++    await app.close();
++  });
++
++  it('非法 body 返回 400 VALIDATION_FAILED 且 details 含字段路径', async () => {
++    const res = await app.getHttpAdapter().getInstance().inject({
++      method: 'POST',
++      url: '/api/echo',
++      payload: { name: '', age: -1 },
++    });
++    expect(res.statusCode).toBe(400);
++    const body = res.json() as {
++      code: string;
++      details: Array<{ path: string; message: string }>;
++    };
++    expect(body.code).toBe('VALIDATION_FAILED');
++    expect(Array.isArray(body.details)).toBe(true);
++    const paths = body.details.map((d) => d.path);
++    expect(paths).toContain('name');
++    expect(paths).toContain('age');
++  });
++});
+diff --git a/apps/api/vitest.config.ts b/apps/api/vitest.config.ts
+new file mode 100644
+index 0000000..ccbfb12
+--- /dev/null
++++ b/apps/api/vitest.config.ts
+@@ -0,0 +1,10 @@
++import { defineConfig } from 'vitest/config';
++import swc from 'unplugin-swc';
++
++export default defineConfig({
++  plugins: [swc.vite()],
++  test: {
++    include: ['test/**/*.spec.ts', 'src/**/*.spec.ts'],
++    environment: 'node',
++  },
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+new file mode 100644
+index 0000000..d136ab0
+--- /dev/null
++++ b/docs/api/openapi.yaml
+@@ -0,0 +1,30 @@
++openapi: 3.1.0
++info:
++  title: 研发工作台 API
++  version: 0.1.0
++  description: 研发部月度工作与积分管理系统接口契约（合并生成物）。
++servers:
++  - url: /api
++paths:
++  /health:
++    get:
++      operationId: getHealth
++      summary: 健康检查
++      security: []
++      responses:
++        '200':
++          description: 服务健康状态
++          content:
++            application/json:
++              schema:
++                type: object
++                required: [status, version, db]
++                properties:
++                  status:
++                    type: string
++                    enum: [ok]
++                  version:
++                    type: string
++                  db:
++                    type: string
++                    enum: [up, down]
+diff --git a/docs/api/paths/health.yaml b/docs/api/paths/health.yaml
+new file mode 100644
+index 0000000..ba63015
+--- /dev/null
++++ b/docs/api/paths/health.yaml
+@@ -0,0 +1,22 @@
++/health:
++  get:
++    operationId: getHealth
++    summary: 健康检查
++    security: []
++    responses:
++      '200':
++        description: 服务健康状态
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [status, version, db]
++              properties:
++                status:
++                  type: string
++                  enum: [ok]
++                version:
++                  type: string
++                db:
++                  type: string
++                  enum: [up, down]
