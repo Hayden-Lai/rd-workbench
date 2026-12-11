@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-16 | blocked | DeepSeek 自审 | 3 | 实现基本符合 DoD，但 typecheck 与 build 失败，且 scope.ts 中错误码获取方式存在隐患，需修复后才能合入。 | $0.1847 | 集成测试中 ScopeProbeController 的 all 路由使用了 @RequirePerm('scope.p |
 | TK-30c | blocked | DeepSeek 自审 | 3 | 组件实现基本符合要求，但测试失败：change 事件触发两次导致合法输入 emit 两次，非法输入回退后仍 emit 了旧值。需修复事件绑定或测试触发方式。 | $0.0302 | inputId 使用模块级计数器，每次组件实例化时递增，但同一页面多个实例可能产生相同 id（计数器在模块加载时只初始化 |
 | TK-30a | blocked | DeepSeek 自审 | 3 | DataTable/Pagination 功能与测试基本满足 DoD，但 typecheck 失败（DataTableColumn 泛型默认值不兼容 Record<string, unknown>），必须修复后才能合入。 | $0.0790 | DataTableColumn 中 formatter 参数类型为 (row: any) => string，与泛型 T；totalPages 计算在 total <= 0 时返回 0，但 isLastPage 在 totalPages 为  |
 | TK-21 | blocked | DeepSeek 自审 | 3 | 实现逻辑与任务卡 DoD 存在矛盾：T-10 期望 aRate=33.3 但按规则应为 44.4；attention 测试用例同时触发 warning 条件，导致测试失败。需修正测试期望或实现逻辑。 | $0.0496 | — |

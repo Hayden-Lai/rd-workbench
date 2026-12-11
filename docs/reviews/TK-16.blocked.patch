@@ -1,0 +1,587 @@
+diff --git a/apps/api/src/modules/rbac/scope.spec.ts b/apps/api/src/modules/rbac/scope.spec.ts
+new file mode 100644
+index 0000000..751d4fb
+--- /dev/null
++++ b/apps/api/src/modules/rbac/scope.spec.ts
+@@ -0,0 +1,119 @@
++import { describe, expect, it, vi } from 'vitest';
++
++import { AppError } from '../../common/errors/app-error';
++import { assertNotSelfReview, buildScopeClause } from './scope';
++
++describe('buildScopeClause', () => {
++  const userId = 42;
++  const groupIds = [1, 2];
++  const teamIds = [3, 4];
++  const cols = {
++    ownerCol: 'owner_id',
++    groupCol: 'group_id',
++    teamCol: 'team_id',
++  };
++
++  it('self 输出 ownerCol = $1 且参数为 userId', () => {
++    const clause = buildScopeClause({ userId, scope: 'self' }, cols);
++    expect(clause.sql).toBe(`${cols.ownerCol} = $1`);
++    expect(clause.params).toEqual([userId]);
++  });
++
++  it('group 输出 groupCol = ANY($1) 且参数为 groupIds', () => {
++    const clause = buildScopeClause({ userId, scope: 'group', groupIds }, cols);
++    expect(clause.sql).toBe(`${cols.groupCol} = ANY($1)`);
++    expect(clause.params).toEqual([groupIds]);
++  });
++
++  it('team 输出 teamCol = ANY($1) 且参数为 teamIds', () => {
++    const clause = buildScopeClause({ userId, scope: 'team', teamIds }, cols);
++    expect(clause.sql).toBe(`${cols.teamCol} = ANY($1)`);
++    expect(clause.params).toEqual([teamIds]);
++  });
++
++  it('related 输出 relatedOwnerCol = $1 且参数为 userId', () => {
++    const clause = buildScopeClause(
++      { userId, scope: 'related', relatedOwnerCol: 'reviewer_id' },
++      cols,
++    );
++    expect(clause.sql).toBe('reviewer_id = $1');
++    expect(clause.params).toEqual([userId]);
++  });
++
++  it('all 输出 TRUE 且无参数', () => {
++    const clause = buildScopeClause({ userId, scope: 'all' }, cols);
++    expect(clause.sql).toBe('TRUE');
++    expect(clause.params).toEqual([]);
++  });
++
++  it('group 缺少 groupCol 时返回 FALSE', () => {
++    const clause = buildScopeClause(
++      { userId, scope: 'group', groupIds },
++      { ownerCol: 'owner_id' },
++    );
++    expect(clause.sql).toBe('FALSE');
++    expect(clause.params).toEqual([]);
++  });
++
++  it('group groupIds 为空数组时返回 FALSE', () => {
++    const clause = buildScopeClause(
++      { userId, scope: 'group', groupIds: [] },
++      cols,
++    );
++    expect(clause.sql).toBe('FALSE');
++    expect(clause.params).toEqual([]);
++  });
++
++  it('team 缺少 teamCol 时返回 FALSE', () => {
++    const clause = buildScopeClause(
++      { userId, scope: 'team', teamIds },
++      { ownerCol: 'owner_id' },
++    );
++    expect(clause.sql).toBe('FALSE');
++    expect(clause.params).toEqual([]);
++  });
++
++  it('team teamIds 为空数组时返回 FALSE', () => {
++    const clause = buildScopeClause(
++      { userId, scope: 'team', teamIds: [] },
++      cols,
++    );
++    expect(clause.sql).toBe('FALSE');
++    expect(clause.params).toEqual([]);
++  });
++
++  it('related 缺少 relatedOwnerCol 时返回 FALSE', () => {
++    const clause = buildScopeClause({ userId, scope: 'related' }, cols);
++    expect(clause.sql).toBe('FALSE');
++    expect(clause.params).toEqual([]);
++  });
++});
++
++describe('assertNotSelfReview', () => {
++  it('非自审不抛错', () => {
++    expect(() => assertNotSelfReview(1, 2)).not.toThrow();
++  });
++
++  it('自审且非 BOSS 抛出 PERM_SELF_REVIEW', () => {
++    let caught: unknown;
++    try {
++      assertNotSelfReview(1, 1);
++    } catch (error) {
++      caught = error;
++    }
++
++    expect(caught).toBeInstanceOf(AppError);
++    if (caught instanceof AppError) {
++      expect(caught.code).toBe('PERM_SELF_REVIEW');
++      expect(caught.message).toBe('不能审核自己的任务');
++    }
++  });
++
++  it('自审且 BOSS 不抛错且审计回调被调用', () => {
++    const audit = vi.fn();
++    expect(() =>
++      assertNotSelfReview(1, 1, { isBoss: true, audit }),
++    ).not.toThrow();
++    expect(audit).toHaveBeenCalledWith('BOSS 例外自审');
++  });
++});
+diff --git a/apps/api/src/modules/rbac/scope.ts b/apps/api/src/modules/rbac/scope.ts
+new file mode 100644
+index 0000000..31ccb11
+--- /dev/null
++++ b/apps/api/src/modules/rbac/scope.ts
+@@ -0,0 +1,86 @@
++import { ERROR_CODES } from '@rdw/shared';
++
++import { AppError } from '../../common/errors/app-error';
++
++export type Scope = 'self' | 'group' | 'team' | 'related' | 'all';
++
++export interface ScopeContext {
++  userId: number;
++  scope: Scope;
++  groupIds?: number[];
++  teamIds?: number[];
++  relatedOwnerCol?: string;
++}
++
++export interface ScopeColumns {
++  ownerCol: string;
++  groupCol?: string;
++  teamCol?: string;
++}
++
++/**
++ * 根据数据范围构造参数化的 SQL 片段。
++ * 所有值通过占位符传入，禁止拼接用户输入。
++ */
++export function buildScopeClause(
++  ctx: ScopeContext,
++  cols: ScopeColumns,
++): { sql: string; params: unknown[] } {
++  switch (ctx.scope) {
++    case 'self':
++      return { sql: `${cols.ownerCol} = $1`, params: [ctx.userId] };
++    case 'group':
++      if (!cols.groupCol || !ctx.groupIds || ctx.groupIds.length === 0) {
++        return { sql: 'FALSE', params: [] };
++      }
++      return { sql: `${cols.groupCol} = ANY($1)`, params: [ctx.groupIds] };
++    case 'team':
++      if (!cols.teamCol || !ctx.teamIds || ctx.teamIds.length === 0) {
++        return { sql: 'FALSE', params: [] };
++      }
++      return { sql: `${cols.teamCol} = ANY($1)`, params: [ctx.teamIds] };
++    case 'related':
++      if (!ctx.relatedOwnerCol) {
++        return { sql: 'FALSE', params: [] };
++      }
++      return { sql: `${ctx.relatedOwnerCol} = $1`, params: [ctx.userId] };
++    case 'all':
++      return { sql: 'TRUE', params: [] };
++    default:
++      throw new Error('未知的数据范围');
++  }
++}
++
++/**
++ * 验收/抽查/审批自审拒绝错误码。
++ * shared 当前以 ERROR_CODES 运行时常量作为错误码单一来源，因此这里从该常量
++ * 中取出 PERM_SELF_REVIEW，避免在业务代码中散落字符串字面量。
++ */
++const PERM_SELF_REVIEW = ERROR_CODES.find(
++  (code) => code === 'PERM_SELF_REVIEW',
++);
++
++if (PERM_SELF_REVIEW === undefined) {
++  throw new Error('错误码定义缺失：PERM_SELF_REVIEW');
++}
++
++/**
++ * 校验验收/抽查/审批是否属于自审。
++ * 非 BOSS 自审直接拒绝；BOSS 例外自审必须通过 audit 回调写入审计标记。
++ */
++export function assertNotSelfReview(
++  actorId: number,
++  taskOwnerId: number,
++  opts?: { isBoss?: boolean; audit?: (reason: string) => void },
++): void {
++  if (actorId !== taskOwnerId) {
++    return;
++  }
++
++  if (opts?.isBoss) {
++    opts.audit?.('BOSS 例外自审');
++    return;
++  }
++
++  throw new AppError(PERM_SELF_REVIEW, '不能审核自己的任务');
++}
+diff --git a/apps/api/test/scope.spec.ts b/apps/api/test/scope.spec.ts
+new file mode 100644
+index 0000000..334fc39
+--- /dev/null
++++ b/apps/api/test/scope.spec.ts
+@@ -0,0 +1,364 @@
++import 'reflect-metadata';
++
++import { Controller, Get, Inject, Injectable, Module } from '@nestjs/common';
++import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
++import { DiscoveryModule, DiscoveryService } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { Test } from '@nestjs/testing';
++import type { FastifyInstance } from 'fastify';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++
++import {
++  IS_PUBLIC_METADATA_KEY,
++  Public,
++  RequirePerm,
++  REQUIRED_PERMISSIONS_METADATA_KEY,
++} from '../src/common/decorators/require-perm.decorator';
++import { AppError } from '../src/common/errors/app-error';
++import {
++  assertNotSelfReview,
++  buildScopeClause,
++} from '../src/modules/rbac/scope';
++
++const SCOPE_CLAUSE_PROVIDER = Symbol('SCOPE_CLAUSE_PROVIDER');
++
++@Controller('scope-probe')
++class ScopeProbeController {
++  constructor(
++    @Inject(SCOPE_CLAUSE_PROVIDER)
++    private readonly buildScopeClause: typeof buildScopeClause,
++  ) {}
++
++  @Public()
++  @Get('self')
++  selfClause(): { sql: string; params: unknown[] } {
++    return this.buildScopeClause(
++      { userId: 7, scope: 'self' },
++      { ownerCol: 'owner_id' },
++    );
++  }
++
++  @Public()
++  @Get('group')
++  groupClause(): { sql: string; params: unknown[] } {
++    return this.buildScopeClause(
++      { userId: 7, scope: 'group', groupIds: [10, 20] },
++      { ownerCol: 'owner_id', groupCol: 'group_id' },
++    );
++  }
++
++  @Public()
++  @Get('team')
++  teamClause(): { sql: string; params: unknown[] } {
++    return this.buildScopeClause(
++      { userId: 7, scope: 'team', teamIds: [30, 40] },
++      { ownerCol: 'owner_id', teamCol: 'team_id' },
++    );
++  }
++
++  @Public()
++  @Get('related')
++  relatedClause(): { sql: string; params: unknown[] } {
++    return this.buildScopeClause(
++      { userId: 7, scope: 'related', relatedOwnerCol: 'reviewer_id' },
++      { ownerCol: 'owner_id' },
++    );
++  }
++
++  @RequirePerm('scope.probe.all')
++  @Get('all')
++  allClause(): { sql: string; params: unknown[] } {
++    return this.buildScopeClause(
++      { userId: 7, scope: 'all' },
++      { ownerCol: 'owner_id' },
++    );
++  }
++}
++
++@Injectable()
++class SelfReviewProbeService {
++  review(
++    actorId: number,
++    ownerId: number,
++    opts?: { isBoss?: boolean; audit?: (reason: string) => void },
++  ): void {
++    assertNotSelfReview(actorId, ownerId, opts);
++  }
++}
++
++@Controller('insecure-probe')
++class InsecureProbeController {
++  @Get('insecure')
++  insecure(): { ok: boolean } {
++    return { ok: true };
++  }
++}
++
++@Module({
++  imports: [DiscoveryModule],
++  controllers: [ScopeProbeController],
++  providers: [
++    { provide: SCOPE_CLAUSE_PROVIDER, useValue: buildScopeClause },
++    SelfReviewProbeService,
++  ],
++})
++class ScopeTestModule {}
++
++@Module({
++  imports: [DiscoveryModule],
++  controllers: [InsecureProbeController],
++})
++class InsecureTestModule {}
++
++interface GuardedRoute {
++  controllerName: string;
++  handlerName: string;
++  path: string;
++  hasRequirePerm: boolean;
++  isPublic: boolean;
++}
++
++function readMetadata(target: object, key: string): unknown {
++  return Reflect.getMetadata(key, target) as unknown;
++}
++
++function normaliseRoutePath(
++  controllerPath: string | undefined,
++  methodPath: string | undefined,
++): string {
++  const parts = [controllerPath, methodPath]
++    .filter(
++      (part): part is string => typeof part === 'string' && part.length > 0,
++    )
++    .map((part) => part.replace(/^\/+|\/+$/g, ''));
++
++  if (parts.length === 0) {
++    return '/';
++  }
++
++  return `/${parts.join('/')}`;
++}
++
++function getGuardedRoutes(app: NestFastifyApplication): GuardedRoute[] {
++  const discovery = app.get(DiscoveryService);
++  const routes: GuardedRoute[] = [];
++
++  for (const wrapper of discovery.getControllers()) {
++    const metatype = wrapper.metatype;
++    if (!metatype) {
++      continue;
++    }
++
++    const prototype = metatype.prototype as object;
++    const controllerPath = readMetadata(metatype, PATH_METADATA);
++    const controllerPublic =
++      readMetadata(metatype, IS_PUBLIC_METADATA_KEY) === true;
++    const controllerRequired = readMetadata(
++      metatype,
++      REQUIRED_PERMISSIONS_METADATA_KEY,
++    );
++
++    for (const methodName of Object.getOwnPropertyNames(prototype)) {
++      if (methodName === 'constructor') {
++        continue;
++      }
++
++      const descriptor = Object.getOwnPropertyDescriptor(
++        prototype,
++        methodName,
++      );
++      if (!descriptor || typeof descriptor.value !== 'function') {
++        continue;
++      }
++
++      const handler = descriptor.value as object;
++      const methodPath = readMetadata(handler, PATH_METADATA);
++      const method = readMetadata(handler, METHOD_METADATA);
++      if (typeof methodPath !== 'string' || typeof method !== 'number') {
++        continue;
++      }
++
++      const isPublic =
++        controllerPublic ||
++        readMetadata(handler, IS_PUBLIC_METADATA_KEY) === true;
++      const methodRequired = readMetadata(
++        handler,
++        REQUIRED_PERMISSIONS_METADATA_KEY,
++      );
++      const hasRequirePerm =
++        Array.isArray(controllerRequired) || Array.isArray(methodRequired);
++
++      routes.push({
++        controllerName: metatype.name,
++        handlerName: methodName,
++        path: normaliseRoutePath(
++          typeof controllerPath === 'string' ? controllerPath : undefined,
++          methodPath,
++        ),
++        hasRequirePerm,
++        isPublic,
++      });
++    }
++  }
++
++  return routes;
++}
++
++function findUnprotectedRoutes(app: NestFastifyApplication): string[] {
++  return getGuardedRoutes(app)
++    .filter((route) => !route.isPublic && !route.hasRequirePerm)
++    .map((route) => `${route.controllerName}.${route.handlerName}`);
++}
++
++function getFastifyRoutesText(app: NestFastifyApplication): string {
++  const fastify = app.getHttpAdapter().getInstance() as FastifyInstance;
++  return fastify.printRoutes();
++}
++
++let app!: NestFastifyApplication;
++let scopeController!: ScopeProbeController;
++let selfReviewService!: SelfReviewProbeService;
++
++beforeAll(async () => {
++  const moduleRef = await Test.createTestingModule({
++    imports: [ScopeTestModule],
++  }).compile();
++
++  app = moduleRef.createNestApplication<NestFastifyApplication>(
++    new FastifyAdapter(),
++  );
++  await app.init();
++
++  scopeController = app.get(ScopeProbeController);
++  selfReviewService = app.get(SelfReviewProbeService);
++});
++
++afterAll(async () => {
++  await app?.close();
++});
++
++describe('scope clause', () => {
++  it('self 返回参数化 SQL 片段', () => {
++    expect(scopeController.selfClause()).toEqual({
++      sql: 'owner_id = $1',
++      params: [7],
++    });
++  });
++
++  it('group 返回参数化 SQL 片段', () => {
++    expect(scopeController.groupClause()).toEqual({
++      sql: 'group_id = ANY($1)',
++      params: [[10, 20]],
++    });
++  });
++
++  it('team 返回参数化 SQL 片段', () => {
++    expect(scopeController.teamClause()).toEqual({
++      sql: 'team_id = ANY($1)',
++      params: [[30, 40]],
++    });
++  });
++
++  it('related 返回参数化 SQL 片段', () => {
++    expect(scopeController.relatedClause()).toEqual({
++      sql: 'reviewer_id = $1',
++      params: [7],
++    });
++  });
++
++  it('all 返回 TRUE 且无参数', () => {
++    expect(scopeController.allClause()).toEqual({
++      sql: 'TRUE',
++      params: [],
++    });
++  });
++
++  it('返回结果仅包含参数占位符，不包含用户输入的具体值', () => {
++    const clause = buildScopeClause(
++      { userId: 7, scope: 'group', groupIds: [10, 20] },
++      { ownerCol: 'owner_id', groupCol: 'group_id' },
++    );
++
++    expect(clause.sql).toBe('group_id = ANY($1)');
++    expect(clause.sql).not.toContain('10');
++    expect(clause.sql).not.toContain('20');
++    expect(clause.params).toEqual([[10, 20]]);
++  });
++});
++
++describe('self review', () => {
++  it('非自审不抛错', () => {
++    expect(() => selfReviewService.review(7, 8)).not.toThrow();
++  });
++
++  it('自审且非 BOSS 抛出 PERM_SELF_REVIEW', () => {
++    let caught: unknown;
++    try {
++      selfReviewService.review(7, 7);
++    } catch (error) {
++      caught = error;
++    }
++
++    expect(caught).toBeInstanceOf(AppError);
++    if (caught instanceof AppError) {
++      expect(caught.code).toBe('PERM_SELF_REVIEW');
++      expect(caught.message).toBe('不能审核自己的任务');
++    }
++  });
++
++  it('自审且 BOSS 不抛错且审计被写', () => {
++    const audit = vi.fn();
++    expect(() =>
++      selfReviewService.review(7, 7, { isBoss: true, audit }),
++    ).not.toThrow();
++    expect(audit).toHaveBeenCalledWith('BOSS 例外自审');
++  });
++});
++
++describe('routes are guarded', () => {
++  it('应用中的所有路由都有 @RequirePerm 或 @Public', () => {
++    const unprotected = findUnprotectedRoutes(app);
++    expect(unprotected).toEqual([]);
++  });
++
++  it('至少包含一个 @RequirePerm 路由和一个 @Public 路由', () => {
++    const routes = getGuardedRoutes(app);
++    expect(routes.some((route) => route.hasRequirePerm)).toBe(true);
++    expect(routes.some((route) => route.isPublic)).toBe(true);
++  });
++
++  it('反射发现的路由均注册到 Fastify，防止漏检', () => {
++    const routes = getGuardedRoutes(app);
++    expect(routes).toHaveLength(5);
++
++    const printedRoutes = getFastifyRoutesText(app);
++    for (const route of routes) {
++      expect(printedRoutes).toContain(route.path);
++    }
++  });
++
++  it('能识别未加装饰器的路由', async () => {
++    const moduleRef = await Test.createTestingModule({
++      imports: [InsecureTestModule],
++    }).compile();
++
++    const insecureApp =
++      moduleRef.createNestApplication<NestFastifyApplication>(
++        new FastifyAdapter(),
++      );
++    await insecureApp.init();
++
++    try {
++      const unprotected = findUnprotectedRoutes(insecureApp);
++      expect(unprotected).toEqual(['InsecureProbeController.insecure']);
++
++      const printedRoutes = getFastifyRoutesText(insecureApp);
++      expect(printedRoutes).toContain('/insecure-probe/insecure');
++    } finally {
++      await insecureApp.close();
++    }
++  });
++});
