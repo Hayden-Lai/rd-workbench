@@ -1,0 +1,1561 @@
+{
+ "说明": "由 rd-workbench.html 的 JS 数据结构解析得到（只读参考，演示数据不照搬）",
+ "nav_by_role": {
+  "engineer": [
+   {
+    "g": "工作",
+    "items": [
+     "workbench:工作台",
+     "mywork:我的计划与任务",
+     "suggestions:工作建议"
+    ]
+   },
+   {
+    "g": "协作",
+    "items": [
+     "projects:项目",
+     "content-pool:内容团队池",
+     "content-demand:内容需求",
+     "community:我的社区",
+     "support:支持中心"
+    ]
+   },
+   {
+    "g": "个人",
+    "items": [
+     "points:我的积分与结算",
+     "appeals:申诉与调分",
+     "notification-center:消息中心",
+     "profile:个人中心"
+    ]
+   },
+   {
+    "g": "额外权限",
+    "items": [
+     "new-task:新建任务"
+    ]
+   }
+  ],
+  "lead": [
+   {
+    "g": "工作",
+    "items": [
+     "workbench:工作台",
+     "mywork:我的计划与任务",
+     "suggestions:工作建议"
+    ]
+   },
+   {
+    "g": "本组管理",
+    "items": [
+     "team-plan:组内计划与任务",
+     "team-admin:组内团队",
+     "acceptance:组内验收",
+     "anomalies:组内异常",
+     "appeals:组内申诉"
+    ]
+   },
+   {
+    "g": "项目与内容",
+    "items": [
+     "projects:项目",
+     "new-task:新建任务",
+     "content-pool:内容团队池",
+     "content-demand:内容需求",
+     "community:我的社区"
+    ]
+   },
+   {
+    "g": "协作",
+    "items": [
+     "support:支持中心"
+    ]
+   },
+   {
+    "g": "个人",
+    "items": [
+     "points:我的积分与结算",
+     "notification-center:消息中心",
+     "profile:个人中心"
+    ]
+   }
+  ],
+  "manager": [
+   {
+    "g": "工作",
+    "items": [
+     "workbench:工作台",
+     "mywork:我的计划与任务",
+     "suggestions:工作建议"
+    ]
+   },
+   {
+    "g": "团队运营",
+    "items": [
+     "team-plan:计划与任务",
+     "team-admin:团队管理",
+     "acceptance:验收中心",
+     "settlement:结算中心",
+     "anomalies:异常看板",
+     "appeals:申诉与调分"
+    ]
+   },
+   {
+    "g": "项目与经营",
+    "items": [
+     "projects:项目",
+     "new-task:新建任务",
+     "reports:报表"
+    ]
+   },
+   {
+    "g": "协作",
+    "items": [
+     "content-pool:内容团队池",
+     "content-demand:内容需求",
+     "support:支持中心"
+    ]
+   },
+   {
+    "g": "个人",
+    "items": [
+     "points:我的积分与结算",
+     "notification-center:消息中心",
+     "profile:个人中心"
+    ]
+   },
+   {
+    "g": "额外权限",
+    "items": [
+     "community:我的社区"
+    ]
+   }
+  ],
+  "boss": [
+   {
+    "g": "工作",
+    "items": [
+     "workbench:工作台",
+     "mywork:我的计划与任务",
+     "suggestions:工作建议"
+    ]
+   },
+   {
+    "g": "经营",
+    "items": [
+     "overview:经营总览",
+     "team-plan:计划与任务",
+     "team-admin:团队管理",
+     "acceptance:验收复核",
+     "settlement:结算中心",
+     "anomalies:异常看板",
+     "appeals:申诉与调分",
+     "reports:报表",
+     "settings:系统设置"
+    ]
+   },
+   {
+    "g": "项目与内容",
+    "items": [
+     "projects:项目",
+     "new-task:新建任务",
+     "content-pool:内容团队池",
+     "content-demand:销售内容需求"
+    ]
+   },
+   {
+    "g": "协作",
+    "items": [
+     "support:支持中心"
+    ]
+   },
+   {
+    "g": "个人",
+    "items": [
+     "points:我的积分与结算",
+     "notification-center:消息中心",
+     "profile:个人中心"
+    ]
+   },
+   {
+    "g": "额外权限",
+    "items": [
+     "community:我的社区"
+    ]
+   }
+  ],
+  "sales": [
+   {
+    "g": "工作",
+    "items": [
+     "workbench:工作台",
+     "suggestions:工作建议"
+    ]
+   },
+   {
+    "g": "支持",
+    "items": [
+     "support-create:支持提单",
+     "support:我提交的支持单",
+     "support:confirm:待审核",
+     "content-demand:内容需求"
+    ]
+   },
+   {
+    "g": "个人",
+    "items": [
+     "notification-center:消息中心",
+     "profile:个人中心"
+    ]
+   }
+  ]
+ },
+ "roles": [
+  {
+   "key": "engineer",
+   "name": "工程师",
+   "dataScope": "self",
+   "system": true,
+   "locked": false,
+   "menus": [
+    "workbench",
+    "mywork",
+    "suggestions",
+    "new-task",
+    "projects",
+    "content-pool",
+    "content-demand",
+    "content-demand-claim",
+    "community",
+    "support",
+    "support-create",
+    "support-claim",
+    "points",
+    "appeals",
+    "notification-center",
+    "profile"
+   ],
+   "fields": [
+    "score.self",
+    "export.personal"
+   ]
+  },
+  {
+   "key": "lead",
+   "name": "研发组长",
+   "dataScope": "group",
+   "system": true,
+   "locked": false,
+   "menus": [
+    "workbench",
+    "mywork",
+    "suggestions",
+    "new-task",
+    "team-plan",
+    "team-admin",
+    "acceptance",
+    "anomalies",
+    "appeals",
+    "appeal-handle",
+    "projects",
+    "project-task",
+    "project-risk",
+    "content-pool",
+    "content-demand",
+    "content-demand-create",
+    "content-demand-delete",
+    "content-demand-evaluate",
+    "content-demand-review",
+    "content-demand-assign",
+    "content-demand-claim",
+    "community",
+    "support",
+    "support-create",
+    "support-delete",
+    "support-evaluate",
+    "support-review",
+    "support-assign",
+    "support-claim",
+    "points",
+    "notification-center",
+    "profile"
+   ],
+   "fields": [
+    "score.self",
+    "score.team",
+    "export.personal"
+   ]
+  },
+  {
+   "key": "manager",
+   "name": "研发经理",
+   "dataScope": "team",
+   "system": true,
+   "locked": false,
+   "menus": [
+    "workbench",
+    "mywork",
+    "suggestions",
+    "new-task",
+    "team-plan",
+    "team-admin",
+    "acceptance",
+    "settlement",
+    "anomalies",
+    "appeals",
+    "appeal-handle",
+    "projects",
+    "project-create",
+    "project-edit",
+    "project-delete",
+    "project-review",
+    "project-task",
+    "project-member",
+    "project-milestone",
+    "project-risk",
+    "project-archive",
+    "reports",
+    "content-pool",
+    "content-demand",
+    "content-demand-create",
+    "content-demand-delete",
+    "content-demand-evaluate",
+    "content-demand-review",
+    "content-demand-assign",
+    "content-demand-claim",
+    "support",
+    "support-create",
+    "support-delete",
+    "support-evaluate",
+    "support-review",
+    "support-assign",
+    "support-claim",
+    "points",
+    "notification-center",
+    "profile"
+   ],
+   "fields": [
+    "score.self",
+    "score.team",
+    "score.adjust",
+    "export.personal",
+    "export.team"
+   ]
+  },
+  {
+   "key": "boss",
+   "name": "BOSS",
+   "dataScope": "all",
+   "system": true,
+   "locked": true,
+   "menus": [
+    "workbench",
+    "mywork",
+    "suggestions",
+    "new-task",
+    "team-plan",
+    "team-admin",
+    "acceptance",
+    "settlement",
+    "anomalies",
+    "appeals",
+    "appeal-handle",
+    "projects",
+    "project-create",
+    "project-edit",
+    "project-delete",
+    "project-review",
+    "project-task",
+    "project-member",
+    "project-milestone",
+    "project-risk",
+    "project-archive",
+    "content-pool",
+    "community",
+    "support",
+    "content-demand",
+    "content-demand-create",
+    "content-demand-delete",
+    "content-demand-evaluate",
+    "content-demand-review",
+    "content-demand-assign",
+    "content-demand-claim",
+    "support-create",
+    "support-delete",
+    "support-evaluate",
+    "support-review",
+    "support-assign",
+    "support-claim",
+    "overview",
+    "reports",
+    "settings",
+    "points",
+    "notification-center",
+    "profile"
+   ],
+   "fields": [
+    "score.self",
+    "score.team",
+    "score.adjust",
+    "export.personal",
+    "export.team",
+    "audit.view",
+    "role.manage",
+    "backup.restore",
+    "settings.ai"
+   ]
+  },
+  {
+   "key": "sales",
+   "name": "销售",
+   "dataScope": "related",
+   "system": true,
+   "locked": false,
+   "menus": [
+    "workbench",
+    "suggestions",
+    "support",
+    "support-create",
+    "support-delete",
+    "content-demand",
+    "content-demand-create",
+    "content-demand-delete",
+    "notification-center",
+    "profile"
+   ],
+   "fields": [
+    "export.personal"
+   ]
+  },
+  {
+   "key": "quality",
+   "name": "质量观察员",
+   "dataScope": "team",
+   "system": false,
+   "locked": false,
+   "menus": [
+    "workbench",
+    "reports",
+    "projects",
+    "project-risk",
+    "acceptance",
+    "anomalies",
+    "content-demand",
+    "notification-center",
+    "profile"
+   ],
+   "fields": [
+    "score.team",
+    "export.team"
+   ]
+  }
+ ],
+ "permission_groups": [
+  {
+   "key": "work",
+   "label": "工作与计划",
+   "items": [
+    {
+     "key": "workbench",
+     "label": "工作台",
+     "kind": "menu"
+    },
+    {
+     "key": "mywork",
+     "label": "我的计划与任务",
+     "kind": "menu"
+    },
+    {
+     "key": "suggestions",
+     "label": "工作建议",
+     "kind": "menu"
+    },
+    {
+     "key": "new-task",
+     "label": "新建任务",
+     "kind": "menu"
+    }
+   ]
+  },
+  {
+   "key": "team",
+   "label": "团队运营",
+   "items": [
+    {
+     "key": "team-plan",
+     "label": "计划与任务",
+     "kind": "menu"
+    },
+    {
+     "key": "team-admin",
+     "label": "团队管理",
+     "kind": "menu"
+    },
+    {
+     "key": "acceptance",
+     "label": "验收中心",
+     "kind": "menu"
+    },
+    {
+     "key": "settlement",
+     "label": "结算中心",
+     "kind": "menu"
+    },
+    {
+     "key": "anomalies",
+     "label": "异常看板",
+     "kind": "menu"
+    },
+    {
+     "key": "appeals",
+     "label": "申诉与调分",
+     "kind": "menu"
+    },
+    {
+     "key": "appeal-handle",
+     "label": "处理申诉与调分",
+     "kind": "action"
+    }
+   ]
+  },
+  {
+   "key": "project-mgmt",
+   "label": "项目管理",
+   "items": [
+    {
+     "key": "projects",
+     "label": "查看项目",
+     "kind": "menu"
+    },
+    {
+     "key": "project-create",
+     "label": "新建项目",
+     "kind": "action"
+    },
+    {
+     "key": "project-edit",
+     "label": "编辑项目",
+     "kind": "action"
+    },
+    {
+     "key": "project-delete",
+     "label": "删除项目",
+     "kind": "action",
+     "sensitive": true
+    },
+    {
+     "key": "project-review",
+     "label": "审核项目",
+     "kind": "action"
+    },
+    {
+     "key": "project-task",
+     "label": "项目任务与排期",
+     "kind": "action"
+    },
+    {
+     "key": "project-member",
+     "label": "项目成员管理",
+     "kind": "action"
+    },
+    {
+     "key": "project-milestone",
+     "label": "项目里程碑",
+     "kind": "action"
+    },
+    {
+     "key": "project-risk",
+     "label": "项目风险与变更",
+     "kind": "action"
+    },
+    {
+     "key": "project-archive",
+     "label": "项目归档",
+     "kind": "action",
+     "sensitive": true
+    }
+   ]
+  },
+  {
+   "key": "content",
+   "label": "内容与支持",
+   "items": [
+    {
+     "key": "content-pool",
+     "label": "内容团队池",
+     "kind": "menu"
+    },
+    {
+     "key": "community",
+     "label": "我的社区",
+     "kind": "menu"
+    },
+    {
+     "key": "support",
+     "label": "支持中心",
+     "kind": "menu"
+    },
+    {
+     "key": "content-demand",
+     "label": "销售内容需求",
+     "kind": "menu"
+    },
+    {
+     "key": "content-demand-create",
+     "label": "新建内容需求",
+     "kind": "action"
+    },
+    {
+     "key": "content-demand-delete",
+     "label": "删除内容需求",
+     "kind": "action",
+     "sensitive": true
+    },
+    {
+     "key": "content-demand-evaluate",
+     "label": "评估内容需求",
+     "kind": "action"
+    },
+    {
+     "key": "content-demand-review",
+     "label": "审核内容需求",
+     "kind": "action"
+    },
+    {
+     "key": "content-demand-assign",
+     "label": "指派内容需求",
+     "kind": "action"
+    },
+    {
+     "key": "content-demand-claim",
+     "label": "认领内容需求",
+     "kind": "action"
+    },
+    {
+     "key": "support-create",
+     "label": "新建销售支持",
+     "kind": "action"
+    },
+    {
+     "key": "support-delete",
+     "label": "删除销售支持",
+     "kind": "action",
+     "sensitive": true
+    },
+    {
+     "key": "support-evaluate",
+     "label": "评估销售支持",
+     "kind": "action"
+    },
+    {
+     "key": "support-review",
+     "label": "审核销售支持",
+     "kind": "action"
+    },
+    {
+     "key": "support-assign",
+     "label": "指派销售支持",
+     "kind": "action"
+    },
+    {
+     "key": "support-claim",
+     "label": "认领销售支持",
+     "kind": "action"
+    }
+   ]
+  },
+  {
+   "key": "business",
+   "label": "经营与治理",
+   "items": [
+    {
+     "key": "overview",
+     "label": "经营总览",
+     "kind": "menu"
+    },
+    {
+     "key": "reports",
+     "label": "报表",
+     "kind": "menu"
+    },
+    {
+     "key": "settings",
+     "label": "系统设置",
+     "kind": "menu"
+    }
+   ]
+  },
+  {
+   "key": "personal",
+   "label": "个人",
+   "items": [
+    {
+     "key": "points",
+     "label": "我的积分与结算",
+     "kind": "menu"
+    },
+    {
+     "key": "notification-center",
+     "label": "消息中心",
+     "kind": "menu"
+    },
+    {
+     "key": "profile",
+     "label": "个人中心",
+     "kind": "menu"
+    }
+   ]
+  }
+ ],
+ "field_permissions": [
+  {
+   "key": "score.self",
+   "label": "个人分数明细",
+   "desc": "隐私底线，始终仅本人可见",
+   "locked": true
+  },
+  {
+   "key": "score.team",
+   "label": "团队分数汇总",
+   "desc": "聚合视图，不含他人个人明细"
+  },
+  {
+   "key": "score.adjust",
+   "label": "个人分数调整",
+   "desc": "调分需理由与复核，高风险权限",
+   "sensitive": true
+  },
+  {
+   "key": "export.personal",
+   "label": "个人数据导出",
+   "desc": "仅本人任务与积分"
+  },
+  {
+   "key": "export.team",
+   "label": "团队数据导出",
+   "desc": "团队汇总；导出写审计"
+  },
+  {
+   "key": "audit.view",
+   "label": "审计日志查看",
+   "desc": "只读，不可删除"
+  },
+  {
+   "key": "role.manage",
+   "label": "角色与权限配置",
+   "desc": "仅 BOSS 固定可用"
+  },
+  {
+   "key": "backup.restore",
+   "label": "备份恢复",
+   "desc": "仅 BOSS，需二次确认"
+  },
+  {
+   "key": "settings.ai",
+   "label": "AI 设置中心",
+   "desc": "仅 BOSS，管理服务商、模型与提示词"
+  }
+ ],
+ "settings_sections": [
+  {
+   "key": "overview",
+   "group": "总览",
+   "label": "配置概览",
+   "icon": "grid",
+   "desc": "配置健康、待生效变更与常用入口",
+   "keywords": "首页 总览 健康 待生效 常用"
+  },
+  {
+   "key": "users",
+   "group": "人员与权限",
+   "label": "用户管理",
+   "icon": "users",
+   "desc": "账号、角色、KPI 绑定与个人权限",
+   "keywords": "账号 用户 角色 KPI 企微 密码 权限"
+  },
+  {
+   "key": "personal-permissions",
+   "group": "人员与权限",
+   "label": "个人权限",
+   "icon": "shield",
+   "desc": "在角色模板之上给个人授予或收回权限",
+   "keywords": "个人 权限 覆盖 授予 收回 用户 内容需求 销售支持 新建 删除 评估 审核 指派 认领"
+  },
+  {
+   "key": "roles",
+   "group": "人员与权限",
+   "label": "角色与权限",
+   "icon": "lock",
+   "desc": "功能、数据范围与字段权限模板",
+   "keywords": "角色 模板 权限 数据范围 字段 内容需求 销售支持 新建 删除 评估 审核 指派 认领"
+  },
+  {
+   "key": "org",
+   "group": "人员与权限",
+   "label": "组织与组",
+   "icon": "building",
+   "desc": "部门、组、负责人和成员",
+   "keywords": "组织 部门 组 负责人 成员"
+  },
+  {
+   "key": "work-types",
+   "group": "任务与计分",
+   "label": "工作类型与分值",
+   "icon": "layers",
+   "desc": "基础类别、工作类型、固定分与内容积分",
+   "keywords": "分值 计分 工作类型 类别 内容 积分 支持 转换"
+  },
+  {
+   "key": "kpi",
+   "group": "任务与计分",
+   "label": "KPI 角色",
+   "icon": "target",
+   "desc": "A/B/C/D 底线与等级区间",
+   "keywords": "KPI 底线 等级 目标 结构分"
+  },
+  {
+   "key": "dod",
+   "group": "任务与计分",
+   "label": "DoD 模板",
+   "icon": "file",
+   "desc": "交付物、验收标准与证据要求",
+   "keywords": "DoD 验收 标准 证据 模板"
+  },
+  {
+   "key": "params",
+   "group": "任务与计分",
+   "label": "规则参数",
+   "icon": "sliders",
+   "desc": "抽检、跨月、缓冲、申诉与结算窗口",
+   "keywords": "参数 规则 抽检 跨月 缓冲 结算"
+  },
+  {
+   "key": "versions",
+   "group": "任务与计分",
+   "label": "规则版本",
+   "icon": "timeline",
+   "desc": "版本、审批、快照与回滚",
+   "keywords": "版本 快照 审批 回滚 规则"
+  },
+  {
+   "key": "calendar",
+   "group": "流程与自动化",
+   "label": "工作日历",
+   "icon": "calendar",
+   "desc": "工作日、节假日与调休",
+   "keywords": "日历 工作日 节假日 调休"
+  },
+  {
+   "key": "notifications",
+   "group": "流程与自动化",
+   "label": "通知模板",
+   "icon": "bell",
+   "desc": "事件、渠道、接收人与模板",
+   "keywords": "通知 消息 渠道 接收人 模板"
+  },
+  {
+   "key": "suggestions",
+   "group": "流程与自动化",
+   "label": "建议规则",
+   "icon": "spark",
+   "p1": true,
+   "desc": "提示词、账号生成、阈值与运行记录",
+   "keywords": "建议 规则 提示词 AI 账号 生成 阈值 频率"
+  },
+  {
+   "key": "ai",
+   "group": "流程与自动化",
+   "label": "AI 设置中心",
+   "icon": "target",
+   "desc": "服务商、模型与提示词",
+   "keywords": "AI 模型 服务商 提示词 设置"
+  },
+  {
+   "key": "audit",
+   "group": "数据与安全",
+   "label": "审计日志",
+   "icon": "lock",
+   "desc": "配置、权限、分值与导出留痕",
+   "keywords": "审计 日志 留痕 操作"
+  },
+  {
+   "key": "backup",
+   "group": "数据与安全",
+   "label": "备份与恢复",
+   "icon": "refresh",
+   "desc": "快照、恢复演练与策略",
+   "keywords": "备份 恢复 快照 策略"
+  },
+  {
+   "key": "export",
+   "group": "数据与安全",
+   "label": "数据导出",
+   "icon": "download",
+   "p1": true,
+   "desc": "配置、审计与全量数据导出",
+   "keywords": "导出 数据 配置 CSV"
+  },
+  {
+   "key": "init",
+   "group": "数据与安全",
+   "label": "初始化模板",
+   "icon": "check-square",
+   "desc": "预设配置、完整性检查与恢复默认",
+   "keywords": "初始化 模板 完整性 恢复默认"
+  },
+  {
+   "key": "help",
+   "group": "帮助",
+   "label": "帮助中心",
+   "icon": "help",
+   "p1": true,
+   "desc": "规则、公式、权限边界与常见问题",
+   "keywords": "帮助 规则 公式 权限 常见问题"
+  }
+ ],
+ "themes": {
+  "indigo": {
+   "name": "靛蓝",
+   "sub": "浅色 · 冷白"
+  },
+  "sand": {
+   "name": "暖砂",
+   "sub": "浅色 · 象牙"
+  },
+  "mist": {
+   "name": "雾青",
+   "sub": "浅色 · 鼠尾草"
+  },
+  "night": {
+   "name": "夜墨",
+   "sub": "深色 · 冷光"
+  }
+ },
+ "settings_group_order": [
+  "总览",
+  "人员与权限",
+  "任务与计分",
+  "流程与自动化",
+  "数据与安全",
+  "帮助"
+ ],
+ "work_types_in_prototype": [
+  {
+   "code": "A",
+   "name": "研发交付",
+   "baseCat": "A",
+   "level": "中",
+   "fixedPoints": 13,
+   "defaultDays": 2,
+   "acceptance": "常规抽检",
+   "sampling": 20,
+   "longDoc": false,
+   "approval": "组长确认",
+   "status": "active"
+  },
+  {
+   "code": "A-L",
+   "name": "研发交付 · 大",
+   "baseCat": "A",
+   "level": "大",
+   "fixedPoints": 20,
+   "defaultDays": 3,
+   "acceptance": "全验",
+   "sampling": 100,
+   "longDoc": false,
+   "approval": "组长确认",
+   "status": "active"
+  },
+  {
+   "code": "A-S",
+   "name": "研发交付 · 小",
+   "baseCat": "A",
+   "level": "小",
+   "fixedPoints": 7,
+   "defaultDays": 1,
+   "acceptance": "常规抽检",
+   "sampling": 20,
+   "longDoc": false,
+   "approval": "无",
+   "status": "active"
+  },
+  {
+   "code": "B",
+   "name": "客户支持",
+   "baseCat": "B",
+   "level": "S1 / S2 / S2L",
+   "fixedPoints": 7,
+   "defaultDays": 1.5,
+   "acceptance": "常规抽检",
+   "sampling": 20,
+   "longDoc": false,
+   "approval": "无",
+   "status": "active"
+  },
+  {
+   "code": "C",
+   "name": "技术文档",
+   "baseCat": "C",
+   "level": "WIKI / FAQ",
+   "fixedPoints": 4,
+   "defaultDays": 1,
+   "acceptance": "常规抽检",
+   "sampling": 20,
+   "longDoc": false,
+   "approval": "文档评审",
+   "status": "active"
+  },
+  {
+   "code": "C-L",
+   "name": "技术文档 · 长文档",
+   "baseCat": "C",
+   "level": "长文档",
+   "fixedPoints": 10,
+   "defaultDays": 2,
+   "acceptance": "全验",
+   "sampling": 100,
+   "longDoc": true,
+   "approval": "文档评审",
+   "status": "active"
+  },
+  {
+   "code": "D",
+   "name": "社区互动",
+   "baseCat": "D",
+   "level": "固定分",
+   "fixedPoints": 3,
+   "defaultDays": 0.5,
+   "acceptance": "随机抽查 1 条",
+   "sampling": 33,
+   "longDoc": false,
+   "approval": "无",
+   "status": "active"
+  },
+  {
+   "code": "W4",
+   "name": "协作运营",
+   "baseCat": "W4",
+   "level": "管理",
+   "fixedPoints": 0,
+   "defaultDays": 0.5,
+   "acceptance": "不计分",
+   "sampling": 0,
+   "longDoc": false,
+   "approval": "无",
+   "status": "active"
+  },
+  {
+   "code": "B2",
+   "name": "专项支持",
+   "baseCat": "B",
+   "level": "S2",
+   "fixedPoints": 5,
+   "defaultDays": 1,
+   "acceptance": "常规抽检",
+   "sampling": 20,
+   "longDoc": false,
+   "approval": "组长确认",
+   "status": "active"
+  }
+ ],
+ "params_in_prototype": [
+  {
+   "key": "goal.A.default",
+   "name": "A 目标默认值",
+   "value": "45",
+   "unit": "分",
+   "range": "20 – 60",
+   "scope": "工程师"
+  },
+  {
+   "key": "goal.A.manager",
+   "name": "管理角色 A 目标",
+   "value": "25",
+   "unit": "分",
+   "range": "10 – 40",
+   "scope": "组长 / 经理"
+  },
+  {
+   "key": "goal.B.target",
+   "name": "B 支持目标",
+   "value": "15",
+   "unit": "分",
+   "range": "0 – 30",
+   "scope": "工程师 / 组长 / 经理"
+  },
+  {
+   "key": "sample.regular",
+   "name": "常规任务抽检比例",
+   "value": "20",
+   "unit": "%",
+   "range": "10 – 100",
+   "scope": "全部"
+  },
+  {
+   "key": "sample.key",
+   "name": "关键任务全验比例",
+   "value": "100",
+   "unit": "%",
+   "range": "100",
+   "scope": "A / C 关键任务"
+  },
+  {
+   "key": "cross.pre",
+   "name": "跨月预分比例",
+   "value": "80",
+   "unit": "%",
+   "range": "50 – 100",
+   "scope": "跨月任务"
+  },
+  {
+   "key": "buffer.plan",
+   "name": "计划缓冲比例",
+   "value": "10",
+   "unit": "%",
+   "range": "5 – 20",
+   "scope": "团队计划"
+  },
+  {
+   "key": "overdue.grace",
+   "name": "逾期宽限天数",
+   "value": "1",
+   "unit": "天",
+   "range": "0 – 5",
+   "scope": "全部"
+  },
+  {
+   "key": "appeal.window",
+   "name": "申诉窗口",
+   "value": "7",
+   "unit": "天",
+   "range": "1 – 30",
+   "scope": "全部"
+  },
+  {
+   "key": "settlement.window",
+   "name": "结算发布窗口",
+   "value": "12-01 至 12-02",
+   "unit": "",
+   "range": "每月最后 2 天",
+   "scope": "全部"
+  },
+  {
+   "key": "d.min",
+   "name": "社区互动最低条数",
+   "value": "3",
+   "unit": "条",
+   "range": "1 – 5",
+   "scope": "工程师"
+  }
+ ],
+ "kpi_roles_in_prototype": [
+  {
+   "code": "KPI-01",
+   "name": "初级工程师",
+   "floors": {
+    "A": 30,
+    "B": 5,
+    "C": 4,
+    "D": 3
+   },
+   "bands": [
+    {
+     "min": 95,
+     "max": 105,
+     "grade": "A+",
+     "status": "优秀"
+    },
+    {
+     "min": 85,
+     "max": 94,
+     "grade": "A",
+     "status": "优秀"
+    },
+    {
+     "min": 75,
+     "max": 84,
+     "grade": "B",
+     "status": "合格"
+    },
+    {
+     "min": 65,
+     "max": 74,
+     "grade": "C",
+     "status": "合格"
+    },
+    {
+     "min": 0,
+     "max": 64,
+     "grade": "D",
+     "status": "未达标"
+    }
+   ]
+  },
+  {
+   "code": "KPI-02",
+   "name": "中级工程师",
+   "floors": {
+    "A": 45,
+    "B": 5,
+    "C": 4,
+    "D": 3
+   },
+   "bands": [
+    {
+     "min": 95,
+     "max": 105,
+     "grade": "A+",
+     "status": "优秀"
+    },
+    {
+     "min": 85,
+     "max": 94,
+     "grade": "A",
+     "status": "优秀"
+    },
+    {
+     "min": 75,
+     "max": 84,
+     "grade": "B",
+     "status": "合格"
+    },
+    {
+     "min": 65,
+     "max": 74,
+     "grade": "C",
+     "status": "合格"
+    },
+    {
+     "min": 0,
+     "max": 64,
+     "grade": "D",
+     "status": "未达标"
+    }
+   ]
+  },
+  {
+   "code": "KPI-03",
+   "name": "高级工程师",
+   "floors": {
+    "A": 60,
+    "B": 5,
+    "C": 4,
+    "D": 3
+   },
+   "bands": [
+    {
+     "min": 95,
+     "max": 105,
+     "grade": "A+",
+     "status": "优秀"
+    },
+    {
+     "min": 85,
+     "max": 94,
+     "grade": "A",
+     "status": "优秀"
+    },
+    {
+     "min": 75,
+     "max": 84,
+     "grade": "B",
+     "status": "合格"
+    },
+    {
+     "min": 65,
+     "max": 74,
+     "grade": "C",
+     "status": "合格"
+    },
+    {
+     "min": 0,
+     "max": 64,
+     "grade": "D",
+     "status": "未达标"
+    }
+   ]
+  }
+ ],
+ "suggestion_rules_in_prototype": [
+  {
+   "id": "SR-01",
+   "name": "进度停滞建议",
+   "kind": "推进重点",
+   "condition": "progress",
+   "threshold": "3 天",
+   "frequency": "每日 09:00",
+   "priority": 1,
+   "limit": 1,
+   "roles": [
+    "engineer",
+    "lead",
+    "manager",
+    "boss"
+   ]
+  },
+  {
+   "id": "SR-02",
+   "name": "负荷关注建议",
+   "kind": "负荷关注",
+   "condition": "load",
+   "threshold": "85%",
+   "frequency": "每周一 09:00",
+   "priority": 5,
+   "limit": 1,
+   "roles": [
+    "lead",
+    "manager"
+   ]
+  },
+  {
+   "id": "SR-03",
+   "name": "验收积压提醒",
+   "kind": "验收收口",
+   "condition": "acceptance",
+   "threshold": "2 项",
+   "frequency": "每日 18:00",
+   "priority": 3,
+   "limit": 1,
+   "roles": [
+    "lead",
+    "manager",
+    "boss"
+   ]
+  },
+  {
+   "id": "SR-04",
+   "name": "跨月拆分建议",
+   "kind": "跨月检查",
+   "condition": "crossMonth",
+   "threshold": "5 天",
+   "frequency": "每日 09:00",
+   "priority": 8,
+   "limit": 1,
+   "roles": [
+    "engineer",
+    "lead",
+    "manager"
+   ]
+  },
+  {
+   "id": "SR-05",
+   "name": "KPI 补齐建议",
+   "kind": "KPI 补齐",
+   "condition": "kpi",
+   "threshold": "低于底线",
+   "frequency": "每日 09:00",
+   "priority": 2,
+   "limit": 1,
+   "roles": [
+    "engineer",
+    "lead",
+    "manager"
+   ]
+  },
+  {
+   "id": "SR-06",
+   "name": "申诉复核建议",
+   "kind": "申诉复核",
+   "condition": "appeals",
+   "threshold": "1 项",
+   "frequency": "每日 09:00",
+   "priority": 4,
+   "limit": 1,
+   "roles": [
+    "lead",
+    "manager",
+    "boss"
+   ]
+  },
+  {
+   "id": "SR-07",
+   "name": "支持审核建议",
+   "kind": "客户支持",
+   "condition": "ticketConfirm",
+   "threshold": "1 项",
+   "frequency": "每日 09:00",
+   "priority": 1,
+   "limit": 1,
+   "roles": [
+    "sales",
+    "lead",
+    "manager",
+    "boss"
+   ]
+  },
+  {
+   "id": "SR-08",
+   "name": "内容需求评估建议",
+   "kind": "内容需求",
+   "condition": "contentDemand",
+   "threshold": "1 项",
+   "frequency": "每日 09:00",
+   "priority": 6,
+   "limit": 1,
+   "roles": [
+    "lead",
+    "manager"
+   ]
+  },
+  {
+   "id": "SR-09",
+   "name": "规则审批建议",
+   "kind": "规则审批",
+   "condition": "ruleApproval",
+   "threshold": "1 项",
+   "frequency": "每日 09:00",
+   "priority": 2,
+   "limit": 1,
+   "roles": [
+    "boss"
+   ]
+  },
+  {
+   "id": "SR-10",
+   "name": "社区互动建议",
+   "kind": "社区互动",
+   "condition": "community",
+   "threshold": "1 条",
+   "frequency": "每日 09:00",
+   "priority": 3,
+   "limit": 1,
+   "roles": [
+    "engineer"
+   ]
+  }
+ ],
+ "notification_templates_in_prototype": [
+  {
+   "id": "NT-01",
+   "event": "任务分配",
+   "channels": [
+    "站内",
+    "企业微信"
+   ],
+   "recipients": [
+    "责任人"
+   ]
+  },
+  {
+   "id": "NT-02",
+   "event": "证据提交",
+   "channels": [
+    "站内"
+   ],
+   "recipients": [
+    "验收人",
+    "组长"
+   ]
+  },
+  {
+   "id": "NT-03",
+   "event": "验收结果",
+   "channels": [
+    "站内",
+    "企业微信"
+   ],
+   "recipients": [
+    "责任人",
+    "组长"
+   ]
+  },
+  {
+   "id": "NT-04",
+   "event": "SLA 到期",
+   "channels": [
+    "站内",
+    "企业微信"
+   ],
+   "recipients": [
+    "责任人",
+    "组长"
+   ]
+  },
+  {
+   "id": "NT-05",
+   "event": "计划变更",
+   "channels": [
+    "站内"
+   ],
+   "recipients": [
+    "组长",
+    "研发经理"
+   ]
+  },
+  {
+   "id": "NT-06",
+   "event": "结算发布",
+   "channels": [
+    "站内",
+    "邮件"
+   ],
+   "recipients": [
+    "全公司"
+   ]
+  },
+  {
+   "id": "NT-07",
+   "event": "每周待办摘要",
+   "channels": [
+    "站内",
+    "邮件"
+   ],
+   "recipients": [
+    "本人"
+   ]
+  },
+  {
+   "id": "NT-08",
+   "event": "建议提醒",
+   "channels": [
+    "站内"
+   ],
+   "recipients": [
+    "本人"
+   ]
+  },
+  {
+   "id": "NT-09",
+   "event": "工单超时升级",
+   "channels": [
+    "邮件"
+   ],
+   "recipients": [
+    "研发经理",
+    "BOSS"
+   ]
+  }
+ ],
+ "dod_templates_in_prototype": [
+  {
+   "id": "DT-A-01",
+   "name": "A 类研发交付标准 DoD",
+   "appliesTo": "A"
+  },
+  {
+   "id": "DT-B-01",
+   "name": "B 类客户支持标准 DoD",
+   "appliesTo": "B"
+  },
+  {
+   "id": "DT-C-01",
+   "name": "C 类技术文档标准 DoD",
+   "appliesTo": "C"
+  },
+  {
+   "id": "DT-D-01",
+   "name": "D 类社区互动标准 DoD",
+   "appliesTo": "D"
+  },
+  {
+   "id": "DT-W4-01",
+   "name": "W4 协作运营标准 DoD",
+   "appliesTo": "W4"
+  },
+  {
+   "id": "DT-B2-01",
+   "name": "专项支持 DoD",
+   "appliesTo": "B2"
+  }
+ ]
+}
