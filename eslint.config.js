@@ -53,5 +53,28 @@ export default [
       },
     },
   },
+  {
+    // 除数据库层、repository、测试与脚本外，禁止直接 import pg。
+    files: ['**/*.{ts,mts,cts}'],
+    ignores: [
+      'apps/api/src/db/**',
+      'apps/api/src/**/*.repository.ts',
+      'apps/api/test/**',
+      'apps/api/scripts/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'pg',
+              message: '仅允许在 apps/api/src/db、repository、测试与脚本中直接使用 pg。',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 ];
