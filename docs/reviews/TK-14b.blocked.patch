@@ -1,0 +1,1297 @@
+diff --git a/apps/api/package.json b/apps/api/package.json
+index d874950..6da1eec 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -10,6 +10,8 @@
+     "migrate": "tsx scripts/migrate.ts"
+   },
+   "dependencies": {
++    "@fastify/cookie": "^11.0.0",
++    "@fastify/jwt": "^10.0.0",
+     "@nestjs/common": "^11.2.12",
+     "@nestjs/core": "^11.2.12",
+     "@nestjs/platform-fastify": "^11.2.12",
+diff --git a/apps/api/src/app.module.ts b/apps/api/src/app.module.ts
+index 49d55bb..b1d9e35 100644
+--- a/apps/api/src/app.module.ts
++++ b/apps/api/src/app.module.ts
+@@ -1,8 +1,10 @@
+ import { Module } from '@nestjs/common';
++
++import { AuthModule } from './modules/auth/auth.module';
+ import { DbModule } from './db/db.module';
+ import { HealthModule } from './health/health.module';
+ 
+ @Module({
+-  imports: [DbModule, HealthModule],
++  imports: [DbModule, HealthModule, AuthModule],
+ })
+ export class AppModule {}
+diff --git a/apps/api/src/common/guards/auth.guard.ts b/apps/api/src/common/guards/auth.guard.ts
+new file mode 100644
+index 0000000..cf5fd21
+--- /dev/null
++++ b/apps/api/src/common/guards/auth.guard.ts
+@@ -0,0 +1,39 @@
++import '@fastify/cookie';
++import '@fastify/jwt';
++
++import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
++import type { FastifyRequest } from 'fastify';
++
++import { AppError } from '../errors/app-error';
++import { AuthService } from '../../modules/auth/auth.service';
++import type { SafeUser, TokenPayload } from '../../modules/auth/auth.types';
++
++declare module '@fastify/jwt' {
++  interface FastifyJWT {
++    payload: TokenPayload;
++    user: SafeUser;
++  }
++}
++
++const CODE_UNAUTHENTICATED = 'AUTH_UNAUTHENTICATED' as const;
++const UNAUTHENTICATED_MESSAGE = '登录已失效，请重新登录';
++
++@Injectable()
++export class AuthGuard implements CanActivate {
++  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
++
++  async canActivate(context: ExecutionContext): Promise<boolean> {
++    const request = context.switchToHttp().getRequest<FastifyRequest>();
++
++    let payload: TokenPayload;
++    try {
++      payload = await request.jwtVerify<TokenPayload>();
++    } catch {
++      throw new AppError(CODE_UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE);
++    }
++
++    const user = await this.authService.verifyPayload(payload);
++    request.user = user;
++    return true;
++  }
++}
+diff --git a/apps/api/src/modules/auth/auth.controller.ts b/apps/api/src/modules/auth/auth.controller.ts
+new file mode 100644
+index 0000000..8d7df05
+--- /dev/null
++++ b/apps/api/src/modules/auth/auth.controller.ts
+@@ -0,0 +1,193 @@
++import '@fastify/cookie';
++import '@fastify/jwt';
++
++import {
++  ArgumentsHost,
++  Body,
++  Catch,
++  Controller,
++  ExceptionFilter,
++  Get,
++  HttpCode,
++  Inject,
++  Injectable,
++  Post,
++  Req,
++  Res,
++  UseFilters,
++  UseGuards,
++} from '@nestjs/common';
++import type { FastifyReply, FastifyRequest } from 'fastify';
++import { ZodError } from 'zod';
++import type { ErrorCode } from '@rdw/shared';
++
++import { AppError } from '../../common/errors/app-error';
++import { AuthGuard } from '../../common/guards/auth.guard';
++import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
++import { AuthService } from './auth.service';
++import {
++  ChangePasswordDtoSchema,
++  type ChangePasswordDto,
++  LoginDtoSchema,
++  type LoginDto,
++} from './auth.dto';
++import type { SafeUser } from './auth.types';
++
++function asErrorCode(code: string): ErrorCode {
++  return code as ErrorCode;
++}
++
++const CODE_VALIDATION_FAILED = asErrorCode('VALIDATION_FAILED');
++const CODE_DISABLED = asErrorCode('AUTH_DISABLED');
++const WRITE_HEADER_MESSAGE = '缺少 X-Requested-With 请求头';
++
++type AuthenticatedRequest = FastifyRequest & { user: SafeUser };
++
++interface ErrorResponseBody {
++  code: ErrorCode;
++  message: string;
++  details?: unknown;
++  requestId: string;
++}
++
++/**
++ * AuthService 业务层当前未使用 AUTH_DISABLED，账号停用仍抛出 PERM_FORBIDDEN。
++ * 本文件属于 HTTP 层，因此在这里转换为契约要求的 AUTH_DISABLED；
++ * 待 TK-14a/契约统一后应移除此转换。
++ */
++function normalizeAppError(
++  error: AppError,
++): { code: ErrorCode; message: string; details?: unknown } {
++  if (error.code === 'PERM_FORBIDDEN') {
++    return {
++      code: CODE_DISABLED,
++      message: error.message,
++      details: error.details,
++    };
++  }
++
++  return {
++    code: error.code,
++    message: error.message,
++    details: error.details,
++  };
++}
++
++@Injectable()
++@Catch(AppError, ZodError)
++export class AuthHttpExceptionFilter implements ExceptionFilter {
++  catch(error: AppError | ZodError, host: ArgumentsHost): void {
++    const ctx = host.switchToHttp();
++    const response = ctx.getResponse<FastifyReply>();
++    const request = ctx.getRequest<FastifyRequest>();
++
++    const body = this.toErrorBody(error, request);
++    response.status(this.mapErrorToStatus(body.code)).send(body);
++  }
++
++  private toErrorBody(error: AppError | ZodError, request: FastifyRequest): ErrorResponseBody {
++    if (error instanceof AppError) {
++      const normalized = normalizeAppError(error);
++      return {
++        code: normalized.code,
++        message: normalized.message,
++        details: normalized.details,
++        requestId: request.id ?? '',
++      };
++    }
++
++    return {
++      code: CODE_VALIDATION_FAILED,
++      message: '请求参数有误',
++      details: {
++        errors: error.issues.map((issue) => ({
++          path: issue.path.join('.') || '根对象',
++          message: issue.message,
++        })),
++      },
++      requestId: request.id ?? '',
++    };
++  }
++
++  private mapErrorToStatus(code: string): number {
++    switch (code) {
++      case CODE_VALIDATION_FAILED:
++      case 'AUTH_PASSWORD_WEAK':
++        return 400;
++      case 'AUTH_UNAUTHENTICATED':
++      case 'AUTH_INVALID_CREDENTIALS':
++      case 'AUTH_LOCKED':
++        return 401;
++      case CODE_DISABLED:
++      case 'PERM_FORBIDDEN':
++        return 403;
++      default:
++        return 500;
++    }
++  }
++}
++
++@Controller('auth')
++@UseFilters(AuthHttpExceptionFilter)
++export class AuthController {
++  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
++
++  @Post('login')
++  @HttpCode(200)
++  async login(
++    @Req() request: FastifyRequest,
++    @Body(new ZodValidationPipe(LoginDtoSchema)) body: LoginDto,
++    @Res({ passthrough: true }) reply: FastifyReply,
++  ): Promise<{ user: SafeUser }> {
++    this.assertWriteRequest(request);
++
++    const result = await this.authService.login(body.username, body.password, body.remember);
++
++    const token = await reply.jwtSign(result.payload, { expiresIn: result.expiresInSeconds });
++    reply.setCookie('rdw_session', token, {
++      httpOnly: true,
++      sameSite: 'lax',
++      path: '/',
++      maxAge: result.expiresInSeconds,
++    });
++
++    return { user: result.user };
++  }
++
++  @Post('logout')
++  @HttpCode(204)
++  async logout(
++    @Req() request: FastifyRequest,
++    @Res({ passthrough: true }) reply: FastifyReply,
++  ): Promise<void> {
++    this.assertWriteRequest(request);
++    reply.clearCookie('rdw_session', { path: '/' });
++  }
++
++  @Get('me')
++  @UseGuards(AuthGuard)
++  async me(@Req() request: AuthenticatedRequest): Promise<{ user: SafeUser }> {
++    return { user: request.user };
++  }
++
++  @Post('change-password')
++  @UseGuards(AuthGuard)
++  @HttpCode(204)
++  async changePassword(
++    @Req() request: AuthenticatedRequest,
++    @Body(new ZodValidationPipe(ChangePasswordDtoSchema)) body: ChangePasswordDto,
++    @Res({ passthrough: true }) reply: FastifyReply,
++  ): Promise<void> {
++    this.assertWriteRequest(request);
++    await this.authService.changePassword(request.user.id, body.oldPassword, body.newPassword);
++    reply.clearCookie('rdw_session', { path: '/' });
++  }
++
++  private assertWriteRequest(request: FastifyRequest): void {
++    const headerValue = request.headers['x-requested-with'];
++    const requestedWith = Array.isArray(headerValue) ? headerValue[0] : headerValue;
++    if (requestedWith !== 'rdw') {
++      throw new AppError(CODE_VALIDATION_FAILED, WRITE_HEADER_MESSAGE);
++    }
++  }
++}
+diff --git a/apps/api/src/modules/auth/auth.dto.ts b/apps/api/src/modules/auth/auth.dto.ts
+new file mode 100644
+index 0000000..69a9b13
+--- /dev/null
++++ b/apps/api/src/modules/auth/auth.dto.ts
+@@ -0,0 +1,16 @@
++import { z } from 'zod';
++
++export const LoginDtoSchema = z.object({
++  username: z.string().min(1).max(64),
++  password: z.string().min(1).max(256),
++  remember: z.boolean().optional().default(false),
++});
++
++export type LoginDto = z.infer<typeof LoginDtoSchema>;
++
++export const ChangePasswordDtoSchema = z.object({
++  oldPassword: z.string().min(1).max(256),
++  newPassword: z.string().min(8).max(256),
++});
++
++export type ChangePasswordDto = z.infer<typeof ChangePasswordDtoSchema>;
+diff --git a/apps/api/src/modules/auth/auth.module.ts b/apps/api/src/modules/auth/auth.module.ts
+new file mode 100644
+index 0000000..07eb8b3
+--- /dev/null
++++ b/apps/api/src/modules/auth/auth.module.ts
+@@ -0,0 +1,44 @@
++import { Inject, Module, OnModuleInit } from '@nestjs/common';
++import { HttpAdapterHost } from '@nestjs/core';
++import type { FastifyInstance } from 'fastify';
++import fastifyCookie from '@fastify/cookie';
++import fastifyJwt from '@fastify/jwt';
++
++import { loadConfig } from '../../config/env';
++import { Clock, clock } from '../../common/clock/clock';
++import { AuthGuard } from '../../common/guards/auth.guard';
++import { AuthController, AuthHttpExceptionFilter } from './auth.controller';
++import { AuthRepository } from './auth.repository';
++import { AuthService } from './auth.service';
++
++@Module({
++  controllers: [AuthController],
++  providers: [
++    AuthService,
++    AuthRepository,
++    {
++      provide: Clock,
++      useValue: clock,
++    },
++    AuthGuard,
++    AuthHttpExceptionFilter,
++  ],
++  exports: [AuthService, AuthGuard],
++})
++export class AuthModule implements OnModuleInit {
++  constructor(@Inject(HttpAdapterHost) private readonly adapterHost: HttpAdapterHost) {}
++
++  async onModuleInit(): Promise<void> {
++    const fastify = this.adapterHost.httpAdapter.getInstance<FastifyInstance>();
++    const config = loadConfig(process.env);
++
++    await fastify.register(fastifyCookie);
++    await fastify.register(fastifyJwt, {
++      secret: config.JWT_SECRET,
++      cookie: {
++        cookieName: 'rdw_session',
++        signed: false,
++      },
++    });
++  }
++}
+diff --git a/apps/api/test/auth.spec.ts b/apps/api/test/auth.spec.ts
+new file mode 100644
+index 0000000..dcde44d
+--- /dev/null
++++ b/apps/api/test/auth.spec.ts
+@@ -0,0 +1,176 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++
++import { hashPassword } from '../src/modules/auth/password';
++import { createTestApp, type TestApp } from './helpers/test-app';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++let db!: TestDatabase;
++let app!: TestApp;
++
++const USERNAME = 'alice';
++const DISPLAY_NAME = '爱丽丝';
++const PASSWORD = 'Password1';
++const NEW_PASSWORD = 'abc12345';
++
++let passwordHash = '';
++
++function readSessionCookie(headers: Record<string, string | string[] | undefined>): string {
++  const value = headers['set-cookie'];
++  const first = Array.isArray(value) ? value[0] : value;
++  if (typeof first !== 'string') {
++    throw new Error('响应缺少 Set-Cookie');
++  }
++  return first.split(';')[0] ?? '';
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  app = await createTestApp({ databaseUrl: db.url });
++
++  passwordHash = await hashPassword(PASSWORD);
++  await db.pool.query(
++    'INSERT INTO app_user (username, display_name, password_hash) VALUES ($1, $2, $3)',
++    [USERNAME, DISPLAY_NAME, passwordHash],
++  );
++}, 120000);
++
++afterAll(async () => {
++  await app?.close();
++  await db?.drop();
++}, 120000);
++
++describe('login ok', () => {
++  it('登录密码使用 argon2id 哈希', () => {
++    expect(passwordHash.startsWith('$argon2id$')).toBe(true);
++  });
++
++  it('登录成功返回当前用户并写入安全 Cookie，随后可访问 me', async () => {
++    const login = await app.inject({
++      method: 'POST',
++      url: '/api/auth/login',
++      headers: {
++        'x-requested-with': 'rdw',
++        'content-type': 'application/json',
++      },
++      payload: { username: USERNAME, password: PASSWORD },
++    });
++
++    expect(login.statusCode).toBe(200);
++
++    const setCookieValue = login.headers['set-cookie'];
++    const rawValue = Array.isArray(setCookieValue) ? setCookieValue[0] : setCookieValue;
++    if (typeof rawValue !== 'string') {
++      throw new Error('登录成功应写入 Set-Cookie');
++    }
++    expect(rawValue).toContain('rdw_session=');
++    expect(rawValue.toLowerCase()).toContain('httponly');
++    expect(rawValue.toLowerCase()).toContain('samesite=lax');
++
++    const body = login.json<{
++      user: { id: number; username: string; displayName: string; mustChangePassword: boolean };
++    }>();
++    expect(body.user).toEqual({
++      id: expect.any(Number),
++      username: USERNAME,
++      displayName: DISPLAY_NAME,
++      mustChangePassword: false,
++    });
++
++    const me = await app.inject({
++      method: 'GET',
++      url: '/api/auth/me',
++      headers: { cookie: readSessionCookie(login.headers) },
++    });
++    expect(me.statusCode).toBe(200);
++    expect(me.json()).toEqual({
++      user: {
++        id: body.user.id,
++        username: USERNAME,
++        displayName: DISPLAY_NAME,
++        mustChangePassword: false,
++      },
++    });
++  });
++});
++
++describe('login no enumeration', () => {
++  it('不存在用户名与错误密码返回相同状态码与文案', async () => {
++    const postLogin = (payload: Record<string, string>): Promise<ReturnType<TestApp['inject']>> =>
++      app.inject({
++        method: 'POST',
++        url: '/api/auth/login',
++        headers: {
++          'x-requested-with': 'rdw',
++          'content-type': 'application/json',
++        },
++        payload,
++      });
++
++    const missing = await postLogin({ username: 'nobody', password: 'Whatever1' });
++    const wrong = await postLogin({ username: USERNAME, password: 'WrongPass1' });
++
++    expect(missing.statusCode).toBe(401);
++    expect(wrong.statusCode).toBe(401);
++
++    const missingBody = missing.json<{ code: string; message: string }>();
++    const wrongBody = wrong.json<{ code: string; message: string }>();
++    expect(missingBody.code).toBe('AUTH_INVALID_CREDENTIALS');
++    expect(wrongBody.code).toBe('AUTH_INVALID_CREDENTIALS');
++    expect(missingBody.message).toBe(wrongBody.message);
++  });
++});
++
++describe('http token version', () => {
++  it('修改密码后旧 Cookie 立即失效', async () => {
++    const login = await app.inject({
++      method: 'POST',
++      url: '/api/auth/login',
++      headers: {
++        'x-requested-with': 'rdw',
++        'content-type': 'application/json',
++      },
++      payload: { username: USERNAME, password: PASSWORD },
++    });
++    expect(login.statusCode).toBe(200);
++
++    const oldCookie = readSessionCookie(login.headers);
++
++    const change = await app.inject({
++      method: 'POST',
++      url: '/api/auth/change-password',
++      headers: {
++        'x-requested-with': 'rdw',
++        'content-type': 'application/json',
++        cookie: oldCookie,
++      },
++      payload: { oldPassword: PASSWORD, newPassword: NEW_PASSWORD },
++    });
++    expect(change.statusCode).toBe(204);
++
++    const me = await app.inject({
++      method: 'GET',
++      url: '/api/auth/me',
++      headers: { cookie: oldCookie },
++    });
++    expect(me.statusCode).toBe(401);
++    expect(me.json<{ code: string }>().code).toBe('AUTH_UNAUTHENTICATED');
++  });
++});
++
++describe('write request header', () => {
++  it('缺少 X-Requested-With 请求头时写操作返回 400', async () => {
++    const login = await app.inject({
++      method: 'POST',
++      url: '/api/auth/login',
++      headers: {
++        'content-type': 'application/json',
++      },
++      payload: { username: USERNAME, password: PASSWORD },
++    });
++
++    expect(login.statusCode).toBe(400);
++    const body = login.json<{ code: string; message: string }>();
++    expect(body.code).toBe('VALIDATION_FAILED');
++    expect(body.message).toBe('缺少 X-Requested-With 请求头');
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index 3f4767e..c594434 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -13,6 +13,224 @@ servers:
+ security:
+   - cookieAuth: []
+ paths:
++  /auth/login:
++    post:
++      tags:
++        - 认证
++      operationId: authLogin
++      summary: 登录
++      description: |
++        成功后通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
++      security: []
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          description: 写操作防护头，固定值 rdw。
++          schema:
++            type: string
++            enum:
++              - rdw
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - username
++                - password
++              properties:
++                username:
++                  type: string
++                  minLength: 1
++                  maxLength: 64
++                password:
++                  type: string
++                  format: password
++                  minLength: 1
++                  maxLength: 256
++                remember:
++                  type: boolean
++                  default: false
++                  description: 为 true 时延长会话有效期（7 天），否则为 8 小时。
++      responses:
++        "200":
++          description: 登录成功；通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
++          headers:
++            Set-Cookie:
++              description: 会话 Cookie。
++              schema:
++                type: string
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - user
++                properties:
++                  user:
++                    type: object
++                    required:
++                      - id
++                      - username
++                      - displayName
++                      - mustChangePassword
++                    properties:
++                      id:
++                        type: integer
++                        format: int64
++                      username:
++                        type: string
++                      displayName:
++                        type: string
++                      mustChangePassword:
++                        type: boolean
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          description: |
++            认证失败，可能错误码：
++            - AUTH_INVALID_CREDENTIALS：账号或密码错误（不泄露账号是否存在）
++            - AUTH_LOCKED：账号已锁定
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "403":
++          description: 账号已停用；错误码：AUTH_DISABLED。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /auth/logout:
++    post:
++      tags:
++        - 认证
++      operationId: authLogout
++      summary: 登出
++      description: |
++        清除会话 Cookie，幂等；无需登录态。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
++      security: []
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          description: 写操作防护头，固定值 rdw。
++          schema:
++            type: string
++            enum:
++              - rdw
++      responses:
++        "204":
++          description: 已清除会话 Cookie。
++        "400":
++          description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /auth/me:
++    get:
++      tags:
++        - 认证
++      operationId: authMe
++      summary: 查询当前登录用户
++      responses:
++        "200":
++          description: 当前登录用户。
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - user
++                properties:
++                  user:
++                    type: object
++                    required:
++                      - id
++                      - username
++                      - displayName
++                      - mustChangePassword
++                    properties:
++                      id:
++                        type: integer
++                        format: int64
++                      username:
++                        type: string
++                      displayName:
++                        type: string
++                      mustChangePassword:
++                        type: boolean
++        "401":
++          description: 未登录或会话已失效（AUTH_UNAUTHENTICATED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /auth/change-password:
++    post:
++      tags:
++        - 认证
++      operationId: authChangePassword
++      summary: 修改当前登录用户密码
++      description: |
++        修改成功后 token_version+1，旧 Cookie 立即失效，同时清除当前 Cookie；
++        客户端需引导用户重新登录。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          description: 写操作防护头，固定值 rdw。
++          schema:
++            type: string
++            enum:
++              - rdw
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - oldPassword
++                - newPassword
++              properties:
++                oldPassword:
++                  type: string
++                  format: password
++                  minLength: 1
++                  maxLength: 256
++                newPassword:
++                  type: string
++                  format: password
++                  minLength: 8
++                  maxLength: 256
++      responses:
++        "204":
++          description: 修改成功；当前 Cookie 被清除，旧会话因 token_version 增加而失效，请重新登录。
++        "400":
++          description: |
++            请求校验失败或新密码强度不足：
++            - VALIDATION_FAILED：字段校验失败
++            - AUTH_PASSWORD_WEAK：密码至少 8 位且包含字母和数字
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "401":
++          description: |
++            认证失败，可能错误码：
++            - AUTH_UNAUTHENTICATED：未登录或会话已失效
++            - AUTH_INVALID_CREDENTIALS：原密码错误
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
+   /health:
+     get:
+       tags:
+diff --git a/docs/api/paths/auth.yaml b/docs/api/paths/auth.yaml
+new file mode 100644
+index 0000000..3e7f14b
+--- /dev/null
++++ b/docs/api/paths/auth.yaml
+@@ -0,0 +1,198 @@
++# 认证接口：登录、登出、当前用户、修改密码。
++/auth/login:
++  post:
++    tags: [认证]
++    operationId: authLogin
++    summary: 登录
++    description: |
++      成功后通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
++    security: []
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        description: 写操作防护头，固定值 rdw。
++        schema:
++          type: string
++          enum: [rdw]
++    requestBody:
++      required: true
++      content:
++        application/json:
++          schema:
++            type: object
++            required: [username, password]
++            properties:
++              username:
++                type: string
++                minLength: 1
++                maxLength: 64
++              password:
++                type: string
++                format: password
++                minLength: 1
++                maxLength: 256
++              remember:
++                type: boolean
++                default: false
++                description: 为 true 时延长会话有效期（7 天），否则为 8 小时。
++    responses:
++      '200':
++        description: 登录成功；通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
++        headers:
++          Set-Cookie:
++            description: 会话 Cookie。
++            schema:
++              type: string
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [user]
++              properties:
++                user:
++                  type: object
++                  required: [id, username, displayName, mustChangePassword]
++                  properties:
++                    id:
++                      type: integer
++                      format: int64
++                    username:
++                      type: string
++                    displayName:
++                      type: string
++                    mustChangePassword:
++                      type: boolean
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        description: |
++          认证失败，可能错误码：
++          - AUTH_INVALID_CREDENTIALS：账号或密码错误（不泄露账号是否存在）
++          - AUTH_LOCKED：账号已锁定
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '403':
++        description: 账号已停用；错误码：AUTH_DISABLED。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++/auth/logout:
++  post:
++    tags: [认证]
++    operationId: authLogout
++    summary: 登出
++    description: |
++      清除会话 Cookie，幂等；无需登录态。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
++    security: []
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        description: 写操作防护头，固定值 rdw。
++        schema:
++          type: string
++          enum: [rdw]
++    responses:
++      '204':
++        description: 已清除会话 Cookie。
++      '400':
++        description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++/auth/me:
++  get:
++    tags: [认证]
++    operationId: authMe
++    summary: 查询当前登录用户
++    responses:
++      '200':
++        description: 当前登录用户。
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [user]
++              properties:
++                user:
++                  type: object
++                  required: [id, username, displayName, mustChangePassword]
++                  properties:
++                    id:
++                      type: integer
++                      format: int64
++                    username:
++                      type: string
++                    displayName:
++                      type: string
++                    mustChangePassword:
++                      type: boolean
++      '401':
++        description: 未登录或会话已失效（AUTH_UNAUTHENTICATED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++/auth/change-password:
++  post:
++    tags: [认证]
++    operationId: authChangePassword
++    summary: 修改当前登录用户密码
++    description: |
++      修改成功后 token_version+1，旧 Cookie 立即失效，同时清除当前 Cookie；
++      客户端需引导用户重新登录。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        description: 写操作防护头，固定值 rdw。
++        schema:
++          type: string
++          enum: [rdw]
++    requestBody:
++      required: true
++      content:
++        application/json:
++          schema:
++            type: object
++            required: [oldPassword, newPassword]
++            properties:
++              oldPassword:
++                type: string
++                format: password
++                minLength: 1
++                maxLength: 256
++              newPassword:
++                type: string
++                format: password
++                minLength: 8
++                maxLength: 256
++    responses:
++      '204':
++        description: 修改成功；当前 Cookie 被清除，旧会话因 token_version 增加而失效，请重新登录。
++      '400':
++        description: |
++          请求校验失败或新密码强度不足：
++          - VALIDATION_FAILED：字段校验失败
++          - AUTH_PASSWORD_WEAK：密码至少 8 位且包含字母和数字
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '401':
++        description: |
++          认证失败，可能错误码：
++          - AUTH_UNAUTHENTICATED：未登录或会话已失效
++          - AUTH_INVALID_CREDENTIALS：原密码错误
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index d16dd43..eaacb4d 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -3,7 +3,106 @@
+  * Do not make direct changes to the file.
+  */
+ 
+-export type paths = Record<string, never>;
++export interface paths {
++    "/auth/login": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 登录
++         * @description 成功后通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
++         */
++        post: operations["authLogin"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/auth/logout": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 登出
++         * @description 清除会话 Cookie，幂等；无需登录态。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
++         */
++        post: operations["authLogout"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/auth/me": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** 查询当前登录用户 */
++        get: operations["authMe"];
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/auth/change-password": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 修改当前登录用户密码
++         * @description 修改成功后 token_version+1，旧 Cookie 立即失效，同时清除当前 Cookie；
++         *     客户端需引导用户重新登录。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
++         */
++        post: operations["authChangePassword"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/health": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** 服务健康检查 */
++        get: operations["getHealth"];
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++}
+ export type webhooks = Record<string, never>;
+ export interface components {
+     schemas: {
+@@ -106,4 +205,223 @@ export interface components {
+     pathItems: never;
+ }
+ export type $defs = Record<string, never>;
+-export type operations = Record<string, never>;
++export interface operations {
++    authLogin: {
++        parameters: {
++            query?: never;
++            header: {
++                /** @description 写操作防护头，固定值 rdw。 */
++                "X-Requested-With": "rdw";
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": {
++                    username: string;
++                    /** Format: password */
++                    password: string;
++                    /**
++                     * @description 为 true 时延长会话有效期（7 天），否则为 8 小时。
++                     * @default false
++                     */
++                    remember?: boolean;
++                };
++            };
++        };
++        responses: {
++            /** @description 登录成功；通过 Set-Cookie 写入 rdw_session（HttpOnly、SameSite=Lax）。 */
++            200: {
++                headers: {
++                    /** @description 会话 Cookie。 */
++                    "Set-Cookie"?: string;
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": {
++                        user: {
++                            /** Format: int64 */
++                            id: number;
++                            username: string;
++                            displayName: string;
++                            mustChangePassword: boolean;
++                        };
++                    };
++                };
++            };
++            400: components["responses"]["BadRequest"];
++            /**
++             * @description 认证失败，可能错误码：
++             *     - AUTH_INVALID_CREDENTIALS：账号或密码错误（不泄露账号是否存在）
++             *     - AUTH_LOCKED：账号已锁定
++             */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description 账号已停用；错误码：AUTH_DISABLED。 */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    authLogout: {
++        parameters: {
++            query?: never;
++            header: {
++                /** @description 写操作防护头，固定值 rdw。 */
++                "X-Requested-With": "rdw";
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description 已清除会话 Cookie。 */
++            204: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content?: never;
++            };
++            /** @description 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。 */
++            400: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    authMe: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description 当前登录用户。 */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": {
++                        user: {
++                            /** Format: int64 */
++                            id: number;
++                            username: string;
++                            displayName: string;
++                            mustChangePassword: boolean;
++                        };
++                    };
++                };
++            };
++            /** @description 未登录或会话已失效（AUTH_UNAUTHENTICATED）。 */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    authChangePassword: {
++        parameters: {
++            query?: never;
++            header: {
++                /** @description 写操作防护头，固定值 rdw。 */
++                "X-Requested-With": "rdw";
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": {
++                    /** Format: password */
++                    oldPassword: string;
++                    /** Format: password */
++                    newPassword: string;
++                };
++            };
++        };
++        responses: {
++            /** @description 修改成功；当前 Cookie 被清除，旧会话因 token_version 增加而失效，请重新登录。 */
++            204: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content?: never;
++            };
++            /**
++             * @description 请求校验失败或新密码强度不足：
++             *     - VALIDATION_FAILED：字段校验失败
++             *     - AUTH_PASSWORD_WEAK：密码至少 8 位且包含字母和数字
++             */
++            400: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /**
++             * @description 认证失败，可能错误码：
++             *     - AUTH_UNAUTHENTICATED：未登录或会话已失效
++             *     - AUTH_INVALID_CREDENTIALS：原密码错误
++             */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    getHealth: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description 服务健康状态 */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": {
++                        /** @enum {string} */
++                        status: "ok";
++                        version: string;
++                        /** @enum {string} */
++                        db: "up" | "down";
++                    };
++                };
++            };
++        };
++    };
++}

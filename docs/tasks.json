@@ -4189,7 +4189,8 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0,
-  "costUSD": 0
+  "reworkCount": 3,
+  "costUSD": 0.2819,
+  "review": "deepseek-self"
  }
 ]
