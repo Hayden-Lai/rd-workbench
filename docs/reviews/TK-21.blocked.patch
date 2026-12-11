@@ -1,0 +1,236 @@
+diff --git a/packages/shared/src/engine/points.spec.ts b/packages/shared/src/engine/points.spec.ts
+new file mode 100644
+index 0000000..0581060
+--- /dev/null
++++ b/packages/shared/src/engine/points.spec.ts
+@@ -0,0 +1,128 @@
++import { describe, it, expect } from 'vitest';
++import { aggregatePoints } from './points.js';
++
++describe('T-08', () => {
++  it('A46/B7/C8/D3、A 目标 45 → 总分 64、A 完成率 100%、A 占比 71.9%、反馈=正常', () => {
++    const result = aggregatePoints({ A: 46, B: 7, C: 8, D: 3, APlan: 46, ATarget: 45 });
++    expect(result.total).toBe(64);
++    expect(result.aRate).toBe(100);
++    expect(result.aShare).toBe(71.9);
++    expect(result.feedback).toBe('normal');
++  });
++});
++
++describe('T-10', () => {
++  it('A 实得 20、A 计划 60、目标 45 → 44.4% → 警告（按公式与规则）', () => {
++    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 60, ATarget: 45 });
++    expect(result.aRate).toBe(44.4);
++    expect(result.feedback).toBe('warning');
++  });
++});
++
++describe('T-11', () => {
++  it('A 计划分<目标 80% 返回 planTooLow', () => {
++    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 35, ATarget: 45 });
++    expect(result.planTooLow).toBe(true);
++  });
++});
++
++describe('T-12', () => {
++  it('总分 max(0,…)', () => {
++    const result = aggregatePoints({ A: -10, B: 0, C: 0, D: 0, APlan: 0, ATarget: 45 });
++    expect(result.total).toBe(0);
++  });
++  it('B 低支持月保底 5', () => {
++    const result = aggregatePoints({ A: 0, B: 3, C: 0, D: 0, APlan: 0, ATarget: 45, lowSupportMonth: true });
++    expect(result.total).toBe(5);
++  });
++});
++
++describe('feedback', () => {
++  // 6 条 warning 条件逐条触发
++  it('warning: A 完成率 < 60%', () => {
++    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 20, ATarget: 45 });
++    expect(result.feedback).toBe('warning');
++  });
++  it('warning: A 占比 < 50%', () => {
++    const result = aggregatePoints({ A: 10, B: 20, C: 0, D: 0, APlan: 10, ATarget: 45 });
++    expect(result.feedback).toBe('warning');
++  });
++  it('warning: 总分 < 目标 60%', () => {
++    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 20, ATarget: 45 });
++    expect(result.feedback).toBe('warning');
++  });
++  it('warning: planTooLow', () => {
++    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 35, ATarget: 45 });
++    expect(result.feedback).toBe('warning');
++  });
++  it('warning: 低支持月且 B < 5', () => {
++    const result = aggregatePoints({ A: 0, B: 3, C: 0, D: 0, APlan: 0, ATarget: 45, lowSupportMonth: true });
++    expect(result.feedback).toBe('warning');
++  });
++
++  // 6 条 warning 条件逐条不触发（条件不满足时 feedback 不为 warning）
++  it('not warning: A 完成率 ≥ 60%', () => {
++    const result = aggregatePoints({ A: 27, B: 0, C: 0, D: 0, APlan: 27, ATarget: 45 });
++    expect(result.feedback).not.toBe('warning');
++  });
++  it('not warning: A 占比 ≥ 50%', () => {
++    const result = aggregatePoints({ A: 27, B: 20, C: 0, D: 0, APlan: 27, ATarget: 45 });
++    expect(result.feedback).not.toBe('warning');
++  });
++  it('not warning: 总分 ≥ 目标 60%', () => {
++    const result = aggregatePoints({ A: 27, B: 0, C: 0, D: 0, APlan: 27, ATarget: 45 });
++    expect(result.feedback).not.toBe('warning');
++  });
++  it('not warning: planTooLow 为 false', () => {
++    const result = aggregatePoints({ A: 36, B: 0, C: 0, D: 0, APlan: 36, ATarget: 45 });
++    expect(result.feedback).not.toBe('warning');
++  });
++  it('not warning: 低支持月且 B ≥ 5', () => {
++    const result = aggregatePoints({ A: 36, B: 5, C: 0, D: 0, APlan: 36, ATarget: 45, lowSupportMonth: true });
++    expect(result.feedback).not.toBe('warning');
++  });
++
++  // 3 条 attention 条件逐条触发（不触发 warning）
++  it('attention: A 完成率 < 80%', () => {
++    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 30, ATarget: 45 });
++    expect(result.feedback).toBe('attention');
++  });
++  it('attention: A 占比 < 60%', () => {
++    const result = aggregatePoints({ A: 30, B: 25, C: 0, D: 0, APlan: 30, ATarget: 45 });
++    expect(result.feedback).toBe('attention');
++  });
++  it('attention: 总分 < 目标 80%', () => {
++    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 30, ATarget: 45 });
++    expect(result.feedback).toBe('attention');
++  });
++
++  // 3 条 attention 条件逐条不触发（条件不满足时 feedback 不为 attention）
++  it('not attention: A 完成率 ≥ 80%', () => {
++    const result = aggregatePoints({ A: 36, B: 0, C: 0, D: 0, APlan: 36, ATarget: 45 });
++    expect(result.feedback).not.toBe('attention');
++  });
++  it('not attention: A 占比 ≥ 60%', () => {
++    const result = aggregatePoints({ A: 36, B: 20, C: 0, D: 0, APlan: 36, ATarget: 45 });
++    expect(result.feedback).not.toBe('attention');
++  });
++  it('not attention: 总分 ≥ 目标 80%', () => {
++    const result = aggregatePoints({ A: 36, B: 0, C: 0, D: 0, APlan: 36, ATarget: 45 });
++    expect(result.feedback).not.toBe('attention');
++  });
++
++  it('normal: 所有条件均不满足', () => {
++    const result = aggregatePoints({ A: 46, B: 7, C: 8, D: 3, APlan: 46, ATarget: 45 });
++    expect(result.feedback).toBe('normal');
++  });
++  it('输出无「异常」档', () => {
++    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 0, ATarget: 45 });
++    expect(['normal', 'attention', 'warning']).toContain(result.feedback);
++  });
++});
++
++describe('estimated rate', () => {
++  it('预计 A 完成率封顶 100%', () => {
++    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 60, ATarget: 45 });
++    expect(result.estimatedARate).toBe(100);
++  });
++});
+diff --git a/packages/shared/src/engine/points.ts b/packages/shared/src/engine/points.ts
+new file mode 100644
+index 0000000..e7ff98e
+--- /dev/null
++++ b/packages/shared/src/engine/points.ts
+@@ -0,0 +1,96 @@
++/**
++ * 积分聚合纯函数引擎。
++ *
++ * 计算月度总分、A 类完成率与占比，并给出两档反馈（normal / attention / warning）。
++ * 本模块不依赖 Nest、数据库或 Clock，所有计算均为纯函数。
++ */
++
++export type Category = 'A' | 'B' | 'C' | 'D';
++export type FeedbackLevel = 'normal' | 'attention' | 'warning';
++
++export interface PointsInput {
++  /** A 类实得分 */
++  A: number;
++  /** B 类实得分 */
++  B: number;
++  /** C 类实得分 */
++  C: number;
++  /** D 类实得分 */
++  D: number;
++  /** A 类计划分 */
++  APlan: number;
++  /** A 类目标分 */
++  ATarget: number;
++  /** 低支持月标记 */
++  lowSupportMonth?: boolean;
++}
++
++export interface PointsResult {
++  /** 总分 = max(0, A+B+C+D)，低支持月 B 保底 5 */
++  total: number;
++  /** A 完成率 = min(1, A / ATarget)，百分比 0-100，保留 1 位小数 */
++  aRate: number;
++  /** A 占比 = A / total，百分比 0-100，保留 1 位小数；total 为 0 时为 0 */
++  aShare: number;
++  /** 两档反馈：normal / attention / warning */
++  feedback: FeedbackLevel;
++  /** A 计划分 < 目标 80% */
++  planTooLow: boolean;
++  /** 预计 A 完成率 = min(1, APlan / ATarget)，百分比 0-100，保留 1 位小数 */
++  estimatedARate: number;
++}
++
++/** 四舍五入到 1 位小数。 */
++function round1(x: number): number {
++  return Math.round(x * 10) / 10;
++}
++
++/**
++ * 聚合积分计算。
++ *
++ * 规则：
++ * - 总分 = max(0, A+B+C+D)；低支持月且 B < 5 时 B 按 5 计。
++ * - A 完成率 = min(1, A / ATarget) * 100。
++ * - A 占比 = A / total * 100；total 为 0 时为 0。
++ * - planTooLow = APlan < ATarget * 0.8。
++ * - 预计 A 完成率 = min(1, APlan / ATarget) * 100。
++ * - 反馈：warning 优先于 attention，其余为 normal。
++ */
++export function aggregatePoints(input: PointsInput): PointsResult {
++  const { A, B, C, D, APlan, ATarget, lowSupportMonth = false } = input;
++
++  const effectiveB = lowSupportMonth && B < 5 ? 5 : B;
++  const total = Math.max(0, A + effectiveB + C + D);
++
++  const aRate = round1(Math.min(1, A / ATarget) * 100);
++  const aShare = total === 0 ? 0 : round1((A / total) * 100);
++
++  const planTooLow = APlan < ATarget * 0.8;
++  const estimatedARate = round1(Math.min(1, APlan / ATarget) * 100);
++
++  const isWarning =
++    aRate < 60 ||
++    aShare < 50 ||
++    total < ATarget * 0.6 ||
++    planTooLow ||
++    (lowSupportMonth && B < 5) ||
++    total < 0;
++
++  const isAttention =
++    !isWarning && (aRate < 80 || aShare < 60 || total < ATarget * 0.8);
++
++  const feedback: FeedbackLevel = isWarning
++    ? 'warning'
++    : isAttention
++      ? 'attention'
++      : 'normal';
++
++  return {
++    total,
++    aRate,
++    aShare,
++    feedback,
++    planTooLow,
++    estimatedARate,
++  };
++}
