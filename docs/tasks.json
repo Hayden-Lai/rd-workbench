@@ -4016,7 +4016,7 @@
   "key": "web_base2",
   "title": "基础组件 B-1：DataTable/Pagination",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-29"
   ],
@@ -4037,8 +4037,8 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
-  "costUSD": 0.079,
+  "reworkCount": 1,
+  "costUSD": 0.0342,
   "review": "deepseek-self"
  },
  {
