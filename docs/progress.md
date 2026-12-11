@@ -10,12 +10,12 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-21 | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但测试文件被修改（T-10 期望值从 33.3% 改为 44.4%），违反 TDD 测试只读规则，且与任务卡 DoD 矛盾。 | $0.0441 | — |
 | TK-14b | blocked | DeepSeek 自审 | 3 | typecheck 与 build 失败，根因是 auth.controller.ts 中 `@Catch` 装饰器被错误地用于 `@Injectable` 类（ExceptionFilter 应通过 `@Catch` 装饰器注册，但当前写 | $0.2819 | `asErrorCode` 函数使用类型断言 `code as ErrorCode`，虽然当前错误码字符串与 `Erro；`AuthHttpExceptionFilter` 中 `mapErrorToStatus` 的 default 分支返 |
 | TK-14a | done | DeepSeek 自审 | 1 | TK-14a 业务层实现符合 DoD，四项检查通过，测试覆盖锁定、token 版本、密码策略与哈希，无 P0/P1 问题。 | $0.1315 | AUTH_DISABLED 错误码暂用 PERM_FORBIDDEN 承载，注释已说明待契约新增后替换。；asErrorCode 使用类型断言绕过 ErrorCode 类型检查，若契约未包含某错误码会静默通过。 |
 | TK-30c | blocked | DeepSeek 自审 | 3 | 组件实现基本符合要求，但 commit() 中防重复提交的判断导致合法输入在 change 与 blur 事件中重复 emit，测试失败；需修正事件处理逻辑。 | $0.0450 | — |
 | TK-30b | blocked | DeepSeek 自审 | 3 | typecheck 失败（根因：Tabs.vue 中 defineProps 返回值未赋值给变量，却在 handleKeydown 中引用 props.tabs），必须修复后才能合入。 | $0.0799 | aria-label 使用 `ariaLabel // label // undefined`，当 label 为空且 ；select 的 value 使用 String(modelValue)，当 modelValue 为 number 时；键盘 ArrowLeft/ArrowRight 切换逻辑基于 enabledTabs 数组，但当前 tab 的 key  |
 | TK-30a | blocked | DeepSeek 自审 | 3 | DataTable 与 Pagination 实现基本符合 DoD，但 Pagination 的页码窗口算法在 page=1、total=100 时未生成页码 5，导致测试失败；需修正页码生成逻辑。 | $0.0811 | — |
-| TK-21 | blocked | DeepSeek 自审 | 3 | 实现逻辑正确，但测试文件与任务卡 DoD 不一致：T-10 期望值被改为 44.4%/warning，且新增了任务卡未要求的测试用例，导致检查失败。 | $0.0702 | — |
 | TK-20 | done | DeepSeek 自审 | 0 | TK-20 跨月预分与补足引擎实现符合 DoD 全部要求，测试向量逐条对应，四项检查及定向测试全部通过，无 P0/P1 问题。 | $0.0471 | settleMonth 与 cancelMonth 的 D 参数仅用于错误消息，未参与计算；若调用方传入与 Dm 之和不；prepayPlan 未校验 P、D 为正数；若 P 或 D 为 0/负数，可能产生无意义结果。 |
 | TK-35 | done | DeepSeek 自审 | 0 | TK-35 种子 B 任务符合 DoD，三个种子文件与测试均通过四项检查，数据与 requirements §5.1/§5.2 及手册数值一致。 | $0.0274 | — |
 | TK-30 | 已拆分为 30a/30b/30c | DeepSeek 自审 | 3 | HalfStepInput 的非法值回退逻辑与测试期望不一致，导致 typecheck 和 half step input 测试失败；其余组件基本满足 DoD。 | $0.1474 | inputId 使用 Math.random 生成，每次渲染都会变化，可能导致 label 与 input 关联不稳定。；DataTableColumn 的 formatter 参数类型为 any，不符合 AGENTS.md 中禁止使用 an |
