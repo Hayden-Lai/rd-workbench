@@ -65,12 +65,12 @@ index 0000000..2b9ff69
 +});
 diff --git a/apps/web/src/components/form/HalfStepInput.vue b/apps/web/src/components/form/HalfStepInput.vue
 new file mode 100644
-index 0000000..13c89c5
+index 0000000..ad27aea
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.vue
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,148 @@
 +<script setup lang="ts">
-+import { ref, watch, useId } from 'vue';
++import { ref, useId, watch } from 'vue';
 +
 +const props = withDefaults(
 +  defineProps<{
@@ -95,6 +95,8 @@ index 0000000..13c89c5
 +}>();
 +
 +const inputId = useId();
++const inputRef = ref<HTMLInputElement | null>(null);
++
 +const text = ref(String(props.modelValue));
 +const innerError = ref('');
 +
@@ -111,35 +113,32 @@ index 0000000..13c89c5
 +}
 +
 +function commit() {
-+  // 防重复提交：text 已等于当前 modelValue 的字符串形式时，说明没有新的有效变更。
-+  // 若此时有 innerError，说明是非法输入回退后的重复事件，直接返回不 emit。
-+  if (text.value === String(props.modelValue)) {
-+    return;
-+  }
-+
-+  if (text.value.trim() === '') {
-+    innerError.value = '请输入 0.5 的倍数';
-+    text.value = String(props.modelValue);
-+    return;
-+  }
-+
 +  const value = Number(text.value);
 +
 +  if (!Number.isFinite(value)) {
 +    innerError.value = '请输入 0.5 的倍数';
 +    text.value = String(props.modelValue);
++    if (inputRef.value) {
++      inputRef.value.value = String(props.modelValue);
++    }
 +    return;
 +  }
 +
 +  if (value < props.min || value > props.max) {
 +    innerError.value = `请输入 ${props.min} 到 ${props.max} 之间的值`;
 +    text.value = String(props.modelValue);
++    if (inputRef.value) {
++      inputRef.value.value = String(props.modelValue);
++    }
 +    return;
 +  }
 +
 +  if (!Number.isInteger(value * 2)) {
 +    innerError.value = '请输入 0.5 的倍数';
 +    text.value = String(props.modelValue);
++    if (inputRef.value) {
++      inputRef.value.value = String(props.modelValue);
++    }
 +    return;
 +  }
 +
@@ -150,26 +149,23 @@ index 0000000..13c89c5
 +
 +<template>
 +  <div class="half-step-input">
-+    <label v-if="label" class="half-step-input__label" :for="inputId">
-+      {{ label }}
-+    </label>
++    <label v-if="label" class="half-step-input__label" :for="inputId">{{ label }}</label>
 +    <input
 +      :id="inputId"
++      ref="inputRef"
++      class="half-step-input__control"
++      :class="{ 'half-step-input__control--error': innerError || error }"
 +      type="number"
 +      step="0.5"
 +      :min="min"
 +      :max="max"
 +      :disabled="disabled"
 +      :value="text"
-+      class="half-step-input__control"
-+      :class="{ 'half-step-input__control--error': innerError || error }"
++      :aria-invalid="Boolean(innerError || error)"
 +      @input="handleInput"
 +      @change="commit"
-+      @blur="commit"
 +    />
-+    <p v-if="innerError || error" class="field-error" role="alert">
-+      {{ innerError || error }}
-+    </p>
++    <p v-if="innerError || error" class="field-error" role="alert">{{ innerError || error }}</p>
 +  </div>
 +</template>
 +
@@ -181,9 +177,9 @@ index 0000000..13c89c5
 +}
 +
 +.half-step-input__label {
-+  font-size: 12.5px;
++  font-size: 12px;
++  font-weight: 550;
 +  color: var(--fg-2);
-+  font-weight: 500;
 +}
 +
 +.half-step-input__control {
