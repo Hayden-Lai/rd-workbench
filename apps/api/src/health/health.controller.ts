@@ -1,16 +1,29 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Controller, Get, Inject, Optional } from '@nestjs/common';
 import { DB_HEALTH_CHECK } from '../db/db.tokens';
 
-/** 健康检查控制器：返回服务与数据库状态。 */
+type DbHealthCheck = () => Promise<boolean>;
+
 @Controller('health')
 export class HealthController {
   constructor(
-    @Inject(DB_HEALTH_CHECK) private readonly checkDb: () => Promise<boolean>,
+    @Optional()
+    @Inject(DB_HEALTH_CHECK)
+    private readonly dbHealthCheck?: DbHealthCheck,
   ) {}
 
   @Get()
-  async check(): Promise<{ status: string; db: boolean }> {
-    const db = await this.checkDb();
-    return { status: db ? 'ok' : 'degraded', db };
+  async check(): Promise<{
+    status: 'ok';
+    version: string;
+    db: 'up' | 'down';
+  }> {
+    const healthCheck = this.dbHealthCheck;
+    const db =
+      healthCheck === undefined
+        ? 'down'
+        : (await healthCheck())
+          ? 'up'
+          : 'down';
+    return { status: 'ok', version: '0.1.0', db };
   }
 }

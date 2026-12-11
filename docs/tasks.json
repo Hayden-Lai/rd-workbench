@@ -135,7 +135,7 @@
   "key": "api0",
   "title": "API 骨架：Nest+Fastify、配置、请求 ID、统一错误过滤器、健康检查",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-01",
    "TK-02"
@@ -179,9 +179,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 1,
   "review": "deepseek-self",
-  "costUSD": 0.0431
+  "costUSD": 0.1351
  },
  {
   "id": "TK-05",

@@ -10,6 +10,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    include: ['test/**/*.spec.ts', 'src/**/*.spec.ts'],
     globalSetup: ['./vitest.global-setup.ts'],
     testTimeout: 60000,
     hookTimeout: 60000,

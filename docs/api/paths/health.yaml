@@ -1,0 +1,30 @@
+/health:
+  get:
+    tags:
+      - system
+    summary: 服务健康检查
+    operationId: getHealth
+    security: []
+    responses:
+      '200':
+        description: 服务健康状态
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+                - version
+                - db
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ok
+                version:
+                  type: string
+                db:
+                  type: string
+                  enum:
+                    - up
+                    - down
