@@ -20,7 +20,7 @@
 | TK-05 | done | DeepSeek 自审 | 0 | TK-05 数据库层实现符合 DoD，四项检查通过，代码质量良好，无 P0/P1 问题。 | $0.0119 | query 方法中 params 类型为 readonly unknown[]，但传给 pg 时强制转换为 unknow；DbModule 中直接使用 process.env.DATABASE_URL，未通过配置模块（loadConfig）获 |
 | TK-03 | done | DeepSeek 自审 | 0 | TK-03 原型切片脚本与产物符合 DoD，四项检查通过，脱敏与页面数量验证通过，未发现 P0/P1 问题。 | $0.0393 | 脚本未在 diff 中展示，无法确认其内部实现细节（如 CSS 花括号嵌套解析、@login 定位逻辑、截断逻辑）是否完；README 中未明确列出所有 P-xx 与 C-xx 的映射关系，仅说明文件含义。 |
 | TK-01 | done | DeepSeek 自审 | 0 | TK-01 脚手架搭建符合任务卡要求，四项检查全部通过，DoD 全部满足，无 P0/P1 问题。 | $0.0062 | env.d.ts 中声明了 *.vue 模块，但 tsconfig.json 已配置 types: ["vite/cli；globals.node 应用于所有 js/ts 文件，包括 apps/web 下的文件，但 apps/web 的 ts |
-| TK-10 | blocked | DeepSeek 自审（总管编写） | 3 | 工具链主体可用，selftest 通过，但存在一个会导致运行时报错的 P0（ds_client 使用未导入的 re 模块）以及若干 P1 流程缺陷，需修复后再合入。 | $0.0242 | PRICES 注释称来源为 _standards 调研，但该目录未在仓库中，价格估算依据不可追溯。；SECRET 正则中 `(api[_-]?key/secret/password)\s*[:=]\s*['\"][^'\ |
+| TK-10 | done | 总管亲审（用户已审，12/11 20:11） | 3 | 密钥只读环境变量、错误信息脱敏、范围护栏；DeepSeek 自审曾 3 轮未过（多为误报），以人工审核为准 | $0.1040 | — |
 
 ## 里程碑汇报
 （M0～M3 各一段：做完什么、下一步、风险）

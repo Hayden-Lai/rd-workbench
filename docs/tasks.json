@@ -400,7 +400,7 @@
   "key": "tooling",
   "title": "总管工具链：pack_context、DeepSeek 调用封装、护栏、提示词版本",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-01"
   ],
@@ -440,7 +440,7 @@
   ],
   "cut": "",
   "reworkCount": 3,
-  "review": "deepseek-self",
+  "review": "boss-manual",
   "costUSD": 0.0242
  },
  {

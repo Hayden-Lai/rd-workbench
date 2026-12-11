@@ -1,0 +1,641 @@
+{
+ "TK-01": {
+  "title": "Monorepo 脚手架与四项检查",
+  "model": "flash",
+  "allowed": [
+   "package.json",
+   "pnpm-workspace.yaml",
+   "tsconfig.base.json",
+   "eslint.config.js",
+   ".prettierrc",
+   ".prettierignore",
+   ".editorconfig",
+   ".nvmrc",
+   ".gitignore",
+   ".env.example",
+   "apps/*/package.json",
+   "apps/*/tsconfig*.json",
+   "packages/shared/package.json",
+   "packages/shared/tsconfig*.json",
+   "packages/shared/src/index.ts",
+   "apps/api/src/main.ts",
+   "apps/web/index.html",
+   "apps/web/src/main.ts",
+   "apps/web/src/App.vue",
+   "apps/web/src/env.d.ts",
+   "apps/web/vite.config.ts"
+  ],
+  "instructions": "搭建 pnpm monorepo 空工程，使根目录 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build` 在空工程下全部退出码 0。\n版本线（必须使用，^ 前缀）：typescript ~5.9.3；eslint ^9.39.5；@eslint/js ^9.39.5；typescript-eslint ^8.75.0；eslint-plugin-vue ^10.13.0；vue-eslint-parser ^10.5.1；globals ^16.0.0；prettier ^3.10.2；eslint-config-prettier ^10.2.0；@types/node ^22.0.0；yaml ^2.9.1；@redocly/cli ^2.0.0；\n@nestjs/common/@nestjs/core/@nestjs/platform-fastify/@nestjs/testing ^11.2.12；reflect-metadata ^0.2.2；rxjs ^7.8.2；pg ^8.23.1；@types/pg ^8.23.1；pg-boss ^11.1.2；zod ^3.25.76；vitest ^3.2.7；unplugin-swc ^2.0.0；@swc/core ^1.16.30；tsx ^4.23.15；embedded-postgres 18.3.0-beta.17（精确版本，仅 apps/api devDependencies）；\nvue ^3.5.13；vue-router ^4.6.5；pinia ^3.0.4；echarts ^5.6.0；vite ^7.3.8；@vitejs/plugin-vue ^6.1.1；vue-tsc ^3.4.1；@vue/test-utils ^2.6.0；jsdom ^26.1.0；openapi-typescript ^7.13.0。\n具体约束：\n1. 根 package.json：private、name \"rd-workbench\"、\"type\":\"module\"、\"packageManager\":\"pnpm@10.34.6\"、engines.node \">=22.12\"。scripts：\n   lint = \"eslint .\"；typecheck = \"pnpm --filter @rdw/shared run build && pnpm -r --if-present run typecheck\"；test = \"pnpm --filter @rdw/shared run build && pnpm -r --if-present run test\"；build = \"pnpm -r --if-present run build\"；format = \"prettier --write .\"。根 devDependencies 放 lint/格式/typescript/@types/node/yaml/@redocly/cli 等工具。\n2. pnpm-workspace.yaml：packages [\"apps/*\",\"packages/*\"]；onlyBuiltDependencies: [esbuild, \"@swc/core\", embedded-postgres, \"@embedded-postgres/linux-x64\"]（pnpm 10 默认阻止安装脚本）。\n3. tsconfig.base.json：strict、noUncheckedIndexedAccess、target ES2022、skipLibCheck、forceConsistentCasingInFileNames、esModuleInterop、resolveJsonModule、isolatedModules 不要开（Nest 装饰器元数据需要）。\n4. packages/shared：name @rdw/shared，\"type\":\"module\"，main dist/index.js，types dist/index.d.ts，exports {\".\":{\"types\":\"./dist/index.d.ts\",\"import\":\"./dist/index.js\",\"default\":\"./dist/index.js\"}}；tsconfig.json（module/moduleResolution \"nodenext\"，含 src 与测试）、tsconfig.build.json（只含 src、outDir dist、declaration）；scripts build=\"tsc -p tsconfig.build.json\"、typecheck=\"tsc -p tsconfig.json --noEmit\"、test=\"vitest run --passWithNoTests\"；src/index.ts 只导出 `export const SHARED_VERSION = '0.0.0';`。\n5. apps/api：name @rdw/api，CommonJS（不要写 \"type\"），dependencies：@nestjs/*、reflect-metadata、rxjs、pg、pg-boss、zod、\"@rdw/shared\":\"workspace:*\"；devDependencies：@nestjs/testing、@types/pg、vitest、unplugin-swc、@swc/core、tsx、embedded-postgres（精确 18.3.0-beta.17）。tsconfig.json：extends base，module/moduleResolution \"nodenext\"，experimentalDecorators、emitDecoratorMetadata，include [\"src\",\"test\",\"scripts\",\"*.ts\"]，noEmit；tsconfig.build.json：rootDir src、outDir dist、只含 src。scripts：build=\"tsc -p tsconfig.build.json\"、typecheck=\"tsc -p tsconfig.json --noEmit\"、test=\"vitest run --passWithNoTests\"、start=\"node dist/main.js\"。src/main.ts 先放一个占位（例如 `export const API_PLACEHOLDER = true;`），后续任务会改写。\n6. apps/web：name @rdw/web，\"type\":\"module\"，dependencies vue、vue-router、pinia、echarts、@rdw/shared；devDependencies vite、@vitejs/plugin-vue、vue-tsc、vitest、@vue/test-utils、jsdom。tsconfig.json（module ESNext、moduleResolution bundler、jsx preserve、types [\"vite/client\"]、include src/**/*.ts src/**/*.vue vite.config.ts）。scripts build=\"vite build\"、typecheck=\"vue-tsc --noEmit -p tsconfig.json\"、test=\"vitest run --passWithNoTests\"、dev=\"vite\"。最小 index.html、src/main.ts（createApp(App).mount('#app')）、src/App.vue（显示「研发工作台」）、src/env.d.ts（声明 *.vue 模块）、vite.config.ts（plugin vue）。\n7. eslint.config.js（flat config，ESM）：@eslint/js recommended + typescript-eslint recommended + eslint-plugin-vue flat/recommended（.vue 用 vue-eslint-parser，parserOptions.parser 为 typescript-eslint 的 parser）+ eslint-config-prettier；ignores：**/dist/**、**/node_modules/**、docs/**、tools/**、coverage/**、.ai-runs/**、**/*.gen.ts；规则：@typescript-eslint/no-explicit-any=error、@typescript-eslint/ban-ts-comment=error；Node 脚本与配置文件加 globals.node，web 源码加 globals.browser。\n8. .gitignore：node_modules、dist、coverage、.env、.env.*、!.env.example、.ai-runs、.data、*.tsbuildinfo。.nvmrc 写 22。.editorconfig（utf-8、lf、2 空格）。.prettierrc（singleQuote、printWidth 120）、.prettierignore（docs、pnpm-lock.yaml、dist）。\n9. .env.example 只含变量名与占位值：NODE_ENV、PORT=3000、DATABASE_URL=postgres://rdw:CHANGE_ME@127.0.0.1:5432/rdw、JWT_SECRET=CHANGE_ME、APP_SECRET=CHANGE_ME、UPLOAD_DIR=/www/devman/uploads、TEST_DATABASE_URL=（留空），每行上方用中文注释说明。不要出现 \"password=\" 字样。",
+  "context": [],
+  "extra_checks": [
+   [
+    "dod-names",
+    "node -e \"const r=require('./package.json');const a=require('./apps/api/package.json'),w=require('./apps/web/package.json'),s=require('./packages/shared/package.json');if(a.name!=='@rdw/api'||w.name!=='@rdw/web'||s.name!=='@rdw/shared'||r.engines.node!=='>=22.12')process.exit(1);if(!require('fs').readFileSync('.nvmrc','utf8').startsWith('22'))process.exit(1);if(a.dependencies&&a.dependencies['embedded-postgres'])process.exit(1)\""
+   ],
+   [
+    "dod-env-example",
+    "! git grep -nE '(sk-|password=)' -- .env.example"
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md",
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "build(repo): 搭建 pnpm monorepo 脚手架与四项检查",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "空工程下 `pnpm install && pnpm lint && pnpm typecheck && pnpm test && pnpm build` 退出码全为 0",
+    "verify": "命令"
+   },
+   {
+    "id": "D2",
+    "text": "`.nvmrc`=22，根 `engines.node` 为 `>=22.12`；包名为 @rdw/web、@rdw/api、@rdw/shared",
+    "verify": "目检"
+   },
+   {
+    "id": "D3",
+    "text": "`.env.example` 只含变量名与占位值，无真实密钥",
+    "verify": "`git grep -nE \"(sk-|password=)\" .env.example` 无输出"
+   }
+  ],
+  "install": true,
+  "checks": true
+ },
+ "TK-02": {
+  "title": "契约基线：OpenAPI 基础文件+合并脚本、通用组件、数据模型约定",
+  "model": "flash",
+  "allowed": [
+   "docs/api/openapi.base.yaml",
+   "docs/api/components/*.yaml",
+   "docs/api/paths/.gitkeep",
+   "scripts/openapi-merge.mjs",
+   "docs/architecture/data-model.md",
+   "docs/glossary.md",
+   ".redocly.yaml"
+  ],
+  "instructions": "契约基线（总管原计划自写，按 12/11 新流程改由你写）。\n1. docs/api/openapi.base.yaml（OpenAPI 3.1）：info（title 研发工作台 API、version 0.1.0）、servers [{url: /api}]、securitySchemes cookieAuth（apiKey in cookie name rdw_session）、全局 security cookieAuth、paths: {}；components：\n   - schemas.ErrorCode：string enum，列出 plan-core §8.3 表中出现的全部错误码（VALIDATION_FAILED、AUTH_UNAUTHENTICATED、AUTH_INVALID_CREDENTIALS、AUTH_LOCKED、AUTH_PASSWORD_WEAK、AUTH_MUST_CHANGE_PASSWORD、PERM_FORBIDDEN、PERM_SCOPE_DENIED、PERM_SELF_REVIEW、NOT_FOUND、CONFLICT_DUPLICATE、CONFLICT_CLAIMED、CONFLICT_VERSION、FILE_TOO_LARGE、FILE_TYPE_NOT_ALLOWED、RULE_DOD_REQUIRED、RULE_EVIDENCE_TOO_SHORT、RULE_CYCLE_REASON_TOO_SHORT、RULE_CYCLE_LIMIT_REACHED、RULE_CYCLE_LOCKED、RULE_TASK_STATE_INVALID、RULE_PERIOD_LOCKED、RULE_SETTLEMENT_PUBLISHED、RULE_LAST_BOSS、RULE_ROLE_IMMUTABLE、RULE_PLAN_NOT_CONFIRMED、RULE_INIT_REQUIRED、RULE_APPEAL_WINDOW_CLOSED、RATE_LIMITED、AI_DISABLED、AI_PROVIDER_ERROR、INTERNAL_ERROR），顺序照此；\n   - schemas.Error {code: ErrorCode, message: string, details?: object, requestId: string}（required code/message/requestId）；\n   - schemas.PageMeta {page,pageSize,total}（integer）；以及用于列表的说明（列表响应为 {items: [...], page, pageSize, total}）；\n   - parameters：Page(page, query, integer≥1 默认1)、PageSize(pageSize, 1–100 默认20)、Sort(sort, string)；\n   - responses：BadRequest(400)、Unauthorized(401)、Forbidden(403)、NotFound(404)、Conflict(409)、UnprocessableEntity(422)、InternalError(500)，内容均为 Error。\n   为了以后多个任务各写各的、不冲突：components 可以拆到 docs/api/components/*.yaml（每个文件是一个部分 components 对象，如 {schemas:{...}}），由合并脚本深合并；你可以全部放 base 或拆分，自行决定但要一致。\n2. docs/api/paths/ 目录放 .gitkeep。约定：每个 paths/<模块>.yaml 是 {\"/路径\": PathItem} 映射；引用组件一律用内部引用 \"#/components/...\"。\n3. scripts/openapi-merge.mjs（Node ESM，只用 yaml 包与 node 内置模块）：读取 openapi.base.yaml，深合并 components/*.yaml 到 components、合并 paths/*.yaml 到 paths（路径或组件重名直接报错退出码 1），输出 docs/api/openapi.yaml，文件头加注释「# 生成文件，勿手改：node scripts/openapi-merge.mjs」。可用 `--check` 参数：只比较生成结果与现有 openapi.yaml 是否一致，不一致退出码 1。\n4. .redocly.yaml：extends recommended；因为 paths 暂时为空，可以关闭与空 paths 相关的规则，并关闭 info-license / operation-4xx-response 等过严规则（写明原因的注释）。\n5. 不要手写 docs/api/openapi.yaml：流水线会在你写完后自动运行 `node scripts/openapi-merge.mjs` 生成它（--check 用于 CI 比对）。表清单请严格照 plan-db 参考资料，不要增删表。\n6. docs/architecture/data-model.md：写「数据模型约定」（照 plan-core 的 6.1 约定）+「表清单（初稿）」（照参考资料 plan-db 的 6.2 表清单，按迁移分组，列关键列），并写明「迁移只新增不修改」「先改本文件再写迁移」。\n7. docs/glossary.md：照参考资料 req-terms 的术语表整理，每个术语一行（术语｜定义｜手册出处），另加称谓统一一节。",
+  "context": [
+   "docs/context/plan-db.md",
+   "docs/context/req-terms.md"
+  ],
+  "extra_checks": [
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "agents": [],
+  "commit": "docs(api): 建立 OpenAPI 契约基线、合并脚本、数据模型约定与术语表",
+  "sensitive": "",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "openapi.base.yaml 含通用响应、错误体 `{code,message,details?,requestId}`、分页 `{items,page,pageSize,total}`、cookie 鉴权、全部错误码枚举；`node scripts/openapi-merge.mjs` 把 base + `paths/*.yaml` 合并为 `docs/api/openapi.yaml`（生成物，提交入库）",
+    "verify": "`node scripts/openapi-merge.mjs && pnpm exec redocly lint docs/api/openapi.yaml` 0 error"
+   },
+   {
+    "id": "D2",
+    "text": "错误码枚举与 plan.md §8.3 一致",
+    "verify": "人工目检（总管）"
+   },
+   {
+    "id": "D3",
+    "text": "glossary.md 收录 requirements §2 术语",
+    "verify": "目检"
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-03": {
+  "title": "原型切片：提取 CSS 令牌/四套主题/每页渲染片段",
+  "model": "flash",
+  "allowed": [
+   "scripts/proto-slice.py",
+   "docs/design/proto/README.md"
+  ],
+  "instructions": "写一个 Python 3（只用标准库）脚本 scripts/proto-slice.py，把原型 HTML 切片，供前端任务做参考。脚本由流水线自动执行：`python3 scripts/proto-slice.py`，输出到 docs/design/proto/。\n原型文件：docs/source/rd-workbench-prototype.html（约 1.5MB，单文件）。已知结构（总管探测结果）：\n- 只有 1 个 <style> 块（约 32 万字符），其中 2 处 `:root{...}`，四套主题选择器为 `[data-theme=\"indigo\"]`、`[data-theme=\"mist\"]`、`[data-theme=\"night\"]`、`[data-theme=\"sand\"]`（可能出现在组合选择器中，如 `[data-theme=\"night\"] .card`）。\n- 2 个 <script> 块，页面由顶层 `function renderXxx(...)` 函数生成 HTML 字符串（模板字符串），共 78 个 render 函数。\n输出要求：\n1. tokens.css：所有 `:root` 规则块原文。\n2. themes.css：所有选择器包含 `[data-theme=` 的规则块原文（按出现顺序）。\n3. components.css：其余规则（含 @media/@keyframes 等嵌套块，按块完整保留）。CSS 切分需正确处理花括号嵌套与 /* 注释 */ 与字符串。\n4. pages/<ID>.txt：按下面的映射，把对应 render 函数的源码原文（从 `function renderXxx(` 开始，到下一个顶层 `function ` 声明或 script 结束为止，不要做花括号匹配以免被模板字符串干扰）拼起来；文件开头写「# <ID> 原型片段（只读参考）」、函数清单、以及从片段中提取的 class 名清单（正则匹配 class=\"...\" 与 class='...'，去重排序）。单文件超过 60000 字符则截断并注明。映射中 \"@login\" 表示登录页：在整个 HTML 中找第一个包含 'login' 的 class 或 id 的位置，取其前 200 到后 8000 字符的原文。\n映射（ID → 函数名，逗号分隔）：\n{\"P-01\": \"@login\", \"P-02\": \"renderWorkbench\", \"P-03\": \"renderMyWork,renderPlanTab,renderTasksTab\", \"P-04\": \"renderTaskDetail,renderDodEditor,renderDeliveryEditorBlocks,renderTaskInfoEditor\", \"P-05\": \"renderNewTask\", \"P-06\": \"renderSuggestions\", \"P-07\": \"renderProjects\", \"P-08\": \"renderProjectDetail\", \"P-09\": \"renderContentPool\", \"P-10\": \"renderContentDemand\", \"P-11\": \"renderCommunity\", \"P-12\": \"renderSupport\", \"P-13\": \"renderSupportNew\", \"P-14\": \"renderSupportDetailPage\", \"P-15\": \"renderPoints,renderBossPoints\", \"P-16\": \"renderAppeals\", \"P-17\": \"renderNotificationCenter\", \"P-18\": \"renderProfilePage\", \"P-19\": \"renderPlanTasksPage,renderPtPlanTab,renderPtTaskTab,renderTeamPlan,renderTaskCenter\", \"P-20\": \"renderTeamAdmin\", \"P-21\": \"renderAcceptance\", \"P-22\": \"renderSettlement\", \"P-23\": \"renderAnomalies\", \"P-24\": \"renderReports\", \"P-25\": \"renderOverview\", \"P-26\": \"renderSettingsOverview,renderSettingsV2\", \"P-27\": \"renderSettingsUsers\", \"P-28\": \"renderSettingsPersonalPermissions\", \"P-29\": \"renderSettingsRoles,renderSettingsRoleDetail\", \"P-30\": \"renderSettingsOrg\", \"P-31\": \"renderSettingsWorkTypes\", \"P-32\": \"renderSettingsKpiRoles\", \"P-33\": \"renderSettingsDod\", \"P-34\": \"renderSettingsParams\", \"P-35\": \"renderSettingsVersions\", \"P-36\": \"renderSettingsCalendar\", \"P-37\": \"renderSettingsNotifications\", \"P-38\": \"renderSettingsSuggestions,renderSuggestionRulesTab,renderSuggestionRunsTab,renderSuggestionRulePreview\", \"P-39\": \"renderSettingsAI,renderAIProvidersTab,renderAIProviderCard,renderAIProviderEmpty,renderAIModelRouting,renderAISecurity,renderAIPromptsTab,renderAIRuntimeTab\", \"P-40\": \"renderSettingsAudit\", \"P-41\": \"renderSettingsBackup\", \"P-42\": \"renderSettingsExport\", \"P-43\": \"renderSettingsInit\", \"P-44\": \"renderSettingsHelp\", \"P-45\": \"renderForbidden\", \"C-01\": \"renderSidebar\", \"C-02\": \"renderTopbar,renderChrome\"}\n5. 脱敏：所有输出中把邮箱地址替换为 user@example.invalid；把形如 password/密码 后紧跟的引号字符串值替换为 \"***\"；把字符串 chenmo、tide.dev、demo123（不区分大小写）替换为 REDACTED。\n6. docs/design/proto/README.md：说明切片来源、生成命令、文件清单含义、「只读参考，不要整页复制到 Vue」。\n7. 脚本结束打印生成文件数；找不到的函数在对应文件里写明「未找到」并在 stdout 警告，但不报错退出。",
+  "context": [],
+  "extra_checks": [
+   [
+    "dod-pages-count",
+    "test $(ls docs/design/proto/pages | wc -l) -ge 24"
+   ],
+   [
+    "dod-themes",
+    "grep -c 'data-theme=\"night\"' docs/design/proto/themes.css"
+   ],
+   [
+    "dod-redact",
+    "! git grep -nIiE 'chenmo|tide\\.dev|demo123' -- docs/design"
+   ]
+  ],
+  "agents": [],
+  "commit": "docs(design): 新增原型切片脚本与 CSS 令牌、主题、页面片段",
+  "sensitive": "",
+  "post_cmds": [
+   "python3 scripts/proto-slice.py"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/design/proto/**"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "生成 `tokens.css`、`themes.css`（4 套色调）、`components.css`；每个 P-xx 一份 `pages/P-xx.txt`（对应原型渲染函数源码+类名清单）",
+    "verify": "`ls docs/design/proto/pages | wc -l` ≥ 24"
+   },
+   {
+    "id": "D2",
+    "text": "切片不含任何演示姓名/账号密码",
+    "verify": "`git grep -nE \"chenmo|tide\\.dev|demo123\" docs/design` 无输出"
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-09": {
+  "title": "shared 骨架：错误码、枚举、OpenAPI 类型生成脚本",
+  "model": "flash",
+  "allowed": [
+   "packages/shared/src/**",
+   "packages/shared/package.json",
+   "packages/shared/scripts/gen-api-types.ts",
+   "packages/shared/tsconfig*.json",
+   "packages/shared/vitest.config.ts"
+  ],
+  "instructions": "shared 骨架。\n1. src/errors.ts：`export const ERROR_CODES = [...] as const`（与 docs/api/openapi.yaml 中 components.schemas.ErrorCode.enum 完全相同、同顺序）、`export type ErrorCode = typeof ERROR_CODES[number]`、`ERROR_MESSAGES_ZH: Record<ErrorCode,string>`（中文默认文案）、`ERROR_HTTP_STATUS: Record<ErrorCode, number>`（按 plan-core §8.3）。\n2. src/enums.ts：ROLE_CODES（boss、manager、group_leader、engineer、sales_ops）、DATA_SCOPES（self、group、team、related、all）、TASK_STATUSES（draft、todo、active、blocked、pending、accepted、rejected、cancelled、closed）、WORK_CATEGORIES（A、B、C、D、W4）、PRIORITIES（P0–P3），均为 `as const` 数组 + 类型。\n3. src/index.ts 统一导出（保留 SHARED_VERSION）。ESM 包：相对导入必须带 .js 后缀。\n4. 测试 src/errors.spec.ts：用 yaml 包（加入 packages/shared 的 devDependencies：yaml ^2.9.1）读取 ../../docs/api/openapi.yaml（路径用 import.meta.url 计算），断言 ERROR_CODES 与 enum 完全一致（测试名包含 \"error codes\"）；并断言每个错误码都有中文文案与 HTTP 状态。enums 的简单测试。\n5. 类型生成：package.json 增加 script \"gen:api\": \"openapi-typescript ../../docs/api/openapi.yaml -o src/api-types.gen.ts\"，devDependency openapi-typescript ^7.13.0；不要手写 src/api-types.gen.ts，流水线会在安装依赖后自动运行 gen:api 生成。packages/shared/scripts/gen-api-types.ts 可以不需要——若不需要就不要写。\n6. vitest.config.ts（environment node）。",
+  "context": [
+   "docs/api/openapi.yaml",
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/tsconfig.build.json",
+   "packages/shared/src/index.ts",
+   "package.json"
+  ],
+  "extra_checks": [
+   [
+    "dod-gen-api",
+    "test -s packages/shared/src/api-types.gen.ts && grep -q \"components\" packages/shared/src/api-types.gen.ts"
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增错误码、枚举与 OpenAPI 类型生成",
+  "sensitive": "",
+  "post_cmds": [
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`ErrorCode` 联合类型与 openapi 错误码枚举完全一致（脚本比对）",
+    "verify": "pnpm --filter @rdw/shared test -t \"error codes\""
+   },
+   {
+    "id": "D2",
+    "text": "`pnpm --filter @rdw/shared gen:api` 从 openapi.yaml 生成 `api-types.gen.ts`，重复运行无 diff",
+    "verify": "命令"
+   },
+   {
+    "id": "D3",
+    "text": "角色代码/状态枚举集中在 `enums.ts`，与 requirements §3.1 一致",
+    "verify": "目检"
+   }
+  ],
+  "install": true,
+  "checks": true
+ },
+ "TK-04": {
+  "title": "API 骨架：Nest+Fastify、配置、请求 ID、统一错误过滤器、健康检查",
+  "model": "flash",
+  "allowed": [
+   "apps/api/src/main.ts",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/common/**",
+   "apps/api/src/config/**",
+   "apps/api/src/health/**",
+   "apps/api/test/health*.spec.ts",
+   "apps/api/test/error*.spec.ts",
+   "apps/api/test/config*.spec.ts",
+   "apps/api/test/validation*.spec.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/package.json",
+   "apps/api/tsconfig*.json",
+   "docs/api/paths/health.yaml"
+  ],
+  "instructions": "API 骨架（NestJS 11 + FastifyAdapter，CommonJS，module nodenext）。\n1. src/main.ts：bootstrap()：校验配置 → NestFactory.create(AppModule, new FastifyAdapter({genReqId: 生成 uuid，并在响应头回传 X-Request-Id})) → setGlobalPrefix('api') → 全局 ExceptionFilter → listen(PORT, '127.0.0.1')。导出 `createApp()`（测试用：返回已 init 的 NestFastifyApplication，不 listen）。\n2. src/config/env.ts：zod 校验 process.env：NODE_ENV(development|test|production，默认 development)、PORT(默认 3000)、DATABASE_URL(必填，z.string().regex(/^postgres(ql)?:\\/\\//))、JWT_SECRET(必填，≥16 字符)、APP_SECRET(必填，≥16 字符)、UPLOAD_DIR(默认 ./.data/uploads)。`loadConfig(env)` 失败抛出 Error，message 列出缺失/非法的变量名（不包含变量值）。\n3. src/common/errors/app-error.ts：`AppError(code: ErrorCode, message?, details?)`，状态码取 @rdw/shared 的 ERROR_HTTP_STATUS，默认 message 取 ERROR_MESSAGES_ZH。\n4. src/common/filters/http-exception.filter.ts：统一输出 {code,message,details?,requestId}；AppError 按其 code；ZodError → 400 VALIDATION_FAILED，details 为 [{path,message}]；Nest HttpException 404 → NOT_FOUND，401/403 映射 AUTH_UNAUTHENTICATED/PERM_FORBIDDEN，其它 4xx → VALIDATION_FAILED；未知异常 → 500 INTERNAL_ERROR，**不返回 stack 与原始 message**，用 Nest Logger 记录（不记录请求体）。requestId 取 request.id。\n5. src/common/pipes/zod-validation.pipe.ts：`new ZodValidationPipe(schema)`，失败抛 ZodError 交给过滤器。\n6. src/health/health.controller.ts + health.module.ts：GET /api/health → {status:\"ok\", version:<package.json version 或 '0.1.0'>, db:\"up\"|\"down\"}；db 状态来自可选注入 token `DB_HEALTH_CHECK`（类型 `() => Promise<boolean>`，未提供时 db=\"down\"，后续数据库任务会提供）。\n7. apps/api/vitest.config.ts：使用 unplugin-swc（swc.vite({ module: { type: 'es6' } }) 或默认）以支持装饰器元数据；test.include ['test/**/*.spec.ts','src/**/*.spec.ts']；environment node。\n8. 测试（用 createApp() + app.getHttpAdapter().getInstance().inject）：\n   - test/health.spec.ts：describe(\"health\") GET /api/health 200 且 body.status===\"ok\"、响应头含 x-request-id。\n   - test/error-filter.spec.ts：describe(\"error filter\") 用测试专用模块注册一个会抛普通 Error 的控制器 → 500、code INTERNAL_ERROR、无 stack 字段、含 requestId。\n   - test/validation.spec.ts：describe(\"validation\") 测试控制器用 ZodValidationPipe，非法 body → 400 VALIDATION_FAILED，details 含字段路径。\n   - test/config.spec.ts：describe(\"config\") 缺 DATABASE_URL/JWT_SECRET 时 loadConfig 抛错且 message 含变量名、不含任何变量值。\n   测试里自行设置所需环境变量（假值），不要依赖真实数据库。\n9. docs/api/paths/health.yaml：/health GET（security: []，200 返回 {status,version,db}）。不要手写 docs/api/openapi.yaml，流水线会自动运行 node scripts/openapi-merge.mjs 生成。\n10. 不要写数据库代码。\n11. 注意：数据库层（TK-05）已先合入，现有 src/app.module.ts、src/health/*、src/db/* 见参考资料。在此基础上改写：保留 DbModule 的引入，health 使用 src/db/db.tokens.ts 中的 DB_HEALTH_CHECK token（@Optional() @Inject），不要另建同名 token；不要修改 src/db/**。错误码、文案、HTTP 状态一律从 @rdw/shared 导入，不要在 api 内重复定义。",
+  "context": [
+   "apps/api/package.json",
+   "apps/api/tsconfig.json",
+   "apps/api/tsconfig.build.json",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/index.ts",
+   "docs/api/openapi.yaml",
+   "scripts/openapi-merge.mjs",
+   "apps/api/src/db/*.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/vitest.global-setup.ts"
+  ],
+  "extra_checks": [
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 搭建 NestJS+Fastify 骨架、统一错误、配置校验与健康检查",
+  "sensitive": "密钥（环境变量校验，不输出值）",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`GET /api/health` 返回 200 `{status:\"ok\",version,db:\"up|down\"}`",
+    "verify": "pnpm --filter @rdw/api test -t \"health\""
+   },
+   {
+    "id": "D2",
+    "text": "未捕获异常返回 500 + `{code:\"INTERNAL_ERROR\",requestId}`，响应不含堆栈",
+    "verify": "pnpm --filter @rdw/api test -t \"error filter\""
+   },
+   {
+    "id": "D3",
+    "text": "校验失败返回 400 + `VALIDATION_FAILED` + details（字段级）",
+    "verify": "pnpm --filter @rdw/api test -t \"validation\""
+   },
+   {
+    "id": "D4",
+    "text": "环境变量缺失时启动失败并指出变量名（zod 校验）",
+    "verify": "pnpm --filter @rdw/api test -t \"config\""
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-05": {
+  "title": "数据库层：pg Pool、事务助手、类型解析、查询接口",
+  "model": "flash",
+  "allowed": [
+   "apps/api/src/db/**",
+   "apps/api/test/db*.spec.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/package.json",
+   "eslint.config.js",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/health/**"
+  ],
+  "instructions": "数据库层（pg 8，不用 ORM）。\n1. src/db/types.ts：`export interface Queryable { query<T extends QueryResultRow = QueryResultRow>(text: string, params?: readonly unknown[]): Promise<QueryResult<T>> }`。\n2. src/db/type-parsers.ts：`registerTypeParsers()`：pg.types.setTypeParser —— 1082(date)→原样字符串、1700(numeric)→Number、20(int8)→Number（超过 Number.MAX_SAFE_INTEGER 抛错）。幂等。\n3. src/db/db.service.ts：Nest 可注入的 `DbService`（构造参数 connectionString 来自配置，或由 `DB_POOL` provider 提供的 pg.Pool）：`query(text, params)`、`tx<T>(fn:(q: Queryable)=>Promise<T>)`：BEGIN/COMMIT/ROLLBACK，异常回滚后重抛，finally release；**嵌套 tx 复用同一连接**（用 AsyncLocalStorage 记录当前事务 client，嵌套调用不再 BEGIN，直接执行 fn）；`ping(): Promise<boolean>`；`onModuleDestroy` 关闭池。只接受 (text, params[])，不提供任何拼接 API。\n4. src/db/db.module.ts：全局模块，提供 DbService，并提供 health 用的 `DB_HEALTH_CHECK`（= () => db.ping()）；在 app.module.ts 中引入 DbModule（DATABASE_URL 来自 loadConfig）。如需要可调整 health 模块以使用该 token。\n5. 测试用 PG18：test/helpers/pg-server.ts + vitest.global-setup.ts：若环境变量 TEST_DATABASE_URL 已设置则直接使用；否则用 embedded-postgres（`import EmbeddedPostgres from 'embedded-postgres'`，databaseDir 用 os.tmpdir() 下随机目录，port 用随机空闲端口，user postgres，password 用随机生成值，persistent:false）initialise+start，创建数据库 rdw_test，把连接串写入 process.env.TEST_DATABASE_URL 供测试使用（globalSetup 通过 `project.provide('TEST_DATABASE_URL', url)` + 测试中 `inject('TEST_DATABASE_URL')` 或环境变量传递均可，选一种并保持一致）；teardown 时 stop 并删除临时目录。若 embedded-postgres 启动失败，打印明确中文提示「集成测试未运行：无可用 PG18」，并让依赖数据库的测试以 describe.skipIf 跳过（必须在输出中可见，不能静默）。\n6. vitest.config.ts 增加 globalSetup，testTimeout/hookTimeout 60000。\n7. 测试 test/db.spec.ts（真实 PG）：describe(\"tx\")：成功提交可查到；抛错回滚查不到；嵌套 tx 复用同一连接（在内外层分别 `select txid_current()` 相等）。describe(\"type parsers\")：select '2026-12-01'::date → 字符串 '2026-12-01'；select 9.6::numeric → 9.6；select 42::int8 → 42。\n8. eslint.config.js：增加规则——除 apps/api/src/db/** 与 apps/api/src/**/*.repository.ts、apps/api/test/**、apps/api/scripts/** 外禁止 import 'pg'（no-restricted-imports）。",
+  "context": [
+   "apps/api/package.json",
+   "apps/api/vitest.config.ts",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/main.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/src/health/health.controller.ts",
+   "apps/api/src/health/health.module.ts",
+   "eslint.config.js"
+  ],
+  "extra_checks": [],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增 pg 数据库层、事务助手、类型解析与 PG18 测试服务",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`DbService.tx(fn)` 失败回滚、成功提交；嵌套调用复用同一连接",
+    "verify": "pnpm --filter @rdw/api test -t \"tx\""
+   },
+   {
+    "id": "D2",
+    "text": "`date` 解析为 `YYYY-MM-DD` 字符串、`numeric` 解析为 number、`bigint` 解析为 number",
+    "verify": "pnpm --filter @rdw/api test -t \"type parsers\""
+   },
+   {
+    "id": "D3",
+    "text": "所有查询只接受 `(sql,params[])`，无字符串拼接 API；ESLint 规则禁止在 repositories 外 import pg",
+    "verify": "`pnpm lint`"
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-06": {
+  "title": "迁移执行器（只新增、校验和、拒绝改旧文件）+ 基线迁移",
+  "model": "flash",
+  "allowed": [
+   "apps/api/scripts/migrate.ts",
+   "apps/api/migrations/0001_baseline.sql",
+   "apps/api/test/migrate*.spec.ts",
+   "apps/api/package.json",
+   "apps/api/tsconfig.json"
+  ],
+  "instructions": "迁移执行器。\n1. apps/api/scripts/migrate.ts：导出 `runMigrations(q: Queryable 或 pg.Pool, dir: string, log?)`：确保表 schema_migration(version text primary key, checksum text not null, applied_at timestamptz not null default now())；读取 dir 下 `^\\d{4}_[a-z0-9_]+\\.sql$` 文件按文件名排序；已执行的比对 sha256 校验和，不一致抛错（中文信息含文件名）并停止；未执行的在**单独事务**中执行文件内容并插入记录；返回 {applied:string[], skipped:string[]}。并发保护：执行前 `select pg_advisory_lock(<常量>)`，结束 unlock。直接运行（`tsx scripts/migrate.ts`）时读取 DATABASE_URL 并执行 apps/api/migrations。\n2. migrations/0001_baseline.sql：`create extension if not exists pgcrypto;` 与一个注释头（说明迁移只新增不修改）。不要在这里建 schema_migration（执行器负责）。\n3. package.json scripts：\"migrate\": \"tsx scripts/migrate.ts\"。\n4. 测试 test/migrate.spec.ts（真实 PG，沿用 TEST_DATABASE_URL 与已有 helpers 的方式；每个用例用独立 schema 或独立数据库避免互相影响，例如 create database rdw_mig_<随机>，结束 drop）：describe(\"migrate idempotent\") 空库执行后有 schema_migration 记录，第二次 applied 为空；describe(\"checksum mismatch\") 用临时目录复制迁移后修改已执行文件 → 抛错；describe(\"migrate order\") 临时目录放 0002_b.sql、0001_a.sql 检查按序执行且每个文件失败时只回滚该文件（0002 故意写错，0001 仍已提交）。\n补充：每个迁移文件**各自独立事务**（BEGIN → 执行 SQL → insert schema_migration → COMMIT；失败 ROLLBACK 后抛错），不要用外层大事务+savepoint；advisory lock 用单独一个专用连接持有。只引用参考资料中真实存在的模块（文件路径以参考资料为准）。",
+  "context": [
+   "apps/api/package.json",
+   "apps/api/tsconfig.json",
+   "apps/api/src/db/*.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/test/db.spec.ts"
+  ],
+  "extra_checks": [],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增只增不改的 SQL 迁移执行器与基线迁移",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "空库执行后建 `schema_migration(version,checksum,applied_at)`，二次执行为 no-op",
+    "verify": "pnpm --filter @rdw/api test -t \"migrate idempotent\""
+   },
+   {
+    "id": "D2",
+    "text": "已执行迁移文件内容被改动 → 执行器报错并拒绝继续",
+    "verify": "pnpm --filter @rdw/api test -t \"checksum mismatch\""
+   },
+   {
+    "id": "D3",
+    "text": "迁移按文件名顺序、每个文件一个事务",
+    "verify": "pnpm --filter @rdw/api test -t \"migrate order\""
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-07": {
+  "title": "测试数据库夹具：临时库创建/清理、测试 App 工厂、数据工厂",
+  "model": "flash",
+  "allowed": [
+   "apps/api/test/helpers/**",
+   "apps/api/vitest.setup.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/test/fixture*.spec.ts"
+  ],
+  "instructions": "测试数据库夹具（在 TK-05 的 PG18 测试服务之上）。\n1. test/helpers/test-db.ts：`createTestDatabase()`：在 TEST_DATABASE_URL 所在服务器上 create database rdw_t_<随机>，用 runMigrations 执行 apps/api/migrations，返回 {url, pool, drop()}；`resetDb(pool)`：truncate public schema 下除 schema_migration 外的所有表（restart identity cascade；无表时 no-op），目标 <1s。\n2. test/helpers/test-app.ts：`createTestApp({databaseUrl})`：设置测试所需环境变量（假的 JWT_SECRET/APP_SECRET）并调用 createApp()，返回 app 与 `inject` 便捷方法。\n3. test/helpers/factories.ts：通用 `defineFactory<T>(defaults)` 小工具（生成带序号的对象，可覆盖字段），先不绑定任何业务表。\n4. 无可用数据库时（TEST_DATABASE_URL 不存在）这些助手抛出带中文提示的错误；需要数据库的测试用 describe.skipIf 并打印「集成测试未运行」。\n5. test/fixture.spec.ts：describe(\"fixture\")：createTestDatabase 后 schema_migration 有 0001；resetDb 耗时 <1000ms；createTestApp 后 GET /api/health 返回 db:\"up\"；结束 drop 数据库。\n6. 如需在 vitest.setup.ts 做全局准备可以写，否则不写。",
+  "context": [
+   "apps/api/vitest.config.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/scripts/migrate.ts",
+   "apps/api/src/main.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/test/db.spec.ts"
+  ],
+  "extra_checks": [],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "test(api): 新增测试数据库夹具、测试应用工厂与数据工厂",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "设置 `TEST_DATABASE_URL` 时每个测试文件使用独立 schema/库并在结束后清理；未设置时若已安装 `embedded-postgres` 则启动临时 PG18，否则测试以明确提示跳过集成测试（不静默通过）",
+    "verify": "pnpm --filter @rdw/api test -t \"fixture\""
+   },
+   {
+    "id": "D2",
+    "text": "`createTestApp()` 返回可 `inject` 的 Fastify 实例，`resetDb()` 在 <1s 内清空业务表",
+    "verify": "pnpm --filter @rdw/api test -t \"fixture\""
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-08": {
+  "title": "Web 骨架：Vue3+TS+Vite、路由、Pinia、api client、vitest",
+  "model": "flash",
+  "allowed": [
+   "apps/web/index.html",
+   "apps/web/vite.config.ts",
+   "apps/web/vitest.config.ts",
+   "apps/web/package.json",
+   "apps/web/tsconfig*.json",
+   "apps/web/src/main.ts",
+   "apps/web/src/App.vue",
+   "apps/web/src/env.d.ts",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/index.ts",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/api/client.spec.ts",
+   "apps/web/src/views/HomeView.vue",
+   "eslint.config.js"
+  ],
+  "instructions": "Web 骨架。\n1. vite.config.ts：plugin vue；server.proxy '/api' → http://127.0.0.1:3000；build.outDir dist。vitest.config.ts（或在 vite.config 中 test 字段，二选一）：environment jsdom。\n2. src/main.ts：createApp(App).use(createPinia()).use(router).mount('#app')；App.vue 只放 <RouterView/>；router/index.ts：createWebHistory，路由 '/' → HomeView（懒加载）；HomeView.vue 显示「研发工作台」占位。stores/index.ts 导出 pinia 实例创建函数。\n3. src/api/client.ts（唯一 HTTP 出口）：`class ApiError extends Error {code,status,details,requestId}`；`request<T>(method, path, {query?, body?, signal?})`：基于 fetch，baseURL '/api'，credentials 'include'，非 GET 自动加头 `X-Requested-With: rdw` 与 JSON content-type；204 返回 undefined；非 2xx 解析错误体 {code,message,details,requestId} 抛 ApiError（错误体不可解析时 code=INTERNAL_ERROR，message 用 @rdw/shared 的 ERROR_MESSAGES_ZH）；401 时调用可注册的 `onUnauthorized` 回调（默认跳转 /login，用 window.location.assign，测试中可替换）；导出 get/post/put/patch/del 便捷函数。query 参数用 URLSearchParams。\n4. src/api/client.spec.ts：describe(\"api client\")：mock 全局 fetch：成功 JSON、204、422 错误体 → ApiError 字段正确、401 触发 onUnauthorized、非 GET 带 X-Requested-With。\n5. eslint.config.js：对 apps/web/src/views/** 与 apps/web/src/components/** 增加 no-restricted-globals（fetch）与 no-restricted-imports（axios），提示「请通过 src/api/client.ts」。不要改其它规则。",
+  "context": [
+   "apps/web/package.json",
+   "apps/web/tsconfig.json",
+   "apps/web/vite.config.ts",
+   "apps/web/src/main.ts",
+   "apps/web/src/App.vue",
+   "apps/web/src/env.d.ts",
+   "packages/shared/src/errors.ts",
+   "eslint.config.js"
+  ],
+  "extra_checks": [],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 搭建 Vue3 前端骨架、路由、Pinia 与统一 api client",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`api/client.ts` 是唯一发起 HTTP 的地方；非 2xx 统一抛 `ApiError{code,message,details,requestId,status}`；401 触发跳转登录",
+    "verify": "pnpm --filter @rdw/web test -t \"api client\""
+   },
+   {
+    "id": "D2",
+    "text": "`vite.config` 把 `/api` 代理到后端；`pnpm --filter @rdw/web build` 成功",
+    "verify": "命令"
+   },
+   {
+    "id": "D3",
+    "text": "ESLint 规则禁止在 `views/`、`components/` 里直接 import axios/fetch 以外的 HTTP 调用",
+    "verify": "`pnpm lint`"
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-11": {
+  "title": "CI 与契约检查：workflow、OpenAPI 路由一致性检查",
+  "model": "flash",
+  "allowed": [
+   ".github/workflows/ci.yml",
+   "scripts/check-openapi-routes.mjs",
+   ".redocly.yaml",
+   "package.json"
+  ],
+  "instructions": "CI 与契约检查（总管原计划自写，按 12/11 新流程改由你写）。\n1. scripts/check-openapi-routes.mjs（Node ESM，只用 yaml 包与 node 内置模块）：静态扫描 apps/api/src/**/*.controller.ts，解析 @Controller('前缀') 与 @Get/@Post/@Put/@Patch/@Delete('子路径')（无参数视为空）得到 (METHOD, /前缀/子路径)；把 Nest 的 `:id` 形式转成 OpenAPI 的 `{id}`；读取 docs/api/openapi.yaml 的 paths（servers 已有 /api 前缀，所以 paths 不含 /api）。两边互相缺失时逐条列出并退出码 1，否则打印「契约与路由一致：N 条」。\n2. 根 package.json 增加 scripts：\"check:contract\": \"node scripts/openapi-merge.mjs --check && redocly lint docs/api/openapi.yaml && node scripts/check-openapi-routes.mjs\"。其它字段不要动。\n3. .github/workflows/ci.yml：on push/pull_request；ubuntu-latest；actions/checkout、pnpm/action-setup（version 10）、actions/setup-node（node 22，cache pnpm）；pnpm install --frozen-lockfile；pnpm lint、pnpm typecheck、pnpm test（集成测试使用 embedded-postgres，无需服务容器）、pnpm build、pnpm check:contract；gitleaks（gitleaks/gitleaks-action@v2）；pnpm audit --prod --audit-level high（允许失败但要输出）。不包含任何密钥。\n4. .redocly.yaml 已存在，除非需要，不要修改。",
+  "context": [
+   "package.json",
+   ".redocly.yaml",
+   "docs/api/openapi.yaml",
+   "apps/api/src/health/health.controller.ts",
+   "scripts/openapi-merge.mjs"
+  ],
+  "extra_checks": [
+   [
+    "check-contract",
+    "pnpm -s run check:contract"
+   ]
+  ],
+  "agents": [],
+  "commit": "ci(repo): 新增 CI 工作流与 OpenAPI 路由一致性检查",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "ci.yml 在 PG18 服务容器下跑 lint/typecheck/test/build、redocly lint、gitleaks",
+    "verify": "目检（总管）"
+   },
+   {
+    "id": "D2",
+    "text": "`check-openapi-routes.mjs`：Nest 实际路由与 openapi paths 方法路径互相缺失时退出码 1",
+    "verify": "`node scripts/check-openapi-routes.mjs`"
+   }
+  ],
+  "install": false,
+  "checks": true
+ },
+ "TK-10": {
+  "title": "总管工具链：pack_context、DeepSeek 调用封装、护栏、提示词版本",
+  "model": "flash",
+  "allowed": [
+   "tools/**",
+   "docs/context/**",
+   "docs/plan.md"
+  ],
+  "instructions": "总管自写的流水线工具（--manual 审核）：tools/ds_client.py（DeepSeek 调用封装、费用账本）、tools/guard.py（范围白名单与扫描）、tools/run_task.py（一次跑完一个任务）、tools/prompts/*、tools/specs/m0.json、docs/context/*（给 DeepSeek 的方案节选）。要求：密钥只从环境变量读、不打印不落盘；只允许 deepseek-flash/deepseek-v4-pro；temperature 0、thinking 关闭；范围外写入丢弃；审核员 v4-pro 输出 JSON；最多返工 3 轮；每任务生成 docs/reviews/TK-xx.md。\n设计说明（供审核）：\n- --manual 模式：总管改完后重新运行即为一轮返工；run_task 从 docs/tasks.json 读取上次状态累计返工轮次，超过 3 轮标记 blocked。--manual 时工作树本来就是待审改动，故不要求干净。\n- pnpm-lock.yaml 与 docs/cost-ledger、docs/reviews、docs/progress.md、docs/tasks.json 是流水线自身生成的文件，按设计豁免白名单并从审核 diff 中排除。\n- tools/guard.py 与 tools/prompts/ 本身包含检测用的关键词，按设计跳过危险写法扫描。\n- __pycache__ 已由 tools/.gitignore 与 guard 忽略。\n- extra_checks 命令来自仓库内受版本控制的 spec 文件，由总管编写，不接受外部输入。\n- progress.md 若缺少占位符则在文末追加「任务记录」表，不会丢内容。",
+  "context": [],
+  "extra_checks": [
+   [
+    "ds_client-selftest",
+    "python3 tools/ds_client.py --selftest"
+   ],
+   [
+    "guard-selftest",
+    "python3 tools/guard.py --selftest"
+   ]
+  ],
+  "agents": [],
+  "commit": "chore(tools): 新增 DeepSeek 调用封装、护栏与一键任务流水线",
+  "sensitive": "密钥（DEEPSEEK_API_KEY 处理）",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "ds_client 默认关闭 thinking、temperature=0，只允许两个新模型名，密钥只从环境变量读取且不打印不落盘",
+    "verify": "python3 tools/ds_client.py --selftest"
+   },
+   {
+    "id": "D2",
+    "text": "guard 能按 allowedPaths 拒绝范围外写入、拒绝 .env/.git/../，并扫描密钥与危险写法",
+    "verify": "python3 tools/guard.py --selftest"
+   },
+   {
+    "id": "D3",
+    "text": "run_task 一次跑完：写→范围检查→四项检查→v4-pro 审核→合入或返工≤3 轮，生成 docs/reviews/TK-xx.md、账本、进度",
+    "verify": "目检"
+   }
+  ],
+  "install": false,
+  "checks": false
+ }
+}
