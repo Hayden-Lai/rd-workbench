@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-23 | blocked | DeepSeek 自审 | 3 | 实现基本符合 DoD，但存在一个 P1 缺陷：跨月任务在 pending 层未设置 blockedFromProgress，导致同一任务可能同时计入 pending 和 estimatedMax，违反互斥性。 | $0.1740 | — |
 | TK-31 | blocked | DeepSeek 自审 | 3 | 存在 lint 失败（AppShell.vue 不可达代码）和 topbar 测试失败（退出后路由未跳转 /login），需修复后才能合入。 | $0.1559 | 菜单项使用 button 而非 router-link，语义上不够清晰，且未处理子菜单展开/折叠状态。 |
 | TK-17 | blocked | DeepSeek 自审 | 3 | typecheck 失败（根因：audit.service.spec.ts 中 `new AuditService({} as never)` 类型不匹配），且集成测试未使用任务卡要求的 createTestApp/resetDb 夹具，需 | $0.0479 | — |
 | TK-16 | blocked | DeepSeek 自审 | 3 | 实现基本符合 DoD，但 typecheck 与 build 失败，且 scope.ts 中错误码获取方式存在隐患，需修复后才能合入。 | $0.1847 | 集成测试中 ScopeProbeController 的 all 路由使用了 @RequirePerm('scope.p |

@@ -1,0 +1,508 @@
+diff --git a/packages/shared/src/engine/realtime.spec.ts b/packages/shared/src/engine/realtime.spec.ts
+new file mode 100644
+index 0000000..b48a8f3
+--- /dev/null
++++ b/packages/shared/src/engine/realtime.spec.ts
+@@ -0,0 +1,278 @@
++import { describe, expect, it } from 'vitest';
++
++import { computeRealtimeLayers } from './realtime.js';
++import type { RealtimeTaskInput } from './realtime.js';
++
++describe('four layers', () => {
++  it('四层互斥，每个任务只计入一层且无重复计算', () => {
++    const tasks: RealtimeTaskInput[] = [
++      {
++        id: 'settled-a',
++        category: 'A',
++        status: 'accepted',
++        planPoints: 20,
++        acceptanceResult: 'pass',
++        isSampled: false,
++        isCrossMonth: false,
++        settledPoints: 8,
++      },
++      {
++        id: 'confirmed-b',
++        category: 'B',
++        status: 'accepted',
++        planPoints: 20,
++        acceptanceResult: 'pass',
++        isSampled: false,
++        isCrossMonth: false,
++      },
++      {
++        id: 'pending-c',
++        category: 'C',
++        status: 'pending',
++        planPoints: 15,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++      {
++        id: 'active-d',
++        category: 'D',
++        status: 'active',
++        planPoints: 12,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++    ];
++
++    const result = computeRealtimeLayers(tasks, '2026-12');
++
++    expect(result).toEqual({
++      settled: 8,
++      confirmed: 20,
++      pending: 15,
++      estimatedMax: 12,
++      total: 55,
++    });
++  });
++
++  it('total 等于四层之和', () => {
++    const tasks: RealtimeTaskInput[] = [
++      {
++        id: 'settled-a',
++        category: 'A',
++        status: 'accepted',
++        planPoints: 12,
++        acceptanceResult: 'pass',
++        isSampled: false,
++        isCrossMonth: false,
++        settledPoints: 4.5,
++      },
++      {
++        id: 'confirmed-b',
++        category: 'B',
++        status: 'accepted',
++        planPoints: 9,
++        acceptanceResult: 'auto_pass',
++        isSampled: false,
++        isCrossMonth: false,
++      },
++      {
++        id: 'pending-c',
++        category: 'C',
++        status: 'pending',
++        planPoints: 6.5,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++      {
++        id: 'active-d',
++        category: 'D',
++        status: 'active',
++        planPoints: 5,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++    ];
++
++    const result = computeRealtimeLayers(tasks, '2026-12');
++
++    expect(result.total).toBe(
++      result.settled + result.confirmed + result.pending + result.estimatedMax,
++    );
++  });
++
++  it('跨月任务缺少 monthAlloc 时跳过，不计入任何层', () => {
++    const invalidCrossMonthTask: RealtimeTaskInput = {
++      id: 'cross-no-alloc',
++      category: 'A',
++      status: 'accepted',
++      planPoints: 20,
++      acceptanceResult: 'pass',
++      isSampled: false,
++      isCrossMonth: true,
++      settledPoints: 9,
++    };
++
++    expect(computeRealtimeLayers([invalidCrossMonthTask], '2026-12')).toEqual({
++      settled: 0,
++      confirmed: 0,
++      pending: 0,
++      estimatedMax: 0,
++      total: 0,
++    });
++  });
++});
++
++describe('D and settled', () => {
++  it('D 类任务仅抽查通过才从 pending 进 confirmed', () => {
++    const sampled: RealtimeTaskInput = {
++      id: 'd-sampled',
++      category: 'D',
++      status: 'accepted',
++      planPoints: 20,
++      acceptanceResult: 'pass',
++      isSampled: true,
++      isCrossMonth: false,
++    };
++
++    expect(computeRealtimeLayers([sampled], '2026-12').confirmed).toBe(20);
++
++    const notSampled: RealtimeTaskInput = {
++      ...sampled,
++      id: 'd-not-sampled',
++      isSampled: false,
++    };
++
++    const result = computeRealtimeLayers([notSampled], '2026-12');
++
++    expect(result.confirmed).toBe(0);
++    expect(result.pending).toBe(0);
++    expect(result.settled).toBe(0);
++    expect(result.estimatedMax).toBe(0);
++    expect(result.total).toBe(0);
++  });
++
++  it('上月已结算跨月预分不进本月任何层', () => {
++    const previousMonthTask: RealtimeTaskInput = {
++      id: 'cross-prev',
++      category: 'A',
++      status: 'accepted',
++      planPoints: 20,
++      acceptanceResult: 'pass',
++      isSampled: false,
++      isCrossMonth: true,
++      monthAlloc: {
++        month: '2026-11',
++        prepaidPoints: 9.6,
++        settled: true,
++      },
++    };
++
++    expect(computeRealtimeLayers([previousMonthTask], '2026-12')).toEqual({
++      settled: 0,
++      confirmed: 0,
++      pending: 0,
++      estimatedMax: 0,
++      total: 0,
++    });
++  });
++
++  it('本月已结算跨月预分只计入 settled，不重复计入其他层', () => {
++    const currentMonthTask: RealtimeTaskInput = {
++      id: 'cross-current',
++      category: 'A',
++      status: 'accepted',
++      planPoints: 20,
++      acceptanceResult: 'pass',
++      isSampled: false,
++      isCrossMonth: true,
++      monthAlloc: {
++        month: '2026-12',
++        prepaidPoints: 9.6,
++        settled: true,
++      },
++    };
++
++    const result = computeRealtimeLayers([currentMonthTask], '2026-12');
++
++    expect(result).toEqual({
++      settled: 9.6,
++      confirmed: 0,
++      pending: 0,
++      estimatedMax: 0,
++      total: 9.6,
++    });
++  });
++});
++
++describe('cap by plan', () => {
++  it('estimatedMax 按类别剩余计划分封顶，不得超过类别计划分剩余额度', () => {
++    const tasks: RealtimeTaskInput[] = [
++      {
++        id: 'a-confirmed',
++        category: 'A',
++        status: 'accepted',
++        planPoints: 60,
++        acceptanceResult: 'pass',
++        isSampled: false,
++        isCrossMonth: false,
++      },
++      {
++        id: 'a-settled-extra',
++        category: 'A',
++        status: 'accepted',
++        planPoints: 10,
++        acceptanceResult: 'pass',
++        isSampled: false,
++        isCrossMonth: false,
++        settledPoints: 20,
++      },
++      {
++        id: 'a-active',
++        category: 'A',
++        status: 'active',
++        planPoints: 50,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++    ];
++
++    const result = computeRealtimeLayers(tasks, '2026-12');
++
++    expect(result.confirmed).toBe(60);
++    expect(result.settled).toBe(20);
++    expect(result.estimatedMax).toBe(40);
++    expect(result.total).toBe(120);
++  });
++
++  it('不计未计划任务：planPoints <= 0 的任务不进 estimatedMax', () => {
++    const tasks: RealtimeTaskInput[] = [
++      {
++        id: 'unplanned-zero',
++        category: 'A',
++        status: 'active',
++        planPoints: 0,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++      {
++        id: 'planned-b',
++        category: 'B',
++        status: 'active',
++        planPoints: 5,
++        acceptanceResult: null,
++        isSampled: false,
++        isCrossMonth: false,
++      },
++    ];
++
++    const result = computeRealtimeLayers(tasks, '2026-12');
++
++    expect(result.estimatedMax).toBe(5);
++  });
++});
+diff --git a/packages/shared/src/engine/realtime.ts b/packages/shared/src/engine/realtime.ts
+new file mode 100644
+index 0000000..a9cdfb0
+--- /dev/null
++++ b/packages/shared/src/engine/realtime.ts
+@@ -0,0 +1,218 @@
++/**
++ * 实时分数四层纯函数引擎（TK-23）。
++ * 规则依据 docs/requirements.md 与任务卡：
++ * - settled：已结算层，仅统计本月已结算分数；
++ * - confirmed：验收通过后的已确认层，其中跨月任务只计本月补足部分；
++ * - pending：已提交待验收层，其中 D 类未抽检任务不计入；
++ * - estimatedMax：预计上限层，仅统计进行中任务，并按类别计划分剩余额度封顶。
++ */
++export type TaskCategory = 'A' | 'B' | 'C' | 'D';
++
++export type TaskStatus =
++  | 'draft'
++  | 'todo'
++  | 'active'
++  | 'blocked'
++  | 'pending'
++  | 'accepted'
++  | 'rejected'
++  | 'cancelled';
++
++export type AcceptanceResult = 'pass' | 'fail' | 'auto_pass' | null;
++
++export interface RealtimeTaskInput {
++  id: string;
++  category: TaskCategory;
++  status: TaskStatus;
++  /** 计划分（任务分 P） */
++  planPoints: number;
++  acceptanceResult: AcceptanceResult;
++  /** 是否被抽检 */
++  isSampled: boolean;
++  isCrossMonth: boolean;
++  /** 跨月任务的本月分摊信息 */
++  monthAlloc?: {
++    month: string;
++    prepaidPoints: number;
++    settled: boolean;
++  };
++  /** 已结算分数（本月已结算的预分或补足） */
++  settledPoints?: number;
++}
++
++export interface RealtimeLayers {
++  settled: number;
++  confirmed: number;
++  pending: number;
++  estimatedMax: number;
++  total: number;
++}
++
++const TASK_CATEGORIES: readonly TaskCategory[] = ['A', 'B', 'C', 'D'];
++
++const round2 = (value: number): number => Math.round(value * 100) / 100;
++
++const positive = (value: number): number =>
++  Number.isFinite(value) && value > 0 ? value : 0;
++
++const isEmptyCategoryMap = (): Record<TaskCategory, number> => ({
++  A: 0,
++  B: 0,
++  C: 0,
++  D: 0,
++});
++
++const sumCategoryMap = (map: Record<TaskCategory, number>): number =>
++  TASK_CATEGORIES.reduce((total, category) => total + map[category], 0);
++
++const isPass = (result: AcceptanceResult): boolean =>
++  result === 'pass' || result === 'auto_pass';
++
++const isInProgressStatus = (status: TaskStatus): boolean =>
++  status === 'active' || status === 'blocked' || status === 'todo';
++
++const toPlanDiff = (planPoints: number, prepaidPoints: number): number =>
++  round2(Math.max(0, planPoints - positive(prepaidPoints)));
++
++const isInvalidCrossMonth = (task: RealtimeTaskInput): boolean =>
++  task.isCrossMonth && !task.monthAlloc;
++
++export function computeRealtimeLayers(
++  tasks: RealtimeTaskInput[],
++  currentMonth: string,
++): RealtimeLayers {
++  const settledByCategory = isEmptyCategoryMap();
++  const confirmedByCategory = isEmptyCategoryMap();
++  const pendingByCategory = isEmptyCategoryMap();
++  const estimatedRawByCategory = isEmptyCategoryMap();
++  const planTotalByCategory = isEmptyCategoryMap();
++
++  // 类别计划总分包含所有有正计划分的任务；跨月任务缺少 monthAlloc 视为数据异常，跳过。
++  for (const task of tasks) {
++    if (isInvalidCrossMonth(task)) {
++      continue;
++    }
++
++    const planPoints = round2(positive(task.planPoints));
++    if (planPoints > 0) {
++      planTotalByCategory[task.category] += planPoints;
++    }
++  }
++
++  for (const task of tasks) {
++    // 跨月任务缺少 monthAlloc 属于数据异常，不能按非跨月任务处理。
++    if (isInvalidCrossMonth(task)) {
++      continue;
++    }
++
++    const planPoints = round2(positive(task.planPoints));
++    const monthAlloc = task.isCrossMonth ? task.monthAlloc : undefined;
++    const pass = isPass(task.acceptanceResult);
++    const passesSamplingGate = task.category !== 'D' || task.isSampled;
++
++    // 已计入 settled 或 confirmed 后，任务不再进入 pending/estimated。
++    let blockedFromProgress = false;
++
++    // 1. 已结算层
++    if (monthAlloc) {
++      // 仅当月分摊计入本月 settled；上月已结算预分被排除。
++      if (monthAlloc.settled && monthAlloc.month === currentMonth) {
++        settledByCategory[task.category] += round2(
++          positive(monthAlloc.prepaidPoints),
++        );
++        blockedFromProgress = true;
++      }
++    } else if (task.settledPoints !== undefined) {
++      const settledPoints = round2(positive(task.settledPoints));
++      if (settledPoints > 0) {
++        settledByCategory[task.category] += settledPoints;
++        blockedFromProgress = true;
++      }
++    }
++
++    // 2. 已确认层
++    if (
++      !blockedFromProgress &&
++      task.status === 'accepted' &&
++      pass &&
++      passesSamplingGate
++    ) {
++      if (monthAlloc) {
++        // 跨月任务只有本月预分未结算时，验收通过才把本月补足部分计入 confirmed。
++        if (monthAlloc.month === currentMonth && !monthAlloc.settled) {
++          confirmedByCategory[task.category] += toPlanDiff(
++            planPoints,
++            monthAlloc.prepaidPoints,
++          );
++          blockedFromProgress = true;
++        }
++      } else {
++        confirmedByCategory[task.category] += planPoints;
++        blockedFromProgress = true;
++      }
++    }
++
++    // 3. 待确认层
++    if (
++      !blockedFromProgress &&
++      task.status === 'pending' &&
++      task.acceptanceResult === null &&
++      passesSamplingGate
++    ) {
++      if (monthAlloc) {
++        if (monthAlloc.month === currentMonth) {
++          pendingByCategory[task.category] += toPlanDiff(
++            planPoints,
++            monthAlloc.prepaidPoints,
++          );
++        }
++      } else {
++        pendingByCategory[task.category] += planPoints;
++      }
++    }
++
++    // 4. 预计上限层（原始值，后续按类别计划分封顶）
++    if (
++      !blockedFromProgress &&
++      isInProgressStatus(task.status) &&
++      planPoints > 0
++    ) {
++      if (monthAlloc) {
++        if (monthAlloc.month === currentMonth) {
++          estimatedRawByCategory[task.category] += toPlanDiff(
++            planPoints,
++            monthAlloc.prepaidPoints,
++          );
++        }
++      } else {
++        estimatedRawByCategory[task.category] += planPoints;
++      }
++    }
++  }
++
++  let estimatedMax = 0;
++  for (const category of TASK_CATEGORIES) {
++    const accounted =
++      settledByCategory[category] +
++      confirmedByCategory[category] +
++      pendingByCategory[category];
++    const remaining = round2(
++      Math.max(0, planTotalByCategory[category] - accounted),
++    );
++    const raw = round2(estimatedRawByCategory[category]);
++    estimatedMax += Math.min(raw, remaining);
++  }
++
++  const settled = round2(sumCategoryMap(settledByCategory));
++  const confirmed = round2(sumCategoryMap(confirmedByCategory));
++  const pending = round2(sumCategoryMap(pendingByCategory));
++  const estimatedMaxRounded = round2(estimatedMax);
++
++  return {
++    settled,
++    confirmed,
++    pending,
++    estimatedMax: estimatedMaxRounded,
++    total: round2(settled + confirmed + pending + estimatedMaxRounded),
++  };
++}
