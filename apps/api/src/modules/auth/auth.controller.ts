@@ -1,3 +1,4 @@
+import { Public, RequirePerm } from '../../common/decorators/require-perm.decorator';
 import '@fastify/cookie';
 import '@fastify/jwt';
 
@@ -14,14 +15,12 @@ import {
   Req,
   Res,
   UseFilters,
-  UseGuards,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
 import type { ErrorCode } from '@rdw/shared';
 
 import { AppError } from '../../common/errors/app-error';
-import { AuthGuard } from '../../common/guards/auth.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { AuthService } from './auth.service';
 import {
@@ -130,6 +129,7 @@ export class AuthHttpExceptionFilter implements ExceptionFilter {
 export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
+  @Public()
   @Post('login')
   @HttpCode(200)
   async login(
@@ -152,6 +152,7 @@ export class AuthController {
     return { user: result.user };
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(204)
   async logout(
@@ -163,13 +164,13 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(AuthGuard)
+  @RequirePerm()
   async me(@Req() request: AuthenticatedRequest): Promise<{ user: SafeUser }> {
     return { user: request.user };
   }
 
   @Post('change-password')
-  @UseGuards(AuthGuard)
+  @RequirePerm()
   @HttpCode(204)
   async changePassword(
     @Req() request: AuthenticatedRequest,

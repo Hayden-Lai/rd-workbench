@@ -62,3 +62,5 @@
 - 12/12 04:10 TK-14b done（审核方式：总管修复+亲审）。修复内容：apps/api 显式依赖 fastify@5.12.8（pnpm 严格模式下 DeepSeek 反复 import fastify 类型而失败的根因）；ExceptionFilter 去掉 @Injectable；修正一处测试类型。亲审结果：argon2id 加密、5 次失败锁 15 分钟、用户名不可枚举（假哈希均衡耗时）、token_version 校验、改密后旧会话失效、httpOnly+lax cookie、SQL 全参数化，均通过。遗留 P2：停用账号暂用 PERM_FORBIDDEN 错误码，内网 HTTP 部署所以未加 secure。
 
 - 12/12 04:00 TK-30b done（审核方式：总管修复）：测试里数组下标加非空断言（noUncheckedIndexedAccess），四项检查全过，17/17 通过。
+
+- TK-15 权限服务与守卫：done（总管修复+亲审，12/12）。修复：AuthGuard 未注册为全局守卫→改为 APP_GUARD 全局默认拒绝；删除“显式挂 AuthGuard 即放行”的绕过分支；health/login/logout 标 @Public，me/change-password 标 @RequirePerm()（仅需登录）；shared index 显式导出。SQL 全参数化。四项检查通过。

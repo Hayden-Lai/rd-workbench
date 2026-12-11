@@ -1,8 +1,10 @@
+import { Public } from '../common/decorators/require-perm.decorator';
 import { Controller, Get, Inject, Optional } from '@nestjs/common';
 import { DB_HEALTH_CHECK } from '../db/db.tokens';
 
 type DbHealthCheck = () => Promise<boolean>;
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(
