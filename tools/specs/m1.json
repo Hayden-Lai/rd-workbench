@@ -1,0 +1,2133 @@
+{
+ "TK-12": {
+  "title": "迁移 0002：身份与权限表",
+  "model": "pro",
+  "allowed": [
+   "apps/api/migrations/0002_identity.sql",
+   "apps/api/test/schema-identity*.spec.ts",
+   "docs/architecture/data-model.md"
+  ],
+  "instructions": "本任务只做数据库迁移与对应测试，不写任何业务代码。\n\n1. apps/api/migrations/0002_identity.sql（新增文件，只新增不修改旧文件）：\n- 按 §6.1 约定：表名单数 snake_case；主键 `id bigint generated always as identity`；时间 `timestamptz`；日期 `date`；枚举用 `text` + CHECK；所有表有 `created_at`、`updated_at`（timestamptz，默认 now()）。\n- 建表 app_user：\n  - id bigint generated always as identity primary key\n  - username text not null unique\n  - display_name text not null\n  - email text\n  - phone text\n  - password_hash text not null\n  - status text not null default 'active' check (status in ('active','disabled'))\n  - primary_role_id bigint references role(id) on delete restrict\n  - kpi_role_id bigint references kpi_role(id) on delete restrict\n  - org_unit_id bigint references org_unit(id) on delete restrict\n  - wecom_userid text\n  - token_version integer not null default 0\n  - failed_login_count integer not null default 0\n  - locked_until timestamptz\n  - must_change_password boolean not null default false\n  - assess_adjust jsonb\n  - created_at timestamptz not null default now()\n  - updated_at timestamptz not null default now()\n- 建表 role：\n  - id bigint generated always as identity primary key\n  - code text not null unique\n  - name text not null\n  - description text\n  - data_scope text not null check (data_scope in ('self','group','team','related','all'))\n  - is_default boolean not null default false\n  - is_immutable boolean not null default false\n  - is_active boolean not null default true\n  - created_at, updated_at\n- 建表 permission：\n  - id bigint generated always as identity primary key\n  - code text not null unique\n  - menu_key text\n  - action_key text\n  - manual_code text\n  - group_name text\n  - sensitive boolean not null default false\n  - created_at, updated_at\n- 建表 role_permission：\n  - id bigint generated always as identity primary key\n  - role_id bigint not null references role(id) on delete restrict\n  - permission_id bigint not null references permission(id) on delete restrict\n  - unique (role_id, permission_id)\n  - created_at\n- 建表 user_role：\n  - id bigint generated always as identity primary key\n  - user_id bigint not null references app_user(id) on delete restrict\n  - role_id bigint not null references role(id) on delete restrict\n  - is_primary boolean not null default false\n  - unique (user_id, role_id)\n  - created_at\n- 建表 user_permission_override：\n  - id bigint generated always as identity primary key\n  - user_id bigint not null references app_user(id) on delete restrict\n  - permission_id bigint not null references permission(id) on delete restrict\n  - effect text not null check (effect in ('grant','revoke'))\n  - reason text\n  - granted_by bigint references app_user(id) on delete restrict\n  - created_at\n- 建表 user_scope_override：\n  - id bigint generated always as identity primary key\n  - user_id bigint not null references app_user(id) on delete restrict\n  - scope text not null check (scope in ('self','group','team','related','all'))\n  - reason text\n  - confirmed_by bigint references app_user(id) on delete restrict\n  - created_at\n- 建表 org_unit：\n  - id bigint generated always as identity primary key\n  - type text not null check (type in ('team','group'))\n  - name text not null\n  - parent_id bigint references org_unit(id) on delete restrict\n  - leader_user_id bigint references app_user(id) on delete restrict\n  - created_at, updated_at\n- 建表 kpi_role：\n  - id bigint generated always as identity primary key\n  - code text not null unique\n  - floor_a numeric(8,2) not null, cap_a numeric(8,2) not null\n  - floor_b numeric(8,2) not null, cap_b numeric(8,2) not null\n  - floor_c numeric(8,2) not null, cap_c numeric(8,2) not null\n  - floor_d numeric(8,2) not null, cap_d numeric(8,2) not null\n  - redeemable_total numeric(8,2) not null\n  - band_json jsonb\n  - is_active boolean not null default true\n  - created_at, updated_at\n- 所有外键 ON DELETE RESTRICT（不写 ON DELETE 默认就是 NO ACTION，但显式写 RESTRICT 更清晰）。\n- 注意：app_user 引用 role、kpi_role、org_unit，而 org_unit 又引用 app_user（leader_user_id），存在循环引用。PostgreSQL 允许在建表时引用尚未创建的表，但需要先创建被引用表或使用 ALTER TABLE 添加外键。建议顺序：先建 role、permission、kpi_role、org_unit（org_unit 的 leader_user_id 先不加外键），再建 app_user，然后 ALTER TABLE org_unit ADD CONSTRAINT fk_org_unit_leader FOREIGN KEY (leader_user_id) REFERENCES app_user(id) ON DELETE RESTRICT。\n- 迁移文件必须是一个事务（BEGIN/COMMIT 或依赖执行器自动包裹，但按 TK-06 约定每个文件一个事务，执行器会处理）。\n\n2. apps/api/test/schema-identity.spec.ts（新增测试文件）：\n- 使用 TK-07 的测试夹具（createTestApp、resetDb 等，如果已有 helpers 则复用）。\n- describe(\"schema identity\")：\n  - 测试所有表存在：app_user、role、permission、role_permission、user_role、user_permission_override、user_scope_override、org_unit、kpi_role。\n  - 测试 app_user 包含列：wecom_userid、token_version、failed_login_count、locked_until。\n- describe(\"schema identity constraints\")：\n  - 测试 username 唯一约束（插入重复 username 报错）。\n  - 测试 role.code 唯一约束。\n  - 测试 user_role 的 (user_id, role_id) 唯一约束。\n  - 测试外键 ON DELETE RESTRICT：尝试删除被引用的 role 或 user 应报错（例如删除有 user_role 引用的 role）。\n- describe(\"migrate\")：\n  - 测试空库执行迁移后再次执行迁移为 no-op（幂等），且 schema_migration 表记录正确。\n  - 注意：TK-06 已有 migrate.spec.ts，本测试可复用其夹具或直接调用 migrate 脚本逻辑，确保 0002 迁移可重复执行。\n\n3. docs/architecture/data-model.md：\n- 更新数据模型文档，添加 0002 迁移涉及的表结构说明（app_user、role、permission、role_permission、user_role、user_permission_override、user_scope_override、org_unit、kpi_role），包括关键列、约束、外键关系。\n- 保持与 §6.2 表清单一致。\n\n4. 测试要求：\n- 所有测试必须使用真实 PostgreSQL（通过 TEST_DATABASE_URL 或 embedded-postgres）。\n- 测试文件命名符合 allowedPaths 模式：apps/api/test/schema-identity*.spec.ts。\n- 测试中不得使用 skip、only、expect(true) 等放宽手段。\n\n5. 通用要求：\n- SQL 全部参数化（本任务为 DDL，无用户输入，但测试中插入数据使用参数化）。\n- 不引入新依赖。\n- 迁移文件只新增，不修改 0001_baseline.sql。\n- 运行 pnpm --filter @rdw/api test -t \"schema identity\"、pnpm --filter @rdw/api test -t \"schema identity constraints\"、pnpm --filter @rdw/api test -t \"migrate\" 必须通过。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0001_baseline.sql",
+   "apps/api/scripts/migrate.ts",
+   "apps/api/test/migrate.spec.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/package.json",
+   "docs/architecture/data-model.md",
+   "apps/api/test/migrate*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "schema identity",
+    "pnpm --filter @rdw/api test -t \"schema identity\""
+   ],
+   [
+    "schema identity constraints",
+    "pnpm --filter @rdw/api test -t \"schema identity constraints\""
+   ],
+   [
+    "migrate",
+    "pnpm --filter @rdw/api test -t \"migrate\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增身份与权限表迁移 0002",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "建表 app_user、role、permission、role_permission、user_role、user_permission_override、user_scope_override、org_unit、kpi_role（含 `wecom_userid`、`token_version`、`failed_login_count`、`locked_until`）",
+    "verify": "pnpm --filter @rdw/api test -t \"schema identity\""
+   },
+   {
+    "id": "D2",
+    "text": "唯一约束：用户名、角色代码、(user_id,role_id)；外键 ON DELETE RESTRICT",
+    "verify": "pnpm --filter @rdw/api test -t \"schema identity constraints\""
+   },
+   {
+    "id": "D3",
+    "text": "空库迁移可重复执行测试夹具",
+    "verify": "pnpm --filter @rdw/api test -t \"migrate\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-13": {
+  "title": "权限解析纯函数（并集/个人覆盖/移除优先/范围取大/硬规则）",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/permissions/**"
+  ],
+  "instructions": "在 packages/shared/src/permissions/ 下实现权限解析纯函数（TDD：先写测试，再写实现；测试文件只读）。\n\n1. packages/shared/src/permissions/types.ts：定义类型。\n   - `export type PermissionCode = string`\n   - `export type DataScope = 'self' | 'group' | 'team' | 'related' | 'all'`\n   - `export interface RoleLike { code: string; isImmutable?: boolean; permissions: PermissionCode[]; dataScope: DataScope }`\n   - `export interface UserRoleLike { role: RoleLike; isPrimary?: boolean }`\n   - `export interface PermissionOverride { permission: PermissionCode; effect: 'grant' | 'revoke' }`\n   - `export interface ScopeOverride { scope: DataScope }`\n   - `export interface PermissionContext { roles: UserRoleLike[]; overrides?: PermissionOverride[]; scopeOverride?: ScopeOverride }`\n   - `export interface ResolvedPermissions { permissions: Set<PermissionCode>; dataScope: DataScope }`\n\n2. packages/shared/src/permissions/resolve.ts：实现 `resolveEffectivePermissions(ctx: PermissionContext): ResolvedPermissions`。\n   - 规则：\n     a. 权限集合 = 所有角色权限的并集。\n     b. 个人授予（effect='grant'）加入集合。\n     c. 个人移除（effect='revoke'）从集合中删除，且优先级最高（即使角色拥有该权限，移除后也不拥有）。\n     d. 数据范围取所有角色 dataScope 中的最大值，顺序 self < group < team < related < all；若存在 scopeOverride，则使用 scopeOverride.scope。\n     e. 硬规则：\n        - `role.manage`、`config.admin`、`score.view.*`（即前缀为 `score.view.` 的权限）不可个人授予（grant 无效）。\n        - `score.adjust` 个人授予仅限角色 code 为 `team_leader`、`manager`、`boss` 的用户（即 ctx.roles 中存在这些角色之一才允许 grant）。\n        - 角色 code 为 `boss` 且 isImmutable 为 true 时，永远拥有全部权限（即返回的 permissions 集合包含所有可能的权限码，但本函数无法枚举全部权限码，因此约定：若存在 boss 不可变角色，则返回 `permissions: new Set(['*'])` 表示全部权限），且不可被移除（revoke 无效）。\n   - 函数必须为纯函数，不依赖任何外部状态。\n\n3. packages/shared/src/permissions/resolve.spec.ts：测试文件（TDD 第一步先写此文件）。\n   - describe(\"T-19\")：多角色并集；个人授予加入；个人移除优先；数据范围取最大。\n     - 用例：角色 A 权限 ['task.view']，scope 'self'；角色 B 权限 ['task.edit']，scope 'group'；overrides 包含 grant 'task.accept' 和 revoke 'task.view'。期望 permissions 包含 'task.edit'、'task.accept'，不包含 'task.view'；dataScope 为 'group'。\n   - describe(\"hard rules\")：\n     - 用例：grant 'role.manage' 无效（permissions 不包含 'role.manage'）。\n     - 用例：grant 'config.admin' 无效。\n     - 用例：grant 'score.view.team' 无效。\n     - 用例：角色为 team_leader 时 grant 'score.adjust' 有效；角色为 engineer 时 grant 'score.adjust' 无效。\n   - describe(\"boss immutable\")：\n     - 用例：存在 code='boss' 且 isImmutable=true 的角色时，permissions 为 Set(['*'])，且 revoke 任何权限无效。\n     - 用例：boss 角色非 immutable 时，按普通规则处理。\n\n4. packages/shared/src/permissions/index.ts：导出 types.ts 和 resolve.ts 的所有内容。\n\n5. packages/shared/src/index.ts：在现有导出中增加 `export * from './permissions'`（若已存在则跳过）。\n\n6. 测试命令：`pnpm --filter @rdw/shared test -t \"T-19\"`、`pnpm --filter @rdw/shared test -t \"hard rules\"`、`pnpm --filter @rdw/shared test -t \"boss immutable\"` 必须全部通过。\n\n7. 注意：本任务为 TDD，测试文件在实现步骤中只读，不得修改。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/enums.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/**",
+   "packages/shared/scripts/gen-api-types.ts"
+  ],
+  "extra_checks": [
+   [
+    "T-19 测试",
+    "pnpm --filter @rdw/shared test -t \"T-19\""
+   ],
+   [
+    "hard rules 测试",
+    "pnpm --filter @rdw/shared test -t \"hard rules\""
+   ],
+   [
+    "boss immutable 测试",
+    "pnpm --filter @rdw/shared test -t \"boss immutable\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增权限解析纯函数（并集/覆盖/移除优先/范围取大/硬规则）",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "多角色并集；个人授予加入；**个人移除优先**；数据范围取最大（T-19）",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-19\""
+   },
+   {
+    "id": "D2",
+    "text": "`role.manage`/`config.admin`/`score.view.*` 不可个人授予；`score.adjust` 个人授予仅限组长/经理/BOSS",
+    "verify": "pnpm --filter @rdw/shared test -t \"hard rules\""
+   },
+   {
+    "id": "D3",
+    "text": "BOSS 角色永远拥有全部权限且不可移除",
+    "verify": "pnpm --filter @rdw/shared test -t \"boss immutable\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-14": {
+  "title": "认证：登录/登出/当前用户/改密/锁定（JWT httpOnly Cookie）",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/auth/**",
+   "docs/api/paths/auth.yaml",
+   "apps/api/test/auth*.spec.ts",
+   "apps/api/package.json",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/common/decorators/public.decorator.ts",
+   "apps/api/src/common/guards/auth.guard.ts"
+  ],
+  "instructions": "实现认证模块（NestJS + Fastify），密码哈希使用 argon2（argon2 包，上一代稳定主版本 0.45.x），JWT 使用 @fastify/jwt 与 @fastify/cookie。\n\n1. apps/api/src/modules/auth/auth.module.ts：注册 AuthModule，导入 DbModule（来自 TK-05 的全局模块，提供 DbService），注册 @fastify/jwt 与 @fastify/cookie 插件（在模块的 configure 或通过 FastifyAdapter 注册，确保全局可用）。提供 AuthService、AuthController、AuthRepository。\n\n2. apps/api/src/modules/auth/auth.repository.ts：AuthRepository 注入 DbService。方法：\n   - findByUsername(username: string): Promise<AuthUserRow | null>，SQL：SELECT id, username, display_name, password_hash, status, token_version, failed_login_count, locked_until, must_change_password FROM app_user WHERE username = $1。\n   - updateFailedLogin(username: string, count: number, lockedUntil: Date | null): Promise<void>，SQL：UPDATE app_user SET failed_login_count = $2, locked_until = $3 WHERE username = $1。\n   - resetFailedLogin(username: string): Promise<void>，SQL：UPDATE app_user SET failed_login_count = 0, locked_until = NULL WHERE username = $1。\n   - incrementTokenVersion(userId: number): Promise<void>，SQL：UPDATE app_user SET token_version = token_version + 1 WHERE id = $1。\n   - findById(userId: number): Promise<AuthUserRow | null>，SQL：SELECT id, username, display_name, status, token_version, must_change_password FROM app_user WHERE id = $1。\n   - updatePassword(userId: number, passwordHash: string): Promise<void>，SQL：UPDATE app_user SET password_hash = $2, must_change_password = false, token_version = token_version + 1 WHERE id = $1。\n   所有 SQL 参数化，禁止拼接。\n\n3. apps/api/src/modules/auth/auth.service.ts：AuthService 注入 AuthRepository、JwtService（@fastify/jwt 的 sign/verify 封装）、ConfigService（读取 JWT_SECRET、JWT_EXPIRES_IN、JWT_REMEMBER_EXPIRES_IN、LOCK_THRESHOLD=5、LOCK_DURATION_MINUTES=15）。方法：\n   - login(username, password, remember): Promise<{ accessToken: string; user: SafeUser }>：\n     a. 查询用户，若不存在或密码不匹配（argon2.verify），抛出 AppError(AUTH_INVALID_CREDENTIALS, 401, '账号或密码错误')。\n     b. 若用户 status !== 'active'，抛出 AppError(AUTH_DISABLED, 403, '账号已停用')。\n     c. 若 locked_until 存在且 > now，抛出 AppError(AUTH_LOCKED, 401, `账号已锁定，请 ${minutes} 分钟后重试`)。\n     d. 若 failed_login_count >= 5 且 locked_until 为空或已过期，设置 locked_until = now + 15 分钟，failed_login_count = 0，抛出 AUTH_LOCKED。\n     e. 密码正确：重置 failed_login_count，生成 JWT（payload: { sub: user.id, username: user.username, tv: user.token_version }，expiresIn 根据 remember 选择 8h 或 7d），返回 token 与用户信息（不含 password_hash）。\n   - logout(): 无服务端状态，前端清除 cookie 即可。\n   - me(userId): 查询用户，若不存在或 status !== 'active' 抛出 AUTH_UNAUTHENTICATED，返回 SafeUser。\n   - changePassword(userId, oldPassword, newPassword): 校验新密码强度（≥8 位，含字母和数字，否则 AUTH_PASSWORD_WEAK），验证旧密码（argon2.verify），更新密码哈希并递增 token_version，返回成功。\n   - validatePasswordStrength(password): 纯函数，返回 boolean。\n\n4. apps/api/src/modules/auth/auth.controller.ts：\n   - POST /api/auth/login：body { username, password, remember? }，调用 AuthService.login，成功设置 cookie rdw_session（HttpOnly, SameSite=Lax, Path=/, Max-Age 根据 remember），返回 { user }。\n   - POST /api/auth/logout：清除 cookie rdw_session，返回 204。\n   - GET /api/auth/me：从请求中解析 JWT（@fastify/jwt 的 authenticate 装饰器或手动验证），调用 AuthService.me，返回 { user }。\n   - POST /api/auth/change-password：body { oldPassword, newPassword }，调用 AuthService.changePassword，返回 204。\n   所有路由使用 @Public() 装饰器（来自 TK-15，若尚未实现则先定义在 auth 模块内或 common/decorators，确保全局守卫不会拦截）。\n\n5. apps/api/src/modules/auth/auth.dto.ts：使用 zod 定义 LoginDto、ChangePasswordDto，并在 controller 中使用 ZodValidationPipe（来自 TK-04）。\n\n6. apps/api/src/modules/auth/auth.types.ts：定义 AuthUserRow、SafeUser 接口。\n\n7. docs/api/paths/auth.yaml：定义上述 4 个接口的 OpenAPI 路径，包含请求/响应 schema，错误码使用 AUTH_INVALID_CREDENTIALS、AUTH_LOCKED、AUTH_PASSWORD_WEAK、AUTH_UNAUTHENTICATED、AUTH_DISABLED。响应格式遵循 ADR-0006（成功直接返回资源，错误统一结构）。\n\n8. apps/api/test/auth.spec.ts：使用测试夹具（TK-07 的 createTestApp、resetDb），测试用例：\n   - describe(\"login ok\")：创建用户（密码哈希用 argon2.hash），POST /api/auth/login 返回 200，Set-Cookie 包含 rdw_session，HttpOnly 与 SameSite=Lax。\n   - describe(\"login no enumeration\")：不存在的用户名与错误密码返回相同的 401 状态码与错误码 AUTH_INVALID_CREDENTIALS，响应体 message 相同。\n   - describe(\"lockout\")：连续 5 次错误密码后，第 6 次即使密码正确也返回 401 AUTH_LOCKED；等待 15 分钟后（使用 Clock 模拟或直接修改 locked_until）可登录。\n   - describe(\"token version\")：登录后获取 token，调用 change-password 或模拟 token_version 递增，旧 token 访问 /api/auth/me 返回 401 AUTH_UNAUTHENTICATED。\n   - describe(\"password policy\")：新密码为 '1234567'（长度不足）、'abcdefgh'（无数字）、'12345678'（无字母）均返回 400 AUTH_PASSWORD_WEAK；'abc12345' 通过。\n\n9. 依赖：在 apps/api/package.json 中添加 argon2、@fastify/jwt、@fastify/cookie（版本：argon2 0.45.x，@fastify/jwt 10.x，@fastify/cookie 11.x）。\n\n10. 注意：所有错误使用 @rdw/shared 的 ErrorCode 枚举（若尚未生成，则先定义在 shared 中）。密码哈希使用 argon2id（argon2.hash 默认）。JWT 密钥从环境变量 JWT_SECRET 读取，不得硬编码。\n\n（流水线说明：不要手写 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts，它们由流水线在你写完后自动生成。）",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/package.json",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/common/pipes/zod-validation.pipe.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "docs/api/openapi.base.yaml",
+   "docs/api/components/common.yaml",
+   "apps/api/test/schema-identity*.spec.ts",
+   "docs/architecture/data-model.md",
+   "apps/api/src/db/**",
+   "apps/api/test/db*.spec.ts",
+   "docs/api/components/*.yaml",
+   "docs/api/paths/.gitkeep",
+   "scripts/openapi-merge.mjs",
+   "docs/glossary.md"
+  ],
+  "extra_checks": [
+   [
+    "auth contract lint",
+    "pnpm --filter @rdw/api exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "auth routes check",
+    "node scripts/check-openapi-routes.mjs"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "contract-routes",
+    "test ! -f scripts/check-openapi-routes.mjs || node scripts/check-openapi-routes.mjs"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 实现认证模块（登录/登出/当前用户/改密/锁定）",
+  "sensitive": "认证",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "密码用 argon2id 哈希；`POST /api/auth/login` 成功写 cookie `rdw_session`（HttpOnly、SameSite=Lax）",
+    "verify": "pnpm --filter @rdw/api test -t \"login ok\""
+   },
+   {
+    "id": "D2",
+    "text": "登录失败不泄露账号是否存在（两种失败返回相同状态码与文案）",
+    "verify": "pnpm --filter @rdw/api test -t \"login no enumeration\""
+   },
+   {
+    "id": "D3",
+    "text": "连续 5 次错误锁 15 分钟，锁定期内正确密码也被拒",
+    "verify": "pnpm --filter @rdw/api test -t \"lockout\""
+   },
+   {
+    "id": "D4",
+    "text": "改密码或停用用户后 `token_version` 递增，旧 cookie 立即失效",
+    "verify": "pnpm --filter @rdw/api test -t \"token version\""
+   },
+   {
+    "id": "D5",
+    "text": "密码策略：≥8 位含字母数字，弱密码返回 `AUTH_PASSWORD_WEAK`",
+    "verify": "pnpm --filter @rdw/api test -t \"password policy\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-15": {
+  "title": "权限服务与守卫：PermissionService、@RequirePerm、@Public、当前用户",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/rbac/**",
+   "apps/api/src/common/guards/**",
+   "apps/api/src/common/decorators/**",
+   "apps/api/test/rbac*.spec.ts",
+   "apps/api/src/app.module.ts"
+  ],
+  "instructions": "实现 RBAC 权限服务与守卫，依赖 TK-13 的权限解析纯函数和 TK-14 的认证模块。\n\n1. apps/api/src/modules/rbac/permission.service.ts：\n   - 定义 `PermissionService`，注入 `DbService`（来自 apps/api/src/db/db.service.ts）。\n   - 方法 `getEffectivePermissions(userId: number): Promise<{ permissions: string[]; scopes: string[] }>`：\n     a. 查询用户的主角色和附加角色（表 app_user、user_role、role、role_permission、permission，字段见 apps/api/migrations/0002_identity.sql）。\n     b. 查询用户个人授予/移除（表 user_permission_override，effect 字段为 grant/revoke）。\n     c. 查询用户数据范围覆盖（表 user_scope_override，scope 字段）。\n     d. 调用 packages/shared/src/permissions 中的纯函数 `resolveEffectivePermissions`（TK-13 已实现，签名需与 TK-13 一致，假设为 `resolveEffectivePermissions(input: { rolePermissions: string[][]; roleScopes: string[]; grants: string[]; revokes: string[]; scopeOverride?: string }): { permissions: string[]; scopes: string[] }`）。\n     e. 返回结果。\n   - 方法 `getCurrentUserContext(userId: number): Promise<{ userId: number; permissions: string[]; scopes: string[] }>`：调用 getEffectivePermissions 并组装上下文。\n   - 所有 SQL 必须参数化，使用 `db.query(text, params)`。\n\n2. apps/api/src/common/decorators/require-perm.decorator.ts：\n   - 导出 `RequirePerm` 装饰器工厂：`export const RequirePerm = (...perms: string[]) => SetMetadata('required_permissions', perms)`。\n   - 导出 `Public` 装饰器：`export const Public = () => SetMetadata('is_public', true)`。\n\n3. apps/api/src/common/guards/auth.guard.ts：\n   - 实现 `AuthGuard`，实现 NestJS `CanActivate`。\n   - 逻辑：\n     a. 检查路由处理器或类上的 `is_public` 元数据，若为 true 则直接放行。\n     b. 从请求中获取用户信息（TK-14 认证模块应已通过某种方式注入，例如 `request.user` 或 Fastify 请求的 `user` 属性，需与 TK-14 实现保持一致；假设 TK-14 在请求上设置了 `request.user = { userId, tokenVersion }`）。\n     c. 若未登录，抛出 `AppError`，错误码 `AUTH_UNAUTHENTICATED`，HTTP 401。\n     d. 检查路由处理器或类上的 `required_permissions` 元数据，若无则默认拒绝（抛出 `AppError`，错误码 `PERM_FORBIDDEN`，HTTP 403）。\n     e. 调用 `PermissionService.getEffectivePermissions(userId)` 获取有效权限。\n     f. 检查所需权限是否全部包含在有效权限中，若缺少任一权限，抛出 `AppError`，错误码 `PERM_FORBIDDEN`，HTTP 403。\n     g. 将有效权限和 scopes 附加到请求对象（例如 `request.permissions`、`request.scopes`），供后续使用。\n   - 注意：权限计算应每请求一次，但需支持请求级缓存（例如使用 AsyncLocalStorage 或请求对象上的缓存属性），确保同一请求内多次调用不重复查询数据库。\n\n4. apps/api/src/modules/rbac/rbac.module.ts：\n   - 定义 `RbacModule`，提供 `PermissionService`，导出 `PermissionService`。\n   - 在 apps/api/src/app.module.ts 中引入 `RbacModule`（需修改 app.module.ts，但该文件不在 allowedPaths 中，因此需在 extra_allowed 中添加）。\n\n5. apps/api/test/rbac.spec.ts：\n   - 使用测试数据库夹具（apps/api/test/helpers/pg-server.ts 和 vitest.global-setup.ts）。\n   - 创建测试 App（参考 apps/api/test/health.spec.ts 或 error-filter.spec.ts 的写法）。\n   - 准备测试数据：至少两个用户，一个拥有 `task.accept` 权限，一个没有；一个角色拥有 `task.accept` 权限，一个角色没有；一个用户有个人授予/移除。\n   - 测试用例：\n     a. describe(\"guard\")：\n        - it(\"未登录访问受保护路由返回 401\")：请求一个带 `@RequirePerm('task.accept')` 的路由，不带 cookie，期望 401 和错误码 `AUTH_UNAUTHENTICATED`。\n        - it(\"缺少权限返回 403\")：登录一个没有 `task.accept` 权限的用户，请求该路由，期望 403 和错误码 `PERM_FORBIDDEN`。\n        - it(\"拥有权限返回 200\")：登录一个有 `task.accept` 权限的用户，请求该路由，期望 200。\n     b. describe(\"perm refresh\")：\n        - it(\"角色变更后下一请求生效\")：先以用户 A 登录，请求路由返回 403；然后修改用户 A 的角色使其拥有权限（直接更新数据库），再次请求（新请求）应返回 200。\n        - it(\"同一请求内权限缓存\")：在同一个请求处理中多次调用权限检查（例如在控制器中注入 PermissionService 并调用两次），断言只查询一次数据库（可通过 spy 或计数验证）。\n     c. describe(\"default deny\")：\n        - it(\"无 @RequirePerm 且无 @Public 的路由默认拒绝\")：创建一个测试路由，不带任何权限装饰器，登录用户请求，期望 403。\n        - it(\"@Public 路由无需登录\")：创建一个带 `@Public()` 的测试路由，未登录请求，期望 200。\n\n6. 错误处理：使用 apps/api/src/common/errors/app-error.ts 中的 `AppError` 类，错误码从 packages/shared/src/errors.ts 导入（确保 `AUTH_UNAUTHENTICATED` 和 `PERM_FORBIDDEN` 已定义）。\n\n7. 注意：TK-14 认证模块可能已定义了获取当前用户的方式，需与其保持一致。若 TK-14 尚未完成，可先假设请求对象上有 `user` 属性，并在测试中模拟。\n\n8. 测试必须真实连接数据库（使用 TEST_DATABASE_URL 或 embedded-postgres），不能 mock 数据库层。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/common/filters/http-exception.filter.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/app.module.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/test/health.spec.ts",
+   "apps/api/test/error-filter.spec.ts",
+   "packages/shared/src/permissions/**",
+   "packages/shared/src/errors.ts",
+   "apps/api/migrations/0002_identity.sql",
+   "apps/api/src/modules/auth/**",
+   "docs/api/paths/auth.yaml",
+   "apps/api/test/auth*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/api test -t \"guard\"",
+    "pnpm --filter @rdw/api test -t \"guard\""
+   ],
+   [
+    "pnpm --filter @rdw/api test -t \"perm refresh\"",
+    "pnpm --filter @rdw/api test -t \"perm refresh\""
+   ],
+   [
+    "pnpm --filter @rdw/api test -t \"default deny\"",
+    "pnpm --filter @rdw/api test -t \"default deny\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 实现 RBAC 权限服务与守卫",
+  "sensitive": "权限",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`@RequirePerm(\"task.accept\")` 缺权限返回 403 `PERM_FORBIDDEN`；未登录 401",
+    "verify": "pnpm --filter @rdw/api test -t \"guard\""
+   },
+   {
+    "id": "D2",
+    "text": "有效权限每请求计算一次（请求级缓存），角色/覆盖变更后下一请求生效",
+    "verify": "pnpm --filter @rdw/api test -t \"perm refresh\""
+   },
+   {
+    "id": "D3",
+    "text": "`@Public()` 仅用于登录/健康检查，其余路由默认拒绝",
+    "verify": "pnpm --filter @rdw/api test -t \"default deny\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-16": {
+  "title": "数据范围 SQL 构造器与自审禁止",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/rbac/scope.ts",
+   "apps/api/src/modules/rbac/scope.spec.ts",
+   "apps/api/test/scope*.spec.ts"
+  ],
+  "instructions": "本任务实现数据范围 SQL 构造器与自审禁止，依赖 TK-15 已提供的权限服务与守卫。\n\n1. apps/api/src/modules/rbac/scope.ts：\n   - 定义 `Scope = 'self' | 'group' | 'team' | 'related' | 'all'`。\n   - 定义 `ScopeContext` 接口：`{ userId: number; scope: Scope; groupIds?: number[]; teamIds?: number[]; relatedOwnerCol?: string }`。\n   - 定义 `ScopeColumns` 接口：`{ ownerCol: string; groupCol?: string; teamCol?: string }`。\n   - 导出 `buildScopeClause(ctx: ScopeContext, cols: ScopeColumns): { sql: string; params: unknown[] }`：\n     * self：`${cols.ownerCol} = $1`，params=[ctx.userId]。\n     * group：若 `cols.groupCol` 缺失或 `ctx.groupIds` 为空，返回 `FALSE`；否则 `cols.groupCol = ANY($1)`，params=[ctx.groupIds]。\n     * team：若 `cols.teamCol` 缺失或 `ctx.teamIds` 为空，返回 `FALSE`；否则 `cols.teamCol = ANY($1)`，params=[ctx.teamIds]。\n     * related：若 `ctx.relatedOwnerCol` 缺失，返回 `FALSE`；否则 `${ctx.relatedOwnerCol} = $1`，params=[ctx.userId]。\n     * all：返回 `TRUE`，params=[]。\n     * 所有 SQL 片段必须使用参数占位符，禁止拼接用户输入。\n   - 导出 `assertNotSelfReview(actorId: number, taskOwnerId: number, opts?: { isBoss?: boolean; audit?: (reason: string) => void }): void`：\n     * 若 `actorId === taskOwnerId` 且 `!opts?.isBoss`，抛出 `AppError`，错误码 `PERM_SELF_REVIEW`，message 为中文「不能审核自己的任务」。\n     * 若 `actorId === taskOwnerId` 且 `opts?.isBoss`，调用 `opts.audit?.('BOSS 例外自审')`，不抛错。\n     * 错误码必须来自 `@rdw/shared` 的 ErrorCode 枚举。\n\n2. apps/api/src/modules/rbac/scope.spec.ts（单元测试，无需数据库）：\n   - describe(\"buildScopeClause\")：\n     * self：断言 sql 为 `${ownerCol} = $1`，params 为 [userId]。\n     * group：断言 sql 为 `${groupCol} = ANY($1)`，params 为 [groupIds]。\n     * team：断言 sql 为 `${teamCol} = ANY($1)`，params 为 [teamIds]。\n     * related：断言 sql 为 `${relatedOwnerCol} = $1`，params 为 [userId]。\n     * all：断言 sql 为 `TRUE`，params 为 []。\n     * 缺失列或空数组时返回 `FALSE`。\n   - describe(\"assertNotSelfReview\")：\n     * 非自审不抛错。\n     * 自审且非 BOSS 抛 `PERM_SELF_REVIEW`。\n     * 自审且 BOSS 不抛错，且 audit 回调被调用。\n\n3. apps/api/test/scope.spec.ts（集成测试，使用测试 App）：\n   - describe(\"scope clause\")：\n     * 构造一个测试 controller，注入 `buildScopeClause`，对 self/group/team/related/all 各返回一条 SQL 片段，断言参数化且无用户输入拼接。\n   - describe(\"self review\")：\n     * 构造一个测试 service，调用 `assertNotSelfReview`，断言自审抛 `PERM_SELF_REVIEW`，BOSS 例外不抛且审计被写。\n   - describe(\"routes are guarded\")：\n     * 遍历 Nest 应用的所有路由（通过 `app.getHttpAdapter().getInstance()` 或反射获取），断言每个路由处理器要么有 `@RequirePerm` 装饰器元数据，要么有 `@Public` 装饰器元数据。\n     * 测试需包含至少一个带 `@RequirePerm` 和一个带 `@Public` 的示例路由，以及一个未加装饰器的路由（应失败）。\n\n4. 错误码：`PERM_SELF_REVIEW` 已在 `packages/shared/src/errors.ts` 中定义，直接使用。\n\n5. 测试命令：`pnpm --filter @rdw/api test -t \"scope clause\"`、`pnpm --filter @rdw/api test -t \"self review\"`、`pnpm --filter @rdw/api test -t \"routes are guarded\"` 必须全部通过。",
+  "context": [
+   "apps/api/src/modules/rbac/**",
+   "apps/api/src/common/guards/**",
+   "apps/api/src/common/decorators/**",
+   "apps/api/src/common/errors/app-error.ts",
+   "packages/shared/src/errors.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/package.json",
+   "apps/api/test/rbac*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "scope clause",
+    "pnpm --filter @rdw/api test -t \"scope clause\""
+   ],
+   [
+    "self review",
+    "pnpm --filter @rdw/api test -t \"self review\""
+   ],
+   [
+    "routes are guarded",
+    "pnpm --filter @rdw/api test -t \"routes are guarded\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增数据范围 SQL 构造器与自审禁止",
+  "sensitive": "权限",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`buildScopeClause(ctx,{ownerCol,groupCol,teamCol})` 输出参数化 SQL 片段：self/group/team/related/all 各一条用例，且不含任何用户输入拼接",
+    "verify": "pnpm --filter @rdw/api test -t \"scope clause\""
+   },
+   {
+    "id": "D2",
+    "text": "`assertNotSelfReview` 抛 `PERM_SELF_REVIEW`，BOSS 例外自审需带标记并写审计",
+    "verify": "pnpm --filter @rdw/api test -t \"self review\""
+   },
+   {
+    "id": "D3",
+    "text": "增加测试：遍历所有路由，必须带 `@RequirePerm` 或显式 `@Public()`",
+    "verify": "pnpm --filter @rdw/api test -t \"routes are guarded\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-17": {
+  "title": "审计日志：追加表、写入服务、防篡改触发器",
+  "model": "pro",
+  "allowed": [
+   "apps/api/migrations/0003_audit.sql",
+   "apps/api/src/modules/audit/**",
+   "apps/api/test/audit*.spec.ts"
+  ],
+  "instructions": "本任务实现审计日志模块，包含数据库迁移、写入服务与防篡改触发器。\n\n1. apps/api/migrations/0003_audit.sql（新增迁移文件，只新增不修改）：\n   - 创建表 audit_log：\n     - id bigint generated always as identity primary key\n     - actor_id bigint（可空，系统操作时为空）\n     - action text not null（如 login.failed、user.update、role.change、param.change、settlement.publish、ai.config）\n     - target_type text not null（如 user、role、param、settlement、ai_provider）\n     - target_id text（可空，字符串形式，避免跨表外键）\n     - before jsonb（可空）\n     - after jsonb（可空）\n     - reason text（可空）\n     - result text（可空，如 success、failure）\n     - request_id text（可空，关联请求 ID）\n     - created_at timestamptz not null default now()\n   - 创建索引：idx_audit_log_actor_created (actor_id, created_at desc)、idx_audit_log_target (target_type, target_id)、idx_audit_log_action_created (action, created_at desc)\n   - 创建触发器函数 audit_log_append_only()：当对 audit_log 执行 UPDATE 或 DELETE 时，抛出异常（使用 RAISE EXCEPTION，错误信息为中文「审计日志只允许追加，禁止修改或删除」）。\n   - 创建触发器 audit_log_append_only_trigger：BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION audit_log_append_only()。\n   - 注意：迁移文件必须包含在一个事务中（BEGIN/COMMIT），且文件名符合 ^\\d{4}_[a-z0-9_]+\\.sql$。\n\n2. apps/api/src/modules/audit/audit.module.ts：\n   - 定义 AuditModule，导入 DbModule（或依赖 DbService），提供并导出 AuditService。\n\n3. apps/api/src/modules/audit/audit.service.ts：\n   - 定义接口 AuditEntry：{ actorId?: number | null; action: string; targetType: string; targetId?: string | null; before?: unknown; after?: unknown; reason?: string | null; result?: string | null; requestId?: string | null }。\n   - 定义敏感字段列表 SENSITIVE_FIELDS = ['password', 'passwordHash', 'apiKey', 'apiKeyCiphertext', 'secret', 'token', 'accessToken', 'refreshToken']（不区分大小写，递归检查对象键名）。\n   - 实现私有方法 redact(value: unknown): unknown：递归遍历对象/数组，若键名（转为小写）包含在 SENSITIVE_FIELDS 中，则替换为 '***'；其他值原样返回。\n   - 实现 write(entry: AuditEntry, q?: Queryable): Promise<void>：\n     - 使用参数化 SQL：INSERT INTO audit_log (actor_id, action, target_type, target_id, before, after, reason, result, request_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)\n     - before 和 after 先经过 redact 处理，再 JSON.stringify 后作为 jsonb 参数传入（使用 JSON.stringify 确保对象可存储）。\n     - 若传入 q（事务连接），则使用 q.query；否则使用注入的 DbService.query。\n     - 不返回任何值。\n   - 构造函数注入 DbService（来自 @rdw/api 的 db 模块）。\n\n4. apps/api/src/modules/audit/audit.service.spec.ts（单元测试，可选，但建议包含）：\n   - 测试 redact 方法：传入 { password: 'secret', nested: { apiKey: 'key' }, arr: [{ token: 't' }] }，断言输出中 password、apiKey、token 均为 '***'，其他字段不变。\n\n5. apps/api/test/audit.spec.ts（集成测试，使用真实 PG，通过测试夹具）：\n   - 使用 createTestApp() 和 resetDb()（来自 test/helpers，假设已存在，若不存在则需在测试内自行创建临时 schema 或使用现有夹具）。\n   - describe(\"audit append only\")：\n     - 测试：尝试 UPDATE audit_log 表（先插入一行，再执行 UPDATE），断言抛出异常（错误信息包含「只允许追加」或类似）。\n     - 测试：尝试 DELETE audit_log 表，断言抛出异常。\n   - describe(\"audit in tx\")：\n     - 测试：在事务中调用 AuditService.write 写入一条审计，然后回滚事务，断言 audit_log 表中没有该记录。\n     - 测试：在事务中调用 AuditService.write 写入一条审计，然后提交事务，断言 audit_log 表中有该记录。\n   - describe(\"audit redact\")：\n     - 测试：调用 AuditService.write，before 包含 { password: 'secret', apiKey: 'key', normal: 'value' }，断言数据库中存储的 before 字段中 password 和 apiKey 为 '***'，normal 为 'value'。\n   - 注意：测试中需要获取 DbService 实例（通过 app.get(DbService) 或类似方式），并确保测试数据库已迁移（使用 migrate 脚本或测试夹具自动迁移）。\n\n6. 测试夹具要求：apps/api/test/helpers 中应已有 createTestApp、resetDb 等函数（来自 TK-07），若不存在，则本任务需在测试文件内自行实现最小化的数据库连接与迁移逻辑（但优先使用现有夹具）。\n\n7. 通用要求：\n   - 所有 SQL 参数化，禁止字符串拼接。\n   - 使用 @rdw/shared 的 ErrorCode（本任务不涉及业务错误码，但需保持一致性）。\n   - 不引入新依赖。\n   - 确保 pnpm lint、pnpm typecheck、pnpm test、pnpm build 全绿。\n   - 测试名称必须包含 DoD 中指定的字符串：\"audit append only\"、\"audit in tx\"、\"audit redact\"。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0001_baseline.sql",
+   "apps/api/package.json",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/db/types.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/test/migrate.spec.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/test/schema-identity*.spec.ts",
+   "docs/architecture/data-model.md",
+   "apps/api/src/modules/rbac/**",
+   "apps/api/src/common/guards/**",
+   "apps/api/src/common/decorators/**",
+   "apps/api/test/rbac*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "audit migration exists",
+    "test -f apps/api/migrations/0003_audit.sql"
+   ],
+   [
+    "audit module files exist",
+    "test -f apps/api/src/modules/audit/audit.module.ts && test -f apps/api/src/modules/audit/audit.service.ts"
+   ],
+   [
+    "audit tests exist",
+    "test -f apps/api/test/audit.spec.ts"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增审计日志模块（追加表、写入服务、防篡改触发器）",
+  "sensitive": "审计日志涉及敏感字段脱敏（密码、密钥）",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`audit_log` 的 UPDATE/DELETE 被数据库触发器拒绝",
+    "verify": "pnpm --filter @rdw/api test -t \"audit append only\""
+   },
+   {
+    "id": "D2",
+    "text": "`AuditService.write({actor,action,target,before,after,reason,result})` 在业务事务内写入；事务回滚时审计也回滚",
+    "verify": "pnpm --filter @rdw/api test -t \"audit in tx\""
+   },
+   {
+    "id": "D3",
+    "text": "敏感字段（密码、Key）写入审计前被脱敏为 `***`",
+    "verify": "pnpm --filter @rdw/api test -t \"audit redact\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-18": {
+  "title": "Clock 服务与工作日历纯函数",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/calendar/**",
+   "apps/api/src/common/clock/**",
+   "packages/shared/src/calendar/index.ts",
+   "packages/shared/src/calendar/calendar.spec.ts",
+   "apps/api/src/common/clock/clock.ts",
+   "apps/api/src/common/clock/clock.spec.ts",
+   "apps/api/src/common/clock/index.ts"
+  ],
+  "instructions": "本任务为 TDD 任务，分两次调用：第一次只写测试（红），第二次写实现（测试文件只读）。\n\n## 第一次调用（只写测试）\n\n### 1. packages/shared/src/calendar/calendar.spec.ts（新建）\n必须包含以下 describe：\n- describe(\"calendar\")：\n  - it(\"workdaysInMonth 2026-12 无节假日返回 23\")：输入 month='2026-12'，holidays=[]，workdays=[]，期望 23。\n  - it(\"workdaysInMonth 2026-12 含元旦调休返回正确\")：输入 month='2026-12'，holidays=['2026-12-31']，workdays=['2026-12-26']（周六调休上班），期望 23（12-26 上班、12-31 休息，净变化 0）。\n  - it(\"nthWorkday 2026-12 第 2 个工作日为 12-02\")：输入 month='2026-12'，n=2，holidays=[]，workdays=[]，期望 '2026-12-02'。\n  - it(\"nthWorkday 2026-12 第 1 个工作日为 12-01\")：输入 month='2026-12'，n=1，holidays=[]，workdays=[]，期望 '2026-12-01'。\n  - it(\"addWorkdays 2026-12-01 加 5 个工作日为 2026-12-08\")：输入 date='2026-12-01'，n=5，holidays=[]，workdays=[]，期望 '2026-12-08'。\n  - it(\"addWorkdays 跨周末正确\")：输入 date='2026-12-04'（周五），n=1，holidays=[]，workdays=[]，期望 '2026-12-07'（周一）。\n  - it(\"isWorkday 周六为 false\")：输入 date='2026-12-05'，holidays=[]，workdays=[]，期望 false。\n  - it(\"isWorkday 调休上班为 true\")：输入 date='2026-12-26'，holidays=[]，workdays=['2026-12-26']，期望 true。\n  - it(\"isWorkday 节假日为 false\")：输入 date='2026-12-31'，holidays=['2026-12-31']，workdays=[]，期望 false。\n- describe(\"calendar example\")：\n  - it(\"2026-12 无节假日工作日=23\")：与 calendar 中第一条相同，但放在此 describe 下，确保 `pnpm --filter @rdw/shared test -t \"calendar example\"` 能匹配。\n  - it(\"2026-12 传入元旦调休集合后结果正确\")：输入 month='2026-12'，holidays=['2026-12-31']，workdays=['2026-12-26']，期望 23。\n\n### 2. apps/api/src/common/clock/clock.spec.ts（新建）\n必须包含以下 describe：\n- describe(\"Clock\")：\n  - it(\"now 返回注入的固定时间\")：创建 Clock 实例，注入固定时间 '2026-12-11T10:00:00+08:00'，调用 now()，期望返回该时间对应的 Date 对象（或 ISO 字符串，根据实现约定，测试中需与实现一致，建议返回 Date 对象）。\n  - it(\"now 默认返回当前时间\")：不注入时间，调用 now()，期望返回的 Date 与 new Date() 的差值小于 1000ms。\n\n### 3. 测试文件必须使用 vitest 的 describe/it/expect，不得使用 skip/only。\n\n## 第二次调用（写实现）\n\n### 1. packages/shared/src/calendar/index.ts（新建）\n导出以下纯函数（时区固定 Asia/Shanghai，使用 UTC 计算避免本地时区影响）：\n- `workdaysInMonth(month: string, holidays: string[], workdays: string[]): number`：month 格式 'YYYY-MM'，holidays 为节假日日期数组（'YYYY-MM-DD'），workdays 为调休上班日期数组。计算该月工作日数：遍历该月所有日期，若为周六/周日且不在 workdays 中则不计；若在 holidays 中则不计；其余计为工作日。\n- `nthWorkday(month: string, n: number, holidays: string[], workdays: string[]): string`：返回该月第 n 个工作日的日期字符串 'YYYY-MM-DD'，若不存在则抛出错误。\n- `addWorkdays(date: string, n: number, holidays: string[], workdays: string[]): string`：从 date 开始（不含当天），向后数 n 个工作日，返回结果日期字符串。\n- `isWorkday(date: string, holidays: string[], workdays: string[]): boolean`：判断 date 是否为工作日。\n\n实现要点：\n- 使用 `Date.UTC` 构造日期，避免本地时区影响。\n- 解析日期字符串时，使用 `new Date(date + 'T00:00:00Z')` 或手动解析，确保按 UTC 处理。\n- 月份天数计算：`new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate()`。\n- 周末判断：`getUTCDay()` 返回 0（周日）或 6（周六）。\n- 所有函数必须为纯函数，不依赖外部状态。\n\n### 2. packages/shared/src/calendar/calendar.spec.ts（已存在，只读）\n不得修改。\n\n### 3. packages/shared/src/index.ts（修改）\n在现有导出中添加：`export * from './calendar';`\n\n### 4. apps/api/src/common/clock/clock.ts（新建）\n实现 `Clock` 类：\n- 构造函数可选参数 `now?: () => Date`，默认使用 `() => new Date()`。\n- 方法 `now(): Date`：返回注入的 now 函数结果。\n- 导出单例 `clock`（可选，根据项目需要）。\n\n### 5. apps/api/src/common/clock/clock.spec.ts（已存在，只读）\n不得修改。\n\n### 6. apps/api/src/common/clock/index.ts（新建）\n导出 `Clock` 类和单例。\n\n### 7. ESLint 规则（修改 eslint.config.js）\n在根目录 eslint.config.js 中增加规则：禁止在业务代码中直接使用 `new Date()` 和 `Date.now()`，但允许在以下路径中使用：\n- `apps/api/src/common/clock/**`\n- `packages/shared/src/calendar/**`\n- 测试文件（`**/*.spec.ts`、`**/*.test.ts`）\n- 脚本文件（`apps/api/scripts/**`、`scripts/**`）\n\n使用 `no-restricted-syntax` 或 `no-restricted-globals` 实现，具体规则如下：\n```js\n{\n  files: ['**/*.ts'],\n  excludedFiles: ['**/*.spec.ts', '**/*.test.ts', 'apps/api/src/common/clock/**', 'packages/shared/src/calendar/**', 'apps/api/scripts/**', 'scripts/**'],\n  rules: {\n    'no-restricted-globals': ['error', { name: 'Date', message: '请使用 Clock 服务获取时间' }],\n    'no-restricted-syntax': ['error', { selector: 'NewExpression[callee.name=\"Date\"]', message: '请使用 Clock 服务获取时间' }]\n  }\n}\n```\n注意：`no-restricted-globals` 的 `name: 'Date'` 会禁止所有 Date 引用，包括 `Date.UTC`，但我们的实现中需要使用 `Date.UTC`，因此需要更精细的规则。建议使用 `no-restricted-syntax` 禁止 `new Date()` 和 `Date.now()`，但允许 `Date.UTC` 等静态方法。具体规则：\n```js\n'no-restricted-syntax': [\n  'error',\n  { selector: 'NewExpression[callee.name=\"Date\"]', message: '请使用 Clock 服务获取时间' },\n  { selector: 'CallExpression[callee.object.name=\"Date\"][callee.property.name=\"now\"]', message: '请使用 Clock 服务获取时间' }\n]\n```\n这样只禁止 `new Date()` 和 `Date.now()`，允许 `Date.UTC`、`Date.parse` 等。\n\n### 8. 测试运行\n- 运行 `pnpm --filter @rdw/shared test -t \"calendar\"` 和 `pnpm --filter @rdw/shared test -t \"calendar example\"` 应通过。\n- 运行 `pnpm --filter @rdw/api test -t \"Clock\"` 应通过。\n- 运行 `pnpm lint` 应通过，且业务代码中无 `new Date()` 或 `Date.now()`。\n\n## 注意事项\n- 所有日期字符串格式为 'YYYY-MM-DD'，月份为 'YYYY-MM'。\n- 时区固定 Asia/Shanghai，但实现中使用 UTC 计算，因为日期字符串无时区信息，按 UTC 处理即可。\n- 测试文件在第二次调用中不得修改，否则护栏会拒绝。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/src/index.ts",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "apps/api/package.json",
+   "apps/api/tsconfig.json",
+   "apps/api/vitest.config.ts",
+   "eslint.config.js",
+   "packages/shared/src/**",
+   "packages/shared/scripts/gen-api-types.ts"
+  ],
+  "extra_checks": [
+   [
+    "calendar tests",
+    "pnpm --filter @rdw/shared test -t \"calendar\""
+   ],
+   [
+    "calendar example tests",
+    "pnpm --filter @rdw/shared test -t \"calendar example\""
+   ],
+   [
+    "clock tests",
+    "pnpm --filter @rdw/api test -t \"Clock\""
+   ],
+   [
+    "lint",
+    "pnpm lint"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md",
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(shared): 新增工作日历纯函数与 Clock 服务",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`Clock.now()` 可注入固定时间；所有业务代码不得直接 `new Date()`（ESLint 规则）",
+    "verify": "`pnpm lint`"
+   },
+   {
+    "id": "D2",
+    "text": "`workdaysInMonth`、`nthWorkday(month,n)`、`addWorkdays(date,n)`、`isWorkday` 纯函数，输入节假日/调休集合；时区固定 Asia/Shanghai",
+    "verify": "pnpm --filter @rdw/shared test -t \"calendar\""
+   },
+   {
+    "id": "D3",
+    "text": "2026-12 月示例：无节假日时工作日=23（周末休息）；传入元旦调休集合后结果正确",
+    "verify": "pnpm --filter @rdw/shared test -t \"calendar example\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-19": {
+  "title": "引擎：容量/缓冲/负荷/WIP",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/capacity.ts",
+   "packages/shared/src/engine/capacity.spec.ts"
+  ],
+  "instructions": "本任务为 TDD 任务，分两次调用：第一次只写测试文件 packages/shared/src/engine/capacity.spec.ts（实现文件 capacity.ts 可先创建为空导出占位，但不得包含业务逻辑），第二次写实现 packages/shared/src/engine/capacity.ts，测试文件只读。\n\n实现文件 packages/shared/src/engine/capacity.ts：\n1. 导出纯函数 `round0.5(value: number): number`：将数值四舍五入到 0.5 颗粒。规则：0.25→0.5，0.75→1.0，0.0→0.0，0.5→0.5，1.25→1.5，1.75→2.0。实现方式：`Math.round(value * 2) / 2`。\n2. 导出纯函数 `computeCapacity(workdays: number, bufferRatio = 0.1): { standardCapacity: number; buffer: number; totalCapacity: number }`：标准容量 = round0.5(workdays * (1 - bufferRatio))；缓冲 = round0.5(workdays * bufferRatio)；总容量 = 标准容量 + 缓冲。T-01 用例：workdays=21，bufferRatio=0.1 → 标准容量 19.0、缓冲 2.0、总容量 21.0。\n3. 导出纯函数 `computeLoadRate(plannedDays: number, standardCapacity: number): number`：负荷率 = plannedDays / standardCapacity，保留两位小数（四舍五入）。standardCapacity 为 0 时返回 0。\n4. 导出纯函数 `getLoadWarning(loadRate: number, consecutiveWeeksOver110: number): { level: 'none' | 'warning' | 'danger'; mustReduce: boolean }`：loadRate > 1.10（即 >110%）时 level='danger'；consecutiveWeeksOver110 >= 2 时 mustReduce=true；否则 mustReduce=false。loadRate <= 1.10 时 level='none'，mustReduce=false。\n5. 导出纯函数 `getWipWarning(wip: number): { level: 'none' | 'warning' | 'confirm'; message: string }`：wip <= 2 时 level='none'；wip === 3 时 level='warning'，message='WIP 超过 2，请注意并行任务数量'；wip > 3 时 level='confirm'，message='WIP 超过 3，需要确认是否继续接单'。\n6. 所有函数必须是纯函数，不依赖 Nest、不访问数据库、不读取环境变量、不使用 Date。\n\n测试文件 packages/shared/src/engine/capacity.spec.ts：\n必须包含以下 describe 块（名称精确匹配）：\n- describe(\"T-01\")：测试 computeCapacity(21, 0.1) 返回 { standardCapacity: 19.0, buffer: 2.0, totalCapacity: 21.0 }。\n- describe(\"round0.5\")：测试 0.25→0.5、0.75→1.0、0.0→0.0、0.5→0.5、1.25→1.5、1.75→2.0。\n- describe(\"load warning\")：测试 loadRate=1.11 且 consecutiveWeeksOver110=0 → level='danger', mustReduce=false；loadRate=1.11 且 consecutiveWeeksOver110=2 → level='danger', mustReduce=true；loadRate=1.10 → level='none', mustReduce=false；loadRate=0.9 → level='none'。\n- describe(\"wip warning\")：测试 wip=2 → level='none'；wip=3 → level='warning'；wip=4 → level='confirm'。\n\n测试文件不得使用 skip、only、expect(true) 等放宽手段。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/enums.ts",
+   "packages/shared/src/calendar/**",
+   "apps/api/src/common/clock/**"
+  ],
+  "extra_checks": [
+   [
+    "T-01 测试通过",
+    "pnpm --filter @rdw/shared test -t \"T-01\""
+   ],
+   [
+    "round0.5 测试通过",
+    "pnpm --filter @rdw/shared test -t \"round0.5\""
+   ],
+   [
+    "load warning 测试通过",
+    "pnpm --filter @rdw/shared test -t \"load warning\""
+   ],
+   [
+    "wip warning 测试通过",
+    "pnpm --filter @rdw/shared test -t \"wip warning\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增容量/缓冲/负荷/WIP 引擎纯函数",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-01：21 个工作日→标准容量 19.0、缓冲 2.0",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-01\""
+   },
+   {
+    "id": "D2",
+    "text": "`round0.5` 对 .25/.75 边界四舍五入符合手册（0.25→0.5, 0.75→1.0）",
+    "verify": "pnpm --filter @rdw/shared test -t \"round0.5\""
+   },
+   {
+    "id": "D3",
+    "text": "负荷率>110% 返回红色预警；连续两周>110% 返回 `mustReduce`；WIP>2 警告、>3 需确认",
+    "verify": "pnpm --filter @rdw/shared test -t \"load warning\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-20": {
+  "title": "引擎：跨月预分与补足",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/cross-month.ts",
+   "packages/shared/src/engine/cross-month.spec.ts"
+  ],
+  "instructions": "本任务为 TDD 任务，分两次调用：第一次只写测试文件 packages/shared/src/engine/cross-month.spec.ts（实现文件留空或仅导出占位），第二次写实现 packages/shared/src/engine/cross-month.ts，测试文件只读。\n\n实现文件 packages/shared/src/engine/cross-month.ts：\n1. 导出纯函数接口（不依赖 Nest、不访问数据库、不依赖 Clock 服务，所有时间参数由调用方传入）：\n   - `prepayPlan(P: number, D: number, Dm: number[]): PrepayResult`：P 为任务总分（number，>0），D 为总人天（number，>0，0.5 颗粒），Dm 为各月人天数组（number[]，每项 >0，0.5 颗粒）。校验：Dm 数组长度 ≥1；各月 Dm 之和必须等于 D，否则抛出 `Error`（消息含中文「各月人天之和必须等于总人天」）。计算每月预分：`round1(P * Dm[i] / D)`，其中 `round1` 为四舍五入到 0.1（使用 `Math.round(x * 10) / 10`，注意浮点误差，可先 `Number(x.toFixed(1))`）。返回 `{ months: number[], totalPrepaid: number }`，months 为每月预分数组，totalPrepaid 为累计预分（months 之和）。\n   - `settleMonth(P: number, D: number, Dm: number[], acceptedMonthIndex: number, prepaidMonths: number[]): SettlementResult`：P、D、Dm 同上；acceptedMonthIndex 为验收通过的月份索引（从 0 开始，必须 < Dm.length）；prepaidMonths 为已预分数组（长度与 Dm 相同）。计算：若 acceptedMonthIndex 为 0（第 1 月即通过），则返回 `{ months: [P, 0, ...0], total: P }`（第 1 月发全额 P，之后各月为 0）。否则，验收通过当月补足：`topup = P - sum(prepaidMonths[0..acceptedMonthIndex])`（即 P 减去已预分累计），该月发放 `prepaidMonths[acceptedMonthIndex] + topup`，之前月份保持原预分，之后月份为 0。返回 `{ months: number[], total: P }`，months 为各月实际发放数组，total 恒等于 P。\n   - `cancelMonth(P: number, D: number, Dm: number[], cancelledMonthIndex: number, prepaidMonths: number[]): CancelResult`：取消月冲销已预分。cancelledMonthIndex 为取消月份索引。计算：该月发放为 `-prepaidMonths[cancelledMonthIndex]`（负数表示冲销），之前月份保持原预分，之后月份为 0。返回 `{ months: number[], total: number }`，total 为各月发放之和（可为负数，但调用方需保证月度总分不为负，本函数不负责）。\n   - `validateCrossMonth(P: number, D: number, Dm: number[]): CrossMonthValidation`：校验跨月规则。返回 `{ needsReview: boolean, maxPrepaid: number, totalPrepaid: number }`。maxPrepaid = `round1(P * 0.8)`（累计预分上限，P×80%）；totalPrepaid = `sum(prepayPlan(P, D, Dm).months)`；needsReview = Dm.length > 3（跨月超过 3 个月）。\n   - 辅助函数 `round1(x: number): number`：四舍五入到 0.1，导出供测试使用。\n2. 所有函数为纯函数，无副作用，输入输出均为 number 或 number[]。\n3. 文件顶部注释说明 ADR-0007 舍入规则：每月预分四舍五入到 0.1，验收当月补足使合计恰好等于 P。\n\n测试文件 packages/shared/src/engine/cross-month.spec.ts：\n必须包含以下 describe 和 it（名称完全一致，供 `pnpm --filter @rdw/shared test -t \"T-02\"` 等过滤）：\n- describe(\"T-02\")：it(\"P=20,D=5,Dm=[3,2] → 预分 9.6、6.4，累计 16\")：调用 prepayPlan(20, 5, [3, 2])，断言 months 为 [9.6, 6.4]，totalPrepaid 为 16。\n- describe(\"T-03\")：it(\"P=20,D=5,Dm=[3,2] → 预分 9.6、6.4，累计 16\")：同上（与 T-02 相同，但单独 describe 以便过滤）。\n- describe(\"T-04\")：it(\"验收通过当月补足到 P，合计恰为 P\")：先 prepayPlan(20, 5, [3, 2]) 得 [9.6, 6.4]，再 settleMonth(20, 5, [3, 2], 1, [9.6, 6.4])，断言 months 为 [9.6, 10.4]，total 为 20。\n- describe(\"T-07\")：it(\"第 1 月即通过则发 20 且之后不再发\")：settleMonth(20, 5, [3, 2], 0, [9.6, 6.4])，断言 months 为 [20, 0]，total 为 20。\n- describe(\"T-05\")：it(\"验收不通过尾款 0、预分保留，后续通过补足\")：模拟验收不通过时，调用 settleMonth 但 acceptedMonthIndex 为 -1（表示未通过），断言返回 months 为 [9.6, 6.4]（预分保留），total 为 16；然后后续通过（acceptedMonthIndex=1）时补足，断言 months 为 [9.6, 10.4]，total 为 20。\n- describe(\"T-06\")：it(\"取消月冲销已预分，月度总分不为负\")：先 prepayPlan(20, 5, [3, 2]) 得 [9.6, 6.4]，再 cancelMonth(20, 5, [3, 2], 1, [9.6, 6.4])，断言 months 为 [9.6, -6.4]，total 为 3.2（9.6 - 6.4）。\n- describe(\"rounding\")：it(\"预分四舍五入到 0.1，最后一次补足使合计恰好等于 P\")：测试 round1(0.25) 为 0.3，round1(0.75) 为 0.8；测试 prepayPlan(20, 5, [3, 2]) 的 months 为 [9.6, 6.4]；测试 settleMonth 后 total 为 20。\n- describe(\"cap and review\")：it(\"累计预分永不超过 P×80%；跨月>3 个月返回 needsReview\")：测试 validateCrossMonth(20, 5, [3, 2]) 返回 { needsReview: false, maxPrepaid: 16, totalPrepaid: 16 }；测试 validateCrossMonth(20, 5, [1, 1, 1, 1]) 返回 needsReview: true。\n- 额外测试：describe(\"validation\")：it(\"各月 D_m 之和≠D 时抛错\")：expect(() => prepayPlan(20, 5, [3, 1])).toThrow()。\n\n注意：所有测试使用 Vitest 的 describe/it/expect，文件顶部 import { describe, it, expect } from 'vitest'。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/enums.ts",
+   "packages/shared/src/calendar/**",
+   "apps/api/src/common/clock/**"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/shared test -t \"T-02\"",
+    "pnpm --filter @rdw/shared test -t \"T-02\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"T-03\"",
+    "pnpm --filter @rdw/shared test -t \"T-03\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"T-04\"",
+    "pnpm --filter @rdw/shared test -t \"T-04\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"T-05\"",
+    "pnpm --filter @rdw/shared test -t \"T-05\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"T-06\"",
+    "pnpm --filter @rdw/shared test -t \"T-06\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"rounding\"",
+    "pnpm --filter @rdw/shared test -t \"rounding\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"cap and review\"",
+    "pnpm --filter @rdw/shared test -t \"cap and review\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增跨月预分与补足引擎纯函数及测试",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-02/T-03：P=20,D=5，D_m=3/2 → 预分 9.6、6.4，累计 16",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-02\""
+   },
+   {
+    "id": "D2",
+    "text": "T-04/T-07：验收通过当月补足到 P，合计恰为 P；第 1 月即通过则发 20 且之后不再发",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-04\""
+   },
+   {
+    "id": "D3",
+    "text": "T-05：验收不通过尾款 0、预分保留，后续通过补足",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-05\""
+   },
+   {
+    "id": "D4",
+    "text": "T-06：取消月冲销已预分，月度总分不为负",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-06\""
+   },
+   {
+    "id": "D5",
+    "text": "预分四舍五入到 0.1，**最后一次补足使合计恰好等于 P**（ADR-0007）；各月 D_m 之和≠D 时抛错",
+    "verify": "pnpm --filter @rdw/shared test -t \"rounding\""
+   },
+   {
+    "id": "D6",
+    "text": "累计预分永不超过 P×80%；跨月>3 个月返回 `needsReview`",
+    "verify": "pnpm --filter @rdw/shared test -t \"cap and review\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-21": {
+  "title": "引擎：积分聚合、A 完成率/占比、两档反馈",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/points.ts",
+   "packages/shared/src/engine/points.spec.ts"
+  ],
+  "instructions": "在 packages/shared/src/engine/points.ts 中实现积分聚合纯函数，并在 points.spec.ts 中编写测试（TDD：先写测试，确认红后再实现）。\n\n## 文件 1：packages/shared/src/engine/points.ts\n\n导出以下类型与函数：\n\n```ts\nexport type Category = 'A' | 'B' | 'C' | 'D';\nexport type FeedbackLevel = 'normal' | 'attention' | 'warning';\n\nexport interface PointsInput {\n  A: number;          // A 类实得分\n  B: number;          // B 类实得分\n  C: number;          // C 类实得分\n  D: number;          // D 类实得分\n  APlan: number;      // A 类计划分\n  ATarget: number;    // A 类目标分\n  lowSupportMonth?: boolean; // 低支持月标记\n}\n\nexport interface PointsResult {\n  total: number;          // 总分 = max(0, A+B+C+D)\n  aRate: number;          // A 完成率 = min(1, A / ATarget)，百分比 0-100\n  aShare: number;         // A 占比 = A / total，百分比 0-100\n  feedback: FeedbackLevel; // 两档反馈：normal / attention / warning\n  planTooLow: boolean;    // A 计划分 < 目标 80%\n  estimatedARate: number; // 预计 A 完成率 = min(1, APlan / ATarget)，百分比 0-100\n}\n\nexport function aggregatePoints(input: PointsInput): PointsResult;\n```\n\n### 计算规则\n\n1. **总分**：`total = max(0, A + B + C + D)`。若 `lowSupportMonth` 为 true 且 B < 5，则 B 按 5 计算（保底 5 分）。\n2. **A 完成率**：`aRate = min(1, A / ATarget) * 100`，保留 1 位小数（四舍五入）。\n3. **A 占比**：`aShare = (A / total) * 100`，保留 1 位小数（四舍五入）。若 total 为 0，则 aShare 为 0。\n4. **两档反馈**（无「异常」档）：\n   - `warning`：满足以下任一条件：\n     - A 完成率 < 60%\n     - A 占比 < 50%\n     - 总分 < 目标分的 60%（目标分 = ATarget）\n     - A 计划分 < 目标 80%（planTooLow）\n     - 低支持月且 B < 5\n     - 总分 < 0（不可能，但保留逻辑）\n   - `attention`：不满足 warning，但满足以下任一条件：\n     - A 完成率 < 80%\n     - A 占比 < 60%\n     - 总分 < 目标分的 80%\n   - `normal`：其余情况。\n5. **planTooLow**：`APlan < ATarget * 0.8`。\n6. **预计 A 完成率**：`estimatedARate = min(1, APlan / ATarget) * 100`，保留 1 位小数（四舍五入）。\n\n所有百分比保留 1 位小数，使用 `Math.round(x * 10) / 10`。\n\n## 文件 2：packages/shared/src/engine/points.spec.ts\n\n必须包含以下 describe 和测试（使用 Vitest）：\n\n```ts\nimport { describe, it, expect } from 'vitest';\nimport { aggregatePoints } from './points';\n\ndescribe('T-08', () => {\n  it('A46/B7/C8/D3、A 目标 45 → 总分 64、A 完成率 100%、A 占比 71.9%、反馈=正常', () => {\n    const result = aggregatePoints({ A: 46, B: 7, C: 8, D: 3, APlan: 46, ATarget: 45 });\n    expect(result.total).toBe(64);\n    expect(result.aRate).toBe(100);\n    expect(result.aShare).toBe(71.9);\n    expect(result.feedback).toBe('normal');\n  });\n});\n\ndescribe('T-10', () => {\n  it('A 实得 20、A 计划 60、目标 45 → 33.3% → 关注', () => {\n    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 60, ATarget: 45 });\n    expect(result.aRate).toBe(33.3);\n    expect(result.feedback).toBe('attention');\n  });\n});\n\ndescribe('T-11', () => {\n  it('A 计划分<目标 80% 返回 planTooLow', () => {\n    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 35, ATarget: 45 });\n    expect(result.planTooLow).toBe(true);\n  });\n});\n\ndescribe('T-12', () => {\n  it('总分 max(0,…)', () => {\n    const result = aggregatePoints({ A: -10, B: 0, C: 0, D: 0, APlan: 0, ATarget: 45 });\n    expect(result.total).toBe(0);\n  });\n  it('B 低支持月保底 5', () => {\n    const result = aggregatePoints({ A: 0, B: 3, C: 0, D: 0, APlan: 0, ATarget: 45, lowSupportMonth: true });\n    expect(result.total).toBe(5);\n  });\n});\n\ndescribe('feedback', () => {\n  // 6 条关注条件逐条触发/不触发各一例\n  it('warning: A 完成率 < 60%', () => {\n    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 20, ATarget: 45 });\n    expect(result.feedback).toBe('warning');\n  });\n  it('warning: A 占比 < 50%', () => {\n    const result = aggregatePoints({ A: 10, B: 20, C: 0, D: 0, APlan: 10, ATarget: 45 });\n    expect(result.feedback).toBe('warning');\n  });\n  it('warning: 总分 < 目标 60%', () => {\n    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 20, ATarget: 45 });\n    expect(result.feedback).toBe('warning');\n  });\n  it('warning: planTooLow', () => {\n    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 35, ATarget: 45 });\n    expect(result.feedback).toBe('warning');\n  });\n  it('warning: 低支持月且 B < 5', () => {\n    const result = aggregatePoints({ A: 0, B: 3, C: 0, D: 0, APlan: 0, ATarget: 45, lowSupportMonth: true });\n    expect(result.feedback).toBe('warning');\n  });\n  it('attention: A 完成率 < 80%', () => {\n    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 30, ATarget: 45 });\n    expect(result.feedback).toBe('attention');\n  });\n  it('attention: A 占比 < 60%', () => {\n    const result = aggregatePoints({ A: 30, B: 25, C: 0, D: 0, APlan: 30, ATarget: 45 });\n    expect(result.feedback).toBe('attention');\n  });\n  it('attention: 总分 < 目标 80%', () => {\n    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 30, ATarget: 45 });\n    expect(result.feedback).toBe('attention');\n  });\n  it('normal: 所有条件均不满足', () => {\n    const result = aggregatePoints({ A: 46, B: 7, C: 8, D: 3, APlan: 46, ATarget: 45 });\n    expect(result.feedback).toBe('normal');\n  });\n  it('输出无「异常」档', () => {\n    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 0, ATarget: 45 });\n    expect(['normal', 'attention', 'warning']).toContain(result.feedback);\n  });\n});\n\ndescribe('estimated rate', () => {\n  it('预计 A 完成率封顶 100%', () => {\n    const result = aggregatePoints({ A: 0, B: 0, C: 0, D: 0, APlan: 60, ATarget: 45 });\n    expect(result.estimatedARate).toBe(100);\n  });\n});\n```\n\n## 注意事项\n\n- 纯函数，无副作用，不依赖 NestJS 或数据库。\n- 所有数值计算使用 number，百分比保留 1 位小数。\n- 测试必须全部通过，且不得修改测试文件（TDD 实现步骤）。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/engine/cross-month.ts",
+   "packages/shared/src/engine/cross-month.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "test",
+    "pnpm --filter @rdw/shared test -t \"T-08\""
+   ],
+   [
+    "test",
+    "pnpm --filter @rdw/shared test -t \"T-10\""
+   ],
+   [
+    "test",
+    "pnpm --filter @rdw/shared test -t \"T-11\""
+   ],
+   [
+    "test",
+    "pnpm --filter @rdw/shared test -t \"T-12\""
+   ],
+   [
+    "test",
+    "pnpm --filter @rdw/shared test -t \"feedback\""
+   ],
+   [
+    "test",
+    "pnpm --filter @rdw/shared test -t \"estimated rate\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增积分聚合引擎（A 完成率/占比/两档反馈）",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-08：A46/B7/C8/D3、A 目标 45 → 总分 64、A 完成率 100%、A 占比 71.9%、反馈=正常",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-08\""
+   },
+   {
+    "id": "D2",
+    "text": "T-10：A 实得 20、A 计划 60、目标 45 → 33.3% → 关注",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-10\""
+   },
+   {
+    "id": "D3",
+    "text": "T-11：A 计划分<目标 80% 返回 `planTooLow`",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-11\""
+   },
+   {
+    "id": "D4",
+    "text": "T-12：总分 `max(0,…)`；B 低支持月保底 5",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-12\""
+   },
+   {
+    "id": "D5",
+    "text": "关注条件 6 条逐条触发/不触发各一例；输出无「异常」档",
+    "verify": "pnpm --filter @rdw/shared test -t \"feedback\""
+   },
+   {
+    "id": "D6",
+    "text": "预计 A 完成率封顶 100%",
+    "verify": "pnpm --filter @rdw/shared test -t \"estimated rate\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-22": {
+  "title": "引擎：KPI 结算分与等级",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/kpi.ts",
+   "packages/shared/src/engine/kpi.spec.ts",
+   "packages/shared/src/index.ts"
+  ],
+  "instructions": "在 packages/shared/src/engine/ 下新增 KPI 结算分与等级纯函数模块，不依赖 Nest、不访问数据库，仅依赖 packages/shared 内已有类型。\n\n1. packages/shared/src/engine/kpi.ts：\n   - 导出类型 `KpiInput`：{ a: number; b: number; c: number; d: number }，分别表示 A/B/C/D 四类实得分。\n   - 导出类型 `KpiRoleConfig`：{ code: string; floor: KpiInput; cap: KpiInput; redeemableTotal: number; bands: KpiBand[] }，其中 `KpiBand` 为 { grade: string; min: number; max: number }。\n   - 导出类型 `KpiResult`：{ raw: number; capped: number; kpi: number; grade: string; passed: boolean; reason?: string }。\n   - 导出函数 `computeKpi(input: KpiInput, config: KpiRoleConfig): KpiResult`：\n     a. 校验配置：若任一类的 cap < floor，或 redeemableTotal > (a.cap + b.cap + c.cap + d.cap)，抛出 Error（错误信息中文，包含具体字段名）。\n     b. raw = a + b + c + d。\n     c. capped = min(a, a.cap) + min(b, b.cap) + min(c, c.cap) + min(d, d.cap)。\n     d. kpi = min(capped, redeemableTotal)。\n     e. 等级判定：遍历 bands，找到 min <= kpi <= max 的区间，取 grade；若 kpi 不在任何区间，grade 为 '未达标'。\n     f. passed：四类中任一类实得分低于该类 floor 时，passed = false，reason 为 '未达标'；否则 passed = true。\n     g. 返回 { raw, capped, kpi, grade, passed, reason }。\n   - 导出函数 `validateKpiConfig(config: KpiRoleConfig): string[]`：返回配置错误列表（空数组表示合法），供 D3 测试使用。\n\n2. packages/shared/src/engine/kpi.spec.ts：\n   - 使用 Vitest，describe 名称必须包含以下三个：\n     a. describe(\"T-09\")：高级 KPI 角色配置（floor: A45/B10/C5/D3，cap: A90/B15/C10/D3，redeemableTotal: 105，bands: A+ 95-105, A 85-94, B 75-84, C 65-74, D <65），输入 A90/B15/C10/D3，断言 raw=118、capped=108、kpi=105、grade='A+'、passed=true。\n     b. describe(\"kpi bands\")：覆盖每个等级边界值（A+ 95、A 85、B 75、C 65、D 64），以及任一类低于底线（如 A44）时 passed=false 且 reason='未达标'。\n     c. describe(\"kpi config validation\")：测试 cap < floor（如 A cap 80 < floor 90）、redeemableTotal > 四类 cap 之和（如 200 > 90+15+10+3=118）时 validateKpiConfig 返回非空错误列表，computeKpi 抛出错误。\n   - 测试文件不得使用 skip/only，不得有 expect(true) 等放宽断言。\n\n3. 导出：在 packages/shared/src/index.ts 中导出 kpi.ts 的公开类型与函数（若 index.ts 已存在，需追加导出；若不存在则创建）。\n\n4. 代码风格：纯函数、无副作用、无 any、无 @ts-ignore；数值计算使用 number，保留两位小数（可用 Math.round(x*100)/100）。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/enums.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/**",
+   "packages/shared/scripts/gen-api-types.ts"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/shared test -t \"T-09\"",
+    "pnpm --filter @rdw/shared test -t \"T-09\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"kpi bands\"",
+    "pnpm --filter @rdw/shared test -t \"kpi bands\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"kpi config validation\"",
+    "pnpm --filter @rdw/shared test -t \"kpi config validation\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增 KPI 结算分与等级纯函数引擎",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-09：高级 A90/B15/C10/D3 → raw 118、capped 108、kpi 105",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-09\""
+   },
+   {
+    "id": "D2",
+    "text": "等级区间 A+ 95–105 … D<65 边界值各一例；任一类低于底线→总评「未达标」",
+    "verify": "pnpm --filter @rdw/shared test -t \"kpi bands\""
+   },
+   {
+    "id": "D3",
+    "text": "上限<底线或可兑换总分>四类上限之和的配置被拒绝",
+    "verify": "pnpm --filter @rdw/shared test -t \"kpi config validation\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-23": {
+  "title": "引擎：实时分数四层",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/realtime.ts",
+   "packages/shared/src/engine/realtime.spec.ts"
+  ],
+  "instructions": "在 packages/shared/src/engine/realtime.ts 中实现实时分数四层纯函数引擎，并在 realtime.spec.ts 中编写测试（TDD：先写测试，确认红且红得对，再实现）。\n\n## 输入输出类型\n\n定义并导出以下类型：\n\n```ts\nexport type TaskCategory = 'A' | 'B' | 'C' | 'D';\nexport type TaskStatus = 'draft' | 'todo' | 'active' | 'blocked' | 'pending' | 'accepted' | 'rejected' | 'cancelled';\nexport type AcceptanceResult = 'pass' | 'fail' | 'auto_pass' | null;\n\nexport interface RealtimeTaskInput {\n  id: string;\n  category: TaskCategory;\n  status: TaskStatus;\n  planPoints: number;        // 计划分（任务分 P）\n  acceptanceResult: AcceptanceResult;\n  isSampled: boolean;        // 是否被抽检\n  isCrossMonth: boolean;\n  monthAlloc?: {             // 跨月任务的本月分摊信息\n    month: string;           // 'YYYY-MM'\n    prepaidPoints: number;   // 本月预分\n    settled: boolean;        // 本月是否已结算\n  };\n  settledPoints?: number;    // 已结算分数（本月已结算的预分或补足）\n}\n\nexport interface RealtimeLayers {\n  settled: number;       // 已结算层\n  confirmed: number;     // 已确认层\n  pending: number;       // 待确认层\n  estimatedMax: number;  // 预计上限层\n  total: number;         // 四层之和\n}\n```\n\n## 核心函数\n\n```ts\nexport function computeRealtimeLayers(tasks: RealtimeTaskInput[], currentMonth: string): RealtimeLayers\n```\n\n## 计算规则\n\n1. **settled（已结算）**：\n   - 跨月任务：若 `monthAlloc.settled === true`，则计入 `monthAlloc.prepaidPoints`（本月已结算的预分）。\n   - 非跨月任务：若 `settledPoints` 存在且 > 0，则计入 `settledPoints`。\n   - 注意：上月已结算的跨月预分**不得**计入本月 settled（通过 `monthAlloc.month !== currentMonth` 排除）。\n\n2. **confirmed（已确认）**：\n   - 非跨月任务：`acceptanceResult === 'pass'` 或 `'auto_pass'`，且 `status === 'accepted'`，计入 `planPoints`。\n   - 跨月任务：若 `monthAlloc.settled === false` 且 `acceptanceResult === 'pass'` 或 `'auto_pass'`，计入 `planPoints - monthAlloc.prepaidPoints`（即本月补足部分）。\n   - D 类任务：仅当 `isSampled === true` 且验收通过时才计入 confirmed；未抽检的 D 类任务即使验收通过也不计入 confirmed（应计入 pending 或不计）。\n\n3. **pending（待确认）**：\n   - 非跨月任务：`status === 'pending'`（已提交待验收）且 `acceptanceResult === null`，计入 `planPoints`。\n   - 跨月任务：`status === 'pending'` 且 `acceptanceResult === null`，计入 `planPoints - monthAlloc.prepaidPoints`（本月待确认的补足部分）。\n   - D 类任务：若 `isSampled === false`，即使 `status === 'pending'` 也不计入 pending（因为未抽检，不会进入验收流程）。\n\n4. **estimatedMax（预计上限）**：\n   - 仅统计 `status` 为 `'active'`、`'blocked'`、`'todo'` 的任务（未提交验收但仍在进行中）。\n   - 非跨月任务：计入 `planPoints`。\n   - 跨月任务：计入 `planPoints - monthAlloc.prepaidPoints`（本月最多还能获得的补足部分）。\n   - 按 A/B/C/D 计划分封顶：estimatedMax 不得超过该类别所有任务（包括已结算、已确认、待确认、进行中）的 `planPoints` 总和减去已计入 settled/confirmed/pending 的部分。即：`estimatedMax = min(estimatedMax_raw, categoryPlanTotal - settled - confirmed - pending)`。\n   - 不计未计划任务：若任务不在任何计划中（无 planPoints 或 planPoints <= 0），不计入 estimatedMax。\n\n5. **互斥性**：每个任务只能计入四层中的一层，不得重复计算。\n\n6. **total**：四层之和，即 `settled + confirmed + pending + estimatedMax`。\n\n## 测试要求（realtime.spec.ts）\n\n必须包含以下 describe 块：\n\n- `describe(\"four layers\")`：\n  - 测试四层互斥：构造包含已结算、已确认、待确认、进行中任务的集合，断言各层数值正确且无重复计算。\n  - 测试 total 等于四层之和。\n\n- `describe(\"D and settled\")`：\n  - D 类任务仅抽查通过才从 pending 进 confirmed：构造 D 类任务，`isSampled=true` 且验收通过 → confirmed；`isSampled=false` 且验收通过 → 不计入 confirmed（应计入 pending 或不计）。\n  - 上月已结算跨月预分不进本月 confirmed：构造跨月任务，`monthAlloc.month='2026-11'`，`settled=true`，`prepaidPoints=9.6`，当前月为 '2026-12'，断言该预分不计入本月任何层。\n\n- `describe(\"cap by plan\")`：\n  - estimatedMax 按 A/B/C/D 计划分封顶：构造某类别任务，计划总分 100，已确认 60，进行中任务 planPoints 50，断言 estimatedMax 不超过 40（100-60）。\n  - 不计未计划任务：构造 planPoints=0 的任务，断言不计入 estimatedMax。\n\n## 注意事项\n\n- 纯函数，无副作用，不依赖 Nest、不访问数据库。\n- 所有数值计算使用 number，保留两位小数（可用 `Math.round(x * 100) / 100`）。\n- 测试文件必须使用 Vitest，导入 `computeRealtimeLayers` 及相关类型。\n- 确保 `pnpm --filter @rdw/shared test -t \"four layers\"`、`-t \"D and settled\"`、`-t \"cap by plan\"` 全部通过。",
+  "context": [
+   "packages/shared/src/engine/points.ts",
+   "packages/shared/src/engine/points.spec.ts",
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/shared test -t \"four layers\"",
+    "pnpm --filter @rdw/shared test -t \"four layers\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"D and settled\"",
+    "pnpm --filter @rdw/shared test -t \"D and settled\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"cap by plan\"",
+    "pnpm --filter @rdw/shared test -t \"cap by plan\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 实现实时分数四层引擎",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "给定任务集合，settled/confirmed/pending/estimated_max 四层互斥，和为预计上限",
+    "verify": "pnpm --filter @rdw/shared test -t \"four layers\""
+   },
+   {
+    "id": "D2",
+    "text": "D 仅抽查通过才从 pending 进 confirmed；上月已结算跨月预分不进本月 confirmed",
+    "verify": "pnpm --filter @rdw/shared test -t \"D and settled\""
+   },
+   {
+    "id": "D3",
+    "text": "estimated_max 按 A/B/C/D 计划分封顶，不计未计划任务",
+    "verify": "pnpm --filter @rdw/shared test -t \"cap by plan\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-24": {
+  "title": "引擎：计划校验与特殊月调整",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/plan-validation.ts",
+   "packages/shared/src/engine/plan-validation.spec.ts",
+   "packages/shared/src/index.ts"
+  ],
+  "instructions": "本任务为 TDD 任务，分两次调用：第一次只写测试文件 packages/shared/src/engine/plan-validation.spec.ts（实现文件留空导出占位），第二次写实现 packages/shared/src/engine/plan-validation.ts，测试文件只读。\n\n实现文件 packages/shared/src/engine/plan-validation.ts：\n1. 导出类型与纯函数：\n   - `export type PlanSeverity = 'block' | 'warning' | 'info'`\n   - `export interface PlanIssue { code: string; severity: PlanSeverity; message: string; details?: Record<string, unknown> }`\n   - `export interface PlanTaskInput { category: 'A' | 'B' | 'C' | 'D' | 'W4'; hasDod: boolean; priority?: 'P0' | 'P1' | 'P2' | 'P3'; isPrimary?: boolean; planDays?: number; }`\n   - `export interface PlanValidationInput { tasks: PlanTaskInput[]; specialMonth?: SpecialMonthInput; capacity?: { standard: number; buffer: number }; nonScoringRatio?: number; loadRatio?: number; }`\n   - `export interface SpecialMonthInput { leaveDays?: number; isNewHireMonth?: number; isAssaultMonth?: boolean; isExempt?: boolean; }`\n   - `export function validatePlan(input: PlanValidationInput): PlanIssue[]`\n   - `export function validateSpecialMonth(input: SpecialMonthInput): PlanIssue[]`\n2. 规则实现（全部纯函数，不依赖 Nest、不访问数据库）：\n   - A 类任务无 DoD → 硬阻断，code='PLAN_A_NO_DOD'，severity='block'，message 中文。\n   - A 类任务数量为 0 → 硬阻断，code='PLAN_A_ZERO'，severity='block'。\n   - A 类任务数量 >5 → 警告，code='PLAN_A_TOO_MANY'，severity='warning'。\n   - 非计分任务占比 >15% → 警告，code='PLAN_NON_SCORING_RATIO'，severity='warning'。\n   - 负荷率 >110% → 警告，code='PLAN_LOAD_HIGH'，severity='warning'。\n   - 请假 >3 天且排 P0 主责任务 → 警告，code='PLAN_LEAVE_P0'，severity='warning'。\n   - 特殊月规则：请假 ≤3 天 → info，code='SPECIAL_LEAVE_LOW'；请假 >3 天 → warning，code='SPECIAL_LEAVE_HIGH'；新人第 1～4 月 → info，code='SPECIAL_NEW_HIRE'；攻坚月 → info，code='SPECIAL_ASSAULT'；免考核 → info，code='SPECIAL_EXEMPT'。\n   - 所有 issue 的 message 为中文，可直接展示。\n3. 导出函数需在 packages/shared/src/index.ts 中导出（若 index.ts 已存在，需追加导出；若不允许修改 index.ts，则测试直接 import 相对路径）。\n\n测试文件 packages/shared/src/engine/plan-validation.spec.ts：\n必须包含以下 describe 块（名称完全一致）：\n- describe(\"plan blocks\")：测试无 DoD 的 A 任务返回 block；A 任务 0 项返回 block；A 任务 >5 项返回 warning。\n- describe(\"special month\")：测试请假≤3 天、请假>3 天、新人第 1～4 月、攻坚月、免考核各一例，断言 severity 和 code。\n- describe(\"plan warnings\")：测试非计分>15%、负荷>110%、请假>3 天排 P0 主责各触发对应 warning。\n每个测试用例名需包含 T-11 或对应规则描述，便于 `pnpm --filter @rdw/shared test -t \"plan blocks\"` 等命令过滤。\n\n注意：本任务只允许修改 packages/shared/src/engine/plan-validation.ts 和 packages/shared/src/engine/plan-validation.spec.ts 两个文件；若需要导出，可修改 packages/shared/src/index.ts（需在 extra_allowed 中声明）。",
+  "context": [
+   "packages/shared/src/engine/capacity.ts",
+   "packages/shared/src/engine/capacity.spec.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts"
+  ],
+  "extra_checks": [
+   [
+    "plan blocks",
+    "pnpm --filter @rdw/shared test -t \"plan blocks\""
+   ],
+   [
+    "special month",
+    "pnpm --filter @rdw/shared test -t \"special month\""
+   ],
+   [
+    "plan warnings",
+    "pnpm --filter @rdw/shared test -t \"plan warnings\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增计划校验与特殊月调整纯函数引擎",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "无 DoD 的 A 任务 → 硬阻断；A 任务 0 项阻断；>5 项警告",
+    "verify": "pnpm --filter @rdw/shared test -t \"plan blocks\""
+   },
+   {
+    "id": "D2",
+    "text": "特殊月表（请假≤3/>3 天、新人第 1～4 月、攻坚月、免考核）逐行一例",
+    "verify": "pnpm --filter @rdw/shared test -t \"special month\""
+   },
+   {
+    "id": "D3",
+    "text": "非计分>15%、负荷>110%、请假>3 天排 P0 主责各触发对应级别",
+    "verify": "pnpm --filter @rdw/shared test -t \"plan warnings\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-25": {
+  "title": "引擎：验收规则（抽检、自审排除、证据字数、自动通过）",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/acceptance.ts",
+   "packages/shared/src/engine/acceptance.spec.ts"
+  ],
+  "instructions": "在 packages/shared/src/engine/acceptance.ts 中实现验收规则纯函数引擎，并在 acceptance.spec.ts 中编写测试。本任务为 TDD：先写测试，确认测试失败后再实现。所有函数必须是纯函数，不依赖 Nest、不访问数据库，输入输出均为普通对象。\n\n1. 类型定义（acceptance.ts）：\n   - `export type TaskCategory = 'A' | 'B' | 'C' | 'D' | 'W4'`\n   - `export type TaskPriority = 'P0' | 'P1' | 'P2' | 'P3'`\n   - `export type WorkTypeCode = string`\n   - `export type AcceptanceMode = 'full' | 'sample'`\n   - `export type AcceptanceResult = 'pass' | 'fail' | 'auto_pass'`\n   - `export interface AcceptanceTask { id: string; ownerId: string; reviewerId: string; category: TaskCategory; priority: TaskPriority; workTypeCode: WorkTypeCode; evidenceText: string; isSampled: boolean; }`\n   - `export interface BatchAcceptanceResult { acceptedIds: string[]; excludedIds: string[]; excludedCount: number; }`\n   - `export interface ReviewerMappingInput { reviewerRole: 'engineer' | 'group_leader' | 'manager' | 'boss'; taskOwnerRole: 'engineer' | 'group_leader' | 'manager' | 'boss'; }`\n   - `export interface ReviewerMappingResult { reviewerRole: 'group_leader' | 'manager' | 'boss' | 'designated'; designatedUserId?: string; }`\n\n2. 函数实现：\n   - `export function batchAccept(tasks: AcceptanceTask[], reviewerId: string): BatchAcceptanceResult`：批量验收，自动排除 `ownerId === reviewerId` 的任务，返回排除数量与排除的任务 id 列表。\n   - `export function validateEvidenceLength(text: string, minLength = 50): boolean`：按字符数（含中文）判断证据说明是否达到最小长度，49 字返回 false，50 字返回 true。\n   - `export function decideSampling(taskId: string, seed: string, sampleRate = 0.2): boolean`：确定性抽检决定，使用哈希种子（如 SHA-256 前 8 位十六进制转数字取模），同一 taskId 和 seed 结果稳定。\n   - `export function autoPassDue(task: AcceptanceTask, now: Date, dueDate: Date): AcceptanceResult`：未抽中任务到验收截止时间返回 `'auto_pass'`，否则返回 `'fail'`（或根据实际状态返回）。\n   - `export function mapReviewer(input: ReviewerMappingInput): ReviewerMappingResult`：验收人映射规则：组长→经理、经理→BOSS、BOSS→经理或指定人（需传入指定人 id）、组长不能审经理（返回错误或抛出异常）。\n   - `export function determineAcceptanceMode(task: AcceptanceTask): AcceptanceMode`：全验类型判定：A_L、B_S2L、C 长文档、P0/P1 优先级为 `'full'`，其余为 `'sample'`。\n\n3. 测试文件 acceptance.spec.ts 必须包含以下 describe 块（名称必须完全一致）：\n   - `describe(\"T-14\")`：批量验收自动排除负责人=审核人并返回排除数量。\n   - `describe(\"T-15\")`：证据 49 字被拒，50 字通过（按字符数，含中文）。\n   - `describe(\"T-18\")`：抽检决定对同一任务确定性（哈希种子），未抽中到验收截止 → `auto_pass`。\n   - `describe(\"reviewer mapping\")`：验收人映射：组长→经理、经理→BOSS、BOSS→经理/指定人、组长不能审经理。\n   - `describe(\"full vs sample\")`：全验类型（A_L、B_S2L、C 长文档、P0/P1）与 20% 抽检类型判定表驱动测试。\n\n4. 测试用例要求：\n   - T-14：构造 3 个任务，其中 1 个 ownerId 等于 reviewerId，断言排除数量为 1，排除 id 正确。\n   - T-15：使用 49 个中文字符和 50 个中文字符分别测试，断言返回值。\n   - T-18：使用固定 taskId 和 seed 多次调用 decideSampling，断言结果一致；构造未抽中任务，now 超过 dueDate，断言 autoPassDue 返回 'auto_pass'。\n   - reviewer mapping：覆盖组长审工程师→经理、经理审组长→BOSS、BOSS 审经理→经理或指定人、组长审经理→抛出异常或返回错误。\n   - full vs sample：表驱动测试，覆盖 A_L、B_S2L、C 长文档、P0、P1 返回 'full'，其他返回 'sample'。\n\n5. 代码规范：\n   - 使用 TypeScript 严格模式，无 any、无 @ts-ignore。\n   - 所有函数导出，便于测试和后续使用。\n   - 不引入任何外部依赖，仅使用 Node.js 内置 crypto 模块（如需要）。\n   - 测试使用 Vitest，断言使用 expect。\n\n6. 运行测试：`pnpm --filter @rdw/shared test -t \"T-14\"`、`pnpm --filter @rdw/shared test -t \"T-15\"`、`pnpm --filter @rdw/shared test -t \"T-18\"`、`pnpm --filter @rdw/shared test -t \"reviewer mapping\"`、`pnpm --filter @rdw/shared test -t \"full vs sample\"` 必须全部通过。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/enums.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/permissions/**"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/shared test -t \"T-14\"",
+    "pnpm --filter @rdw/shared test -t \"T-14\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"T-15\"",
+    "pnpm --filter @rdw/shared test -t \"T-15\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"T-18\"",
+    "pnpm --filter @rdw/shared test -t \"T-18\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"reviewer mapping\"",
+    "pnpm --filter @rdw/shared test -t \"reviewer mapping\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"full vs sample\"",
+    "pnpm --filter @rdw/shared test -t \"full vs sample\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增验收规则引擎（抽检、自审排除、证据字数、自动通过）",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-14：批量验收自动排除负责人=审核人并返回排除数量",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-14\""
+   },
+   {
+    "id": "D2",
+    "text": "T-15：证据 49 字被拒，50 字通过（按字符数，含中文）",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-15\""
+   },
+   {
+    "id": "D3",
+    "text": "T-18：抽检决定对同一任务确定性（哈希种子），未抽中到验收截止 → `auto_pass`",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-18\""
+   },
+   {
+    "id": "D4",
+    "text": "验收人映射：组长→经理、经理→BOSS、BOSS→经理/指定人、组长不能审经理",
+    "verify": "pnpm --filter @rdw/shared test -t \"reviewer mapping\""
+   },
+   {
+    "id": "D5",
+    "text": "全验类型（A_L、B_S2L、C 长文档、P0/P1）与 20% 抽检类型判定表驱动测试",
+    "verify": "pnpm --filter @rdw/shared test -t \"full vs sample\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-26": {
+  "title": "引擎：周期变更规则",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/cycle-change.ts",
+   "packages/shared/src/engine/cycle-change.spec.ts"
+  ],
+  "instructions": "本任务是 TDD 任务，分两次调用：第一次只写测试文件 packages/shared/src/engine/cycle-change.spec.ts（实现文件 cycle-change.ts 可先创建为空导出占位，但测试必须全部失败且失败原因正确）；第二次写实现 packages/shared/src/engine/cycle-change.ts，测试文件只读。\n\n实现文件 packages/shared/src/engine/cycle-change.ts：\n1. 导出纯函数，不依赖 Nest、不访问数据库、不 import 任何 apps/ 下的代码。可依赖 packages/shared/src/calendar 中的工作日纯函数（如 addWorkdays、isWorkday）。\n2. 类型定义：\n   - `export type RoleCode = 'engineer' | 'lead' | 'manager' | 'boss'`（与 packages/shared/src/enums.ts 中角色代码一致，若已有 RoleCode 类型则复用）。\n   - `export interface CycleChangeRequest { taskId: string; applicantRole: RoleCode; applicantUserId: string; ownerUserId: string; reason: string; newDueDate: string; currentDueDate: string; previousRequestCount: number; taskStatus: 'active' | 'pending' | 'accepted' | 'cancelled' | 'blocked'; isEffective: boolean; hasLead: boolean; }`\n   - `export interface CycleChangeDecision { allowed: boolean; errorCode?: string; approverRole?: RoleCode; approverUserId?: string; }`\n   - `export interface DirectAdjustRequest { taskId: string; actorRole: RoleCode; actorUserId: string; ownerUserId: string; reason: string; newDueDate: string; currentDueDate: string; }`\n   - `export interface DirectAdjustDecision { allowed: boolean; errorCode?: string; }`\n3. 函数 `validateCycleChangeRequest(req: CycleChangeRequest): CycleChangeDecision`：\n   - 规则 R-CYCLE-10：同一任务第 4 次申请被拒（previousRequestCount >= 3 时拒绝，驳回也计数），返回 `{ allowed: false, errorCode: 'RULE_CYCLE_LIMIT_REACHED' }`。\n   - 规则 R-CYCLE-11：任务已生效（isEffective === true）后负责人直接改日期被拒，必须走申请；本函数只处理申请场景，若 isEffective 为 true 且 applicantUserId === ownerUserId 且 applicantRole 不是 boss，返回 `{ allowed: false, errorCode: 'RULE_CYCLE_LOCKED' }`。\n   - 规则 R-CYCLE-12：原因 reason 长度 < 20 字（按字符数，含中文）拒绝，返回 `{ allowed: false, errorCode: 'RULE_CYCLE_REASON_TOO_SHORT' }`。\n   - 规则 R-CYCLE-13：截止顺延超 5 个工作日拒绝。计算 newDueDate 与 currentDueDate 之间的工作日数（用 calendar 的 addWorkdays 或 workdaysBetween，若没有 workdaysBetween 则用 addWorkdays(currentDueDate, 5) 比较 newDueDate 是否晚于该日期），超过 5 个工作日返回 `{ allowed: false, errorCode: 'RULE_CYCLE_EXTENSION_TOO_LONG' }`。\n   - 规则 R-CYCLE-14：审批人选择：工程师（engineer）→ 组长（lead），若无组长（hasLead === false）→ 经理（manager）；组长（lead）→ 经理（manager）；经理（manager）→ BOSS（boss）。审批人角色不能等于申请人角色（即审批人不能是自己），若计算出的审批人角色与 applicantRole 相同，则返回 `{ allowed: false, errorCode: 'RULE_CYCLE_APPROVER_INVALID' }`。\n   - 规则 R-CYCLE-15：任务状态为 cancelled 或 accepted 时不能申请，返回 `{ allowed: false, errorCode: 'RULE_TASK_STATE_INVALID' }`。\n   - 所有校验通过返回 `{ allowed: true, approverRole: 计算出的审批人角色 }`。\n4. 函数 `validateDirectAdjust(req: DirectAdjustRequest): DirectAdjustDecision`：\n   - 上级直接调整需原因：reason 长度 < 20 字拒绝，返回 `{ allowed: false, errorCode: 'RULE_CYCLE_REASON_TOO_SHORT' }`。\n   - 自己的任务不可直接调整（actorUserId === ownerUserId 且 actorRole !== 'boss'），返回 `{ allowed: false, errorCode: 'RULE_CYCLE_SELF_ADJUST' }`。\n   - BOSS 例外：actorRole === 'boss' 时允许直接调整自己的任务。\n   - 通过返回 `{ allowed: true }`。\n5. 错误码字符串必须与 packages/shared/src/errors.ts 中的 ErrorCode 联合类型一致（若不存在则需在 errors.ts 中新增，但本任务 allowedPaths 不含 errors.ts，因此请使用已存在的错误码：RULE_CYCLE_LIMIT_REACHED、RULE_CYCLE_LOCKED、RULE_CYCLE_REASON_TOO_SHORT、RULE_CYCLE_EXTENSION_TOO_LONG、RULE_CYCLE_APPROVER_INVALID、RULE_TASK_STATE_INVALID、RULE_CYCLE_SELF_ADJUST；若 errors.ts 中缺少这些，请在实现中直接使用字符串字面量并确保与 errors.ts 中已有命名一致，若确实没有则需在测试中不依赖 ErrorCode 类型，仅断言字符串值）。\n\n测试文件 packages/shared/src/engine/cycle-change.spec.ts：\n必须包含以下 describe 和测试用例（测试名必须完全一致，供 verify 命令匹配）：\n- describe(\"T-16\")：\n  - it(\"同一任务第 4 次申请被拒（驳回也计数）\")：previousRequestCount 为 3 时，validateCycleChangeRequest 返回 allowed false 且 errorCode 为 'RULE_CYCLE_LIMIT_REACHED'。\n- describe(\"T-17\")：\n  - it(\"任务已生效后负责人直接改日期被拒（要求走申请）\")：isEffective true、applicantUserId === ownerUserId、applicantRole 为 engineer 时，返回 allowed false 且 errorCode 为 'RULE_CYCLE_LOCKED'。\n- describe(\"cycle approver\")：\n  - it(\"原因<20 字被拒\")：reason 为 '太短' 时返回 RULE_CYCLE_REASON_TOO_SHORT。\n  - it(\"截止顺延超 5 个工作日被拒\")：currentDueDate 为 '2026-12-01'，newDueDate 为 '2026-12-09'（假设 12/01 至 12/09 之间工作日超过 5 天，需根据 calendar 函数实际计算，测试中可 mock 或使用固定日期确保超限），返回 RULE_CYCLE_EXTENSION_TOO_LONG。\n  - it(\"审批人选择：工程师→组长\")：applicantRole engineer、hasLead true，返回 allowed true 且 approverRole 为 'lead'。\n  - it(\"审批人选择：工程师无组长→经理\")：applicantRole engineer、hasLead false，返回 allowed true 且 approverRole 为 'manager'。\n  - it(\"审批人选择：组长→经理\")：applicantRole lead，返回 allowed true 且 approverRole 为 'manager'。\n  - it(\"审批人选择：经理→BOSS\")：applicantRole manager，返回 allowed true 且 approverRole 为 'boss'。\n  - it(\"审批人≠申请人\")：构造一个场景使计算出的审批人角色与申请人角色相同（如 applicantRole 为 boss 时，无上级可审批），返回 RULE_CYCLE_APPROVER_INVALID。\n- describe(\"direct adjust\")：\n  - it(\"上级直接调整需原因\")：reason 长度 < 20 字，validateDirectAdjust 返回 RULE_CYCLE_REASON_TOO_SHORT。\n  - it(\"自己的任务不可直接调整（BOSS 例外）\")：actorUserId === ownerUserId 且 actorRole 为 manager 时，返回 RULE_CYCLE_SELF_ADJUST。\n  - it(\"BOSS 可直接调整自己的任务\")：actorRole 为 boss 且 actorUserId === ownerUserId 时，返回 allowed true。\n\n注意：测试中涉及工作日计算时，可 mock packages/shared/src/calendar 的导出函数（使用 vi.mock），或使用真实函数并选择明确的工作日日期。建议使用 vi.mock 以隔离依赖，确保测试确定性。\n\n通用要求：\n- 所有代码使用 TypeScript 严格模式，无 any、无 @ts-ignore。\n- 测试文件不得使用 skip、only、expect(true) 等放宽手段。\n- 运行 pnpm --filter @rdw/shared test 必须全部通过（第二次调用后）。\n- 运行 pnpm lint 和 pnpm typecheck 必须通过。",
+  "context": [
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/enums.ts",
+   "packages/shared/src/calendar/**",
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "apps/api/src/common/clock/**"
+  ],
+  "extra_checks": [
+   [
+    "T-16 测试",
+    "pnpm --filter @rdw/shared test -t \"T-16\""
+   ],
+   [
+    "T-17 测试",
+    "pnpm --filter @rdw/shared test -t \"T-17\""
+   ],
+   [
+    "cycle approver 测试",
+    "pnpm --filter @rdw/shared test -t \"cycle approver\""
+   ],
+   [
+    "direct adjust 测试",
+    "pnpm --filter @rdw/shared test -t \"direct adjust\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增周期变更规则纯函数引擎",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-16：同一任务第 4 次申请被拒（驳回也计数）",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-16\""
+   },
+   {
+    "id": "D2",
+    "text": "T-17：任务已生效后负责人直接改日期被拒（要求走申请）",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-17\""
+   },
+   {
+    "id": "D3",
+    "text": "原因<20 字被拒；截止顺延超 5 个工作日被拒；审批人选择（工程师→组长/无组长→经理；组长→经理；经理→BOSS）且审批人≠申请人",
+    "verify": "pnpm --filter @rdw/shared test -t \"cycle approver\""
+   },
+   {
+    "id": "D4",
+    "text": "上级直接调整需原因，自己的任务不可直接调整（BOSS 例外）",
+    "verify": "pnpm --filter @rdw/shared test -t \"direct adjust\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-27": {
+  "title": "引擎：插单缓冲与 P3 延后建议",
+  "model": "pro",
+  "allowed": [
+   "packages/shared/src/engine/insert-buffer.ts",
+   "packages/shared/src/engine/insert-buffer.spec.ts"
+  ],
+  "instructions": "在 packages/shared 中实现插单缓冲与 P3 延后建议纯函数引擎，不依赖 Nest、不访问数据库，仅依赖 TK-19 已实现的容量引擎。\n\n1. packages/shared/src/engine/insert-buffer.ts：\n   - 导出接口 `InsertBufferInput`：包含 `overflowDays: number`（溢出人天，正数）、`maxBufferDays?: number`（默认 5）、`tasks: TaskForInsertBuffer[]`。\n   - 导出接口 `TaskForInsertBuffer`：`id: string`、`priority: 'P0' | 'P1' | 'P2' | 'P3'`、`isFixedCommitment: boolean`、`ownerId: string`、`dueDate?: string`（YYYY-MM-DD）。\n   - 导出函数 `computeInsertBuffer(input: InsertBufferInput): number`：计算建议延后的工作日数 X。公式：X = min(ceil(overflowDays), maxBufferDays)。若 overflowDays <= 0 返回 0。ceil 使用 Math.ceil。\n   - 导出函数 `suggestP3Delay(input: InsertBufferInput, operatorId: string): P3DelaySuggestion[]`：返回建议延后的 P3 任务列表。规则：\n     a. 仅考虑 priority === 'P3' 的任务；\n     b. 排除 isFixedCommitment === true 的任务；\n     c. 排除 ownerId === operatorId 的任务（操作者自己的任务）；\n     d. 按 dueDate 升序排序（无 dueDate 的排最后），取前 X 个（X 为 computeInsertBuffer 结果）；\n     e. 返回数组元素包含 `taskId`、`reason`（固定中文文案：'插单缓冲溢出，建议延后'）。\n   - 导出类型 `P3DelaySuggestion`：`{ taskId: string; reason: string }`。\n   - 所有函数为纯函数，不修改输入，不读取环境变量或全局状态。\n\n2. packages/shared/src/engine/insert-buffer.spec.ts：\n   - 使用 Vitest 编写测试，describe 名称必须包含以下两个：\n     a. describe(\"T-13\")：测试 computeInsertBuffer。用例：overflowDays=2.3, maxBufferDays 默认 5 → 返回 3；overflowDays=0 → 返回 0；overflowDays=5.0 → 返回 5；overflowDays=5.1 → 返回 5（封顶）；overflowDays=0.1 → 返回 1。\n     b. describe(\"exclude\")：测试 suggestP3Delay。用例：\n        - 输入包含 P0、P1、P2、P3 任务，仅 P3 被考虑；\n        - P3 任务中 isFixedCommitment=true 的被排除；\n        - P3 任务中 ownerId 等于 operatorId 的被排除；\n        - 按 dueDate 升序取前 X 个，无 dueDate 的排最后；\n        - 返回结果数量不超过 X；\n        - 当没有符合条件的 P3 任务时返回空数组。\n   - 测试文件不得使用 skip、only、todo，不得使用 expect(true) 等放宽断言。\n\n3. 导出：在 packages/shared/src/index.ts 中导出 insert-buffer.ts 的所有公共类型和函数（若 index.ts 已存在，需追加导出；若不存在则创建）。\n\n4. 依赖：可导入 TK-19 的 capacity.ts 中的类型或函数（如需要），但不得修改 capacity.ts 或 capacity.spec.ts。\n\n5. 代码风格：遵循项目 ESLint 规则，无 any、无 @ts-ignore，使用 TypeScript 严格模式。",
+  "context": [
+   "packages/shared/package.json",
+   "packages/shared/tsconfig.json",
+   "packages/shared/vitest.config.ts",
+   "packages/shared/src/index.ts",
+   "packages/shared/src/engine/capacity.ts",
+   "packages/shared/src/engine/capacity.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/shared test -t \"T-13\"",
+    "pnpm --filter @rdw/shared test -t \"T-13\""
+   ],
+   [
+    "pnpm --filter @rdw/shared test -t \"exclude\"",
+    "pnpm --filter @rdw/shared test -t \"exclude\""
+   ]
+  ],
+  "agents": [],
+  "commit": "feat(shared): 新增插单缓冲与 P3 延后建议引擎",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "T-13：溢出 O=2.3 → X=min(ceil(2.3),5)=3 个工作日",
+    "verify": "pnpm --filter @rdw/shared test -t \"T-13\""
+   },
+   {
+    "id": "D2",
+    "text": "P0/P1/固定承诺任务永不被建议延期；命中操作者自己的任务被排除",
+    "verify": "pnpm --filter @rdw/shared test -t \"exclude\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-28": {
+  "title": "前端样式：令牌、四套主题、基础样式、主题切换 store",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/styles/**",
+   "apps/web/src/stores/theme.ts",
+   "apps/web/src/components/base/ThemeSwitcher.vue",
+   "apps/web/src/main.ts"
+  ],
+  "instructions": "本任务实现前端样式基础：CSS 令牌、四套主题、基础样式与主题切换 store。\n\n1. apps/web/src/styles/tokens.css：从 docs/design/proto/tokens.css 复制或等价实现，定义全部 CSS 自定义属性（颜色、间距、圆角、阴影、字体等）。不得修改令牌名称，保持与原型一致。\n2. apps/web/src/styles/themes.css：从 docs/design/proto/themes.css 复制或等价实现，定义四套主题（默认、暗色、高对比、柔和等，具体名称以原型为准）。每套主题通过 `[data-theme=\"主题名\"]` 选择器覆盖令牌值。必须包含 `data-theme` 属性选择器。\n3. apps/web/src/styles/base.css：从 docs/design/proto/components.css 中提取基础样式（body、a、button、input、select、textarea 等元素重置与默认样式），确保与原型视觉一致。不得包含组件级样式（组件样式由后续任务处理）。\n4. apps/web/src/stores/theme.ts：使用 Pinia 定义 `useThemeStore`。state 包含 `theme: string`（默认值从 localStorage 读取，若不存在则使用 'default'）。actions 包含 `setTheme(theme: string)`：设置 state.theme，写入 localStorage（key 为 'rdw-theme'），并设置 `document.documentElement.dataset.theme = theme`。同时提供 `initTheme()`：在应用启动时调用，从 localStorage 读取并应用。\n5. apps/web/src/components/base/ThemeSwitcher.vue：一个下拉选择或按钮组，列出四套主题名称，当前主题高亮。点击选项调用 `useThemeStore().setTheme(theme)`。组件需有测试。\n6. 测试文件：apps/web/src/stores/theme.spec.ts 和 apps/web/src/components/base/ThemeSwitcher.spec.ts。\n   - describe(\"theme store\")：测试默认主题、setTheme 更新 state 和 localStorage、setTheme 更新 document.documentElement.dataset.theme、initTheme 从 localStorage 恢复。\n   - describe(\"ThemeSwitcher\")：测试渲染四个选项、点击选项调用 setTheme 并更新高亮。\n7. 确保 apps/web/src/main.ts 中引入 styles/tokens.css、styles/themes.css、styles/base.css，并调用 `useThemeStore().initTheme()`（若 main.ts 不在 allowedPaths，则需在 App.vue 的 setup 中调用 initTheme，App.vue 在 allowedPaths 之外，但可通过修改 main.ts 实现，若 main.ts 不在 allowedPaths，则需在 extra_allowed 中添加 apps/web/src/main.ts）。\n8. 注意：所有颜色值必须使用 CSS 变量，禁止在组件内硬编码十六进制颜色。\n9. 运行 `pnpm --filter @rdw/web test -t \"theme store\"` 和 `pnpm --filter @rdw/web test -t \"ThemeSwitcher\"` 必须通过。\n10. 运行 `git grep -nE \"#[0-9a-fA-F]{6}\" apps/web/src/components` 应无输出（base 样式目录除外）。",
+  "context": [
+   "docs/design/proto/tokens.css",
+   "docs/design/proto/themes.css",
+   "docs/design/proto/components.css",
+   "apps/web/src/stores/index.ts",
+   "apps/web/src/main.ts",
+   "apps/web/src/App.vue",
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "apps/web/AGENTS.md",
+   "docs/design/proto/**",
+   "scripts/proto-slice.py",
+   "apps/web/index.html",
+   "apps/web/vite.config.ts",
+   "apps/web/tsconfig*.json",
+   "apps/web/src/router/**",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/api/client.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "theme store test",
+    "pnpm --filter @rdw/web test -t \"theme store\""
+   ],
+   [
+    "ThemeSwitcher test",
+    "pnpm --filter @rdw/web test -t \"ThemeSwitcher\""
+   ],
+   [
+    "no hardcoded colors",
+    "grep -nE \"#[0-9a-fA-F]{6}\" apps/web/src/components || true"
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 添加 CSS 令牌、四套主题、基础样式与主题切换 store",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`tokens.css/themes.css` 来自 docs/design/proto，四套主题可通过 `data-theme` 切换并持久化到 localStorage",
+    "verify": "pnpm --filter @rdw/web test -t \"theme store\""
+   },
+   {
+    "id": "D2",
+    "text": "无硬编码演示色值散落在组件内（颜色只用 CSS 变量）",
+    "verify": "`git grep -nE \"#[0-9a-fA-F]{6}\" apps/web/src/components` 无输出（base 样式目录除外）"
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-29": {
+  "title": "基础组件 A：Button/Tag/Card/StatCard/Empty/Loading/Error/Modal/Toast",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/components/base/**",
+   "apps/web/src/components/base/*.spec.ts"
+  ],
+  "instructions": "本任务在 apps/web 下实现 9 个基础组件，全部位于 apps/web/src/components/base/ 目录，并配套组件测试。依赖 TK-28 已提供 styles/tokens.css、styles/themes.css、styles/base.css 与 stores/theme.ts，组件样式必须使用 CSS 变量，不得硬编码颜色。\n\n1. apps/web/src/components/base/BaseButton.vue：props 定义 variant（primary/secondary/danger/ghost/text，默认 primary）、size（sm/md/lg，默认 md）、disabled、loading、block、type（button/submit/reset，默认 button）、nativeType 兼容；插槽默认内容；loading 时显示加载指示器并禁用点击；disabled 时禁用；点击事件 emit('click', MouseEvent)。样式类名沿用原型：btn、btn-primary、btn-secondary、btn-danger、btn-ghost、btn-text、btn-sm、btn-md、btn-lg、btn-block、btn-loading。\n\n2. apps/web/src/components/base/BaseTag.vue：props 定义 color（default/primary/success/warning/danger/info，默认 default）、size（sm/md，默认 md）、closable（默认 false）、round（默认 false）；插槽默认内容；closable 时显示关闭图标，点击 emit('close')。样式类名：tag、tag-primary、tag-success、tag-warning、tag-danger、tag-info、tag-sm、tag-round。\n\n3. apps/web/src/components/base/BaseCard.vue：props 定义 title（string）、subtitle（string）、padding（boolean，默认 true）、hoverable（boolean，默认 false）、loading（boolean，默认 false）、error（string，默认 ''）、empty（boolean，默认 false）；插槽：header、default、footer；loading 时显示加载占位；error 时显示错误文案；empty 时显示空态。样式类名：card、card-header、card-body、card-footer、card-hoverable、card-loading、card-error、card-empty。\n\n4. apps/web/src/components/base/BaseStatCard.vue：props 定义 label（string）、value（string|number）、unit（string）、trend（'up'|'down'|'flat'，默认 'flat'）、trendValue（string|number）、color（default/primary/success/warning/danger，默认 default）、loading（boolean，默认 false）、error（string，默认 ''）；插槽：icon、footer；loading 显示骨架；error 显示错误。样式类名：stat-card、stat-card-label、stat-card-value、stat-card-unit、stat-card-trend、stat-card-trend-up、stat-card-trend-down、stat-card-trend-flat。\n\n5. apps/web/src/components/base/BaseEmpty.vue：props 定义 description（string，默认 '暂无数据'）、image（string，可选）；插槽：default（自定义内容）、actions。样式类名：empty、empty-image、empty-description、empty-actions。\n\n6. apps/web/src/components/base/BaseLoading.vue：props 定义 size（sm/md/lg，默认 md）、text（string，默认 '加载中...'）、fullscreen（boolean，默认 false）；无插槽。样式类名：loading、loading-spinner、loading-text、loading-fullscreen。\n\n7. apps/web/src/components/base/BaseError.vue：props 定义 title（string，默认 '出错了'）、description（string，默认 ''）、code（string，可选）、retryable（boolean，默认 false）；插槽：actions；retryable 时显示重试按钮，点击 emit('retry')。样式类名：error-state、error-title、error-description、error-code、error-actions。\n\n8. apps/web/src/components/base/BaseModal.vue：props 定义 visible（boolean，默认 false）、title（string）、width（string|number，默认 520）、closable（boolean，默认 true）、maskClosable（boolean，默认 true）、footer（boolean，默认 true）、loading（boolean，默认 false）；插槽：default、footer；emit：update:visible、open、close、confirm；visible 为 true 时渲染遮罩与弹窗，点击遮罩（maskClosable）或关闭按钮触发 close；confirm 按钮 loading 时禁用；支持 ESC 键关闭（closable 时）。样式类名：modal-mask、modal、modal-header、modal-body、modal-footer、modal-close。\n\n9. apps/web/src/components/base/BaseToast.vue：props 定义 type（success/warning/error/info，默认 info）、message（string）、duration（number，默认 3000）、visible（boolean，默认 false）；emit：update:visible、close；visible 为 true 时显示，duration 毫秒后自动触发 close；不同 type 显示不同图标与颜色。样式类名：toast、toast-success、toast-warning、toast-error、toast-info、toast-icon、toast-message。\n\n10. apps/web/src/components/base/index.ts：导出以上 9 个组件。\n\n11. 测试文件 apps/web/src/components/base/base-components.spec.ts：使用 @vue/test-utils 挂载每个组件，describe 名称必须为 \"base components A\"，包含以下测试用例：\n- BaseButton：渲染默认插槽内容；点击触发 click 事件；disabled 时不触发；loading 时禁用且显示加载指示器。\n- BaseTag：渲染默认插槽；closable 时点击关闭图标触发 close 事件。\n- BaseCard：渲染标题与默认插槽；loading 时显示加载占位；error 时显示错误文案；empty 时显示空态。\n- BaseStatCard：渲染 label/value/unit；trend 为 up 时显示上升样式；loading 时显示骨架；error 时显示错误。\n- BaseEmpty：渲染默认描述；自定义 description 生效；渲染 actions 插槽。\n- BaseLoading：渲染默认文本；自定义 text 生效；fullscreen 时添加全屏类。\n- BaseError：渲染默认标题；自定义 title/description 生效；retryable 时点击重试触发 retry 事件。\n- BaseModal：visible 为 false 时不渲染；visible 为 true 时渲染标题与内容；点击遮罩触发 close；点击关闭按钮触发 close；点击确认按钮触发 confirm；ESC 键触发 close。\n- BaseToast：visible 为 true 时显示消息；不同 type 显示对应类名；duration 后自动触发 close（使用 vi.useFakeTimers）。\n\n12. 样式要求：所有组件样式写在各自的 <style scoped> 中，颜色、间距、圆角、阴影等使用 CSS 变量（如 var(--color-primary)、var(--radius-md)、var(--shadow-sm) 等），不得出现硬编码十六进制颜色值。类名必须与上述要求一致，以便与 docs/design/proto/components.css 对照。\n\n13. 不得修改 apps/web/src/components/base/ThemeSwitcher.vue（TK-28 产物），不得修改 styles 目录。",
+  "context": [
+   "apps/web/AGENTS.md",
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/styles/themes.css",
+   "apps/web/src/styles/base.css",
+   "apps/web/src/stores/theme.ts",
+   "apps/web/src/components/base/ThemeSwitcher.vue",
+   "docs/design/proto/components.css",
+   "apps/web/src/styles/**"
+  ],
+  "extra_checks": [
+   [
+    "base components A test",
+    "pnpm --filter @rdw/web test -t \"base components A\""
+   ],
+   [
+    "no hardcoded colors",
+    "grep -rnE '#[0-9a-fA-F]{6}' apps/web/src/components/base --include='*.vue' | grep -v ThemeSwitcher.vue || true"
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 新增基础组件 A（Button/Tag/Card/StatCard/Empty/Loading/Error/Modal/Toast）",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "每个组件有 props 类型、插槽、五态（加载/空/错误/无权限/提交中）中至少相关态的展示，并有组件测试",
+    "verify": "pnpm --filter @rdw/web test -t \"base components A\""
+   },
+   {
+    "id": "D2",
+    "text": "组件样式沿用原型类名/视觉（对照 docs/design/proto/components.css）",
+    "verify": "人工目检（总管）"
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-30": {
+  "title": "基础组件 B：DataTable/Pagination/表单控件/Tabs/日期与 0.5 步进数字",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/components/form/**",
+   "apps/web/src/components/table/**"
+  ],
+  "instructions": "本任务在 apps/web 下实现基础组件 B，全部为 Vue 3 + TypeScript + `<script setup lang=\"ts\">`，样式沿用原型 tokens.css 的 CSS 变量，不引入第三方 UI 库。\n\n1. apps/web/src/components/table/DataTable.vue：\n   - Props：`columns: DataTableColumn[]`（每列 `{ key: string; title: string; sortable?: boolean; width?: string; align?: 'left'|'center'|'right'; formatter?: (row: any) => string }`）、`items: any[]`、`loading?: boolean`、`emptyText?: string`（默认「暂无数据」）、`sort?: { key: string; order: 'asc'|'desc' } | null`、`rowKey?: string`（默认 'id'）。\n   - 事件：`update:sort`（点击可排序列时发出 `{ key, order }`，同列点击在 asc/desc 间切换，异列点击重置为 asc）、`row-click`（参数为行数据）。\n   - 渲染：`<table>` 语义化，表头用 `<th>`，可排序列显示排序箭头（↑/↓），空态显示 `emptyText`，加载态显示 Loading 组件（从 `../base/Loading.vue` 导入）。\n   - 测试 describe(\"data table\")：列渲染、排序事件、空态、行点击。\n\n2. apps/web/src/components/table/Pagination.vue：\n   - Props：`page: number`（从 1 起）、`pageSize: number`、`total: number`、`pageSizeOptions?: number[]`（默认 [10,20,50,100]）。\n   - 事件：`update:page`、`update:pageSize`。\n   - 显示：总条数、上一页/下一页按钮、页码列表（最多显示 5 个页码，当前页高亮，首尾省略号）、每页条数下拉。\n   - 边界：page=1 时上一页禁用，最后一页时下一页禁用；total=0 时显示「共 0 条」。\n   - 测试 describe(\"data table\") 中一并覆盖分页事件与边界。\n\n3. apps/web/src/components/form/FormInput.vue：\n   - Props：`modelValue: string`、`label?: string`、`type?: string`（默认 'text'）、`placeholder?: string`、`disabled?: boolean`、`error?: string`、`required?: boolean`、`ariaLabel?: string`。\n   - 事件：`update:modelValue`、`blur`。\n   - 渲染：`<label>` 包裹，error 时显示红色错误文案并给 input 加 `aria-invalid=\"true\"` 和 `aria-describedby`；disabled 时 input 禁用。\n   - 测试 describe(\"form controls\")：输入更新、error 显示、disabled 禁用。\n\n4. apps/web/src/components/form/FormSelect.vue：\n   - Props：`modelValue: string | number`、`label?: string`、`options: { value: string | number; label: string }[]`、`disabled?: boolean`、`error?: string`、`required?: boolean`。\n   - 事件：`update:modelValue`。\n   - 渲染：原生 `<select>`，error 时显示错误文案。\n   - 测试 describe(\"form controls\")：选择更新、error 显示。\n\n5. apps/web/src/components/form/FormTextarea.vue：\n   - Props：`modelValue: string`、`label?: string`、`rows?: number`（默认 4）、`disabled?: boolean`、`error?: string`、`required?: boolean`。\n   - 事件：`update:modelValue`。\n   - 测试 describe(\"form controls\")：输入更新、error 显示。\n\n6. apps/web/src/components/form/HalfStepInput.vue：\n   - Props：`modelValue: number`、`label?: string`、`min?: number`（默认 0）、`max?: number`（默认 100）、`step?: number`（固定 0.5，不可改）、`disabled?: boolean`、`error?: string`。\n   - 事件：`update:modelValue`。\n   - 行为：输入框 type=\"number\"，step=0.5；用户输入非法值（非数字、超出 min/max、不是 0.5 的倍数）时，在 blur 或 change 时回退到上一个合法值（即 modelValue 不变），并显示 error（如「请输入 0.5 的倍数」）。\n   - 测试 describe(\"half step input\")：输入 1.5 正常更新；输入 1.3 回退；输入超出 max 回退；输入非数字回退。\n\n7. apps/web/src/components/form/Tabs.vue：\n   - Props：`tabs: { key: string; label: string; disabled?: boolean }[]`、`modelValue: string`。\n   - 事件：`update:modelValue`。\n   - 渲染：横向 tab 列表，当前 tab 高亮，disabled tab 不可点击；键盘可达（tab 键聚焦，Enter/Space 切换）。\n   - 测试 describe(\"form controls\")：切换事件、disabled 不可切换。\n\n8. 测试文件：apps/web/src/components/table/DataTable.spec.ts、apps/web/src/components/table/Pagination.spec.ts、apps/web/src/components/form/FormControls.spec.ts、apps/web/src/components/form/HalfStepInput.spec.ts。使用 @vue/test-utils + jsdom，describe 名称必须包含上述指定字符串。\n\n9. 所有组件必须通过 `pnpm --filter @rdw/web test` 和 `pnpm --filter @rdw/web typecheck`。",
+  "context": [
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "apps/web/src/components/base/Loading.vue",
+   "apps/web/src/components/base/Empty.vue",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/styles/base.css",
+   "apps/web/AGENTS.md",
+   "apps/web/src/components/base/**",
+   "apps/web/src/components/base/*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/web test -t \"data table\"",
+    "pnpm --filter @rdw/web test -t \"data table\""
+   ],
+   [
+    "pnpm --filter @rdw/web test -t \"half step input\"",
+    "pnpm --filter @rdw/web test -t \"half step input\""
+   ],
+   [
+    "pnpm --filter @rdw/web test -t \"form controls\"",
+    "pnpm --filter @rdw/web test -t \"form controls\""
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 新增 DataTable、Pagination、表单控件与 0.5 步进数字输入",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "DataTable 支持列定义、排序事件、分页事件、空态；Pagination 对应 `{page,pageSize,total}`",
+    "verify": "pnpm --filter @rdw/web test -t \"data table\""
+   },
+   {
+    "id": "D2",
+    "text": "数字输入按 0.5 步进，非法值回退上一个合法值",
+    "verify": "pnpm --filter @rdw/web test -t \"half step input\""
+   },
+   {
+    "id": "D3",
+    "text": "表单控件支持 error 文案与禁用态，键盘可达",
+    "verify": "pnpm --filter @rdw/web test -t \"form controls\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-31": {
+  "title": "应用外壳：侧栏、顶栏（无视角切换）、路由守卫、403 页",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/layouts/**",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/views/ForbiddenView.vue",
+   "apps/web/src/config/menu.ts"
+  ],
+  "instructions": "本任务实现前端应用外壳（侧栏、顶栏、路由守卫、403 页），不涉及后端接口修改。\n\n1. apps/web/src/config/menu.ts：定义菜单配置。导出 `MenuItem` 接口：`{ key: string; label: string; icon?: string; path: string; permission?: string; children?: MenuItem[] }`。导出 `menuItems: MenuItem[]`，包含工作台（/dashboard，权限 dashboard.view）、我的计划与任务（/my-work，权限 task.view）、新建任务（/tasks/new，权限 task.create）、任务详情（/tasks/:id，权限 task.view，隐藏于菜单）、验收中心（/acceptance，权限 acceptance.view）、结算中心（/settlement，权限 settlement.view）、我的积分与结算（/my-points，权限 points.view）、消息中心（/notifications，权限 notification.view）、个人中心（/profile，无权限要求）、设置（/settings，权限 config.admin，子菜单：用户管理 /settings/users、角色与权限 /settings/roles、工作类型 /settings/work-types、规则参数 /settings/params、工作日历 /settings/calendar、初始化 /settings/init）。菜单项必须包含 `permission` 字段（个人中心除外），用于后续权限过滤。\n\n2. apps/web/src/stores/session.ts：定义 Pinia store `useSessionStore`。state：`user: User | null`、`roles: string[]`、`permissions: string[]`、`scopes: string[]`、`loading: boolean`。actions：`async fetchMe()` 调用 `GET /api/auth/me`（使用 `api/client.ts` 的 `apiGet`），成功后将返回数据填充 state；`logout()` 调用 `POST /api/auth/logout` 并清空 state；`hasPermission(code: string): boolean` 检查 `permissions` 是否包含 code 或 `*`。getters：`isLoggedIn` 返回 `!!user`。注意：`fetchMe` 失败时（401）清空 state 并抛出错误，由路由守卫处理。\n\n3. apps/web/src/composables/usePermission.ts：导出 `usePermission()` 组合式函数，返回 `{ hasPermission, permissions }`，其中 `hasPermission` 从 `useSessionStore` 获取。\n\n4. apps/web/src/router/index.ts：配置路由。使用 `createRouter` 和 `createWebHistory`。路由表：\n   - `/login`：登录页（懒加载 `../views/LoginView.vue`），meta: `{ public: true }`\n   - `/`：重定向到 `/dashboard`\n   - `/dashboard`：工作台（懒加载 `../views/DashboardView.vue`），meta: `{ permission: 'dashboard.view' }`\n   - `/my-work`：我的计划与任务（懒加载 `../views/MyWorkView.vue`），meta: `{ permission: 'task.view' }`\n   - `/tasks/new`：新建任务（懒加载 `../views/NewTaskView.vue`），meta: `{ permission: 'task.create' }`\n   - `/tasks/:id`：任务详情（懒加载 `../views/TaskDetailView.vue`），meta: `{ permission: 'task.view' }`\n   - `/acceptance`：验收中心（懒加载 `../views/AcceptanceView.vue`），meta: `{ permission: 'acceptance.view' }`\n   - `/settlement`：结算中心（懒加载 `../views/SettlementView.vue`），meta: `{ permission: 'settlement.view' }`\n   - `/my-points`：我的积分与结算（懒加载 `../views/MyPointsView.vue`），meta: `{ permission: 'points.view' }`\n   - `/notifications`：消息中心（懒加载 `../views/NotificationsView.vue`），meta: `{ permission: 'notification.view' }`\n   - `/profile`：个人中心（懒加载 `../views/ProfileView.vue`），meta: `{ requiresAuth: true }`\n   - `/settings`：设置布局（懒加载 `../views/settings/SettingsLayout.vue`），meta: `{ permission: 'config.admin' }`，子路由：`/settings/users`（用户管理，permission: 'user.manage'）、`/settings/roles`（角色与权限，permission: 'role.manage'）、`/settings/work-types`（工作类型，permission: 'worktype.manage'）、`/settings/params`（规则参数，permission: 'param.manage'）、`/settings/calendar`（工作日历，permission: 'calendar.manage'）、`/settings/init`（初始化，permission: 'init.manage'）\n   - `/403`：403 页（懒加载 `../views/ForbiddenView.vue`），meta: `{ public: true }`\n   - 捕获所有路径：重定向到 `/dashboard`\n   全局前置守卫 `beforeEach`：\n   - 如果 `to.meta.public` 为 true，直接放行。\n   - 如果未登录（`!sessionStore.isLoggedIn`），尝试 `await sessionStore.fetchMe()`（若失败则跳转 `/login?redirect=${to.fullPath}`）。\n   - 如果已登录但 `to.meta.permission` 存在且 `!sessionStore.hasPermission(to.meta.permission)`，跳转 `/403`。\n   - 否则放行。\n   注意：`fetchMe` 只在未登录时调用一次，避免重复请求。\n\n5. apps/web/src/layouts/AppShell.vue：应用外壳布局。包含侧栏（`<aside>`）和顶栏（`<header>`）以及主内容区（`<router-view>`）。侧栏：根据 `menuItems` 过滤出当前用户有权限的菜单项（使用 `usePermission`），递归渲染菜单（支持子菜单）。菜单项点击导航到对应路径。顶栏：左侧显示当前页面标题（从路由 meta 获取），右侧包含通知角标（链接到 `/notifications`，显示未读数，未读数从 `useNotificationStore` 获取，若 store 不存在则显示 0）、主题切换组件（`ThemeSwitcher`）、用户菜单（下拉显示用户名，包含“个人中心”链接和“退出”按钮，退出调用 `sessionStore.logout()` 并跳转 `/login`）。\n\n6. apps/web/src/views/ForbiddenView.vue：403 页面。显示“无权限访问”提示，包含一个“返回工作台”按钮，点击后跳转 `/dashboard`。要求 3 秒内可返回工作台（测试中模拟点击并断言路由跳转）。\n\n7. 测试文件：\n   - apps/web/src/router/index.spec.ts：describe(\"route guard\")：测试未登录访问受保护路由跳转 /login；已登录但无权限跳转 /403；已登录且有权限正常放行；未登录访问 /login 正常放行。\n   - apps/web/src/layouts/AppShell.spec.ts：describe(\"topbar\")：测试顶栏包含通知角标、主题切换、用户菜单；点击退出调用 logout 并跳转 /login。describe(\"sidebar\")：测试侧栏根据权限过滤菜单项，无权限的菜单不显示。\n   - apps/web/src/views/ForbiddenView.spec.ts：describe(\"ForbiddenView\")：测试点击“返回工作台”按钮跳转 /dashboard。\n\n8. 注意：所有组件使用 `<script setup lang=\"ts\">`。样式使用 CSS 变量（来自 `apps/web/src/styles/tokens.css` 和 `themes.css`），不硬编码颜色。禁止使用 `v-html`。\n\n9. 依赖：TK-29 提供的基础组件（Button、Tag、Card、Modal、Toast 等）可在需要时使用。TK-14 提供的认证接口 `/api/auth/me` 和 `/api/auth/logout` 已存在，前端通过 `api/client.ts` 调用。",
+  "context": [
+   "apps/web/AGENTS.md",
+   "apps/web/package.json",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/api/client.spec.ts",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/stores/index.ts",
+   "apps/web/src/App.vue",
+   "apps/web/src/main.ts",
+   "apps/web/src/views/HomeView.vue",
+   "apps/web/vitest.config.ts",
+   "apps/web/tsconfig.json",
+   "apps/web/vite.config.ts",
+   "apps/web/src/components/base/**",
+   "apps/web/src/components/base/*.spec.ts",
+   "apps/api/src/modules/auth/**",
+   "docs/api/paths/auth.yaml",
+   "apps/api/test/auth*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "test route guard",
+    "pnpm --filter @rdw/web test -t \"route guard\""
+   ],
+   [
+    "test topbar",
+    "pnpm --filter @rdw/web test -t \"topbar\""
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 新增应用外壳（侧栏、顶栏、路由守卫、403 页）",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "侧栏菜单由 `/api/auth/me` 返回的权限+`menu.ts` 动态生成，**页面源码中不存在「视角」切换控件或快速角色按钮**",
+    "verify": "`git grep -nE \"视角|quick-role\" apps/web/src` 无输出"
+   },
+   {
+    "id": "D2",
+    "text": "无权限路由跳 403（P-45）且 3 秒内可返回工作台；未登录访问任何受保护路由跳 /login",
+    "verify": "pnpm --filter @rdw/web test -t \"route guard\""
+   },
+   {
+    "id": "D3",
+    "text": "顶栏含通知角标、主题切换、用户菜单（个人中心/退出）",
+    "verify": "pnpm --filter @rdw/web test -t \"topbar\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-32": {
+  "title": "登录页 P-01（企微扫码区灰显「未启用」）",
+  "model": "pro",
+  "allowed": [
+   "apps/web/src/views/LoginView.vue",
+   "apps/web/src/api/auth.ts",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/views/LoginView.spec.ts",
+   "apps/web/src/api/auth.spec.ts"
+  ],
+  "instructions": "本任务实现登录页 P-01（apps/web/src/views/LoginView.vue）及配套的 API 封装与会话状态。依赖 TK-31 已完成：路由守卫、session store 骨架、应用外壳已存在。\n\n1. apps/web/src/api/auth.ts：\n   - 导出 `login(payload: { username: string; password: string; remember?: boolean }): Promise<LoginResponse>`，调用 `client.post('/api/auth/login', payload)`。\n   - 导出 `logout(): Promise<void>`，调用 `client.post('/api/auth/logout')`。\n   - 导出 `getMe(): Promise<MeResponse>`，调用 `client.get('/api/auth/me')`。\n   - 类型 `LoginResponse` 与 `MeResponse` 从 `@rdw/shared` 的 `api-types.gen.ts` 导入（若尚未生成 auth 类型，则在本文件内定义最小类型：`LoginResponse = { user: { id: number; username: string; displayName: string; roles: string[]; permissions: string[]; scopes: string[] } }`，`MeResponse` 同构）。\n   - 所有请求必须经过 `apps/web/src/api/client.ts` 的 `client` 实例，不得直接使用 fetch/axios。\n\n2. apps/web/src/stores/session.ts：\n   - 使用 Pinia 定义 `useSessionStore`。\n   - state：`user: MeResponse['user'] | null`、`permissions: string[]`、`scopes: string[]`、`loading: boolean`。\n   - actions：`async login(payload)`：调用 `authApi.login`，成功后把 `user/permissions/scopes` 写入 state，并调用 `router.push('/')`（工作台路由，由 TK-31 定义）；`async logout()`：调用 `authApi.logout`，清空 state，跳转 `/login`；`async fetchMe()`：调用 `authApi.getMe` 并填充 state，失败时清空并跳转 `/login`。\n   - 注意：TK-31 已创建 `apps/web/src/stores/session.ts`，本任务需在其基础上扩展，不得删除已有导出（如 `usePermission` 依赖的 getter）。\n\n3. apps/web/src/views/LoginView.vue：\n   - 页面结构：左侧品牌区（标题「研发工作台」），右侧登录表单。\n   - 表单字段：用户名（text）、密码（password）、复选框「保持登录」（对应 `remember`）。\n   - 提交按钮：点击后调用 `sessionStore.login({ username, password, remember })`，提交中禁用按钮并显示 loading 态。\n   - 错误提示：捕获 `ApiError`，根据 `error.code` 显示中文文案：\n     - `AUTH_INVALID_CREDENTIALS` → 「账号或密码错误」\n     - `AUTH_LOCKED` → 「账号已锁定，请 {minutes} 分钟后再试」（minutes 从 `error.details?.minutes` 读取，若缺失则显示「账号已锁定，请稍后再试」）\n     - `AUTH_MUST_CHANGE_PASSWORD` → 「首次登录需修改密码」（跳转改密页，若路由未实现则仅提示）\n     - 其他错误 → 显示 `error.message`（后端已返回中文）。\n   - 企微扫码区：右侧或下方灰色区域，标注「企业微信扫码登录（未启用）」，不可点击（`pointer-events: none`，`aria-disabled=\"true\"`），视觉上灰显。\n   - 不得包含任何预填账号/密码、不得有「快速进入演示视角」按钮或类似元素。\n   - 登录成功跳转由 session store 处理，本组件不直接操作路由。\n\n4. 测试文件（必须新增，路径在 allowedPaths 内）：\n   - `apps/web/src/views/LoginView.spec.ts`：使用 @vue/test-utils + vitest + jsdom。\n     - describe(\"wecom disabled\")：断言扫码区存在且文本包含「未启用」，元素有 `aria-disabled=\"true\"` 或 `pointer-events: none` 样式，点击不触发任何事件。\n     - describe(\"login errors\")：mock `authApi.login` 分别 reject `ApiError`（code 为 `AUTH_INVALID_CREDENTIALS`、`AUTH_LOCKED` 且 details.minutes=15），断言页面显示对应文案；断言不显示「账号不存在」等泄露信息。\n     - describe(\"remember\")：填写表单并勾选「保持登录」，提交后断言 `authApi.login` 被调用且参数包含 `remember: true`；不勾选时参数 `remember: false` 或 undefined。\n     - describe(\"no prefilled\")：断言用户名/密码输入框初始值为空，页面源码不含「快速进入」「演示视角」。\n   - `apps/web/src/api/auth.spec.ts`：mock `client`，断言 `login/logout/getMe` 调用正确的 HTTP 方法和路径。\n\n5. 约束：\n   - 颜色只用 CSS 变量（来自 TK-28 的 tokens.css），不写死色值。\n   - 不引入新依赖。\n   - 所有文案为简体中文。\n   - 遵循 apps/web/AGENTS.md 的组件与测试规范。",
+  "context": [
+   "apps/web/AGENTS.md",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/api/client.spec.ts",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/views/HomeView.vue",
+   "apps/web/src/App.vue",
+   "apps/web/src/main.ts",
+   "apps/web/package.json",
+   "apps/web/vitest.config.ts",
+   "packages/shared/src/api-types.gen.ts",
+   "packages/shared/src/errors.ts",
+   "apps/web/src/layouts/**",
+   "apps/web/src/router/**",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/views/ForbiddenView.vue",
+   "apps/web/src/config/menu.ts"
+  ],
+  "extra_checks": [
+   [
+    "no demo shortcuts",
+    "grep -nE \"快速进入|演示视角\" apps/web/src/views/LoginView.vue apps/web/src/api/auth.ts apps/web/src/stores/session.ts || true"
+   ],
+   [
+    "wecom disabled test",
+    "pnpm --filter @rdw/web test -t \"wecom disabled\""
+   ],
+   [
+    "login errors test",
+    "pnpm --filter @rdw/web test -t \"login errors\""
+   ],
+   [
+    "remember test",
+    "pnpm --filter @rdw/web test -t \"remember\""
+   ]
+  ],
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "commit": "feat(web): 实现登录页 P-01，企微扫码区灰显未启用，错误提示区分锁定与凭证错误",
+  "sensitive": "认证",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "无任何预填账号/密码或「快速进入演示视角」按钮",
+    "verify": "`git grep -nE \"快速进入|演示视角\" apps/web/src` 无输出"
+   },
+   {
+    "id": "D2",
+    "text": "扫码区灰显并标「未启用」，不可点击",
+    "verify": "pnpm --filter @rdw/web test -t \"wecom disabled\""
+   },
+   {
+    "id": "D3",
+    "text": "错误提示区分「账号或密码错误」「账号被锁定（x 分钟）」，不暴露账号是否存在",
+    "verify": "pnpm --filter @rdw/web test -t \"login errors\""
+   },
+   {
+    "id": "D4",
+    "text": "登录成功跳转工作台，保持登录勾选会延长有效期（请求带 remember 标志）",
+    "verify": "pnpm --filter @rdw/web test -t \"remember\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-33": {
+  "title": "种子 A：权限目录与五角色默认矩阵",
+  "model": "pro",
+  "allowed": [
+   "apps/api/seeds/roles.ts",
+   "apps/api/seeds/permissions.ts",
+   "apps/api/seeds/*.spec.ts"
+  ],
+  "instructions": "本任务为种子数据模块，仅新增 apps/api/seeds/roles.ts、apps/api/seeds/permissions.ts、apps/api/seeds/*.spec.ts 三个文件（或其中部分），不修改任何现有文件。\n\n一、apps/api/seeds/permissions.ts\n1. 导出 `interface PermissionSeed { code: string; menuKey: string; actionKey: string; manualCode: string; groupName: string; sensitive: boolean }`。\n2. 导出 `const PERMISSION_SEEDS: PermissionSeed[]`，数据来源为 docs/reference/prototype-extract.json（该文件不在 allowedPaths 中，但可读取；若文件不存在，则按以下规则生成并注释说明）：\n   - 菜单 key：从原型提取的菜单项 key（如 dashboard、mywork、teamplan、acceptance、settlement、mypoints、notifications、profile、support、content、settings 等，以实际文件为准）。\n   - 动作 key：每个菜单下对应的动作（如 view、create、edit、accept、publish、claim、assign、review、adjust 等）。\n   - 9 个字段权限：task.title、task.owner、task.due_date、task.plan_days、task.points、task.status、task.progress、task.blocked、task.dod（字段权限 code 格式为 `field.<entity>.<field>`，如 `field.task.title`）。\n   - 每条权限必须带 `manualCode`（手册权限码别名，如 `R-ROLE-02`、`R-ROLE-07`、`R-ROLE-13` 等，具体以 requirements 为准）。\n   - `groupName` 为权限分组（如「工作台」「任务」「验收」「结算」「设置」等）。\n   - `sensitive` 标记敏感权限（如 score.adjust、config.admin、role.manage 等）。\n3. 导出 `const PERMISSION_CODES = PERMISSION_SEEDS.map(p => p.code)` 供测试断言。\n\n二、apps/api/seeds/roles.ts\n1. 导出 `interface RoleSeed { code: string; name: string; description: string; dataScope: 'self' | 'group' | 'team' | 'related' | 'all'; isDefault: boolean; isImmutable: boolean; isActive: boolean; permissionCodes: string[] }`。\n2. 导出 `const ROLE_SEEDS: RoleSeed[]`，包含五个角色：\n   - `boss`：BOSS，dataScope='all'，isImmutable=true，permissionCodes 包含全部权限（含 role.manage、config.admin、score.view.*、score.adjust 等）。\n   - `manager`：经理，dataScope='team'，isImmutable=false，permissionCodes 包含团队管理、验收、结算发布、参数修改等（不含 role.manage、config.admin）。\n   - `lead`：组长，dataScope='group'，isImmutable=false，permissionCodes 包含本组任务、验收、计划锁定等（不含 score.adjust，除非手册允许）。\n   - `engineer`：工程师，dataScope='self'，isImmutable=false，permissionCodes 包含个人任务、证据提交、周期变更申请等。\n   - `sales`：销售，dataScope='related'，isImmutable=false，permissionCodes 包含支持单、内容需求提交/查看等，不含任何分数/验收/结算权限。\n3. 每个角色的 permissionCodes 必须与 pages.md「角色菜单矩阵」逐角色一致（菜单集合断言）。\n4. 导出 `const DEFAULT_ROLE_MATRIX: Record<string, string[]>`，key 为角色 code，value 为菜单 key 数组，供测试断言。\n\n三、apps/api/seeds/*.spec.ts（测试文件，文件名如 seeds.spec.ts 或 roles.spec.ts）\n必须包含以下 describe：\n1. `describe(\"seed permissions\")`：\n   - 断言 PERMISSION_SEEDS 非空，且每条有 code、menuKey、actionKey、manualCode、groupName。\n   - 断言 9 个字段权限存在（field.task.title 等）。\n   - 断言所有 code 唯一。\n2. `describe(\"default role matrix\")`：\n   - 断言五个角色都存在。\n   - 断言每个角色的菜单集合与 DEFAULT_ROLE_MATRIX 一致。\n   - 断言 sales 角色不包含任何 score、acceptance、settlement 相关权限。\n3. `describe(\"boss only perms\")`：\n   - 断言 boss.isImmutable === true。\n   - 断言 role.manage、config.admin 仅出现在 boss 的 permissionCodes 中，其他角色均不包含。\n   - 断言 boss 的 permissionCodes 包含全部权限。\n\n四、注意事项\n- 不引入任何新依赖。\n- 不修改数据库迁移文件，种子数据仅用于后续初始化服务（TK-37）调用。\n- 所有代码使用 TypeScript，类型明确，无 any。\n- 测试使用 Vitest，命令：pnpm --filter @rdw/api test -t \"seed permissions\"、\"default role matrix\"、\"boss only perms\"。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/package.json",
+   "apps/api/vitest.config.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/migrations/0002_identity.sql",
+   "apps/api/migrations/0003_audit.sql",
+   "docs/reference/prototype-extract.json",
+   "docs/pages.md",
+   "packages/shared/src/enums.ts",
+   "apps/api/test/schema-identity*.spec.ts",
+   "docs/architecture/data-model.md",
+   "apps/api/src/modules/audit/**",
+   "apps/api/test/audit*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "seed permissions test",
+    "pnpm --filter @rdw/api test -t \"seed permissions\""
+   ],
+   [
+    "default role matrix test",
+    "pnpm --filter @rdw/api test -t \"default role matrix\""
+   ],
+   [
+    "boss only perms test",
+    "pnpm --filter @rdw/api test -t \"boss only perms\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增权限目录与五角色默认矩阵种子数据",
+  "sensitive": "权限",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "权限目录来自 docs/reference/prototype-extract.json（菜单 key+动作 key+9 个字段权限），每条带手册权限码别名",
+    "verify": "pnpm --filter @rdw/api test -t \"seed permissions\""
+   },
+   {
+    "id": "D2",
+    "text": "五角色默认菜单与 pages.md「角色菜单矩阵」逐角色一致（断言菜单集合）",
+    "verify": "pnpm --filter @rdw/api test -t \"default role matrix\""
+   },
+   {
+    "id": "D3",
+    "text": "BOSS `is_immutable=true`；`role.manage`/`config.admin` 仅 BOSS",
+    "verify": "pnpm --filter @rdw/api test -t \"boss only perms\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-34": {
+  "title": "迁移 0004：配置表（工作类型、参数、版本、DoD、日历、通知模板、建议规则、系统设置）",
+  "model": "pro",
+  "allowed": [
+   "apps/api/migrations/0004_config.sql",
+   "apps/api/test/schema-config*.spec.ts"
+  ],
+  "instructions": "本任务只做数据库迁移与 schema 测试，不写任何业务代码。\n\n1. apps/api/migrations/0004_config.sql（新增文件，不得修改 0001_baseline.sql）：\n   - 建表 work_type：id bigint generated always as identity primary key；code text not null unique；category text not null；name text not null；fixed_points numeric(8,2) not null；default_days numeric(8,2) not null check (default_days >= 0.5 and default_days = round(default_days * 2) / 2)；accept_mode text not null check (accept_mode in ('full','sample'))；is_system boolean not null default false；is_active boolean not null default true；created_at timestamptz not null default now()；updated_at timestamptz not null default now()。\n   - 建表 dod_template：id bigint generated always as identity primary key；work_type_code text not null references work_type(code) on delete restrict；name text not null；deliverables jsonb not null default '[]'::jsonb；criteria jsonb not null default '[]'::jsonb；evidence_req jsonb not null default '[]'::jsonb；is_default boolean not null default false；created_at timestamptz not null default now()；updated_at timestamptz not null default now()；unique(work_type_code, name)。\n   - 建表 rule_version：id bigint generated always as identity primary key；version_no integer not null；effective_month text not null check (effective_month ~ '^\\d{4}-\\d{2}$')；status text not null check (status in ('draft','active','archived'))；created_by bigint；approved_by bigint；snapshot jsonb not null default '{}'::jsonb；created_at timestamptz not null default now()；updated_at timestamptz not null default now()；unique(version_no, effective_month)。\n   - 建表 rule_param：id bigint generated always as identity primary key；key text not null；value jsonb not null；effective_month text not null check (effective_month ~ '^\\d{4}-\\d{2}$')；rule_version_id bigint references rule_version(id) on delete restrict；created_at timestamptz not null default now()；updated_at timestamptz not null default now()；unique(key, effective_month)。\n   - 建表 calendar_day：day date primary key；kind text not null check (kind in ('work','rest','adjust_work'))；note text；created_at timestamptz not null default now()；updated_at timestamptz not null default now()。\n   - 建表 notification_template：id bigint generated always as identity primary key；event text not null unique；title_tpl text not null；body_tpl text not null；channel text not null check (channel in ('in_app','wecom'))；enabled boolean not null default true；created_at timestamptz not null default now()；updated_at timestamptz not null default now()。\n   - 建表 suggestion_rule：id bigint generated always as identity primary key；code text not null unique；name text not null；priority integer not null check (priority between 1 and 100)；scope text not null；condition jsonb not null default '{}'::jsonb；prompt text not null default ''；output_constraint jsonb not null default '{}'::jsonb；enabled boolean not null default true；is_preset boolean not null default false；created_at timestamptz not null default now()；updated_at timestamptz not null default now()。\n   - 建表 system_setting：key text primary key；value jsonb not null；created_at timestamptz not null default now()；updated_at timestamptz not null default now()。\n   - 建表 init_baseline：id bigint generated always as identity primary key；kind text not null；payload jsonb not null default '{}'::jsonb；version integer not null default 1；created_at timestamptz not null default now()；unique(kind, version)。\n   - 所有表使用单数 snake_case；主键 bigint generated always as identity；时间 timestamptz；分值/人天 numeric(8,2)；枚举用 text + check；jsonb 用于快照。\n   - 迁移文件只新增，不修改旧文件；每个迁移文件一个事务（BEGIN/COMMIT 由执行器处理，文件内不要写 BEGIN/COMMIT）。\n\n2. apps/api/test/schema-config.spec.ts（真实 PG，使用现有测试夹具）：\n   - describe(\"schema config\")：\n     - it(\"creates all config tables\")：执行迁移后，查询 information_schema.tables，断言 work_type、dod_template、rule_version、rule_param、calendar_day、notification_template、suggestion_rule、system_setting、init_baseline 均存在。\n     - it(\"creates expected columns\")：对 work_type 断言 code、category、name、fixed_points、default_days、accept_mode、is_system、is_active 列存在；对 rule_param 断言 key、value、effective_month、rule_version_id 列存在。\n   - describe(\"schema config constraints\")：\n     - it(\"enforces unique (key, effective_month) on rule_param\")：插入两条相同 key 和 effective_month 的记录，第二条应抛出唯一约束错误（错误码 23505）。\n     - it(\"enforces work_type is_system and is_active defaults\")：插入一条 work_type 记录，断言 is_system 默认 false、is_active 默认 true。\n     - it(\"enforces accept_mode check\")：插入 accept_mode 为 'invalid' 的记录应抛出 check 约束错误（错误码 23514）。\n     - it(\"enforces default_days check\")：插入 default_days 为 0.3 的记录应抛出 check 约束错误（错误码 23514）。\n     - it(\"enforces calendar_day kind check\")：插入 kind 为 'invalid' 的记录应抛出 check 约束错误（错误码 23514）。\n     - it(\"enforces notification_template channel check\")：插入 channel 为 'invalid' 的记录应抛出 check 约束错误（错误码 23514）。\n     - it(\"enforces suggestion_rule priority check\")：插入 priority 为 0 的记录应抛出 check 约束错误（错误码 23514）。\n   - 测试使用现有 helpers/pg-server.ts 与 vitest.global-setup.ts 提供的 TEST_DATABASE_URL；每个测试文件独立 schema 或库，结束后清理。\n   - 测试名称必须与 DoD 验证命令匹配：`pnpm --filter @rdw/api test -t \"schema config\"` 和 `pnpm --filter @rdw/api test -t \"schema config constraints\"`。\n\n3. 通用要求：\n   - 不修改 apps/api/migrations/0001_baseline.sql 或任何其他现有文件。\n   - 迁移文件命名必须符合 ^\\d{4}_[a-z0-9_]+\\.sql$，本任务为 0004_config.sql。\n   - 所有 SQL 参数化（本任务为 DDL，无用户输入，但测试中插入数据使用参数化查询）。\n   - 不引入新依赖。\n   - 运行 pnpm lint、pnpm typecheck、pnpm test、pnpm build 全绿。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0001_baseline.sql",
+   "apps/api/scripts/migrate.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/test/migrate.spec.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/package.json",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/types.ts",
+   "apps/api/test/migrate*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "schema config tables",
+    "pnpm --filter @rdw/api test -t \"schema config\""
+   ],
+   [
+    "schema config constraints",
+    "pnpm --filter @rdw/api test -t \"schema config constraints\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增配置表迁移 0004（工作类型、参数、DoD、日历、通知模板、建议规则、系统设置）",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "建表 work_type、dod_template、rule_version、rule_param、calendar_day、notification_template、suggestion_rule、system_setting、init_baseline",
+    "verify": "pnpm --filter @rdw/api test -t \"schema config\""
+   },
+   {
+    "id": "D2",
+    "text": "rule_param 含 `effective_month`，唯一键 (key,effective_month)；work_type 有 `is_system`、`is_active`",
+    "verify": "pnpm --filter @rdw/api test -t \"schema config constraints\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-35": {
+  "title": "种子 B：19 个工作类型、参数默认值、KPI 角色",
+  "model": "pro",
+  "allowed": [
+   "apps/api/seeds/work-types.ts",
+   "apps/api/seeds/params.ts",
+   "apps/api/seeds/kpi-roles.ts",
+   "apps/api/seeds/*.spec.ts"
+  ],
+  "instructions": "本任务为种子数据文件，不涉及接口与数据库迁移，仅新增三个种子文件及对应测试。\n\n1. apps/api/seeds/work-types.ts：导出 `WORK_TYPE_SEEDS` 常量数组，类型为 `WorkTypeSeed[]`。每个元素包含：code（如 'A_L'）、category（'A'|'B'|'C'|'D'|'W4'）、name（中文名）、fixedPoints（number）、defaultDays（number，0.5 颗粒）、acceptMode（'full'|'sample'）、isSystem（boolean，默认 true）、isActive（boolean，默认 true）。必须包含 requirements §5.1 表中全部 19 个工作类型，逐行核对：A 类 5 个（A_L 大型项目 20 分 5 天 full、A_M 中型项目 13 分 3 天 full、A_S 小型项目 7 分 2 天 full、A_D 缺陷修复 3 分 1 天 sample、A_I 改进 3 分 1 天 sample）；B 类 4 个（B_S1 支持单 S1 3 分 0.5 天 full、B_S2 支持单 S2 7 分 1 天 full、B_S2L 支持单 S2L 13 分 2 天 full、B_PROJ 项目支持 20 分 5 天 full）；C 类 4 个（C_LONG 长文档 8 分 2 天 full、C_SHORT 短文档 5 分 1 天 sample、C_VIDEO 视频 5 分 1 天 sample、C_OTHER 其他内容 4 分 1 天 sample）；D 类 1 个（D_COMMUNITY 社区互动 3 分 0.5 天 sample）；W4 类 5 个（W4_MEETING 会议 0 分 0.5 天 full、W4_TRAINING 培训 0 分 0.5 天 full、W4_SUPPORT 内部支持 0 分 0.5 天 full、W4_RECRUIT 招聘 0 分 0.5 天 full、W4_OTHER 其他事务 0 分 0.5 天 full）。\n\n2. apps/api/seeds/params.ts：导出 `PARAM_SEEDS` 常量数组，类型为 `ParamSeed[]`。每个元素包含：key（字符串）、value（JSON 兼容值）、effectiveMonth（'2026-12'）、description（中文说明）。必须包含以下参数：\n   - `a_target`：{ \"engineer\": 45, \"lead\": 40, \"manager\": 40, \"boss\": 30 }（A 目标分）\n   - `b_target`：{ \"normal\": 15, \"low_support\": 5 }（B 目标分）\n   - `c_target`：{ \"normal\": 5, \"low_support\": 4 }（C 目标分）\n   - `d_target`：3（D 目标分）\n   - `sample_rate`：0.2（抽检比例 20%）\n   - `cross_month_cap`：0.8（跨月预分上限 80%）\n   - `buffer_rate`：0.1（缓冲比例 10%）\n   - `cycle_change_max_count`：3（周期变更最多 3 次）\n   - `cycle_change_min_reason_chars`：20（周期变更原因最少 20 字）\n   - `cycle_change_max_extend_days`：5（周期变更最多顺延 5 个工作日）\n   - `evidence_deadline_days`：3（证据截止：锁定日后第 3 个工作日）\n   - `acceptance_window_days`：5（验收窗口：证据截止后 5 个工作日）\n   - `settlement_publish_day`：5（结算发布：次月第 5 个工作日）\n   - `appeal_window_days`：3（申诉窗口：发布后 3 个工作日）\n   - `overdue_reminder_days`：{ \"evidence\": [3,1], \"cycle_change\": 2, \"settlement\": 5 }（超时提醒天数）\n\n3. apps/api/seeds/kpi-roles.ts：导出 `KPI_ROLE_SEEDS` 常量数组，类型为 `KpiRoleSeed[]`。每个元素包含：code（'senior'|'intermediate'|'junior'）、name（中文名）、floor（{A,B,C,D} 四类底线）、cap（{A,B,C,D} 四类上限）、redeemableTotal（可兑换总分）、bandJson（等级区间 JSON）、isActive（true）。必须与手册数值一致：\n   - senior（高级）：floor {A:90,B:15,C:10,D:3}，cap {A:120,B:30,C:20,D:10}，redeemableTotal 180，bandJson { \"A+\": [95,105], \"A\": [85,95), \"B+\": [75,85), \"B\": [65,75), \"C\": [55,65), \"D\": [0,55) }\n   - intermediate（中级）：floor {A:70,B:10,C:8,D:2}，cap {A:100,B:25,C:15,D:8}，redeemableTotal 148，bandJson { \"A+\": [90,100], \"A\": [80,90), \"B+\": [70,80), \"B\": [60,70), \"C\": [50,60), \"D\": [0,50) }\n   - junior（初级）：floor {A:50,B:5,C:5,D:1}，cap {A:80,B:15,C:10,D:5}，redeemableTotal 110，bandJson { \"A+\": [85,95], \"A\": [75,85), \"B+\": [65,75), \"B\": [55,65), \"C\": [45,55), \"D\": [0,45) }\n\n4. apps/api/seeds/*.spec.ts：创建测试文件，使用 Vitest。测试需连接真实 PG（使用现有 test/helpers/pg-server.ts 与 vitest.global-setup.ts 提供的 TEST_DATABASE_URL），先执行迁移（调用 migrate 脚本或直接执行 0001_baseline.sql 与 0004_config.sql），然后插入种子数据（可直接调用种子文件导出的数组，或通过 repository 插入）。测试 describe 名称必须包含：\n   - describe(\"seed work types\")：断言 19 个工作类型的 code/category/fixedPoints/defaultDays/acceptMode 与 requirements §5.1 表逐行一致（表驱动断言，遍历数组与期望值比较）。\n   - describe(\"seed params\")：断言所有参数 key 存在且 value 正确（特别是 A 目标 45/40/40/30、B 15/5、C 5/4、D 3、抽检 20%、跨月 80%、缓冲 10%、周期变更 3 次/≥20 字/≤5 天、时间窗口参数）。\n   - describe(\"seed kpi\")：断言 3 个 KPI 角色的 floor/cap/redeemableTotal/bandJson 与手册数值一致。\n\n5. 测试需清理数据：每个测试文件使用独立 schema 或事务回滚，确保不污染其他测试。\n\n6. 所有 SQL 参数化，不拼接字符串。种子数据插入使用参数化查询。\n\n7. 不修改任何现有文件，仅新增上述 4 个文件（3 个种子文件 + 1 个测试文件）。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0001_baseline.sql",
+   "apps/api/package.json",
+   "apps/api/scripts/migrate.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/db/types.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.global-setup.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/tsconfig.json",
+   "packages/shared/src/enums.ts",
+   "apps/api/test/schema-config*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "seed work types test",
+    "pnpm --filter @rdw/api test -t \"seed work types\""
+   ],
+   [
+    "seed params test",
+    "pnpm --filter @rdw/api test -t \"seed params\""
+   ],
+   [
+    "seed kpi test",
+    "pnpm --filter @rdw/api test -t \"seed kpi\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增种子 B：19 个工作类型、参数默认值、KPI 角色",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "19 个工作类型的代码/类别/分值/默认人天/验收方式与 requirements §5.1 表逐行一致（表驱动断言）",
+    "verify": "pnpm --filter @rdw/api test -t \"seed work types\""
+   },
+   {
+    "id": "D2",
+    "text": "参数含：A 目标（45/40/40/30）、B 15/5、C 5/4、D 3、抽检 20%、跨月 80%、缓冲 10%、周期变更 3 次/≥20 字/≤5 天、证据/验收/结算/申诉时间窗口（均为可配置）",
+    "verify": "pnpm --filter @rdw/api test -t \"seed params\""
+   },
+   {
+    "id": "D3",
+    "text": "3 个默认 KPI 角色与手册数值一致",
+    "verify": "pnpm --filter @rdw/api test -t \"seed kpi\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-36": {
+  "title": "种子 C：DoD 模板、通知模板、11 条建议规则",
+  "model": "pro",
+  "allowed": [
+   "apps/api/seeds/dod-templates.ts",
+   "apps/api/seeds/notification-templates.ts",
+   "apps/api/seeds/suggestion-rules.ts",
+   "apps/api/seeds/*.spec.ts"
+  ],
+  "instructions": "本任务为种子数据文件，不涉及接口与数据库迁移，仅新增三个种子文件及对应测试。\n\n1. apps/api/seeds/dod-templates.ts：导出 `dodTemplates` 数组，元素类型为 `{ workTypeCode: string; name: string; deliverables: string[]; criteria: string[]; evidenceReq: string[]; isDefault: boolean }`。必须包含 A 类 5 个模板：A_L（大型研发）、A_M（中型研发）、A_S（小型研发）、A_R（研发支持）、A_I（内部改进）；C 类 12 个模板：C_DOC（技术文档）、C_TRAIN（培训分享）、C_TOOL（工具开发）、C_PROCESS（流程优化）、C_KNOWLEDGE（知识沉淀）、C_PATENT（专利）、C_PAPER（论文）、C_STANDARD（标准制定）、C_OPENSOURCE（开源贡献）、C_COMMUNITY（社区互动）、C_CONTENT（内容创作）、C_OTHER（其他）。每个模板的 deliverables/criteria/evidenceReq 均为非空数组，且 criteria 至少包含一条可量化验收标准（如“文档字数≥2000”）。\n\n2. apps/api/seeds/notification-templates.ts：导出 `notificationTemplates` 数组，元素类型为 `{ event: string; titleTpl: string; bodyTpl: string; channel: 'in_app' | 'wecom'; enabled: boolean }`。必须覆盖 requirements R-NOTIFY-01 全部事件：plan.confirm_remind、plan.lock_timeout、plan.objection、task.assigned、task.due_soon、task.overdue、task.blocked、evidence.deadline_3d、evidence.deadline_1d、evidence.submitted、acceptance.pending、acceptance.passed、acceptance.rejected、acceptance.auto_pass、cycle_change.requested、cycle_change.approved、cycle_change.rejected、cycle_change.timeout、settlement.published、settlement.overdue、appeal.submitted、appeal.resolved、support.confirm_remind、content.review_remind、content.claim、suggestion.daily、digest.weekly、cd.reminder。每个模板的 titleTpl/bodyTpl 使用 `{{var}}` 占位符，channel 为 'in_app'，enabled 为 true。\n\n3. apps/api/seeds/suggestion-rules.ts：导出 `suggestionRules` 数组，元素类型为 `{ code: string; name: string; priority: number; scope: 'self' | 'group' | 'team' | 'all'; condition: Record<string, unknown>; prompt: string; outputConstraint: Record<string, unknown>; enabled: boolean; isPreset: boolean }`。必须恰好 11 条，优先级从 100 到 60 递减（100, 96, 92, 88, 84, 80, 76, 72, 68, 64, 60），code 分别为：sugg_a_plan_low、sugg_a_rate_low、sugg_b_low、sugg_c_low、sugg_d_low、sugg_load_high、sugg_wip_high、sugg_evidence_due、sugg_acceptance_due、sugg_settlement_due、sugg_cross_month。每条 condition 为结构化对象（如 `{ \"type\": \"threshold\", \"field\": \"a_plan_rate\", \"op\": \"<\", \"value\": 0.8 }`），prompt 为中文描述，outputConstraint 包含 `maxCount: 3` 和 `actionType: 'notify' | 'task' | 'remind'`。\n\n4. apps/api/seeds/seeds.spec.ts（或按需拆分 dod-templates.spec.ts、notification-templates.spec.ts、suggestion-rules.spec.ts）：使用 Vitest 编写测试。\n   - describe(\"seed dod\")：断言 dodTemplates 长度为 17（A 5 + C 12）；每个模板的 deliverables/criteria/evidenceReq 非空；A 类模板的 workTypeCode 以 'A_' 开头，C 类以 'C_' 开头；criteria 中至少一条包含数字或“≥”符号。\n   - describe(\"seed suggestion rules\")：断言 suggestionRules 长度为 11；优先级严格递减且范围为 100..60；code 唯一；每条 condition 为对象且包含 type 字段；outputConstraint 包含 maxCount 和 actionType。\n   - describe(\"seed notification templates\")：断言 notificationTemplates 覆盖 R-NOTIFY-01 全部事件（列出事件名数组并逐一检查）；每个模板的 titleTpl/bodyTpl 包含至少一个 `{{...}}` 占位符；channel 为 'in_app'；enabled 为 true。\n\n5. 测试需通过 `pnpm --filter @rdw/api test -t \"seed dod\"`、`pnpm --filter @rdw/api test -t \"seed suggestion rules\"`、`pnpm --filter @rdw/api test -t \"seed notification templates\"` 三个命令分别验证。\n\n6. 不修改任何现有文件，不引入新依赖。所有导出均为纯数据常量，无副作用。",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/package.json",
+   "apps/api/vitest.config.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/migrations/0004_config.sql",
+   "apps/api/test/schema-config.spec.ts",
+   "apps/api/test/schema-config*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "seed dod count",
+    "pnpm --filter @rdw/api test -t \"seed dod\""
+   ],
+   [
+    "seed suggestion rules count",
+    "pnpm --filter @rdw/api test -t \"seed suggestion rules\""
+   ],
+   [
+    "seed notification templates coverage",
+    "pnpm --filter @rdw/api test -t \"seed notification templates\""
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增 DoD 模板、通知模板与 11 条建议规则种子数据",
+  "sensitive": "",
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "DoD 模板：A 5 类 + C 12 类，每类含交付物/验收标准/证据要求",
+    "verify": "pnpm --filter @rdw/api test -t \"seed dod\""
+   },
+   {
+    "id": "D2",
+    "text": "建议规则恰为手册 11 条（优先级 100…60），含结构化条件与动作类型",
+    "verify": "pnpm --filter @rdw/api test -t \"seed suggestion rules\""
+   },
+   {
+    "id": "D3",
+    "text": "通知模板覆盖 requirements R-NOTIFY-01 全部事件",
+    "verify": "pnpm --filter @rdw/api test -t \"seed notification templates\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": false
+ },
+ "TK-37": {
+  "title": "初始化服务与命令：create-boss、seed:init（幂等）、seed:demo（仅开发）",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/init/**",
+   "apps/api/scripts/*.ts",
+   "apps/api/test/init*.spec.ts",
+   "apps/api/src/modules/audit/**",
+   "apps/api/src/modules/rbac/**",
+   "apps/api/src/modules/auth/**",
+   "apps/api/seeds/roles.ts",
+   "apps/api/seeds/permissions.ts",
+   "apps/api/seeds/work-types.ts",
+   "apps/api/seeds/params.ts",
+   "apps/api/seeds/kpi-roles.ts",
+   "apps/api/seeds/dod-templates.ts",
+   "apps/api/seeds/notification-templates.ts",
+   "apps/api/seeds/suggestion-rules.ts",
+   "docs/api/paths/init.yaml"
+  ],
+  "instructions": "本任务实现初始化服务与命令，依赖 TK-33/TK-35/TK-36 的种子数据与 TK-14 的认证模块。\n\n1. apps/api/src/modules/init/init.service.ts：\n   - 注入 DbService、ConfigService（或 loadConfig 提供的配置）、以及可选的种子执行函数。\n   - `getStatus(): Promise<{ initialized: boolean; baseline?: { version: string; appliedAt: string } }>`：查询 system_setting 表中 key='init.completed' 的记录，存在且 value.initialized=true 则返回 initialized=true，否则 false。\n   - `seedInit(): Promise<void>`：幂等执行初始化。步骤：\n     a. 开启事务（db.tx）。\n     b. 检查 system_setting 中 key='init.completed' 是否存在且 value.initialized=true，若已存在则直接返回（幂等）。\n     c. 依次调用种子函数：seedRoles()（来自 TK-33）、seedWorkTypes()、seedParams()、seedKpiRoles()（来自 TK-35）、seedDodTemplates()、seedNotificationTemplates()、seedSuggestionRules()（来自 TK-36）。这些函数必须接收 Queryable 参数，在事务内执行。\n     d. 写入 system_setting：key='init.completed', value={\"initialized\":true,\"version\":\"1\",\"appliedAt\":now}。\n     e. 提交事务。若任一步失败，回滚并抛出。\n   - `createBoss(username: string, password: string, displayName: string): Promise<void>`：\n     a. 检查 app_user 表中是否存在 role.code='boss' 且 user_role.is_primary=true 的用户，若存在则抛出 RULE_LAST_BOSS（或 CONFLICT_DUPLICATE，按错误码表选择，建议 RULE_LAST_BOSS）。\n     b. 使用 argon2 哈希密码（与 TK-14 一致，使用 @fastify/argon2 或 argon2 包，版本 0.45.x）。\n     c. 创建用户：username, display_name, password_hash, status='active', must_change_password=true, token_version=0, failed_login_count=0。\n     d. 查找 role 表中 code='boss' 的角色，插入 user_role（is_primary=true）。\n     e. 写入审计日志（AuditService.write，action='user.create'，target_type='app_user'，target_id=新用户id，reason='create-boss'）。\n     f. 返回创建的用户信息（不含密码哈希）。\n   - `seedDemo(): Promise<void>`：\n     a. 若 process.env.NODE_ENV === 'production'，抛出 RULE_INIT_REQUIRED 或专用错误（建议 RULE_INIT_REQUIRED，message 说明演示数据仅开发环境可用）。\n     b. 创建演示用户（虚拟姓名，如 张三、李四、王五、赵六、钱七，对应五角色），密码统一为 'Demo@123'（符合密码策略），must_change_password=false。\n     c. 创建演示期间、计划、任务等数据（可选，若时间允许，至少创建用户与角色绑定）。\n     d. 所有演示数据标记 is_demo=true（若表结构允许，否则在 system_setting 中记录 demo.seeded=true）。\n\n2. apps/api/src/modules/init/init.controller.ts：\n   - `GET /api/init/status`：返回 getStatus() 结果。\n   - `POST /api/init/seed`：调用 seedInit()，返回 204。需要 @RequirePerm('config.admin') 或 @Public()（根据 TK-15 守卫，建议 @RequirePerm('config.admin')，但初始化前可能无用户，故需在守卫中特殊处理：若系统未初始化且路由为 /api/init/seed，允许访问）。\n   - `POST /api/init/create-boss`：调用 createBoss()，需要 @Public()（因为初始化前无用户）。\n   - `POST /api/init/seed-demo`：调用 seedDemo()，需要 @Public() 或 @RequirePerm('config.admin')，但仅开发环境可用。\n\n3. apps/api/src/modules/init/init.module.ts：\n   - 声明 InitService、InitController，导入 DbModule、AuditModule（若需要）、以及种子模块（若种子函数在独立模块中）。\n   - 若种子函数在 apps/api/seeds/ 下，需在模块中提供或直接 import。\n\n4. apps/api/scripts/create-boss.ts：\n   - 命令行脚本：读取环境变量（DATABASE_URL、APP_SECRET 等），初始化 Nest 应用上下文（或直接使用 DbService），调用 InitService.createBoss()。\n   - 参数：--username, --password, --display-name（或从环境变量读取）。\n   - 成功后打印用户信息，退出码 0；失败打印错误，退出码 1。\n\n5. apps/api/scripts/seed-init.ts：\n   - 命令行脚本：初始化 Nest 应用上下文，调用 InitService.seedInit()。\n   - 成功后打印 '初始化完成'，退出码 0；失败打印错误，退出码 1。\n\n6. apps/api/scripts/seed-demo.ts：\n   - 命令行脚本：调用 InitService.seedDemo()。\n   - 若 NODE_ENV=production，打印错误并退出码 1。\n\n7. apps/api/test/init.spec.ts：\n   - describe(\"init idempotent\")：调用 seedInit() 两次，断言 system_setting 中只有一条记录，且用户/角色/工作类型等表行数不变。\n   - describe(\"create boss\")：调用 createBoss() 创建首个 BOSS，断言用户存在、must_change_password=true、user_role 正确；再次调用 createBoss() 抛出 RULE_LAST_BOSS。\n   - describe(\"demo guard\")：设置 NODE_ENV=production，调用 seedDemo() 抛出错误；设置 NODE_ENV=development，调用 seedDemo() 成功，断言演示用户存在且姓名为虚拟姓名。\n   - describe(\"init gate\")：未初始化时，GET /api/init/status 返回 initialized=false；调用业务接口（如 GET /api/users）返回 422 RULE_INIT_REQUIRED；初始化后，业务接口正常。\n\n8. 错误码：使用 @rdw/shared 的 ErrorCode，新增 RULE_INIT_REQUIRED（若已存在则复用）。\n\n9. 契约：docs/api/paths/init.yaml 定义 GET /api/init/status、POST /api/init/seed、POST /api/init/create-boss、POST /api/init/seed-demo 的请求/响应。\n\n10. 测试必须使用真实 PG（通过 TEST_DATABASE_URL 或 embedded-postgres），并复用 TK-07 的测试夹具。\n\n（流水线说明：不要手写 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts，它们由流水线在你写完后自动生成。）",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/package.json",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/common/filters/http-exception.filter.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.tokens.ts",
+   "apps/api/src/db/types.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.config.ts",
+   "apps/api/vitest.global-setup.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/enums.ts",
+   "docs/api/openapi.base.yaml",
+   "docs/api/paths/.gitkeep",
+   "apps/api/seeds/roles.ts",
+   "apps/api/seeds/permissions.ts",
+   "apps/api/seeds/*.spec.ts",
+   "apps/api/seeds/work-types.ts",
+   "apps/api/seeds/params.ts",
+   "apps/api/seeds/kpi-roles.ts",
+   "apps/api/seeds/dod-templates.ts",
+   "apps/api/seeds/notification-templates.ts",
+   "apps/api/seeds/suggestion-rules.ts",
+   "apps/api/src/modules/auth/**",
+   "docs/api/paths/auth.yaml",
+   "apps/api/test/auth*.spec.ts"
+  ],
+  "extra_checks": [
+   [
+    "init idempotent",
+    "pnpm --filter @rdw/api test -t \"init idempotent\""
+   ],
+   [
+    "create boss",
+    "pnpm --filter @rdw/api test -t \"create boss\""
+   ],
+   [
+    "demo guard",
+    "pnpm --filter @rdw/api test -t \"demo guard\""
+   ],
+   [
+    "init gate",
+    "pnpm --filter @rdw/api test -t \"init gate\""
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "contract-routes",
+    "test ! -f scripts/check-openapi-routes.mjs || node scripts/check-openapi-routes.mjs"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增初始化服务与命令（create-boss、seed:init、seed:demo）",
+  "sensitive": "认证/权限",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "`seed:init` 重复执行不产生重复行",
+    "verify": "pnpm --filter @rdw/api test -t \"init idempotent\""
+   },
+   {
+    "id": "D2",
+    "text": "`create-boss` 创建首个 BOSS，密码首次登录强制修改；已有 BOSS 时拒绝重复创建",
+    "verify": "pnpm --filter @rdw/api test -t \"create boss\""
+   },
+   {
+    "id": "D3",
+    "text": "`seed:demo` 在 `NODE_ENV=production` 时拒绝运行；演示数据全为虚拟姓名",
+    "verify": "pnpm --filter @rdw/api test -t \"demo guard\""
+   },
+   {
+    "id": "D4",
+    "text": "`GET /api/init/status` 与未初始化时业务接口返回 `RULE_INIT_REQUIRED`（BOSS 设置页除外）",
+    "verify": "pnpm --filter @rdw/api test -t \"init gate\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-38": {
+  "title": "用户管理 API：列表/创建/编辑/停用/重置密码/角色/KPI 绑定",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/users/**",
+   "docs/api/paths/users.yaml",
+   "apps/api/test/users*.spec.ts",
+   "apps/api/src/modules/users/**",
+   "docs/api/paths/users.yaml",
+   "apps/api/test/users*.spec.ts"
+  ],
+  "instructions": "本任务实现用户管理 API（P-27 后端），包含用户 CRUD、角色/KPI 绑定、组织最小接口。所有代码在 apps/api/src/modules/users/ 下，契约在 docs/api/paths/users.yaml，测试在 apps/api/test/users*.spec.ts。\n\n## 1. 模块结构\n创建 apps/api/src/modules/users/ 目录，包含：\n- users.module.ts：NestJS 模块，导入 DbModule、AuditModule、RbacModule（或依赖注入所需服务），提供 UsersService、UsersController、OrgService、OrgController。\n- users.service.ts：用户管理业务逻辑。\n- users.controller.ts：用户管理路由。\n- users.repository.ts：用户数据访问，所有 SQL 参数化，使用 DbService 的 query 方法。\n- users.dto.ts：zod schema 定义请求体校验。\n- org.service.ts：组织管理业务逻辑。\n- org.controller.ts：组织管理路由。\n- org.repository.ts：组织数据访问。\n\n## 2. 数据模型（来自迁移 0002_identity.sql，已存在）\n表：app_user（id, username, display_name, email, phone, password_hash, status, primary_role_id, kpi_role_id, org_unit_id, wecom_userid, token_version, failed_login_count, locked_until, must_change_password, assess_adjust, created_at, updated_at）\n表：role（id, code, name, description, data_scope, is_default, is_immutable, is_active）\n表：user_role（user_id, role_id, is_primary）\n表：kpi_role（id, code, floor_a, cap_a, floor_b, cap_b, floor_c, cap_c, floor_d, cap_d, redeemable_total, band_json, is_active）\n表：org_unit（id, type, name, parent_id, leader_user_id）\n表：user_scope_override（user_id, scope, reason, confirmed_by）\n\n## 3. 接口契约（docs/api/paths/users.yaml）\n必须定义以下路径（前缀 /api）：\n- GET /api/users：列表，支持分页（page, pageSize）、筛选（status, role, org, keyword），返回 { items, page, pageSize, total }。\n- POST /api/users：创建用户，请求体 { username, display_name, email?, phone?, password, primary_role_id, kpi_role_id?, org_unit_id?, wecom_userid?, additional_role_ids? }，返回 201 + 用户对象。\n- GET /api/users/:id：详情，返回用户对象（含角色、KPI、组织信息）。\n- PATCH /api/users/:id：编辑用户，可更新 display_name, email, phone, primary_role_id, kpi_role_id, org_unit_id, wecom_userid, additional_role_ids, status。\n- POST /api/users/:id/disable：停用用户，请求体 { reason }。\n- POST /api/users/:id/reset-password：重置密码，返回 { temporary_password }，并设置 must_change_password=true。\n- GET /api/org-units：组织列表，返回树形结构或扁平列表。\n- POST /api/org-units：创建组织，请求体 { type: 'team'|'group', name, parent_id?, leader_user_id? }。\n- PATCH /api/org-units/:id：编辑组织。\n- POST /api/org-units/:id/assign-user：将用户归入组织，请求体 { user_id }。\n\n所有响应遵循 ADR-0006：成功直接返回资源，列表返回分页对象，错误返回 { code, message, details?, requestId }。错误码使用 @rdw/shared 的 ErrorCode。\n\n## 4. 权限与守卫\n- 所有用户管理接口需要 @RequirePerm('user.manage')（或对应权限码，需与种子权限一致，可查看 apps/api/seeds/permissions.ts 或 docs/reference/prototype-extract.json）。\n- 组织接口需要 @RequirePerm('org.manage') 或类似权限。\n- 非 BOSS 调用返回 403 PERM_FORBIDDEN。\n- 使用 @Public() 仅用于健康检查等，本模块不涉及。\n\n## 5. 业务规则\n- 创建用户：密码哈希使用 argon2id（参考 auth 模块实现，若未实现则用 node:crypto scrypt，但优先 argon2）。用户名唯一，重复返回 CONFLICT_DUPLICATE。\n- 编辑用户：不能修改 username。\n- 停用用户：不能停用自己（返回 RULE_LAST_BOSS 或 PERM_SELF_REVIEW？根据 DoD 用 RULE_LAST_BOSS），不能停用最后一个 BOSS（检查 role.code='boss' 且 is_immutable=true 的用户数量）。\n- 删除用户：本接口不提供物理删除，只能停用。\n- 重置密码：生成随机临时密码（至少 12 位，含大小写字母数字），设置 must_change_password=true，返回一次性密码。\n- 审计：所有写操作（创建、编辑、停用、重置密码）调用 AuditService.write，记录 actor, action, target_type='user', target_id, before, after, reason, result。\n- 数据范围：用户列表仅 BOSS 可见全部，其他角色无权限（403）。\n\n## 6. 测试要求（apps/api/test/users*.spec.ts）\n必须包含以下 describe 块（名称精确匹配）：\n- describe(\"users permission\")：非 BOSS 调用用户管理接口返回 403；BOSS 可调用。\n- describe(\"last boss\")：停用最后一个 BOSS 返回 RULE_LAST_BOSS；停用自己返回 RULE_LAST_BOSS 或相应错误。\n- describe(\"no delete\")：尝试删除用户（如 DELETE 请求）返回 404 或 405，确认无物理删除。\n- describe(\"reset password\")：重置密码返回临时密码，用户 must_change_password=true，旧密码失效。\n- describe(\"org minimal\")：创建团队/组，列出组织，将用户归入组。\n\n测试使用真实 PG（通过 test/helpers/pg-server.ts 和 vitest.global-setup.ts），每个测试文件独立 schema。使用 createTestApp() 工厂（若已存在，参考 apps/api/test/helpers/）。\n\n## 7. 依赖注入\nUsersService 依赖 DbService、AuditService、PermissionService（或 RbacService）。OrgService 依赖 DbService、AuditService。\n\n## 8. 错误码\n使用 @rdw/shared 的 ErrorCode 枚举，如 VALIDATION_FAILED, AUTH_UNAUTHENTICATED, PERM_FORBIDDEN, NOT_FOUND, CONFLICT_DUPLICATE, RULE_LAST_BOSS, RULE_INIT_REQUIRED 等。\n\n## 9. 契约检查\n修改 docs/api/paths/users.yaml 后，运行 pnpm exec redocly lint docs/api/openapi.yaml 确保 0 error。运行 node scripts/check-openapi-routes.mjs 确保路由与契约一致。\n\n（流水线说明：不要手写 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts，它们由流水线在你写完后自动生成。）",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/db.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/common/filters/http-exception.filter.ts",
+   "apps/api/src/common/pipes/zod-validation.pipe.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "apps/api/vitest.global-setup.ts",
+   "docs/api/openapi.base.yaml",
+   "docs/api/components/common.yaml",
+   "packages/shared/src/errors.ts",
+   "apps/api/src/modules/rbac/**",
+   "apps/api/src/common/guards/**",
+   "apps/api/src/common/decorators/**",
+   "apps/api/test/rbac*.spec.ts",
+   "apps/api/src/modules/audit/**",
+   "apps/api/test/audit*.spec.ts",
+   "apps/api/src/modules/init/**",
+   "apps/api/scripts/*.ts",
+   "apps/api/test/init*.spec.ts",
+   "docs/api/components/*.yaml",
+   "docs/api/paths/.gitkeep",
+   "scripts/openapi-merge.mjs",
+   "docs/architecture/data-model.md",
+   "docs/glossary.md"
+  ],
+  "extra_checks": [
+   [
+    "redocly lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "check routes",
+    "node scripts/check-openapi-routes.mjs"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "contract-routes",
+    "test ! -f scripts/check-openapi-routes.mjs || node scripts/check-openapi-routes.mjs"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 用户管理 API（列表/创建/编辑/停用/重置密码/角色/KPI 绑定）与最小组织接口",
+  "sensitive": "认证/权限/数据范围",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "创建/编辑/停用/重置密码都写审计；非 BOSS 不能管理用户（403）",
+    "verify": "pnpm --filter @rdw/api test -t \"users permission\""
+   },
+   {
+    "id": "D2",
+    "text": "不能停用或移除最后一个 BOSS，也不能停用自己（`RULE_LAST_BOSS`）",
+    "verify": "pnpm --filter @rdw/api test -t \"last boss\""
+   },
+   {
+    "id": "D3",
+    "text": "有历史数据的用户不可删除，只能停用",
+    "verify": "pnpm --filter @rdw/api test -t \"no delete\""
+   },
+   {
+    "id": "D4",
+    "text": "用户资料含 `wecom_userid`、主角色+附加角色、KPI 角色、组织组；重置密码返回一次性临时密码并强制首次改密",
+    "verify": "pnpm --filter @rdw/api test -t \"reset password\""
+   },
+   {
+    "id": "D5",
+    "text": "最小组织接口：列出/创建「团队-组」并把用户归入组（P-30 页面为 P2，此处仅为数据范围提供数据）",
+    "verify": "pnpm --filter @rdw/api test -t \"org minimal\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ },
+ "TK-39": {
+  "title": "角色与权限 API：矩阵读取/修改/恢复默认/自定义角色",
+  "model": "pro",
+  "allowed": [
+   "apps/api/src/modules/roles/**",
+   "docs/api/paths/roles.yaml",
+   "apps/api/test/roles*.spec.ts",
+   "apps/api/src/modules/roles/**",
+   "docs/api/paths/roles.yaml",
+   "apps/api/test/roles*.spec.ts"
+  ],
+  "instructions": "实现角色与权限管理 API（NestJS 模块 roles），契约先行。\n\n1. docs/api/paths/roles.yaml：新增 OpenAPI 路径，包含以下接口（全部需要 cookie 鉴权，除标注外均需 @RequirePerm('role.manage')）：\n   - GET /api/roles：返回角色列表（含 id、code、name、description、data_scope、is_default、is_immutable、is_active、permissions 数组）。\n   - GET /api/roles/{id}：返回单个角色详情（含 permissions）。\n   - POST /api/roles：创建自定义角色（code、name、description、data_scope、permissions 数组），返回 201 + 角色。\n   - PATCH /api/roles/{id}：修改角色（name、description、data_scope、permissions 数组），BOSS 角色（is_immutable=true）返回 422 RULE_ROLE_IMMUTABLE。\n   - POST /api/roles/{id}/restore-default：恢复默认角色权限（仅 is_default=true 且非 BOSS），返回 200 + 角色。\n   - DELETE /api/roles/{id}：删除自定义角色（is_default=false），有在岗用户返回 409 CONFLICT_ROLE_IN_USE，有历史数据返回 409 CONFLICT_ROLE_HAS_HISTORY（或按 D2 要求停用）。\n   错误码：RULE_ROLE_IMMUTABLE、CONFLICT_ROLE_IN_USE、CONFLICT_ROLE_HAS_HISTORY、RULE_LAST_BOSS、PERM_FORBIDDEN、NOT_FOUND。\n\n2. apps/api/src/modules/roles/roles.module.ts：NestJS 模块，导入 DbModule、AuditModule、RbacModule（或直接使用 PermissionService），提供 RolesController、RolesService、RolesRepository。\n\n3. apps/api/src/modules/roles/roles.repository.ts：\n   - 使用 DbService 的 query 方法，所有 SQL 参数化。\n   - 方法：findAll()、findById(id)、findByCode(code)、createRole(data)、updateRole(id, data)、deleteRole(id)、restoreDefaultPermissions(roleId, permissionIds)、getRolePermissions(roleId)、getUserCountByRole(roleId)、getHistoricalDataCount(roleId)。\n   - 查询 role 表、role_permission 表、user_role 表、audit_log 表（用于历史数据判断）。\n\n4. apps/api/src/modules/roles/roles.service.ts：\n   - 注入 RolesRepository、AuditService、PermissionService（或 RbacService）。\n   - 方法：list()、get(id)、create(dto, actor)、update(id, dto, actor)、restoreDefault(id, actor)、remove(id, actor)。\n   - 业务规则：\n     a. BOSS 角色（is_immutable=true）不可编辑、不可删除、不可恢复默认（返回 RULE_ROLE_IMMUTABLE）。\n     b. 默认角色（is_default=true）不可删除，但可修改和恢复默认。\n     c. 自定义角色（is_default=false）删除前检查：有在岗用户（user_role 中存在且用户 status=active）返回 CONFLICT_ROLE_IN_USE；有历史数据（audit_log 中 target_type='role' 且 target_id=该角色 id）返回 CONFLICT_ROLE_HAS_HISTORY。\n     d. 修改角色权限时，确保至少保留一个活跃 BOSS 拥有 role.manage 和 config.admin 权限（检查所有 BOSS 角色的权限并集）。\n     e. 所有修改操作写审计日志（AuditService.write），action 分别为 'role.create'、'role.update'、'role.restore_default'、'role.delete'，target_type='role'，target_id=角色 id，before/after 包含角色数据。\n     f. 修改后，相关用户的有效权限在下一请求生效（无需额外操作，因为权限每请求计算）。\n\n5. apps/api/src/modules/roles/roles.controller.ts：\n   - 使用 @RequirePerm('role.manage') 装饰器（除 GET 列表和详情外，GET 也需要 role.manage 权限，因为 P-29 页面仅 BOSS 可见）。\n   - 路由：GET /api/roles、GET /api/roles/:id、POST /api/roles、PATCH /api/roles/:id、POST /api/roles/:id/restore-default、DELETE /api/roles/:id。\n   - 使用 zod 校验 DTO（创建和修改），错误返回 VALIDATION_FAILED。\n\n6. apps/api/src/modules/roles/roles.dto.ts：\n   - CreateRoleDto：code（string，正则 ^[a-z][a-z0-9_.]*$）、name（string，min 2 max 50）、description（string，max 200）、data_scope（enum：self/group/team/related/all）、permissions（string[]，权限 code 数组）。\n   - UpdateRoleDto：name、description、data_scope、permissions 均可选。\n\n7. apps/api/test/roles.spec.ts：\n   - describe(\"role immutable\")：BOSS 角色不可编辑、不可删除、不可恢复默认，返回 422 RULE_ROLE_IMMUTABLE。\n   - describe(\"custom role delete\")：自定义角色有在岗用户时删除返回 409 CONFLICT_ROLE_IN_USE；有历史数据时返回 409 CONFLICT_ROLE_HAS_HISTORY；无用户无历史数据时删除成功。\n   - describe(\"role change effect\")：修改角色权限后，相关用户有效权限在下一请求生效；至少保留一个活跃 BOSS 拥有 role.manage 和 config.admin（尝试移除最后一个 BOSS 的 role.manage 返回 422 RULE_LAST_BOSS）。\n   - 测试需使用测试数据库夹具（apps/api/test/helpers），创建测试用户、角色、权限数据。\n\n8. 确保所有 SQL 参数化，无字符串拼接；错误使用 @rdw/shared 的 ErrorCode；审计日志写入同一事务。\n\n（流水线说明：不要手写 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts，它们由流水线在你写完后自动生成。）",
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/rbac/**",
+   "apps/api/src/modules/audit/**",
+   "apps/api/seeds/roles.ts",
+   "apps/api/seeds/permissions.ts",
+   "docs/api/openapi.base.yaml",
+   "docs/api/components/common.yaml",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/test/helpers/pg-server.ts",
+   "packages/shared/src/errors.ts",
+   "packages/shared/src/enums.ts",
+   "apps/api/src/common/guards/**",
+   "apps/api/src/common/decorators/**",
+   "apps/api/test/rbac*.spec.ts",
+   "apps/api/test/audit*.spec.ts",
+   "apps/api/seeds/*.spec.ts",
+   "docs/api/components/*.yaml",
+   "docs/api/paths/.gitkeep",
+   "scripts/openapi-merge.mjs",
+   "docs/architecture/data-model.md",
+   "docs/glossary.md"
+  ],
+  "extra_checks": [
+   [
+    "pnpm --filter @rdw/api test -t \"role immutable\"",
+    "pnpm --filter @rdw/api test -t \"role immutable\""
+   ],
+   [
+    "pnpm --filter @rdw/api test -t \"custom role delete\"",
+    "pnpm --filter @rdw/api test -t \"custom role delete\""
+   ],
+   [
+    "pnpm --filter @rdw/api test -t \"role change effect\"",
+    "pnpm --filter @rdw/api test -t \"role change effect\""
+   ],
+   [
+    "pnpm exec redocly lint docs/api/openapi.yaml",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ],
+   [
+    "contract-routes",
+    "test ! -f scripts/check-openapi-routes.mjs || node scripts/check-openapi-routes.mjs"
+   ]
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "commit": "feat(api): 新增角色与权限管理 API，支持矩阵读取、修改、恢复默认与自定义角色",
+  "sensitive": "权限",
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "dod": [
+   {
+    "id": "D1",
+    "text": "BOSS 角色不可编辑；其余四个默认角色可改并可「恢复默认」；默认角色不可删除",
+    "verify": "pnpm --filter @rdw/api test -t \"role immutable\""
+   },
+   {
+    "id": "D2",
+    "text": "自定义角色：有在岗用户不能删，有历史数据只能停用",
+    "verify": "pnpm --filter @rdw/api test -t \"custom role delete\""
+   },
+   {
+    "id": "D3",
+    "text": "修改写审计并使相关用户有效权限在下一请求生效；至少保留一个活跃 BOSS 拥有 role.manage/config.admin",
+    "verify": "pnpm --filter @rdw/api test -t \"role change effect\""
+   }
+  ],
+  "install": false,
+  "checks": true,
+  "thinking": true
+ }
+}
