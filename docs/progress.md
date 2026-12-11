@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-34 | done | DeepSeek 自审 | 1 | 迁移 0004 与 schema 测试符合 DoD，四项检查通过，未发现 P0/P1 问题。 | $0.0335 | 测试文件直接 import '../scripts/migrate' 的 runMigrations，未使用任务卡中提到；rule_version 的 created_by、approved_by 未加外键约束（任务卡未要求，但可能影响后续引 |
 | TK-30 | blocked | DeepSeek 自审 | 3 | DataTable 引用了不存在的 ../base/Loading.vue，导致 typecheck 与所有相关测试失败；其余组件基本满足 DoD，但存在若干 P1 问题需修复。 | $0.1345 | DataTableColumn.formatter 类型为 (row: Record<string, unknown>)；getRowKey 返回 string / number，但 rowKey 默认 'id'，若 id 为数字则返回字符串；visiblePages 计算中当 totalPages 为 0 时返回空数组，但模板中 totalPages > 0  |
 | TK-26 | done | DeepSeek 自审 | 0 | TK-26 周期变更规则引擎实现符合 DoD，测试覆盖全部要求，四项检查通过，无 P0/P1 问题。 | $0.0258 | 错误码 RULE_CYCLE_EXTENSION_TOO_LONG、RULE_CYCLE_APPROVER_INVALI |
 | TK-20 | blocked | DeepSeek 自审 | 3 | 测试断言与任务卡 DoD 的预期数值不一致（如 T-02 期望 [9.6,6.4] 却断言 [12,8]），且实现中 settleMonth 的补足逻辑未按 DoD 要求使用已预分累计，导致测试通过但业务结果错误。 | $0.1273 | settleMonth 中 acceptedMonthIndex === -1 时返回 total 为 round1(s |

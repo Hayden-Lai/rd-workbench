@@ -1434,7 +1434,7 @@
   "key": "mig_cfg",
   "title": "迁移 0004：配置表（工作类型、参数、版本、DoD、日历、通知模板、建议规则、系统设置）",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-06"
   ],
@@ -1461,7 +1461,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.0335
  },
  {
   "id": "TK-35",
