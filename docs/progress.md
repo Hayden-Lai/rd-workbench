@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-14 | blocked | DeepSeek 自审 | 3 |  | $0.2659 | — |
 | TK-12 | done | DeepSeek 自审 | 0 | 迁移 0002 建表、约束、外键及测试均符合 DoD，文档已同步，四项检查与指定测试全部通过。 | $0.0274 | 测试中直接使用 pg.Pool 和 runMigrations，未复用 TK-07 的 createTestApp/re；迁移文件未显式包裹 BEGIN/COMMIT，依赖执行器自动包裹事务。 |
 | TK-30 | blocked | DeepSeek 自审 | 3 | 存在 P0 问题：HalfStepInput 测试失败（错误文案未显示）、lint 失败（组件名非多词）、DataTable 排序事件与 DoD 不一致（desc 后未重置为 asc）。 | $0.1660 | 使用 Math.random() 生成 id，可能导致 SSR 或测试不稳定。；使用 Math.random() 生成 id，可能导致 SSR 或测试不稳定。；使用 Math.random() 生成 id，可能导致 SSR 或测试不稳定。；使用 Math.random() 生成 id，可能导致 SSR 或测试不稳定。 |
 | TK-29 | done | DeepSeek 自审 | 1 | TK-29 基础组件 A 实现完整，9 个组件与测试均符合 DoD，四项检查通过，无硬编码颜色，未超范围修改。 | $0.0945 | props 中同时定义 type 与 nativeType，且 nativeType 默认值为 undefined，但 ；ESC 键监听在 watch 中通过 document.addEventListener 添加，但未在组件卸载时移除（o；duration 为 0 时不会自动关闭，符合常见语义，但未在文档或注释中说明。 |
