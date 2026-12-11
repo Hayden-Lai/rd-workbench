@@ -10,12 +10,12 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-31 | blocked | DeepSeek 自审 | 3 | 路由守卫、菜单、会话 store 基本符合 DoD，但 build 失败（根因是路由懒加载组件不存在），且测试文件与任务卡要求不一致（测试未使用真实 router/index.ts，且缺少 ForbiddenView.spec.ts），需修 | $0.1241 | 用户菜单下拉使用 :hover 和 :focus-within 显示，但未处理点击外部关闭，且 aria-expande；捕获所有路径重定向到 /dashboard，但未考虑未登录用户访问未知路径时可能被重定向到 /dashboard 后再跳 |
 | TK-17 | done | DeepSeek 自审 | 0 | TK-17 审计日志模块实现完整：迁移文件、AuditService、单元测试与集成测试均符合 DoD，四项检查通过，无 P0/P1 问题。 | $0.0186 | 单元测试通过 `as never` 和 `as unknown as` 绕过类型检查来访问私有方法 redact，可读性；SENSITIVE_FIELDS 数组中的值已转为小写，但类型断言 `normalizedKey as (typeof  |
 | TK-16 | done | DeepSeek 自审 | 0 | TK-16 实现符合 DoD，三项验证测试全部通过，SQL 构造器参数化正确，自审禁止逻辑完整，路由守卫遍历测试覆盖了正反例。 | $0.0568 | buildScopeClause 的 default 分支返回 FALSE，但 Scope 类型已限定为五种字面量，de；findUnguardedRoutes 中 isPublic 的判断使用 `!== undefined`，若装饰器元数据 |
 | TK-30c | blocked | DeepSeek 自审 | 3 | 组件实现基本符合规格，但测试失败：合法输入触发两次 update:modelValue，非法输入触发一次 update:modelValue（应不触发），根因是 @change 与 @blur 同时绑定 commit 导致重复提交，且非法路 | $0.0312 | watch 中手动设置 inputRef.value.value 与 :value 绑定重复，可能导致 DOM 与响应式 |
 | TK-30a | done | DeepSeek 自审 | 1 | DataTable 与 Pagination 组件实现完整，DoD 全部满足，测试覆盖列渲染、排序事件、空态、行点击及分页事件与边界，四项检查通过。 | $0.0342 | formatter 类型定义为 (row: Record<string, unknown>) => string，但任务；pageSizeOptions 默认值使用函数返回数组，符合 Vue 规范；但未校验传入的 pageSize 是否在 o |
 | TK-23 | blocked | DeepSeek 自审 | 3 | 实现基本符合 DoD，但存在一个 P1 缺陷：跨月任务在 pending 层未设置 blockedFromProgress，导致同一任务可能同时计入 pending 和 estimatedMax，违反互斥性。 | $0.1740 | — |
-| TK-31 | blocked | DeepSeek 自审 | 3 | 存在 lint 失败（AppShell.vue 不可达代码）和 topbar 测试失败（退出后路由未跳转 /login），需修复后才能合入。 | $0.1559 | 菜单项使用 button 而非 router-link，语义上不够清晰，且未处理子菜单展开/折叠状态。 |
 | TK-21 | blocked | DeepSeek 自审 | 3 | 实现逻辑与任务卡 DoD 存在矛盾：T-10 期望 aRate=33.3 但按规则应为 44.4；attention 测试用例同时触发 warning 条件，导致测试失败。需修正测试期望或实现逻辑。 | $0.0496 | — |
 | TK-15 | blocked | DeepSeek 自审 | 3 | 核心 DoD 测试通过，但 typecheck 与 build 失败，且存在默认拒绝被显式 AuthGuard 分支绕过的架构缺陷，需修复后才能合入。 | $0.3736 | getEffectivePermissions 返回的 scopes 被硬编码为 [resolved.dataScope；测试中通过 spyOn DbService.query 并检查 SQL 文本包含 'FROM user_role' 来验 |
 | TK-14b | blocked | DeepSeek 自审 | 3 | typecheck 与 build 失败，根因是 auth.controller.ts 中 `@Catch` 装饰器被错误地用于 `@Injectable` 类（ExceptionFilter 应通过 `@Catch` 装饰器注册，但当前写 | $0.2819 | `asErrorCode` 函数使用类型断言 `code as ErrorCode`，虽然当前错误码字符串与 `Erro；`AuthHttpExceptionFilter` 中 `mapErrorToStatus` 的 default 分支返 |
