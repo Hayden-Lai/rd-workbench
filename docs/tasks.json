@@ -788,7 +788,7 @@
   "key": "eng_cap",
   "title": "引擎：容量/缓冲/负荷/WIP",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-18"
   ],
@@ -820,9 +820,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0403
+  "costUSD": 0.0197
  },
  {
   "id": "TK-20",

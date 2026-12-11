@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-19 | done | DeepSeek 自审 | 0 | TK-19 引擎纯函数实现与测试均符合 DoD，四项检查通过，无超范围改动。 | $0.0197 | — |
 | TK-14 | blocked | DeepSeek 自审 | 3 | 认证模块整体实现完整，DoD 测试用例齐全且通过，但 typecheck 与 build 失败（根因是 AuthModule 中 Fastify 插件注册的类型不匹配），且存在若干 P1 缺陷（登录锁定逻辑与任务卡不一致、错误码映射不完整、 | $0.3319 | changePassword 中先调用 findById 再调用 findPasswordHashById，两次查询可合；login 方法中用户不存在时直接抛出 invalidCredentials，未执行 argon2.verify，存在时；parseTtlSeconds 函数对无效输入抛出 Error，但 loadAuthConfig 中 authEnvSc |
 | TK-36 | done | DeepSeek 自审 | 0 | TK-36 种子 C 三个种子文件及测试均符合 DoD 要求，四项检查通过，无超范围改动。 | $0.0236 | — |
 | TK-35 | blocked | DeepSeek 自审 | 3 | 种子数据内容与 DoD 一致，但 lint 检查失败（seeds.spec.ts 中直接 import pg 违反 no-restricted-imports 规则），必须修复后才能合入。 | $0.0904 | — |
@@ -17,7 +18,6 @@
 | TK-30 | blocked | DeepSeek 自审 | 3 | DataTable 引用了不存在的 ../base/Loading.vue，导致 typecheck 与所有相关测试失败；其余组件基本满足 DoD，但存在若干 P1 问题需修复。 | $0.1345 | DataTableColumn.formatter 类型为 (row: Record<string, unknown>)；getRowKey 返回 string / number，但 rowKey 默认 'id'，若 id 为数字则返回字符串；visiblePages 计算中当 totalPages 为 0 时返回空数组，但模板中 totalPages > 0  |
 | TK-26 | done | DeepSeek 自审 | 0 | TK-26 周期变更规则引擎实现符合 DoD，测试覆盖全部要求，四项检查通过，无 P0/P1 问题。 | $0.0258 | 错误码 RULE_CYCLE_EXTENSION_TOO_LONG、RULE_CYCLE_APPROVER_INVALI |
 | TK-20 | blocked | DeepSeek 自审 | 3 | 测试断言与任务卡 DoD 的预期数值不一致（如 T-02 期望 [9.6,6.4] 却断言 [12,8]），且实现中 settleMonth 的补足逻辑未按 DoD 要求使用已预分累计，导致测试通过但业务结果错误。 | $0.1273 | settleMonth 中 acceptedMonthIndex === -1 时返回 total 为 round1(s |
-| TK-19 | blocked | DeepSeek 自审 | 3 | 实现逻辑正确，但函数命名与任务卡要求不一致（round0.5 vs roundToHalf），且测试文件在实现阶段被修改，违反 TDD 规则。 | $0.0403 | — |
 | TK-18 | done | DeepSeek 自审 | 2 | TK-18 实现符合 DoD，测试覆盖完整，四项检查全部通过，无 P0/P1 问题。 | $0.0674 | addWorkdays 中 DAY_MS 使用 24*60*60*1000 毫秒，在 DST 切换时可能不准确，但当前时；parseDate 和 parseMonth 使用正则解析，未校验月份范围（如 2026-13）和日期有效性（如 202 |
 | TK-12 | done | DeepSeek 自审 | 0 | 迁移 0002 建表、约束、外键及测试均符合 DoD，文档已同步，四项检查与指定测试全部通过。 | $0.0274 | 测试中直接使用 pg.Pool 和 runMigrations，未复用 TK-07 的 createTestApp/re；迁移文件未显式包裹 BEGIN/COMMIT，依赖执行器自动包裹事务。 |
 | TK-29 | done | DeepSeek 自审 | 1 | TK-29 基础组件 A 实现完整，9 个组件与测试均符合 DoD，四项检查通过，无硬编码颜色，未超范围修改。 | $0.0945 | props 中同时定义 type 与 nativeType，且 nativeType 默认值为 undefined，但 ；ESC 键监听在 watch 中通过 document.addEventListener 添加，但未在组件卸载时移除（o；duration 为 0 时不会自动关闭，符合常见语义，但未在文档或注释中说明。 |
