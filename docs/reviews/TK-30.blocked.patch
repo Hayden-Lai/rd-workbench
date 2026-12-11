@@ -1,141 +1,32 @@
-diff --git a/apps/web/src/components/form/BaseTabs.vue b/apps/web/src/components/form/BaseTabs.vue
-new file mode 100644
-index 0000000..7a6d24b
---- /dev/null
-+++ b/apps/web/src/components/form/BaseTabs.vue
-@@ -0,0 +1,101 @@
-+<script setup lang="ts">
-+export interface TabItem {
-+  key: string;
-+  label: string;
-+  disabled?: boolean;
-+}
-+
-+const props = defineProps<{
-+  tabs: TabItem[];
-+  modelValue: string;
-+}>();
-+
-+const emit = defineEmits<{
-+  'update:modelValue': [value: string];
-+}>();
-+
-+function selectTab(tab: TabItem) {
-+  if (tab.disabled || tab.key === props.modelValue) {
-+    return;
-+  }
-+  emit('update:modelValue', tab.key);
-+}
-+
-+function handleKeydown(event: KeyboardEvent, tab: TabItem) {
-+  if (tab.disabled) {
-+    return;
-+  }
-+  if (event.key === 'Enter' || event.key === ' ') {
-+    event.preventDefault();
-+    selectTab(tab);
-+  }
-+}
-+</script>
-+
-+<template>
-+  <div class="tabs" role="tablist">
-+    <button
-+      v-for="tab in tabs"
-+      :key="tab.key"
-+      type="button"
-+      class="tabs__tab"
-+      :class="{
-+        'tabs__tab--active': tab.key === modelValue,
-+        'tabs__tab--disabled': tab.disabled,
-+      }"
-+      role="tab"
-+      :aria-selected="tab.key === modelValue ? 'true' : 'false'"
-+      :aria-disabled="tab.disabled ? 'true' : undefined"
-+      :tabindex="tab.key === modelValue ? 0 : -1"
-+      @click="selectTab(tab)"
-+      @keydown="handleKeydown($event, tab)"
-+    >
-+      {{ tab.label }}
-+    </button>
-+  </div>
-+</template>
-+
-+<style scoped>
-+.tabs {
-+  display: flex;
-+  align-items: center;
-+  gap: 2px;
-+  border-bottom: 1px solid var(--border);
-+  overflow-x: auto;
-+}
-+
-+.tabs__tab {
-+  position: relative;
-+  display: inline-flex;
-+  align-items: center;
-+  justify-content: center;
-+  height: 36px;
-+  padding: 0 14px;
-+  font-size: 12.5px;
-+  font-weight: 500;
-+  color: var(--muted);
-+  white-space: nowrap;
-+  border-bottom: 2px solid transparent;
-+  transition:
-+    color var(--motion) var(--ease),
-+    border-color var(--motion) var(--ease),
-+    background var(--motion) var(--ease);
-+}
-+
-+.tabs__tab:hover:not(.tabs__tab--disabled) {
-+  color: var(--fg);
-+  background: var(--surface-2);
-+}
-+
-+.tabs__tab--active {
-+  color: var(--accent);
-+  font-weight: 600;
-+  border-bottom-color: var(--accent);
-+}
-+
-+.tabs__tab--disabled {
-+  opacity: 0.4;
-+  cursor: not-allowed;
-+  pointer-events: none;
-+}
-+</style>
 diff --git a/apps/web/src/components/form/FormControls.spec.ts b/apps/web/src/components/form/FormControls.spec.ts
 new file mode 100644
-index 0000000..c870d62
+index 0000000..7baacfd
 --- /dev/null
 +++ b/apps/web/src/components/form/FormControls.spec.ts
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,153 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
 +import FormInput from './FormInput.vue';
 +import FormSelect from './FormSelect.vue';
 +import FormTextarea from './FormTextarea.vue';
-+import BaseTabs from './BaseTabs.vue';
++import Tabs from './Tabs.vue';
 +
 +describe('form controls', () => {
 +  describe('FormInput', () => {
 +    it('输入更新触发 update:modelValue', async () => {
 +      const wrapper = mount(FormInput, {
-+        props: { modelValue: '' },
++        props: { modelValue: '', label: '名称' },
 +      });
-+
 +      const input = wrapper.find('input');
-+      await input.setValue('测试内容');
-+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['测试内容']);
++      await input.setValue('测试任务');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['测试任务']);
 +    });
 +
 +    it('error 时显示错误文案并设置 aria-invalid', () => {
 +      const wrapper = mount(FormInput, {
-+        props: { modelValue: '', error: '字段不能为空' },
++        props: { modelValue: '', error: '名称不能为空' },
 +      });
-+
-+      expect(wrapper.find('.form-input__error').text()).toBe('字段不能为空');
++      expect(wrapper.find('.form-error').text()).toBe('名称不能为空');
 +      expect(wrapper.find('input').attributes('aria-invalid')).toBe('true');
 +      expect(wrapper.find('input').attributes('aria-describedby')).toBeDefined();
 +    });
@@ -144,7 +35,6 @@ index 0000000..c870d62
 +      const wrapper = mount(FormInput, {
 +        props: { modelValue: '', disabled: true },
 +      });
-+
 +      expect(wrapper.find('input').attributes('disabled')).toBeDefined();
 +    });
 +
@@ -152,61 +42,38 @@ index 0000000..c870d62
 +      const wrapper = mount(FormInput, {
 +        props: { modelValue: '' },
 +      });
-+
 +      await wrapper.find('input').trigger('blur');
 +      expect(wrapper.emitted('blur')).toHaveLength(1);
-+    });
-+
-+    it('label 渲染', () => {
-+      const wrapper = mount(FormInput, {
-+        props: { modelValue: '', label: '任务名称' },
-+      });
-+
-+      expect(wrapper.find('label').text()).toContain('任务名称');
 +    });
 +  });
 +
 +  describe('FormSelect', () => {
 +    const options = [
-+      { value: 'a', label: '选项 A' },
-+      { value: 'b', label: '选项 B' },
-+      { value: 3, label: '选项 C' },
++      { value: 'active', label: '进行中' },
++      { value: 'done', label: '已完成' },
 +    ];
 +
 +    it('选择更新触发 update:modelValue', async () => {
 +      const wrapper = mount(FormSelect, {
-+        props: { modelValue: 'a', options },
++        props: { modelValue: 'active', options },
 +      });
-+
 +      const select = wrapper.find('select');
-+      await select.setValue('b');
-+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['b']);
-+    });
-+
-+    it('选择数字值触发 update:modelValue', async () => {
-+      const wrapper = mount(FormSelect, {
-+        props: { modelValue: 'a', options },
-+      });
-+
-+      const select = wrapper.find('select');
-+      await select.setValue('3');
-+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([3]);
++      await select.setValue('done');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['done']);
 +    });
 +
 +    it('error 时显示错误文案', () => {
 +      const wrapper = mount(FormSelect, {
-+        props: { modelValue: 'a', options, error: '请选择选项' },
++        props: { modelValue: 'active', options, error: '请选择状态' },
 +      });
-+
-+      expect(wrapper.find('.form-select__error').text()).toBe('请选择选项');
++      expect(wrapper.find('.form-error').text()).toBe('请选择状态');
 +      expect(wrapper.find('select').attributes('aria-invalid')).toBe('true');
 +    });
 +
 +    it('disabled 时 select 禁用', () => {
 +      const wrapper = mount(FormSelect, {
-+        props: { modelValue: 'a', options, disabled: true },
++        props: { modelValue: 'active', options, disabled: true },
 +      });
-+
 +      expect(wrapper.find('select').attributes('disabled')).toBeDefined();
 +    });
 +  });
@@ -214,20 +81,18 @@ index 0000000..c870d62
 +  describe('FormTextarea', () => {
 +    it('输入更新触发 update:modelValue', async () => {
 +      const wrapper = mount(FormTextarea, {
-+        props: { modelValue: '' },
++        props: { modelValue: '', label: '描述' },
 +      });
-+
 +      const textarea = wrapper.find('textarea');
-+      await textarea.setValue('多行文本');
-+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['多行文本']);
++      await textarea.setValue('任务描述');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['任务描述']);
 +    });
 +
 +    it('error 时显示错误文案', () => {
 +      const wrapper = mount(FormTextarea, {
-+        props: { modelValue: '', error: '内容不能为空' },
++        props: { modelValue: '', error: '描述不能为空' },
 +      });
-+
-+      expect(wrapper.find('.form-textarea__error').text()).toBe('内容不能为空');
++      expect(wrapper.find('.form-error').text()).toBe('描述不能为空');
 +      expect(wrapper.find('textarea').attributes('aria-invalid')).toBe('true');
 +    });
 +
@@ -235,12 +100,11 @@ index 0000000..c870d62
 +      const wrapper = mount(FormTextarea, {
 +        props: { modelValue: '', disabled: true },
 +      });
-+
 +      expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
 +    });
 +  });
 +
-+  describe('BaseTabs', () => {
++  describe('Tabs', () => {
 +    const tabs = [
 +      { key: 'tab1', label: '标签一' },
 +      { key: 'tab2', label: '标签二' },
@@ -248,86 +112,81 @@ index 0000000..c870d62
 +    ];
 +
 +    it('点击 tab 触发 update:modelValue', async () => {
-+      const wrapper = mount(BaseTabs, {
++      const wrapper = mount(Tabs, {
 +        props: { tabs, modelValue: 'tab1' },
 +      });
-+
-+      const tabButtons = wrapper.findAll('.tabs__tab');
-+      await tabButtons[1]?.trigger('click');
++      const tabButtons = wrapper.findAll('.tab');
++      await tabButtons[1].trigger('click');
 +      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
 +    });
 +
 +    it('disabled tab 不可切换', async () => {
-+      const wrapper = mount(BaseTabs, {
++      const wrapper = mount(Tabs, {
 +        props: { tabs, modelValue: 'tab1' },
 +      });
-+
-+      const tabButtons = wrapper.findAll('.tabs__tab');
-+      await tabButtons[2]?.trigger('click');
++      const tabButtons = wrapper.findAll('.tab');
++      await tabButtons[2].trigger('click');
 +      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +    });
 +
 +    it('当前 tab 高亮', () => {
-+      const wrapper = mount(BaseTabs, {
++      const wrapper = mount(Tabs, {
 +        props: { tabs, modelValue: 'tab2' },
 +      });
-+
-+      const activeTab = wrapper.find('.tabs__tab--active');
++      const activeTab = wrapper.find('.tab--active');
 +      expect(activeTab.exists()).toBe(true);
 +      expect(activeTab.text()).toBe('标签二');
-+      expect(activeTab.attributes('aria-selected')).toBe('true');
 +    });
 +
 +    it('键盘 Enter 切换 tab', async () => {
-+      const wrapper = mount(BaseTabs, {
++      const wrapper = mount(Tabs, {
 +        props: { tabs, modelValue: 'tab1' },
 +      });
-+
-+      const tabButtons = wrapper.findAll('.tabs__tab');
-+      await tabButtons[1]?.trigger('keydown', { key: 'Enter' });
++      const tabButtons = wrapper.findAll('.tab');
++      await tabButtons[1].trigger('keydown', { key: 'Enter' });
 +      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
 +    });
 +
 +    it('键盘 Space 切换 tab', async () => {
-+      const wrapper = mount(BaseTabs, {
++      const wrapper = mount(Tabs, {
 +        props: { tabs, modelValue: 'tab1' },
 +      });
-+
-+      const tabButtons = wrapper.findAll('.tabs__tab');
-+      await tabButtons[1]?.trigger('keydown', { key: ' ' });
++      const tabButtons = wrapper.findAll('.tab');
++      await tabButtons[1].trigger('keydown', { key: ' ' });
 +      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
-+    });
-+
-+    it('disabled tab 键盘不可切换', async () => {
-+      const wrapper = mount(BaseTabs, {
-+        props: { tabs, modelValue: 'tab1' },
-+      });
-+
-+      const tabButtons = wrapper.findAll('.tabs__tab');
-+      await tabButtons[2]?.trigger('keydown', { key: 'Enter' });
-+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +    });
 +  });
 +});
 diff --git a/apps/web/src/components/form/FormInput.vue b/apps/web/src/components/form/FormInput.vue
 new file mode 100644
-index 0000000..78819ce
+index 0000000..b38313e
 --- /dev/null
 +++ b/apps/web/src/components/form/FormInput.vue
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,135 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
 +
-+defineProps<{
-+  modelValue: string;
-+  label?: string;
-+  type?: string;
-+  placeholder?: string;
-+  disabled?: boolean;
-+  error?: string;
-+  required?: boolean;
-+  ariaLabel?: string;
-+}>();
++const props = withDefaults(
++  defineProps<{
++    modelValue: string;
++    label?: string;
++    type?: string;
++    placeholder?: string;
++    disabled?: boolean;
++    error?: string;
++    required?: boolean;
++    ariaLabel?: string;
++  }>(),
++  {
++    label: '',
++    type: 'text',
++    placeholder: '',
++    disabled: false,
++    error: '',
++    required: false,
++    ariaLabel: '',
++  },
++);
 +
 +const emit = defineEmits<{
 +  'update:modelValue': [value: string];
@@ -336,6 +195,7 @@ index 0000000..78819ce
 +
 +const inputId = computed(() => `form-input-${Math.random().toString(36).slice(2, 9)}`);
 +const errorId = computed(() => `${inputId.value}-error`);
++const describedBy = computed(() => (props.error ? errorId.value : undefined));
 +
 +function handleInput(event: Event) {
 +  const target = event.target as HTMLInputElement;
@@ -348,51 +208,57 @@ index 0000000..78819ce
 +</script>
 +
 +<template>
-+  <div class="form-input">
-+    <label v-if="label" class="form-input__label" :for="inputId">
-+      {{ label }}
-+      <span v-if="required" class="form-input__required" aria-hidden="true">*</span>
++  <div class="form-field">
++    <label :for="inputId" class="form-label">
++      <span v-if="label" class="form-label-text">
++        {{ label }}
++        <span v-if="required" class="form-required" aria-hidden="true">*</span>
++      </span>
++      <input
++        :id="inputId"
++        :type="type"
++        :value="modelValue"
++        :placeholder="placeholder"
++        :disabled="disabled"
++        :required="required"
++        :aria-label="ariaLabel || label || undefined"
++        :aria-invalid="error ? 'true' : undefined"
++        :aria-describedby="describedBy"
++        class="form-input"
++        :class="{ 'form-input--error': error }"
++        @input="handleInput"
++        @blur="handleBlur"
++      />
 +    </label>
-+    <input
-+      :id="inputId"
-+      class="form-input__control"
-+      :class="{ 'form-input__control--error': Boolean(error) }"
-+      :type="type"
-+      :value="modelValue"
-+      :placeholder="placeholder"
-+      :disabled="disabled"
-+      :aria-label="ariaLabel || label || placeholder"
-+      :aria-invalid="Boolean(error) ? 'true' : undefined"
-+      :aria-describedby="error ? errorId : undefined"
-+      :aria-required="required || undefined"
-+      @input="handleInput"
-+      @blur="handleBlur"
-+    />
-+    <p v-if="error" :id="errorId" class="form-input__error" role="alert">
-+      {{ error }}
-+    </p>
++    <p v-if="error" :id="errorId" class="form-error" role="alert">{{ error }}</p>
 +  </div>
 +</template>
 +
 +<style scoped>
-+.form-input {
++.form-field {
 +  display: flex;
 +  flex-direction: column;
-+  gap: 6px;
++  gap: 4px;
 +}
 +
-+.form-input__label {
++.form-label {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++}
++
++.form-label-text {
 +  font-size: 12px;
 +  font-weight: 550;
 +  color: var(--fg-2);
 +}
 +
-+.form-input__required {
++.form-required {
 +  color: var(--state-danger);
 +  margin-left: 2px;
 +}
 +
-+.form-input__control {
++.form-input {
 +  height: 36px;
 +  padding: 0 10px;
 +  border: 1px solid var(--border-strong);
@@ -400,39 +266,33 @@ index 0000000..78819ce
 +  background: var(--surface);
 +  color: var(--fg);
 +  font-size: 12.75px;
++  line-height: 1.5;
 +  transition:
 +    border-color var(--motion) var(--ease),
 +    box-shadow var(--motion) var(--ease);
 +}
 +
-+.form-input__control::placeholder {
++.form-input::placeholder {
 +  color: var(--faint);
 +}
 +
-+.form-input__control:focus {
++.form-input:focus {
 +  outline: none;
 +  border-color: var(--accent);
-+  box-shadow: var(--focus-ring);
++  box-shadow: var(--focus);
 +}
 +
-+.form-input__control:disabled {
++.form-input:disabled {
 +  background: var(--surface-2);
 +  color: var(--muted);
 +  cursor: not-allowed;
-+  opacity: 0.7;
 +}
 +
-+.form-input__control--error {
++.form-input--error {
 +  border-color: var(--state-danger);
 +}
 +
-+.form-input__control--error:focus {
-+  border-color: var(--state-danger);
-+  box-shadow: 0 0 0 4px var(--danger-soft);
-+}
-+
-+.form-input__error {
-+  margin: 0;
++.form-error {
 +  font-size: 11.5px;
 +  color: var(--state-danger);
 +  line-height: 1.5;
@@ -440,10 +300,10 @@ index 0000000..78819ce
 +</style>
 diff --git a/apps/web/src/components/form/FormSelect.vue b/apps/web/src/components/form/FormSelect.vue
 new file mode 100644
-index 0000000..ccbda4f
+index 0000000..1e33bb9
 --- /dev/null
 +++ b/apps/web/src/components/form/FormSelect.vue
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,129 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
 +
@@ -452,14 +312,22 @@ index 0000000..ccbda4f
 +  label: string;
 +}
 +
-+const props = defineProps<{
-+  modelValue: string | number;
-+  label?: string;
-+  options: FormSelectOption[];
-+  disabled?: boolean;
-+  error?: string;
-+  required?: boolean;
-+}>();
++const props = withDefaults(
++  defineProps<{
++    modelValue: string | number;
++    label?: string;
++    options: FormSelectOption[];
++    disabled?: boolean;
++    error?: string;
++    required?: boolean;
++  }>(),
++  {
++    label: '',
++    disabled: false,
++    error: '',
++    required: false,
++  },
++);
 +
 +const emit = defineEmits<{
 +  'update:modelValue': [value: string | number];
@@ -467,6 +335,7 @@ index 0000000..ccbda4f
 +
 +const selectId = computed(() => `form-select-${Math.random().toString(36).slice(2, 9)}`);
 +const errorId = computed(() => `${selectId.value}-error`);
++const describedBy = computed(() => (props.error ? errorId.value : undefined));
 +
 +function handleChange(event: Event) {
 +  const target = event.target as HTMLSelectElement;
@@ -478,87 +347,87 @@ index 0000000..ccbda4f
 +</script>
 +
 +<template>
-+  <div class="form-select">
-+    <label v-if="label" class="form-select__label" :for="selectId">
-+      {{ label }}
-+      <span v-if="required" class="form-select__required" aria-hidden="true">*</span>
++  <div class="form-field">
++    <label :for="selectId" class="form-label">
++      <span v-if="label" class="form-label-text">
++        {{ label }}
++        <span v-if="required" class="form-required" aria-hidden="true">*</span>
++      </span>
++      <select
++        :id="selectId"
++        :value="String(modelValue)"
++        :disabled="disabled"
++        :required="required"
++        :aria-invalid="error ? 'true' : undefined"
++        :aria-describedby="describedBy"
++        class="form-select"
++        :class="{ 'form-select--error': error }"
++        @change="handleChange"
++      >
++        <option v-for="option in options" :key="String(option.value)" :value="String(option.value)">
++          {{ option.label }}
++        </option>
++      </select>
 +    </label>
-+    <select
-+      :id="selectId"
-+      class="form-select__control"
-+      :class="{ 'form-select__control--error': Boolean(error) }"
-+      :value="String(modelValue)"
-+      :disabled="disabled"
-+      :aria-invalid="Boolean(error) ? 'true' : undefined"
-+      :aria-describedby="error ? errorId : undefined"
-+      :aria-required="required || undefined"
-+      @change="handleChange"
-+    >
-+      <option v-for="option in options" :key="String(option.value)" :value="String(option.value)">
-+        {{ option.label }}
-+      </option>
-+    </select>
-+    <p v-if="error" :id="errorId" class="form-select__error" role="alert">
-+      {{ error }}
-+    </p>
++    <p v-if="error" :id="errorId" class="form-error" role="alert">{{ error }}</p>
 +  </div>
 +</template>
 +
 +<style scoped>
-+.form-select {
++.form-field {
 +  display: flex;
 +  flex-direction: column;
-+  gap: 6px;
++  gap: 4px;
 +}
 +
-+.form-select__label {
++.form-label {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++}
++
++.form-label-text {
 +  font-size: 12px;
 +  font-weight: 550;
 +  color: var(--fg-2);
 +}
 +
-+.form-select__required {
++.form-required {
 +  color: var(--state-danger);
 +  margin-left: 2px;
 +}
 +
-+.form-select__control {
++.form-select {
 +  height: 36px;
-+  padding: 0 10px;
++  padding: 0 8px;
 +  border: 1px solid var(--border-strong);
 +  border-radius: var(--r-sm);
 +  background: var(--surface);
 +  color: var(--fg);
 +  font-size: 12.75px;
++  line-height: 1.5;
 +  transition:
 +    border-color var(--motion) var(--ease),
 +    box-shadow var(--motion) var(--ease);
 +}
 +
-+.form-select__control:focus {
++.form-select:focus {
 +  outline: none;
 +  border-color: var(--accent);
-+  box-shadow: var(--focus-ring);
++  box-shadow: var(--focus);
 +}
 +
-+.form-select__control:disabled {
++.form-select:disabled {
 +  background: var(--surface-2);
 +  color: var(--muted);
 +  cursor: not-allowed;
-+  opacity: 0.7;
 +}
 +
-+.form-select__control--error {
++.form-select--error {
 +  border-color: var(--state-danger);
 +}
 +
-+.form-select__control--error:focus {
-+  border-color: var(--state-danger);
-+  box-shadow: 0 0 0 4px var(--danger-soft);
-+}
-+
-+.form-select__error {
-+  margin: 0;
++.form-error {
 +  font-size: 11.5px;
 +  color: var(--state-danger);
 +  line-height: 1.5;
@@ -566,21 +435,30 @@ index 0000000..ccbda4f
 +</style>
 diff --git a/apps/web/src/components/form/FormTextarea.vue b/apps/web/src/components/form/FormTextarea.vue
 new file mode 100644
-index 0000000..edd5f72
+index 0000000..59c8f60
 --- /dev/null
 +++ b/apps/web/src/components/form/FormTextarea.vue
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,123 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
 +
-+defineProps<{
-+  modelValue: string;
-+  label?: string;
-+  rows?: number;
-+  disabled?: boolean;
-+  error?: string;
-+  required?: boolean;
-+}>();
++const props = withDefaults(
++  defineProps<{
++    modelValue: string;
++    label?: string;
++    rows?: number;
++    disabled?: boolean;
++    error?: string;
++    required?: boolean;
++  }>(),
++  {
++    label: '',
++    rows: 4,
++    disabled: false,
++    error: '',
++    required: false,
++  },
++);
 +
 +const emit = defineEmits<{
 +  'update:modelValue': [value: string];
@@ -588,6 +466,7 @@ index 0000000..edd5f72
 +
 +const textareaId = computed(() => `form-textarea-${Math.random().toString(36).slice(2, 9)}`);
 +const errorId = computed(() => `${textareaId.value}-error`);
++const describedBy = computed(() => (props.error ? errorId.value : undefined));
 +
 +function handleInput(event: Event) {
 +  const target = event.target as HTMLTextAreaElement;
@@ -596,48 +475,54 @@ index 0000000..edd5f72
 +</script>
 +
 +<template>
-+  <div class="form-textarea">
-+    <label v-if="label" class="form-textarea__label" :for="textareaId">
-+      {{ label }}
-+      <span v-if="required" class="form-textarea__required" aria-hidden="true">*</span>
++  <div class="form-field">
++    <label :for="textareaId" class="form-label">
++      <span v-if="label" class="form-label-text">
++        {{ label }}
++        <span v-if="required" class="form-required" aria-hidden="true">*</span>
++      </span>
++      <textarea
++        :id="textareaId"
++        :value="modelValue"
++        :rows="rows"
++        :disabled="disabled"
++        :required="required"
++        :aria-invalid="error ? 'true' : undefined"
++        :aria-describedby="describedBy"
++        class="form-textarea"
++        :class="{ 'form-textarea--error': error }"
++        @input="handleInput"
++      ></textarea>
 +    </label>
-+    <textarea
-+      :id="textareaId"
-+      class="form-textarea__control"
-+      :class="{ 'form-textarea__control--error': Boolean(error) }"
-+      :value="modelValue"
-+      :rows="rows"
-+      :disabled="disabled"
-+      :aria-invalid="Boolean(error) ? 'true' : undefined"
-+      :aria-describedby="error ? errorId : undefined"
-+      :aria-required="required || undefined"
-+      @input="handleInput"
-+    ></textarea>
-+    <p v-if="error" :id="errorId" class="form-textarea__error" role="alert">
-+      {{ error }}
-+    </p>
++    <p v-if="error" :id="errorId" class="form-error" role="alert">{{ error }}</p>
 +  </div>
 +</template>
 +
 +<style scoped>
-+.form-textarea {
++.form-field {
 +  display: flex;
 +  flex-direction: column;
-+  gap: 6px;
++  gap: 4px;
 +}
 +
-+.form-textarea__label {
++.form-label {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++}
++
++.form-label-text {
 +  font-size: 12px;
 +  font-weight: 550;
 +  color: var(--fg-2);
 +}
 +
-+.form-textarea__required {
++.form-required {
 +  color: var(--state-danger);
 +  margin-left: 2px;
 +}
 +
-+.form-textarea__control {
++.form-textarea {
 +  padding: 8px 10px;
 +  border: 1px solid var(--border-strong);
 +  border-radius: var(--r-sm);
@@ -646,40 +531,32 @@ index 0000000..edd5f72
 +  font-size: 12.75px;
 +  line-height: 1.6;
 +  resize: vertical;
-+  min-height: 80px;
 +  transition:
 +    border-color var(--motion) var(--ease),
 +    box-shadow var(--motion) var(--ease);
 +}
 +
-+.form-textarea__control::placeholder {
++.form-textarea::placeholder {
 +  color: var(--faint);
 +}
 +
-+.form-textarea__control:focus {
++.form-textarea:focus {
 +  outline: none;
 +  border-color: var(--accent);
-+  box-shadow: var(--focus-ring);
++  box-shadow: var(--focus);
 +}
 +
-+.form-textarea__control:disabled {
++.form-textarea:disabled {
 +  background: var(--surface-2);
 +  color: var(--muted);
 +  cursor: not-allowed;
-+  opacity: 0.7;
 +}
 +
-+.form-textarea__control--error {
++.form-textarea--error {
 +  border-color: var(--state-danger);
 +}
 +
-+.form-textarea__control--error:focus {
-+  border-color: var(--state-danger);
-+  box-shadow: 0 0 0 4px var(--danger-soft);
-+}
-+
-+.form-textarea__error {
-+  margin: 0;
++.form-error {
 +  font-size: 11.5px;
 +  color: var(--state-danger);
 +  line-height: 1.5;
@@ -687,10 +564,10 @@ index 0000000..edd5f72
 +</style>
 diff --git a/apps/web/src/components/form/HalfStepInput.spec.ts b/apps/web/src/components/form/HalfStepInput.spec.ts
 new file mode 100644
-index 0000000..96095a3
+index 0000000..c412f1c
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.spec.ts
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,64 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
 +import HalfStepInput from './HalfStepInput.vue';
@@ -698,93 +575,73 @@ index 0000000..96095a3
 +describe('half step input', () => {
 +  it('输入 1.5 正常更新', async () => {
 +    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 0 },
++      props: { modelValue: 1, label: '人天' },
 +    });
-+
 +    const input = wrapper.find('input');
 +    await input.setValue('1.5');
 +    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([1.5]);
-+    expect(wrapper.find('.half-step-input__error').exists()).toBe(false);
++    expect(wrapper.find('.form-error').exists()).toBe(false);
 +  });
 +
 +  it('输入 1.3 回退到上一个合法值', async () => {
 +    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 1 },
++      props: { modelValue: 1, label: '人天' },
 +    });
-+
 +    const input = wrapper.find('input');
 +    await input.setValue('1.3');
-+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-+    expect(wrapper.find('.half-step-input__error').text()).toBe('请输入 0.5 的倍数');
-+
 +    await input.trigger('blur');
++    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +    expect((input.element as HTMLInputElement).value).toBe('1');
-+    expect(wrapper.find('.half-step-input__error').exists()).toBe(false);
 +  });
 +
 +  it('输入超出 max 回退', async () => {
 +    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 10, max: 20 },
++      props: { modelValue: 5, label: '人天', max: 10 },
 +    });
-+
 +    const input = wrapper.find('input');
-+    await input.setValue('25');
-+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-+    expect(wrapper.find('.half-step-input__error').text()).toBe('请输入 0.5 的倍数');
-+
++    await input.setValue('15');
 +    await input.trigger('blur');
-+    expect((input.element as HTMLInputElement).value).toBe('10');
++    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
++    expect((input.element as HTMLInputElement).value).toBe('5');
 +  });
 +
 +  it('输入非数字回退', async () => {
 +    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 5 },
++      props: { modelValue: 2, label: '人天' },
 +    });
-+
 +    const input = wrapper.find('input');
 +    await input.setValue('abc');
-+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-+    expect(wrapper.find('.half-step-input__error').text()).toBe('请输入 0.5 的倍数');
-+
 +    await input.trigger('blur');
-+    expect((input.element as HTMLInputElement).value).toBe('5');
++    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
++    expect((input.element as HTMLInputElement).value).toBe('2');
 +  });
 +
-+  it('输入低于 min 回退', async () => {
++  it('输入非法值时显示错误文案', async () => {
 +    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 2, min: 1 },
++      props: { modelValue: 1, label: '人天' },
 +    });
-+
 +    const input = wrapper.find('input');
-+    await input.setValue('0');
-+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-+    expect(wrapper.find('.half-step-input__error').text()).toBe('请输入 0.5 的倍数');
++    await input.setValue('1.3');
++    expect(wrapper.find('.form-error').text()).toBe('请输入 0.5 的倍数');
 +  });
 +
 +  it('disabled 时 input 禁用', () => {
 +    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 0, disabled: true },
++      props: { modelValue: 1, disabled: true },
 +    });
-+
 +    expect(wrapper.find('input').attributes('disabled')).toBeDefined();
-+  });
-+
-+  it('外部 error 显示', () => {
-+    const wrapper = mount(HalfStepInput, {
-+      props: { modelValue: 0, error: '人天不能为空' },
-+    });
-+
-+    expect(wrapper.find('.half-step-input__error').text()).toBe('人天不能为空');
 +  });
 +});
 diff --git a/apps/web/src/components/form/HalfStepInput.vue b/apps/web/src/components/form/HalfStepInput.vue
 new file mode 100644
-index 0000000..aef363f
+index 0000000..a1e7efa
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.vue
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,173 @@
 +<script setup lang="ts">
 +import { computed, ref } from 'vue';
++
++const HALF_STEP = 0.5;
 +
 +const props = withDefaults(
 +  defineProps<{
@@ -808,43 +665,38 @@ index 0000000..aef363f
 +  'update:modelValue': [value: number];
 +}>();
 +
-+const HALF_STEP = 0.5;
 +const inputId = computed(() => `half-step-input-${Math.random().toString(36).slice(2, 9)}`);
 +const errorId = computed(() => `${inputId.value}-error`);
++const inputElement = ref<HTMLInputElement | null>(null);
++
 +const internalError = ref('');
-+const inputRef = ref<HTMLInputElement | null>(null);
++const displayError = computed(() => props.error || internalError.value);
++const describedBy = computed(() => (displayError.value ? errorId.value : undefined));
 +
-+function isHalfStepMultiple(value: number): boolean {
++function isValidHalfStep(value: number): boolean {
++  if (!Number.isFinite(value)) {
++    return false;
++  }
++  if (value < props.min || value > props.max) {
++    return false;
++  }
 +  const remainder = Math.abs(value % HALF_STEP);
-+  const epsilon = 1e-9;
-+  return remainder < epsilon || Math.abs(remainder - HALF_STEP) < epsilon;
-+}
-+
-+function isValidValue(value: number): boolean {
-+  return (
-+    Number.isFinite(value) &&
-+    value >= props.min &&
-+    value <= props.max &&
-+    isHalfStepMultiple(value)
-+  );
++  return remainder < 1e-9 || Math.abs(remainder - HALF_STEP) < 1e-9;
 +}
 +
 +function handleInput(event: Event) {
 +  const target = event.target as HTMLInputElement;
 +  const rawValue = target.value;
-+
 +  if (rawValue === '') {
 +    internalError.value = '';
 +    return;
 +  }
-+
 +  const parsedValue = Number(rawValue);
 +  if (!Number.isFinite(parsedValue)) {
 +    internalError.value = '请输入 0.5 的倍数';
 +    return;
 +  }
-+
-+  if (isValidValue(parsedValue)) {
++  if (isValidHalfStep(parsedValue)) {
 +    internalError.value = '';
 +    emit('update:modelValue', parsedValue);
 +  } else {
@@ -852,68 +704,78 @@ index 0000000..aef363f
 +  }
 +}
 +
-+function revertToLastValidValue() {
-+  if (internalError.value) {
-+    internalError.value = '';
-+    if (inputRef.value) {
-+      inputRef.value.value = String(props.modelValue);
++function handleBlur() {
++  if (inputElement.value) {
++    const rawValue = inputElement.value.value;
++    const parsedValue = Number(rawValue);
++    if (rawValue === '' || (Number.isFinite(parsedValue) && isValidHalfStep(parsedValue))) {
++      internalError.value = '';
 +    }
++    inputElement.value.value = String(props.modelValue);
 +  }
 +}
 +
-+function handleBlur() {
-+  revertToLastValidValue();
++function handleChange(event: Event) {
++  const target = event.target as HTMLInputElement;
++  const rawValue = target.value;
++  if (rawValue === '') {
++    internalError.value = '';
++    return;
++  }
++  const parsedValue = Number(rawValue);
++  if (!Number.isFinite(parsedValue) || !isValidHalfStep(parsedValue)) {
++    internalError.value = '请输入 0.5 的倍数';
++    target.value = String(props.modelValue);
++  }
 +}
-+
-+function handleChange() {
-+  revertToLastValidValue();
-+}
-+
-+const displayError = computed(() => props.error || internalError.value);
 +</script>
 +
 +<template>
-+  <div class="half-step-input">
-+    <label v-if="label" class="half-step-input__label" :for="inputId">
-+      {{ label }}
++  <div class="form-field">
++    <label :for="inputId" class="form-label">
++      <span v-if="label" class="form-label-text">{{ label }}</span>
++      <input
++        :id="inputId"
++        ref="inputElement"
++        type="number"
++        :value="modelValue"
++        :min="min"
++        :max="max"
++        :step="HALF_STEP"
++        :disabled="disabled"
++        :aria-invalid="displayError ? 'true' : undefined"
++        :aria-describedby="describedBy"
++        class="form-input"
++        :class="{ 'form-input--error': displayError }"
++        @input="handleInput"
++        @blur="handleBlur"
++        @change="handleChange"
++      />
 +    </label>
-+    <input
-+      :id="inputId"
-+      ref="inputRef"
-+      class="half-step-input__control"
-+      :class="{ 'half-step-input__control--error': Boolean(displayError) }"
-+      type="number"
-+      :step="HALF_STEP"
-+      :min="min"
-+      :max="max"
-+      :value="modelValue"
-+      :disabled="disabled"
-+      :aria-invalid="Boolean(displayError) ? 'true' : undefined"
-+      :aria-describedby="displayError ? errorId : undefined"
-+      @input="handleInput"
-+      @blur="handleBlur"
-+      @change="handleChange"
-+    />
-+    <p v-if="displayError" :id="errorId" class="half-step-input__error" role="alert">
-+      {{ displayError }}
-+    </p>
++    <p v-if="displayError" :id="errorId" class="form-error" role="alert">{{ displayError }}</p>
 +  </div>
 +</template>
 +
 +<style scoped>
-+.half-step-input {
++.form-field {
 +  display: flex;
 +  flex-direction: column;
-+  gap: 6px;
++  gap: 4px;
 +}
 +
-+.half-step-input__label {
++.form-label {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++}
++
++.form-label-text {
 +  font-size: 12px;
 +  font-weight: 550;
 +  color: var(--fg-2);
 +}
 +
-+.half-step-input__control {
++.form-input {
 +  height: 36px;
 +  padding: 0 10px;
 +  border: 1px solid var(--border-strong);
@@ -921,35 +783,29 @@ index 0000000..aef363f
 +  background: var(--surface);
 +  color: var(--fg);
 +  font-size: 12.75px;
++  line-height: 1.5;
 +  transition:
 +    border-color var(--motion) var(--ease),
 +    box-shadow var(--motion) var(--ease);
 +}
 +
-+.half-step-input__control:focus {
++.form-input:focus {
 +  outline: none;
 +  border-color: var(--accent);
-+  box-shadow: var(--focus-ring);
++  box-shadow: var(--focus);
 +}
 +
-+.half-step-input__control:disabled {
++.form-input:disabled {
 +  background: var(--surface-2);
 +  color: var(--muted);
 +  cursor: not-allowed;
-+  opacity: 0.7;
 +}
 +
-+.half-step-input__control--error {
++.form-input--error {
 +  border-color: var(--state-danger);
 +}
 +
-+.half-step-input__control--error:focus {
-+  border-color: var(--state-danger);
-+  box-shadow: 0 0 0 4px var(--danger-soft);
-+}
-+
-+.half-step-input__error {
-+  margin: 0;
++.form-error {
 +  font-size: 11.5px;
 +  color: var(--state-danger);
 +  line-height: 1.5;
@@ -957,10 +813,10 @@ index 0000000..aef363f
 +</style>
 diff --git a/apps/web/src/components/form/Tabs.vue b/apps/web/src/components/form/Tabs.vue
 new file mode 100644
-index 0000000..bfde254
+index 0000000..c2f559c
 --- /dev/null
 +++ b/apps/web/src/components/form/Tabs.vue
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,112 @@
 +<script setup lang="ts">
 +export interface TabItem {
 +  key: string;
@@ -968,20 +824,21 @@ index 0000000..bfde254
 +  disabled?: boolean;
 +}
 +
-+const props = withDefaults(
-+  defineProps<{
-+    tabs: TabItem[];
-+    modelValue: string;
-+  }>(),
-+  {},
-+);
++defineOptions({
++  name: 'BaseTabs',
++});
++
++defineProps<{
++  tabs: TabItem[];
++  modelValue: string;
++}>();
 +
 +const emit = defineEmits<{
 +  'update:modelValue': [value: string];
 +}>();
 +
 +function selectTab(tab: TabItem) {
-+  if (tab.disabled || tab.key === props.modelValue) {
++  if (tab.disabled) {
 +    return;
 +  }
 +  emit('update:modelValue', tab.key);
@@ -1004,15 +861,15 @@ index 0000000..bfde254
 +      v-for="tab in tabs"
 +      :key="tab.key"
 +      type="button"
-+      class="tabs__tab"
-+      :class="{
-+        'tabs__tab--active': tab.key === modelValue,
-+        'tabs__tab--disabled': tab.disabled,
-+      }"
 +      role="tab"
-+      :aria-selected="tab.key === modelValue ? 'true' : 'false'"
-+      :aria-disabled="tab.disabled ? 'true' : undefined"
-+      :tabindex="tab.key === modelValue ? 0 : -1"
++      class="tab"
++      :class="{
++        'tab--active': tab.key === modelValue,
++        'tab--disabled': tab.disabled,
++      }"
++      :aria-selected="tab.key === modelValue"
++      :aria-disabled="tab.disabled"
++      :tabindex="tab.disabled ? -1 : 0"
 +      @click="selectTab(tab)"
 +      @keydown="handleKeydown($event, tab)"
 +    >
@@ -1027,309 +884,71 @@ index 0000000..bfde254
 +  align-items: center;
 +  gap: 2px;
 +  border-bottom: 1px solid var(--border);
-+  overflow-x: auto;
 +}
 +
-+.tabs__tab {
++.tab {
 +  position: relative;
 +  display: inline-flex;
 +  align-items: center;
 +  justify-content: center;
 +  height: 36px;
 +  padding: 0 14px;
-+  font-size: 12.5px;
++  font-size: 12.75px;
 +  font-weight: 500;
 +  color: var(--muted);
-+  white-space: nowrap;
-+  border-bottom: 2px solid transparent;
++  border-radius: var(--r-sm) var(--r-sm) 0 0;
 +  transition:
 +    color var(--motion) var(--ease),
-+    border-color var(--motion) var(--ease),
 +    background var(--motion) var(--ease);
 +}
 +
-+.tabs__tab:hover:not(.tabs__tab--disabled) {
++.tab:hover:not(.tab--disabled) {
 +  color: var(--fg);
 +  background: var(--surface-2);
 +}
 +
-+.tabs__tab--active {
++.tab--active {
 +  color: var(--accent);
 +  font-weight: 600;
-+  border-bottom-color: var(--accent);
 +}
 +
-+.tabs__tab--disabled {
-+  opacity: 0.4;
-+  cursor: not-allowed;
-+  pointer-events: none;
-+}
-+</style>
-diff --git a/apps/web/src/components/table/BasePagination.vue b/apps/web/src/components/table/BasePagination.vue
-new file mode 100644
-index 0000000..feefd94
---- /dev/null
-+++ b/apps/web/src/components/table/BasePagination.vue
-@@ -0,0 +1,239 @@
-+<script setup lang="ts">
-+import { computed } from 'vue';
-+
-+const props = withDefaults(
-+  defineProps<{
-+    page: number;
-+    pageSize: number;
-+    total: number;
-+    pageSizeOptions?: number[];
-+  }>(),
-+  {
-+    pageSizeOptions: () => [10, 20, 50, 100],
-+  },
-+);
-+
-+const emit = defineEmits<{
-+  'update:page': [value: number];
-+  'update:pageSize': [value: number];
-+}>();
-+
-+const totalPages = computed(() => {
-+  if (props.total <= 0) {
-+    return 0;
-+  }
-+  return Math.ceil(props.total / props.pageSize);
-+});
-+
-+const isFirstPage = computed(() => props.page <= 1);
-+const isLastPage = computed(() => totalPages.value === 0 || props.page >= totalPages.value);
-+
-+const pageNumbers = computed<Array<number | 'ellipsis-left' | 'ellipsis-right'>>(() => {
-+  const pages = totalPages.value;
-+  if (pages <= 7) {
-+    return Array.from({ length: pages }, (_, index) => index + 1);
-+  }
-+
-+  const current = props.page;
-+  const result: Array<number | 'ellipsis-left' | 'ellipsis-right'> = [];
-+
-+  result.push(1);
-+
-+  if (current > 4) {
-+    result.push('ellipsis-left');
-+  }
-+
-+  const start = Math.max(2, current - 1);
-+  const end = Math.min(pages - 1, current + 1);
-+
-+  for (let i = start; i <= end; i += 1) {
-+    result.push(i);
-+  }
-+
-+  if (current < pages - 3) {
-+    result.push('ellipsis-right');
-+  }
-+
-+  result.push(pages);
-+
-+  return result;
-+});
-+
-+function goToPage(page: number) {
-+  if (page < 1 || page > totalPages.value || page === props.page) {
-+    return;
-+  }
-+  emit('update:page', page);
-+}
-+
-+function goToPrevious() {
-+  if (!isFirstPage.value) {
-+    emit('update:page', props.page - 1);
-+  }
-+}
-+
-+function goToNext() {
-+  if (!isLastPage.value) {
-+    emit('update:page', props.page + 1);
-+  }
-+}
-+
-+function handlePageSizeChange(event: Event) {
-+  const target = event.target as HTMLSelectElement;
-+  const newSize = Number(target.value);
-+  if (Number.isFinite(newSize) && newSize > 0 && newSize !== props.pageSize) {
-+    emit('update:pageSize', newSize);
-+  }
-+}
-+</script>
-+
-+<template>
-+  <div class="pagination">
-+    <span class="pagination__total">共 {{ total }} 条</span>
-+
-+    <div class="pagination__controls">
-+      <button
-+        type="button"
-+        class="pagination__btn"
-+        :disabled="isFirstPage"
-+        aria-label="上一页"
-+        @click="goToPrevious"
-+      >
-+        ‹
-+      </button>
-+
-+      <template v-for="item in pageNumbers" :key="item">
-+        <span v-if="item === 'ellipsis-left' || item === 'ellipsis-right'" class="pagination__ellipsis">
-+          …
-+        </span>
-+        <button
-+          v-else
-+          type="button"
-+          class="pagination__btn"
-+          :class="{ 'pagination__btn--active': item === page }"
-+          :aria-current="item === page ? 'page' : undefined"
-+          @click="goToPage(item)"
-+        >
-+          {{ item }}
-+        </button>
-+      </template>
-+
-+      <button
-+        type="button"
-+        class="pagination__btn"
-+        :disabled="isLastPage"
-+        aria-label="下一页"
-+        @click="goToNext"
-+      >
-+        ›
-+      </button>
-+    </div>
-+
-+    <label class="pagination__size">
-+      每页
-+      <select
-+        class="pagination__select"
-+        :value="pageSize"
-+        aria-label="每页条数"
-+        @change="handlePageSizeChange"
-+      >
-+        <option v-for="option in pageSizeOptions" :key="option" :value="option">
-+          {{ option }}
-+        </option>
-+      </select>
-+      条
-+    </label>
-+  </div>
-+</template>
-+
-+<style scoped>
-+.pagination {
-+  display: flex;
-+  align-items: center;
-+  justify-content: space-between;
-+  gap: 12px;
-+  padding: 10px 0;
-+  font-size: 12px;
-+  color: var(--muted);
-+  flex-wrap: wrap;
-+}
-+
-+.pagination__total {
-+  white-space: nowrap;
-+}
-+
-+.pagination__controls {
-+  display: flex;
-+  align-items: center;
-+  gap: 4px;
-+}
-+
-+.pagination__btn {
-+  display: inline-flex;
-+  align-items: center;
-+  justify-content: center;
-+  min-width: 28px;
-+  height: 28px;
-+  padding: 0 6px;
-+  border: 1px solid var(--border);
-+  border-radius: var(--r-sm);
-+  background: var(--surface);
-+  color: var(--fg-2);
-+  font-size: 12px;
-+  transition:
-+    background var(--motion) var(--ease),
-+    border-color var(--motion) var(--ease),
-+    color var(--motion) var(--ease);
-+}
-+
-+.pagination__btn:hover:not(:disabled) {
-+  background: var(--surface-2);
-+  border-color: var(--border-strong);
-+  color: var(--fg);
-+}
-+
-+.pagination__btn--active {
++.tab--active::after {
++  content: '';
++  position: absolute;
++  left: 8px;
++  right: 8px;
++  bottom: -1px;
++  height: 2px;
 +  background: var(--accent);
-+  border-color: var(--accent);
-+  color: var(--accent-on);
-+  font-weight: 600;
++  border-radius: 2px 2px 0 0;
 +}
 +
-+.pagination__btn--active:hover {
-+  background: var(--accent-hover);
-+  border-color: var(--accent-hover);
-+  color: var(--accent-on);
-+}
-+
-+.pagination__btn:disabled {
++.tab--disabled {
 +  opacity: 0.4;
 +  cursor: not-allowed;
 +  pointer-events: none;
-+}
-+
-+.pagination__ellipsis {
-+  display: inline-flex;
-+  align-items: center;
-+  justify-content: center;
-+  min-width: 28px;
-+  height: 28px;
-+  color: var(--muted);
-+}
-+
-+.pagination__size {
-+  display: inline-flex;
-+  align-items: center;
-+  gap: 6px;
-+  white-space: nowrap;
-+}
-+
-+.pagination__select {
-+  height: 28px;
-+  padding: 0 6px;
-+  border: 1px solid var(--border);
-+  border-radius: var(--r-sm);
-+  background: var(--surface);
-+  color: var(--fg);
-+  font-size: 12px;
 +}
 +</style>
 diff --git a/apps/web/src/components/table/DataTable.spec.ts b/apps/web/src/components/table/DataTable.spec.ts
 new file mode 100644
-index 0000000..a7cde8c
+index 0000000..c0cc106
 --- /dev/null
 +++ b/apps/web/src/components/table/DataTable.spec.ts
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,100 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
 +import DataTable from './DataTable.vue';
 +import type { DataTableColumn } from './DataTable.vue';
 +
 +const columns: DataTableColumn[] = [
-+  { key: 'id', title: '编号', sortable: true },
-+  { key: 'name', title: '名称' },
-+  { key: 'score', title: '分数', sortable: true, align: 'right' },
++  { key: 'name', title: '名称', sortable: true },
++  { key: 'status', title: '状态' },
++  { key: 'score', title: '分数', align: 'right' },
 +];
 +
 +const items = [
-+  { id: 1, name: '任务一', score: 10 },
-+  { id: 2, name: '任务二', score: 20 },
++  { id: 1, name: '任务一', status: '进行中', score: 10 },
++  { id: 2, name: '任务二', status: '已完成', score: 20 },
 +];
 +
 +describe('data table', () => {
@@ -1337,99 +956,94 @@ index 0000000..a7cde8c
 +    const wrapper = mount(DataTable, {
 +      props: { columns, items },
 +    });
-+
 +    const headers = wrapper.findAll('th');
 +    expect(headers).toHaveLength(3);
-+    expect(headers[0]?.text()).toContain('编号');
-+    expect(headers[1]?.text()).toContain('名称');
-+    expect(headers[2]?.text()).toContain('分数');
++    expect(headers[0].text()).toContain('名称');
++    expect(headers[1].text()).toContain('状态');
++    expect(headers[2].text()).toContain('分数');
 +
-+    const rows = wrapper.findAll('tbody tr');
++    const rows = wrapper.findAll('tbody tr.data-table-row');
 +    expect(rows).toHaveLength(2);
-+    expect(rows[0]?.text()).toContain('任务一');
-+    expect(rows[1]?.text()).toContain('任务二');
++    expect(rows[0].text()).toContain('任务一');
++    expect(rows[0].text()).toContain('进行中');
++    expect(rows[0].text()).toContain('10');
 +  });
 +
 +  it('点击可排序列发出 update:sort 事件，同列切换 asc/desc', async () => {
 +    const wrapper = mount(DataTable, {
 +      props: { columns, items, sort: null },
 +    });
++    const sortableHeader = wrapper.findAll('th')[0];
++    await sortableHeader.trigger('click');
++    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'name', order: 'asc' }]);
 +
-+    const sortableHeaders = wrapper.findAll('th.data-table__th--sortable');
-+    expect(sortableHeaders).toHaveLength(2);
-+
-+    await sortableHeaders[0]?.trigger('click');
-+    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'id', order: 'asc' }]);
-+
-+    await wrapper.setProps({ sort: { key: 'id', order: 'asc' } });
-+    await sortableHeaders[0]?.trigger('click');
-+    expect(wrapper.emitted('update:sort')?.[1]).toEqual([{ key: 'id', order: 'desc' }]);
++    await wrapper.setProps({ sort: { key: 'name', order: 'asc' } });
++    await sortableHeader.trigger('click');
++    expect(wrapper.emitted('update:sort')?.[1]).toEqual([{ key: 'name', order: 'desc' }]);
 +  });
 +
 +  it('点击异列重置为 asc', async () => {
++    const multiSortColumns: DataTableColumn[] = [
++      { key: 'name', title: '名称', sortable: true },
++      { key: 'status', title: '状态', sortable: true },
++    ];
 +    const wrapper = mount(DataTable, {
-+      props: { columns, items, sort: { key: 'id', order: 'desc' } },
++      props: { columns: multiSortColumns, items, sort: { key: 'name', order: 'desc' } },
 +    });
-+
-+    const sortableHeaders = wrapper.findAll('th.data-table__th--sortable');
-+    await sortableHeaders[1]?.trigger('click');
-+    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'score', order: 'asc' }]);
++    const headers = wrapper.findAll('th');
++    await headers[1].trigger('click');
++    expect(wrapper.emitted('update:sort')?.[0]).toEqual([{ key: 'status', order: 'asc' }]);
 +  });
 +
 +  it('空态显示 emptyText', () => {
 +    const wrapper = mount(DataTable, {
 +      props: { columns, items: [], emptyText: '没有数据' },
 +    });
-+
-+    expect(wrapper.find('.data-table__empty').text()).toBe('没有数据');
++    expect(wrapper.find('.data-table-empty').text()).toBe('没有数据');
 +  });
 +
-+  it('默认空态显示「暂无数据」', () => {
++  it('加载态显示 Loading 组件', () => {
 +    const wrapper = mount(DataTable, {
-+      props: { columns, items: [] },
++      props: { columns, items: [], loading: true },
 +    });
-+
-+    expect(wrapper.find('.data-table__empty').text()).toBe('暂无数据');
++    expect(wrapper.find('.data-table-loading-row').exists()).toBe(true);
++    expect(wrapper.findComponent({ name: 'BaseLoading' }).exists()).toBe(true);
 +  });
 +
 +  it('点击行发出 row-click 事件', async () => {
 +    const wrapper = mount(DataTable, {
 +      props: { columns, items },
 +    });
-+
-+    const firstRow = wrapper.find('tbody tr');
++    const firstRow = wrapper.findAll('tbody tr.data-table-row')[0];
 +    await firstRow.trigger('click');
 +    expect(wrapper.emitted('row-click')?.[0]).toEqual([items[0]]);
 +  });
 +
-+  it('loading 时显示加载组件', () => {
-+    const wrapper = mount(DataTable, {
-+      props: { columns, items, loading: true },
-+    });
-+
-+    expect(wrapper.find('.data-table__loading').exists()).toBe(true);
-+  });
-+
 +  it('formatter 格式化单元格内容', () => {
-+    const columnsWithFormatter: DataTableColumn[] = [
-+      { key: 'score', title: '分数', formatter: (row) => `${String(row.score)} 分` },
++    const formattedColumns: DataTableColumn[] = [
++      { key: 'name', title: '名称' },
++      {
++        key: 'score',
++        title: '分数',
++        formatter: (row: Record<string, unknown>) => `${String(row.score)}分`,
++      },
 +    ];
 +    const wrapper = mount(DataTable, {
-+      props: { columns: columnsWithFormatter, items },
++      props: { columns: formattedColumns, items },
 +    });
-+
-+    expect(wrapper.find('tbody td').text()).toBe('10 分');
++    const rows = wrapper.findAll('tbody tr.data-table-row');
++    expect(rows[0].text()).toContain('10分');
 +  });
 +});
 diff --git a/apps/web/src/components/table/DataTable.vue b/apps/web/src/components/table/DataTable.vue
 new file mode 100644
-index 0000000..57ccaa7
+index 0000000..a8392fe
 --- /dev/null
 +++ b/apps/web/src/components/table/DataTable.vue
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,245 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
-+import BaseLoading from '../base/BaseLoading.vue';
++import BaseLoading from '../base/Loading.vue';
 +
 +export interface DataTableColumn {
 +  key: string;
@@ -1463,7 +1077,7 @@ index 0000000..57ccaa7
 +);
 +
 +const emit = defineEmits<{
-+  'update:sort': [value: DataTableSort | null];
++  'update:sort': [value: DataTableSort];
 +  'row-click': [row: Record<string, unknown>];
 +}>();
 +
@@ -1492,13 +1106,12 @@ index 0000000..57ccaa7
 +  if (!column.sortable) {
 +    return;
 +  }
-+  let nextSort: DataTableSort | null;
-+  if (props.sort?.key === column.key) {
-+    if (props.sort.order === 'asc') {
-+      nextSort = { key: column.key, order: 'desc' };
-+    } else {
-+      nextSort = null;
-+    }
++  let nextSort: DataTableSort;
++  if (props.sort && props.sort.key === column.key) {
++    nextSort = {
++      key: column.key,
++      order: props.sort.order === 'asc' ? 'desc' : 'asc',
++    };
 +  } else {
 +    nextSort = { key: column.key, order: 'asc' };
 +  }
@@ -1506,7 +1119,7 @@ index 0000000..57ccaa7
 +}
 +
 +function getSortIndicator(column: DataTableColumn): string {
-+  if (props.sort?.key !== column.key) {
++  if (!props.sort || props.sort.key !== column.key) {
 +    return '';
 +  }
 +  return props.sort.order === 'asc' ? '↑' : '↓';
@@ -1527,12 +1140,12 @@ index 0000000..57ccaa7
 +            :key="column.key"
 +            :style="column.width ? { width: column.width } : undefined"
 +            :class="[
-+              'data-table__th',
-+              column.align ? `data-table__th--${column.align}` : '',
-+              column.sortable ? 'data-table__th--sortable' : '',
++              'data-table-th',
++              column.align ? `data-table-th--${column.align}` : '',
++              column.sortable ? 'data-table-th--sortable' : '',
 +            ]"
 +            :aria-sort="
-+              sort?.key === column.key
++              sort && sort.key === column.key
 +                ? sort.order === 'asc'
 +                  ? 'ascending'
 +                  : 'descending'
@@ -1540,46 +1153,52 @@ index 0000000..57ccaa7
 +            "
 +            @click="handleSortClick(column)"
 +          >
-+            <span class="data-table__th-content">
++            <span class="data-table-th-content">
 +              {{ column.title }}
-+              <span v-if="column.sortable" class="data-table__sort-indicator" aria-hidden="true">
++              <span v-if="column.sortable" class="data-table-sort-indicator" aria-hidden="true">
 +                {{ getSortIndicator(column) }}
 +              </span>
 +            </span>
 +          </th>
 +        </tr>
 +      </thead>
-+      <tbody v-if="!loading && !isEmpty">
-+        <tr
-+          v-for="(row, index) in items"
-+          :key="getRowKey(row, index)"
-+          class="data-table__row"
-+          @click="handleRowClick(row)"
-+        >
-+          <td
-+            v-for="column in columns"
-+            :key="column.key"
-+            :class="column.align ? `data-table__td--${column.align}` : ''"
-+          >
-+            {{ getCellValue(row, column) }}
++      <tbody>
++        <tr v-if="loading" class="data-table-loading-row">
++          <td :colspan="columns.length">
++            <BaseLoading text="加载中..." />
 +          </td>
 +        </tr>
++        <tr v-else-if="isEmpty" class="data-table-empty-row">
++          <td :colspan="columns.length">
++            <div class="data-table-empty">{{ emptyText }}</div>
++          </td>
++        </tr>
++        <template v-else>
++          <tr
++            v-for="(row, index) in items"
++            :key="getRowKey(row, index)"
++            class="data-table-row"
++            @click="handleRowClick(row)"
++          >
++            <td
++              v-for="column in columns"
++              :key="column.key"
++              :class="[
++                'data-table-td',
++                column.align ? `data-table-td--${column.align}` : '',
++              ]"
++            >
++              {{ getCellValue(row, column) }}
++            </td>
++          </tr>
++        </template>
 +      </tbody>
 +    </table>
-+
-+    <div v-if="loading" class="data-table__loading">
-+      <BaseLoading text="加载中..." />
-+    </div>
-+
-+    <div v-else-if="isEmpty" class="data-table__empty">
-+      {{ emptyText }}
-+    </div>
 +  </div>
 +</template>
 +
 +<style scoped>
 +.data-table-wrapper {
-+  position: relative;
 +  width: 100%;
 +  overflow-x: auto;
 +}
@@ -1587,11 +1206,11 @@ index 0000000..57ccaa7
 +.data-table {
 +  width: 100%;
 +  border-collapse: collapse;
-+  font-size: 12.5px;
++  font-size: 12.75px;
 +  line-height: 1.6;
 +}
 +
-+.data-table__th {
++.data-table-th {
 +  padding: 10px 12px;
 +  text-align: left;
 +  font-weight: 600;
@@ -1602,190 +1221,175 @@ index 0000000..57ccaa7
 +  user-select: none;
 +}
 +
-+.data-table__th--center {
++.data-table-th--center {
 +  text-align: center;
 +}
 +
-+.data-table__th--right {
++.data-table-th--right {
 +  text-align: right;
 +}
 +
-+.data-table__th--sortable {
++.data-table-th--sortable {
 +  cursor: pointer;
 +  transition: color var(--motion) var(--ease);
 +}
 +
-+.data-table__th--sortable:hover {
++.data-table-th--sortable:hover {
 +  color: var(--fg);
 +}
 +
-+.data-table__th-content {
++.data-table-th-content {
 +  display: inline-flex;
 +  align-items: center;
 +  gap: 4px;
 +}
 +
-+.data-table__sort-indicator {
++.data-table-sort-indicator {
 +  display: inline-block;
 +  width: 12px;
 +  font-size: 11px;
 +  color: var(--accent);
 +}
 +
-+.data-table__row {
-+  border-bottom: 1px solid var(--border-soft);
-+  transition: background var(--motion) var(--ease);
-+  cursor: pointer;
-+}
-+
-+.data-table__row:hover {
-+  background: var(--surface-2);
-+}
-+
-+.data-table__row:last-child {
-+  border-bottom: none;
-+}
-+
-+.data-table td {
++.data-table-td {
 +  padding: 10px 12px;
++  border-bottom: 1px solid var(--border-soft);
 +  color: var(--fg-2);
-+  text-align: left;
 +}
 +
-+.data-table__td--center {
++.data-table-td--center {
 +  text-align: center;
 +}
 +
-+.data-table__td--right {
++.data-table-td--right {
 +  text-align: right;
 +}
 +
-+.data-table__loading {
-+  display: flex;
-+  align-items: center;
-+  justify-content: center;
-+  padding: 32px 0;
++.data-table-row {
++  cursor: pointer;
++  transition: background var(--motion) var(--ease);
 +}
 +
-+.data-table__empty {
-+  padding: 32px 0;
++.data-table-row:hover {
++  background: var(--surface-2);
++}
++
++.data-table-loading-row td,
++.data-table-empty-row td {
++  padding: 24px 12px;
 +  text-align: center;
++}
++
++.data-table-empty {
 +  color: var(--muted);
 +  font-size: 12.5px;
++  padding: 12px 0;
 +}
 +</style>
 diff --git a/apps/web/src/components/table/Pagination.spec.ts b/apps/web/src/components/table/Pagination.spec.ts
 new file mode 100644
-index 0000000..76ebca8
+index 0000000..f5d0073
 --- /dev/null
 +++ b/apps/web/src/components/table/Pagination.spec.ts
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,86 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
-+import BasePagination from './BasePagination.vue';
++import Pagination from './Pagination.vue';
 +
 +describe('data table', () => {
 +  it('显示总条数', () => {
-+    const wrapper = mount(BasePagination, {
++    const wrapper = mount(Pagination, {
 +      props: { page: 1, pageSize: 20, total: 135 },
 +    });
-+
-+    expect(wrapper.find('.pagination__total').text()).toBe('共 135 条');
++    expect(wrapper.find('.pagination-total').text()).toBe('共 135 条');
 +  });
 +
-+  it('total=0 时显示「共 0 条」', () => {
-+    const wrapper = mount(BasePagination, {
++  it('total=0 时显示共 0 条', () => {
++    const wrapper = mount(Pagination, {
 +      props: { page: 1, pageSize: 20, total: 0 },
 +    });
-+
-+    expect(wrapper.find('.pagination__total').text()).toBe('共 0 条');
++    expect(wrapper.find('.pagination-total').text()).toBe('共 0 条');
 +  });
 +
 +  it('点击页码发出 update:page 事件', async () => {
-+    const wrapper = mount(BasePagination, {
++    const wrapper = mount(Pagination, {
 +      props: { page: 1, pageSize: 20, total: 135 },
 +    });
-+
-+    const pageButtons = wrapper.findAll('.pagination__btn');
++    const pageButtons = wrapper.findAll('.pagination-btn');
 +    const page2Button = pageButtons.find((button) => button.text() === '2');
 +    expect(page2Button).toBeDefined();
-+    await page2Button?.trigger('click');
++    await page2Button!.trigger('click');
 +    expect(wrapper.emitted('update:page')?.[0]).toEqual([2]);
 +  });
 +
-+  it('点击上一页/下一页发出事件', async () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 2, pageSize: 20, total: 135 },
-+    });
-+
-+    const prevButton = wrapper.find('[aria-label="上一页"]');
-+    await prevButton.trigger('click');
-+    expect(wrapper.emitted('update:page')?.[0]).toEqual([1]);
-+
-+    const nextButton = wrapper.find('[aria-label="下一页"]');
-+    await nextButton.trigger('click');
-+    expect(wrapper.emitted('update:page')?.[1]).toEqual([3]);
-+  });
-+
 +  it('page=1 时上一页禁用', () => {
-+    const wrapper = mount(BasePagination, {
++    const wrapper = mount(Pagination, {
 +      props: { page: 1, pageSize: 20, total: 135 },
 +    });
-+
 +    const prevButton = wrapper.find('[aria-label="上一页"]');
 +    expect(prevButton.attributes('disabled')).toBeDefined();
 +  });
 +
 +  it('最后一页时下一页禁用', () => {
-+    const wrapper = mount(BasePagination, {
++    const wrapper = mount(Pagination, {
 +      props: { page: 7, pageSize: 20, total: 135 },
 +    });
-+
 +    const nextButton = wrapper.find('[aria-label="下一页"]');
 +    expect(nextButton.attributes('disabled')).toBeDefined();
 +  });
 +
-+  it('当前页高亮', () => {
-+    const wrapper = mount(BasePagination, {
++  it('点击上一页/下一页发出事件', async () => {
++    const wrapper = mount(Pagination, {
 +      props: { page: 3, pageSize: 20, total: 135 },
 +    });
++    await wrapper.find('[aria-label="上一页"]').trigger('click');
++    expect(wrapper.emitted('update:page')?.[0]).toEqual([2]);
 +
-+    const activeButton = wrapper.find('.pagination__btn--active');
++    await wrapper.find('[aria-label="下一页"]').trigger('click');
++    expect(wrapper.emitted('update:page')?.[1]).toEqual([4]);
++  });
++
++  it('最多显示 5 个页码，首尾省略号', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 5, pageSize: 10, total: 200 },
++    });
++    const pageButtons = wrapper
++      .findAll('.pagination-btn')
++      .filter((button) => /^\d+$/.test(button.text()));
++    expect(pageButtons.length).toBeLessThanOrEqual(5);
++    expect(wrapper.find('.pagination-ellipsis').exists()).toBe(true);
++  });
++
++  it('当前页高亮', () => {
++    const wrapper = mount(Pagination, {
++      props: { page: 3, pageSize: 20, total: 135 },
++    });
++    const activeButton = wrapper.find('.pagination-btn--active');
 +    expect(activeButton.exists()).toBe(true);
 +    expect(activeButton.text()).toBe('3');
 +  });
 +
-+  it('页码列表最多显示 5 个页码，首尾省略号', () => {
-+    const wrapper = mount(BasePagination, {
-+      props: { page: 5, pageSize: 10, total: 200 },
-+    });
-+
-+    const pageButtons = wrapper.findAll('.pagination__btn');
-+    const numericButtons = pageButtons.filter((button) => /^\d+$/.test(button.text()));
-+    expect(numericButtons.length).toBeLessThanOrEqual(5);
-+
-+    const ellipsis = wrapper.findAll('.pagination__ellipsis');
-+    expect(ellipsis.length).toBeGreaterThan(0);
-+  });
-+
 +  it('切换每页条数发出 update:pageSize 事件', async () => {
-+    const wrapper = mount(BasePagination, {
++    const wrapper = mount(Pagination, {
 +      props: { page: 1, pageSize: 20, total: 135 },
 +    });
-+
-+    const select = wrapper.find('.pagination__select');
++    const select = wrapper.find('.pagination-select');
 +    await select.setValue('50');
 +    expect(wrapper.emitted('update:pageSize')?.[0]).toEqual([50]);
 +  });
 +});
 diff --git a/apps/web/src/components/table/Pagination.vue b/apps/web/src/components/table/Pagination.vue
 new file mode 100644
-index 0000000..feefd94
+index 0000000..59c205c
 --- /dev/null
 +++ b/apps/web/src/components/table/Pagination.vue
 @@ -0,0 +1,239 @@
 +<script setup lang="ts">
 +import { computed } from 'vue';
++
++defineOptions({
++  name: 'BasePagination',
++});
 +
 +const props = withDefaults(
 +  defineProps<{
@@ -1808,57 +1412,49 @@ index 0000000..feefd94
 +  if (props.total <= 0) {
 +    return 0;
 +  }
-+  return Math.ceil(props.total / props.pageSize);
++  return Math.max(1, Math.ceil(props.total / props.pageSize));
 +});
 +
 +const isFirstPage = computed(() => props.page <= 1);
 +const isLastPage = computed(() => totalPages.value === 0 || props.page >= totalPages.value);
 +
-+const pageNumbers = computed<Array<number | 'ellipsis-left' | 'ellipsis-right'>>(() => {
-+  const pages = totalPages.value;
-+  if (pages <= 7) {
-+    return Array.from({ length: pages }, (_, index) => index + 1);
++const visiblePages = computed<number[]>(() => {
++  const total = totalPages.value;
++  if (total <= 5) {
++    return Array.from({ length: total }, (_, index) => index + 1);
 +  }
 +
-+  const current = props.page;
-+  const result: Array<number | 'ellipsis-left' | 'ellipsis-right'> = [];
++  const pages: number[] = [];
++  const start = Math.max(1, Math.min(props.page - 2, total - 4));
++  const end = Math.min(total, start + 4);
 +
-+  result.push(1);
-+
-+  if (current > 4) {
-+    result.push('ellipsis-left');
++  for (let pageNumber = start; pageNumber <= end; pageNumber += 1) {
++    pages.push(pageNumber);
 +  }
-+
-+  const start = Math.max(2, current - 1);
-+  const end = Math.min(pages - 1, current + 1);
-+
-+  for (let i = start; i <= end; i += 1) {
-+    result.push(i);
-+  }
-+
-+  if (current < pages - 3) {
-+    result.push('ellipsis-right');
-+  }
-+
-+  result.push(pages);
-+
-+  return result;
++  return pages;
 +});
 +
-+function goToPage(page: number) {
-+  if (page < 1 || page > totalPages.value || page === props.page) {
++const showStartEllipsis = computed(() => visiblePages.value.length > 0 && visiblePages.value[0] > 1);
++const showEndEllipsis = computed(
++  () =>
++    visiblePages.value.length > 0 &&
++    visiblePages.value[visiblePages.value.length - 1] < totalPages.value,
++);
++
++function goToPage(pageNumber: number) {
++  if (pageNumber < 1 || pageNumber > totalPages.value || pageNumber === props.page) {
 +    return;
 +  }
-+  emit('update:page', page);
++  emit('update:page', pageNumber);
 +}
 +
-+function goToPrevious() {
++function goToPreviousPage() {
 +  if (!isFirstPage.value) {
 +    emit('update:page', props.page - 1);
 +  }
 +}
 +
-+function goToNext() {
++function goToNextPage() {
 +  if (!isLastPage.value) {
 +    emit('update:page', props.page + 1);
 +  }
@@ -1866,59 +1462,59 @@ index 0000000..feefd94
 +
 +function handlePageSizeChange(event: Event) {
 +  const target = event.target as HTMLSelectElement;
-+  const newSize = Number(target.value);
-+  if (Number.isFinite(newSize) && newSize > 0 && newSize !== props.pageSize) {
-+    emit('update:pageSize', newSize);
++  const nextPageSize = Number(target.value);
++  if (Number.isFinite(nextPageSize) && nextPageSize > 0 && nextPageSize !== props.pageSize) {
++    emit('update:pageSize', nextPageSize);
 +  }
 +}
 +</script>
 +
 +<template>
 +  <div class="pagination">
-+    <span class="pagination__total">共 {{ total }} 条</span>
++    <span class="pagination-total">共 {{ total }} 条</span>
 +
-+    <div class="pagination__controls">
++    <div class="pagination-controls">
 +      <button
 +        type="button"
-+        class="pagination__btn"
++        class="pagination-btn"
 +        :disabled="isFirstPage"
 +        aria-label="上一页"
-+        @click="goToPrevious"
++        @click="goToPreviousPage"
 +      >
 +        ‹
 +      </button>
 +
-+      <template v-for="item in pageNumbers" :key="item">
-+        <span v-if="item === 'ellipsis-left' || item === 'ellipsis-right'" class="pagination__ellipsis">
-+          …
-+        </span>
++      <template v-if="totalPages > 0">
++        <span v-if="showStartEllipsis" class="pagination-ellipsis" aria-hidden="true">…</span>
 +        <button
-+          v-else
++          v-for="pageNumber in visiblePages"
++          :key="pageNumber"
 +          type="button"
-+          class="pagination__btn"
-+          :class="{ 'pagination__btn--active': item === page }"
-+          :aria-current="item === page ? 'page' : undefined"
-+          @click="goToPage(item)"
++          class="pagination-btn"
++          :class="{ 'pagination-btn--active': pageNumber === page }"
++          :aria-current="pageNumber === page ? 'page' : undefined"
++          @click="goToPage(pageNumber)"
 +        >
-+          {{ item }}
++          {{ pageNumber }}
 +        </button>
++        <span v-if="showEndEllipsis" class="pagination-ellipsis" aria-hidden="true">…</span>
 +      </template>
 +
 +      <button
 +        type="button"
-+        class="pagination__btn"
++        class="pagination-btn"
 +        :disabled="isLastPage"
 +        aria-label="下一页"
-+        @click="goToNext"
++        @click="goToNextPage"
 +      >
 +        ›
 +      </button>
 +    </div>
 +
-+    <label class="pagination__size">
-+      每页
++    <label class="pagination-size">
++      <span class="pagination-size-label">每页</span>
 +      <select
-+        class="pagination__select"
++        class="pagination-select"
 +        :value="pageSize"
 +        aria-label="每页条数"
 +        @change="handlePageSizeChange"
@@ -1927,7 +1523,7 @@ index 0000000..feefd94
 +          {{ option }}
 +        </option>
 +      </select>
-+      条
++      <span class="pagination-size-label">条</span>
 +    </label>
 +  </div>
 +</template>
@@ -1939,82 +1535,86 @@ index 0000000..feefd94
 +  justify-content: space-between;
 +  gap: 12px;
 +  padding: 10px 0;
-+  font-size: 12px;
-+  color: var(--muted);
 +  flex-wrap: wrap;
 +}
 +
-+.pagination__total {
-+  white-space: nowrap;
++.pagination-total {
++  font-size: 12px;
++  color: var(--muted);
 +}
 +
-+.pagination__controls {
++.pagination-controls {
 +  display: flex;
 +  align-items: center;
 +  gap: 4px;
 +}
 +
-+.pagination__btn {
++.pagination-btn {
 +  display: inline-flex;
 +  align-items: center;
 +  justify-content: center;
-+  min-width: 28px;
-+  height: 28px;
++  min-width: 30px;
++  height: 30px;
 +  padding: 0 6px;
 +  border: 1px solid var(--border);
 +  border-radius: var(--r-sm);
 +  background: var(--surface);
 +  color: var(--fg-2);
 +  font-size: 12px;
++  font-weight: 500;
 +  transition:
 +    background var(--motion) var(--ease),
 +    border-color var(--motion) var(--ease),
 +    color var(--motion) var(--ease);
 +}
 +
-+.pagination__btn:hover:not(:disabled) {
++.pagination-btn:hover:not(:disabled) {
 +  background: var(--surface-2);
 +  border-color: var(--border-strong);
 +  color: var(--fg);
 +}
 +
-+.pagination__btn--active {
++.pagination-btn--active {
 +  background: var(--accent);
 +  border-color: var(--accent);
 +  color: var(--accent-on);
-+  font-weight: 600;
 +}
 +
-+.pagination__btn--active:hover {
++.pagination-btn--active:hover:not(:disabled) {
 +  background: var(--accent-hover);
 +  border-color: var(--accent-hover);
 +  color: var(--accent-on);
 +}
 +
-+.pagination__btn:disabled {
++.pagination-btn:disabled {
 +  opacity: 0.4;
 +  cursor: not-allowed;
 +  pointer-events: none;
 +}
 +
-+.pagination__ellipsis {
++.pagination-ellipsis {
 +  display: inline-flex;
 +  align-items: center;
 +  justify-content: center;
-+  min-width: 28px;
-+  height: 28px;
++  min-width: 24px;
++  height: 30px;
 +  color: var(--muted);
++  font-size: 12px;
 +}
 +
-+.pagination__size {
++.pagination-size {
 +  display: inline-flex;
 +  align-items: center;
 +  gap: 6px;
-+  white-space: nowrap;
 +}
 +
-+.pagination__select {
-+  height: 28px;
++.pagination-size-label {
++  font-size: 12px;
++  color: var(--muted);
++}
++
++.pagination-select {
++  height: 30px;
 +  padding: 0 6px;
 +  border: 1px solid var(--border);
 +  border-radius: var(--r-sm);
