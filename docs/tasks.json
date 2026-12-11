@@ -4027,8 +4027,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0,
-  "costUSD": 0
+  "reworkCount": 3,
+  "costUSD": 0.0811,
+  "review": "deepseek-self"
  },
  {
   "id": "TK-30b",
