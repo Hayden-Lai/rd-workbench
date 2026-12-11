@@ -1019,7 +1019,7 @@
   "key": "eng_plan",
   "title": "引擎：计划校验与特殊月调整",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-19"
   ],
@@ -1051,7 +1051,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0123
  },
  {
   "id": "TK-25",

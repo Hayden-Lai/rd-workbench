@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-24 | done | DeepSeek 自审 | 0 | TK-24 实现符合 DoD 全部要求，测试覆盖完整，四项检查通过，无 P0/P1 问题。 | $0.0123 | validatePlan 中当 input.specialMonth 存在时，会调用 validateSpecialMo；PlanTaskInput 中的 planDays 字段已定义但未在规则中使用，可能造成 API 表面与实现不一致。 |
 | TK-20 | blocked | DeepSeek 自审 | 3 | 实现与测试基本符合 DoD，但测试文件第 63 行存在 TS 类型错误（number / undefined 传给 number），导致 typecheck、test、build 三项检查失败，必须修复。 | $0.0830 | — |
 | TK-19 | done | DeepSeek 自审 | 0 | TK-19 引擎纯函数实现与测试均符合 DoD，四项检查通过，无超范围改动。 | $0.0197 | — |
 | TK-14 | blocked | DeepSeek 自审 | 3 | 认证模块整体实现完整，DoD 测试用例齐全且通过，但 typecheck 与 build 失败（根因是 AuthModule 中 Fastify 插件注册的类型不匹配），且存在若干 P1 缺陷（登录锁定逻辑与任务卡不一致、错误码映射不完整、 | $0.3319 | changePassword 中先调用 findById 再调用 findPasswordHashById，两次查询可合；login 方法中用户不存在时直接抛出 invalidCredentials，未执行 argon2.verify，存在时；parseTtlSeconds 函数对无效输入抛出 Error，但 loadAuthConfig 中 authEnvSc |
