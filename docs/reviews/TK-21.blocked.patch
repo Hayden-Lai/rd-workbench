@@ -1,6 +1,6 @@
 diff --git a/packages/shared/src/engine/points.spec.ts b/packages/shared/src/engine/points.spec.ts
 new file mode 100644
-index 0000000..c15b966
+index 0000000..82dde89
 --- /dev/null
 +++ b/packages/shared/src/engine/points.spec.ts
 @@ -0,0 +1,92 @@
@@ -18,9 +18,9 @@ index 0000000..c15b966
 +});
 +
 +describe('T-10', () => {
-+  it('A 实得 20、A 计划 60、目标 45 → 44.4% → 关注', () => {
++  it('A 实得 20、A 计划 60、目标 45 → 33.3% → 关注', () => {
 +    const result = aggregatePoints({ A: 20, B: 0, C: 0, D: 0, APlan: 60, ATarget: 45 });
-+    expect(result.aRate).toBe(44.4);
++    expect(result.aRate).toBe(33.3);
 +    expect(result.feedback).toBe('attention');
 +  });
 +});
@@ -66,17 +66,17 @@ index 0000000..c15b966
 +    expect(result.feedback).toBe('warning');
 +  });
 +
-+  // 3 条 attention 条件逐条触发（不触发 warning）
++  // 3 条 attention 条件独立触发（不触发 warning）
 +  it('attention: A 完成率 < 80%', () => {
-+    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 40, ATarget: 45 });
++    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 30, ATarget: 45 });
 +    expect(result.feedback).toBe('attention');
 +  });
 +  it('attention: A 占比 < 60%', () => {
-+    const result = aggregatePoints({ A: 30, B: 25, C: 0, D: 0, APlan: 40, ATarget: 45 });
++    const result = aggregatePoints({ A: 30, B: 25, C: 0, D: 0, APlan: 30, ATarget: 45 });
 +    expect(result.feedback).toBe('attention');
 +  });
 +  it('attention: 总分 < 目标 80%', () => {
-+    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 40, ATarget: 45 });
++    const result = aggregatePoints({ A: 30, B: 0, C: 0, D: 0, APlan: 30, ATarget: 45 });
 +    expect(result.feedback).toBe('attention');
 +  });
 +
@@ -98,78 +98,62 @@ index 0000000..c15b966
 +});
 diff --git a/packages/shared/src/engine/points.ts b/packages/shared/src/engine/points.ts
 new file mode 100644
-index 0000000..8b5a280
+index 0000000..1d57f1e
 --- /dev/null
 +++ b/packages/shared/src/engine/points.ts
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,76 @@
 +/**
 + * 积分聚合纯函数引擎。
 + *
-+ * 计算月度总分、A 类完成率与占比，并给出两档反馈（normal / attention / warning）。
-+ * 本模块不依赖 Nest、数据库或 Clock，所有计算均为纯函数。
++ * 计算月度总分、A 类完成率/占比、预计 A 完成率，
++ * 并给出两档反馈（normal / attention / warning，无「异常」档）。
++ * 本模块不依赖 Nest、数据库或 Clock。
 + */
 +
 +export type Category = 'A' | 'B' | 'C' | 'D';
 +export type FeedbackLevel = 'normal' | 'attention' | 'warning';
 +
 +export interface PointsInput {
-+  /** A 类实得分 */
-+  A: number;
-+  /** B 类实得分 */
-+  B: number;
-+  /** C 类实得分 */
-+  C: number;
-+  /** D 类实得分 */
-+  D: number;
-+  /** A 类计划分 */
-+  APlan: number;
-+  /** A 类目标分 */
-+  ATarget: number;
-+  /** 低支持月标记 */
-+  lowSupportMonth?: boolean;
++  A: number; // A 类实得分
++  B: number; // B 类实得分
++  C: number; // C 类实得分
++  D: number; // D 类实得分
++  APlan: number; // A 类计划分
++  ATarget: number; // A 类目标分
++  lowSupportMonth?: boolean; // 低支持月标记
 +}
 +
 +export interface PointsResult {
-+  /** 总分 = max(0, A+B+C+D) */
-+  total: number;
-+  /** A 完成率 = min(1, A / ATarget)，百分比 0-100 */
-+  aRate: number;
-+  /** A 占比 = A / total，百分比 0-100 */
-+  aShare: number;
-+  /** 两档反馈：normal / attention / warning */
-+  feedback: FeedbackLevel;
-+  /** A 计划分 < 目标 80% */
-+  planTooLow: boolean;
-+  /** 预计 A 完成率 = min(1, APlan / ATarget)，百分比 0-100 */
-+  estimatedARate: number;
++  total: number; // 总分 = max(0, A+B+C+D)
++  aRate: number; // A 完成率 = min(1, A / ATarget)，百分比 0-100
++  aShare: number; // A 占比 = A / total，百分比 0-100
++  feedback: FeedbackLevel; // 两档反馈：normal / attention / warning
++  planTooLow: boolean; // A 计划分 < 目标 80%
++  estimatedARate: number; // 预计 A 完成率 = min(1, APlan / ATarget)，百分比 0-100
 +}
 +
-+/** 四舍五入到 1 位小数。 */
++/** 四舍五入保留 1 位小数。 */
 +function round1(x: number): number {
 +  return Math.round(x * 10) / 10;
 +}
 +
-+/** 计算百分比并封顶 100，保留 1 位小数。 */
-+function ratePercent(value: number, target: number): number {
++/** 计算百分比并封顶 100%，保留 1 位小数。 */
++function cappedRate(value: number, target: number): number {
 +  if (target <= 0) {
 +    return 0;
 +  }
 +  return round1(Math.min(1, value / target) * 100);
 +}
 +
-+/**
-+ * 聚合积分并给出反馈。
-+ * 纯函数，无副作用。
-+ */
 +export function aggregatePoints(input: PointsInput): PointsResult {
 +  const { A, B, C, D, APlan, ATarget, lowSupportMonth = false } = input;
 +
 +  const effectiveB = lowSupportMonth && B < 5 ? 5 : B;
 +  const total = Math.max(0, A + effectiveB + C + D);
 +
-+  const aRate = ratePercent(A, ATarget);
++  const aRate = cappedRate(A, ATarget);
 +  const aShare = total === 0 ? 0 : round1((A / total) * 100);
-+  const estimatedARate = ratePercent(APlan, ATarget);
++  const estimatedARate = cappedRate(APlan, ATarget);
 +
 +  const planTooLow = APlan < ATarget * 0.8;
 +
