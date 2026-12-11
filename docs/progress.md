@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-19 | blocked | DeepSeek 自审 | 3 | 实现逻辑正确，但函数命名与任务卡要求不一致（round0.5 vs roundToHalf），且测试文件在实现阶段被修改，违反 TDD 规则。 | $0.0403 | — |
 | TK-18 | done | DeepSeek 自审 | 2 | TK-18 实现符合 DoD，测试覆盖完整，四项检查全部通过，无 P0/P1 问题。 | $0.0674 | addWorkdays 中 DAY_MS 使用 24*60*60*1000 毫秒，在 DST 切换时可能不准确，但当前时；parseDate 和 parseMonth 使用正则解析，未校验月份范围（如 2026-13）和日期有效性（如 202 |
 | TK-14 | blocked | DeepSeek 自审 | 3 |  | $0.2659 | — |
 | TK-12 | done | DeepSeek 自审 | 0 | 迁移 0002 建表、约束、外键及测试均符合 DoD，文档已同步，四项检查与指定测试全部通过。 | $0.0274 | 测试中直接使用 pg.Pool 和 runMigrations，未复用 TK-07 的 createTestApp/re；迁移文件未显式包裹 BEGIN/COMMIT，依赖执行器自动包裹事务。 |
