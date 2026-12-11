@@ -1215,7 +1215,7 @@
   "key": "web_base1",
   "title": "基础组件 A：Button/Tag/Card/StatCard/Empty/Loading/Error/Modal/Toast",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-28"
   ],
@@ -1242,7 +1242,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.0945
  },
  {
   "id": "TK-30",
