@@ -4092,8 +4092,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0,
-  "costUSD": 0
+  "reworkCount": 3,
+  "costUSD": 0.045,
+  "review": "deepseek-self"
  },
  {
   "id": "TK-14a",

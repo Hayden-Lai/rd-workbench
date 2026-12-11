@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-30c | blocked | DeepSeek 自审 | 3 | 组件实现基本符合要求，但 commit() 中防重复提交的判断导致合法输入在 change 与 blur 事件中重复 emit，测试失败；需修正事件处理逻辑。 | $0.0450 | — |
 | TK-30b | blocked | DeepSeek 自审 | 3 | typecheck 失败（根因：Tabs.vue 中 defineProps 返回值未赋值给变量，却在 handleKeydown 中引用 props.tabs），必须修复后才能合入。 | $0.0799 | aria-label 使用 `ariaLabel // label // undefined`，当 label 为空且 ；select 的 value 使用 String(modelValue)，当 modelValue 为 number 时；键盘 ArrowLeft/ArrowRight 切换逻辑基于 enabledTabs 数组，但当前 tab 的 key  |
 | TK-30a | blocked | DeepSeek 自审 | 3 | DataTable 与 Pagination 实现基本符合 DoD，但 Pagination 的页码窗口算法在 page=1、total=100 时未生成页码 5，导致测试失败；需修正页码生成逻辑。 | $0.0811 | — |
 | TK-21 | blocked | DeepSeek 自审 | 3 | 实现逻辑正确，但测试文件与任务卡 DoD 不一致：T-10 期望值被改为 44.4%/warning，且新增了任务卡未要求的测试用例，导致检查失败。 | $0.0702 | — |
