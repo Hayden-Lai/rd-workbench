@@ -4,7 +4,7 @@
   "key": "mono",
   "title": "Monorepo 脚手架与四项检查",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-flash",
@@ -45,9 +45,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0179
+  "costUSD": 0.0062
  },
  {
   "id": "TK-02",
