@@ -301,7 +301,7 @@
   "cut": "总管需要你批准在 devDependencies 里加 embedded-postgres",
   "reworkCount": 3,
   "review": "deepseek-self",
-  "costUSD": 0.0016
+  "costUSD": 0.0011
  },
  {
   "id": "TK-08",
