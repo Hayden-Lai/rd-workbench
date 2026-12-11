@@ -1,0 +1,4 @@
+ts_utc,task,round,role,model,finish,hit,miss,out,secs,peak,cost_usd
+2026-12-11T11:39:09+00:00,PING,0,ping,deepseek-flash,length,0,5,1,0.8,False,1e-06
+2026-12-11T11:39:10+00:00,PING,0,ping,deepseek-v4-pro,length,0,5,1,1.5,False,5e-06
+2026-12-11T11:39:32+00:00,TK-10,0,reviewer,deepseek-v4-pro,stop,0,40366,1277,15.3,False,0.02917
