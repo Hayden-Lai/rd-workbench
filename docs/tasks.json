@@ -1177,7 +1177,7 @@
   "key": "web_style",
   "title": "前端样式：令牌、四套主题、基础样式、主题切换 store",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-03",
    "TK-08"
@@ -1206,7 +1206,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.1124
  },
  {
   "id": "TK-29",

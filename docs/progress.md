@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-28 | done | DeepSeek 自审 | 1 | TK-28 前端样式任务已满足 DoD：四套主题通过 data-theme 切换并持久化，组件内无硬编码十六进制颜色，测试与四项检查均通过。 | $0.1124 | setTheme 对无效主题静默返回，调用方无法感知失败；ThemeValue 类型已定义但 setTheme 参数仍为；base.css 中包含 .sidebar、.skip、.eyebrow 等类选择器，严格来说属于组件级样式，与任务要求 |
 | TK-25 | done | DeepSeek 自审 | 1 | TK-25 验收规则引擎实现完整，所有 DoD 测试通过，代码符合纯函数、无依赖、类型严格的要求，未发现 P0/P1 问题。 | $0.0305 | mapReviewer 中 BOSS 审经理以外的组合（如 BOSS 审工程师、经理审工程师）默认返回 manager，；decideSampling 中 sampleRate 参数未校验范围（如 0 到 1），极端值可能导致逻辑异常。 |
 | TK-22 | done | DeepSeek 自审 | 2 | TK-22 实现符合 DoD，纯函数模块无副作用，测试覆盖 T-09、等级边界与配置校验，四项检查及专项测试均通过。 | $0.0580 | validateKpiConfig 未校验 bands 是否为空、区间是否重叠或 min>max，也未校验 floor/；测试中部分注释（如 'capped = min(80,90) + 15 + 10 + 3 = 108'）与实际断言值不完 |
 | TK-13 | done | DeepSeek 自审 | 0 | TK-13 权限解析纯函数实现符合 DoD，TDD 测试覆盖了并集、个人覆盖、移除优先、范围取大、硬规则与 BOSS 不可变规则，四项检查及三个指定测试均通过。 | $0.0354 | resolveDataScope 在无角色且无 scopeOverride 时默认返回 'self'，未显式处理空角色列 |

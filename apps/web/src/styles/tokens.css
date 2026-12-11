@@ -1,0 +1,126 @@
+/* tokens.css —— 设计令牌（来自 docs/design/proto/tokens.css） */
+
+:root {
+  --bg: #f6f7f2;
+  --surface: #ffffff;
+  --surface-warm: #edf2ec;
+  --fg: #1c2420;
+  --fg-2: #3b4741;
+  --muted: #626e67;
+  --meta: #2d6b5a;
+  --border: #dfe5de;
+  --border-soft: #eef1ea;
+  --accent: #2d6b5a;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 10%);
+  --accent-active: color-mix(in oklab, var(--accent), black 16%);
+  --success: #3d8a5c;
+  --warn: #c98a2b;
+  --danger: #bf4341;
+  --font-display: "Ant Sans", "Alibaba PuHuiTi", "PingFang SC", Inter, system-ui, sans-serif;
+  --font-body: "Ant Sans", "Alibaba PuHuiTi", Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 32px;
+  --text-3xl: 48px;
+  --text-4xl: 64px;
+  --leading-body: 1.52;
+  --leading-tight: 1.08;
+  --tracking-display: -0.02em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 0 18px 48px rgba(28, 36, 32, 0.10);
+  --focus-ring: 0 0 0 4px rgba(45, 107, 90, 0.20);
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1200px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+
+  /* 图表分类色：雾青 / 灰蓝 / 麦金 / 陶土 */
+  --chart-a: #2d6b5a;
+  --chart-b: #5f7f96;
+  --chart-c: #9a854a;
+  --chart-d: #b27a54;
+
+  /* 登录页主视觉与扫码纸面 */
+  --login-bg: #e8f0e9;
+  --login-bg-2: #f6f2e8;
+  --login-ink: #1c2420;
+  --login-muted: #5e6b64;
+  --qr-paper: #ffffff;
+  --qr-ink: #1c2420;
+
+  /* 色调模板色板：用于切换器里的双色小样 */
+  --sw-mist: #2d6b5a;
+  --sw-mist-bg: #e8f0e9;
+  --sw-sand: #6b4f3a;
+  --sw-sand-bg: #efe5d5;
+  --sw-indigo: #4d5f9e;
+  --sw-indigo-bg: #e8edf8;
+  --sw-night: #7cc7e8;
+  --sw-night-bg: #0f161f;
+}
+
+:root {
+  --surface-2: color-mix(in oklab, var(--surface), var(--surface-warm) 60%);
+  --surface-3: color-mix(in oklab, var(--surface-warm), var(--border-soft) 45%);
+  --faint: var(--muted);
+  --border-strong: color-mix(in oklab, var(--border), var(--fg) 15%);
+  --accent-soft: color-mix(in oklab, var(--accent), var(--surface) 93%);
+  --accent-border: color-mix(in oklab, var(--accent), var(--surface) 68%);
+  --accent-border-strong: color-mix(in oklab, var(--accent), var(--surface) 50%);
+  --accent-on-dark: var(--accent);
+  --sidebar: color-mix(in oklab, var(--surface), var(--surface-warm) 92%);
+  --sidebar-raised: var(--accent-soft);
+  --sidebar-fg: var(--fg);
+  --sidebar-muted: color-mix(in oklab, var(--muted), var(--fg) 20%);
+  --state-success: #1f6b43;
+  --state-warn: #8a5a12;
+  --state-danger: #9c3a38;
+  --success-soft: color-mix(in oklab, var(--success), var(--surface) 88%);
+  --success-border: color-mix(in oklab, var(--success), var(--surface) 68%);
+  --warn-soft: color-mix(in oklab, var(--warn), var(--surface) 88%);
+  --warn-border: color-mix(in oklab, var(--warn), var(--surface) 64%);
+  --danger-soft: color-mix(in oklab, var(--danger), var(--surface) 90%);
+  --danger-border: color-mix(in oklab, var(--danger), var(--surface) 72%);
+  --cat-a: var(--chart-a);
+  --cat-b: var(--chart-b);
+  --cat-c: var(--chart-c);
+  --cat-d: var(--chart-d);
+  --font-sans: "PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",var(--font-body);
+  --font-serif: var(--font-display);
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-xl: 24px;
+  --focus: var(--focus-ring);
+  --focus-dark: var(--focus-ring);
+  --ease: var(--ease-standard);
+  --motion: var(--motion-base);
+  --shadow-ink: var(--fg);
+  --shadow-card: 0 1px 2px color-mix(in oklab, var(--shadow-ink), transparent 95%);
+  --shadow-pop: 0 16px 40px color-mix(in oklab, var(--shadow-ink), transparent 86%);
+  --scrim: color-mix(in oklab, var(--shadow-ink), transparent 60%);
+}
