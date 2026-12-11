@@ -382,7 +382,7 @@
   "key": "tooling",
   "title": "总管工具链：pack_context、DeepSeek 调用封装、护栏、提示词版本",
   "milestone": "M0",
-  "status": "needs_changes",
+  "status": "blocked",
   "dependsOn": [
    "TK-01"
   ],
@@ -421,9 +421,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 2,
+  "reworkCount": 3,
   "review": "deepseek-self",
-  "costUSD": 0.0209
+  "costUSD": 0.0242
  },
  {
   "id": "TK-11",
