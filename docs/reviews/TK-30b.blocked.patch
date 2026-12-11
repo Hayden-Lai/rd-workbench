@@ -1,0 +1,739 @@
+diff --git a/apps/web/src/components/form/FormControls.spec.ts b/apps/web/src/components/form/FormControls.spec.ts
+new file mode 100644
+index 0000000..0699718
+--- /dev/null
++++ b/apps/web/src/components/form/FormControls.spec.ts
+@@ -0,0 +1,181 @@
++import { describe, expect, it } from 'vitest';
++import { mount } from '@vue/test-utils';
++import FormInput from './FormInput.vue';
++import FormSelect from './FormSelect.vue';
++import FormTextarea from './FormTextarea.vue';
++import Tabs from './Tabs.vue';
++
++describe('form controls', () => {
++  describe('FormInput', () => {
++    it('输入更新触发 update:modelValue', async () => {
++      const wrapper = mount(FormInput, {
++        props: { modelValue: '' },
++      });
++      const input = wrapper.find('input');
++      await input.setValue('测试内容');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['测试内容']);
++    });
++
++    it('error 时显示错误文案并设置 aria 属性', () => {
++      const wrapper = mount(FormInput, {
++        props: { modelValue: '', error: '请输入内容' },
++      });
++      const input = wrapper.find('input');
++      expect(wrapper.find('.form-error').text()).toBe('请输入内容');
++      expect(input.attributes('aria-invalid')).toBe('true');
++      expect(input.attributes('aria-describedby')).toBeTruthy();
++    });
++
++    it('disabled 时禁用输入框', () => {
++      const wrapper = mount(FormInput, {
++        props: { modelValue: '', disabled: true },
++      });
++      expect(wrapper.find('input').attributes('disabled')).toBeDefined();
++    });
++
++    it('blur 事件触发', async () => {
++      const wrapper = mount(FormInput, {
++        props: { modelValue: '' },
++      });
++      await wrapper.find('input').trigger('blur');
++      expect(wrapper.emitted('blur')).toHaveLength(1);
++    });
++  });
++
++  describe('FormSelect', () => {
++    it('选择更新触发 update:modelValue', async () => {
++      const wrapper = mount(FormSelect, {
++        props: {
++          modelValue: 'a',
++          options: [
++            { value: 'a', label: '选项 A' },
++            { value: 'b', label: '选项 B' },
++          ],
++        },
++      });
++      const select = wrapper.find('select');
++      await select.setValue('b');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['b']);
++    });
++
++    it('error 时显示错误文案', () => {
++      const wrapper = mount(FormSelect, {
++        props: {
++          modelValue: 'a',
++          options: [{ value: 'a', label: '选项 A' }],
++          error: '请选择选项',
++        },
++      });
++      expect(wrapper.find('.form-error').text()).toBe('请选择选项');
++      expect(wrapper.find('select').attributes('aria-invalid')).toBe('true');
++    });
++
++    it('disabled 时禁用选择框', () => {
++      const wrapper = mount(FormSelect, {
++        props: {
++          modelValue: 'a',
++          options: [{ value: 'a', label: '选项 A' }],
++          disabled: true,
++        },
++      });
++      expect(wrapper.find('select').attributes('disabled')).toBeDefined();
++    });
++  });
++
++  describe('FormTextarea', () => {
++    it('输入更新触发 update:modelValue', async () => {
++      const wrapper = mount(FormTextarea, {
++        props: { modelValue: '' },
++      });
++      const textarea = wrapper.find('textarea');
++      await textarea.setValue('多行文本');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['多行文本']);
++    });
++
++    it('error 时显示错误文案', () => {
++      const wrapper = mount(FormTextarea, {
++        props: { modelValue: '', error: '内容不能为空' },
++      });
++      expect(wrapper.find('.form-error').text()).toBe('内容不能为空');
++      expect(wrapper.find('textarea').attributes('aria-invalid')).toBe('true');
++    });
++
++    it('disabled 时禁用文本域', () => {
++      const wrapper = mount(FormTextarea, {
++        props: { modelValue: '', disabled: true },
++      });
++      expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
++    });
++  });
++
++  describe('Tabs', () => {
++    const tabs = [
++      { key: 'tab1', label: '标签一' },
++      { key: 'tab2', label: '标签二' },
++      { key: 'tab3', label: '标签三', disabled: true },
++    ];
++
++    it('点击切换触发 update:modelValue', async () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab1' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      await tabButtons[1].trigger('click');
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
++    });
++
++    it('disabled tab 不可切换', async () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab1' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      await tabButtons[2].trigger('click');
++      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
++    });
++
++    it('键盘 Enter 切换', async () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab1' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      await tabButtons[1].trigger('keydown', { key: 'Enter' });
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
++    });
++
++    it('键盘 Space 切换', async () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab1' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      await tabButtons[1].trigger('keydown', { key: ' ' });
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
++    });
++
++    it('键盘 ArrowRight 切换到下一个可用 tab', async () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab1' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      await tabButtons[0].trigger('keydown', { key: 'ArrowRight' });
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab2']);
++    });
++
++    it('键盘 ArrowLeft 切换到上一个可用 tab', async () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab2' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      await tabButtons[1].trigger('keydown', { key: 'ArrowLeft' });
++      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['tab1']);
++    });
++
++    it('当前 tab 高亮', () => {
++      const wrapper = mount(Tabs, {
++        props: { tabs, modelValue: 'tab2' },
++      });
++      const tabButtons = wrapper.findAll('button');
++      expect(tabButtons[1].classes()).toContain('tab--active');
++      expect(tabButtons[1].attributes('aria-selected')).toBe('true');
++    });
++  });
++});
+diff --git a/apps/web/src/components/form/FormInput.vue b/apps/web/src/components/form/FormInput.vue
+new file mode 100644
+index 0000000..e346344
+--- /dev/null
++++ b/apps/web/src/components/form/FormInput.vue
+@@ -0,0 +1,138 @@
++<script setup lang="ts">
++import { computed, useId } from 'vue';
++
++withDefaults(
++  defineProps<{
++    modelValue: string;
++    label?: string;
++    type?: string;
++    placeholder?: string;
++    disabled?: boolean;
++    error?: string;
++    required?: boolean;
++    ariaLabel?: string;
++  }>(),
++  {
++    label: '',
++    type: 'text',
++    placeholder: '',
++    disabled: false,
++    error: '',
++    required: false,
++    ariaLabel: '',
++  },
++);
++
++const emit = defineEmits<{
++  'update:modelValue': [value: string];
++  blur: [event: FocusEvent];
++}>();
++
++const inputId = useId();
++const errorId = computed(() => `${inputId}-error`);
++
++function handleInput(event: Event) {
++  const target = event.target as HTMLInputElement;
++  emit('update:modelValue', target.value);
++}
++
++function handleBlur(event: FocusEvent) {
++  emit('blur', event);
++}
++</script>
++
++<template>
++  <div class="form-field" :class="{ 'form-field--error': Boolean(error) }">
++    <label v-if="label" class="form-label" :for="inputId">
++      {{ label }}
++      <span v-if="required" class="form-required" aria-hidden="true">*</span>
++    </label>
++    <input
++      :id="inputId"
++      class="form-input"
++      :type="type"
++      :value="modelValue"
++      :placeholder="placeholder"
++      :disabled="disabled"
++      :required="required"
++      :aria-label="ariaLabel || label || undefined"
++      :aria-invalid="Boolean(error)"
++      :aria-describedby="error ? errorId : undefined"
++      @input="handleInput"
++      @blur="handleBlur"
++    />
++    <p v-if="error" :id="errorId" class="form-error" role="alert">{{ error }}</p>
++  </div>
++</template>
++
++<style scoped>
++.form-field {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  min-width: 0;
++}
++
++.form-label {
++  font-size: 12px;
++  font-weight: 550;
++  color: var(--fg-2);
++  line-height: 1.4;
++}
++
++.form-required {
++  color: var(--state-danger);
++  margin-left: 2px;
++}
++
++.form-input {
++  width: 100%;
++  height: 36px;
++  padding: 0 11px;
++  border: 1px solid var(--border-strong);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 13px;
++  line-height: 1.4;
++  transition:
++    border-color var(--motion) var(--ease),
++    box-shadow var(--motion) var(--ease);
++}
++
++.form-input::placeholder {
++  color: var(--faint);
++}
++
++.form-input:hover:not(:disabled) {
++  border-color: var(--border-strong);
++}
++
++.form-input:focus {
++  outline: none;
++  border-color: var(--accent);
++  box-shadow: var(--focus);
++}
++
++.form-input:disabled {
++  background: var(--surface-2);
++  color: var(--muted);
++  cursor: not-allowed;
++  opacity: 0.7;
++}
++
++.form-field--error .form-input {
++  border-color: var(--state-danger);
++}
++
++.form-field--error .form-input:focus {
++  box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger), transparent 80%);
++}
++
++.form-error {
++  font-size: 11.5px;
++  color: var(--state-danger);
++  line-height: 1.5;
++  margin: 0;
++}
++</style>
+diff --git a/apps/web/src/components/form/FormSelect.vue b/apps/web/src/components/form/FormSelect.vue
+new file mode 100644
+index 0000000..9d2f986
+--- /dev/null
++++ b/apps/web/src/components/form/FormSelect.vue
+@@ -0,0 +1,135 @@
++<script setup lang="ts">
++import { computed, useId } from 'vue';
++
++const props = withDefaults(
++  defineProps<{
++    modelValue: string | number;
++    label?: string;
++    options: { value: string | number; label: string }[];
++    disabled?: boolean;
++    error?: string;
++    required?: boolean;
++  }>(),
++  {
++    label: '',
++    disabled: false,
++    error: '',
++    required: false,
++  },
++);
++
++const emit = defineEmits<{
++  'update:modelValue': [value: string | number];
++}>();
++
++const selectId = useId();
++const errorId = computed(() => `${selectId}-error`);
++
++function handleChange(event: Event) {
++  const target = event.target as HTMLSelectElement;
++  const selectedOption = props.options.find((option) => String(option.value) === target.value);
++  if (selectedOption) {
++    emit('update:modelValue', selectedOption.value);
++  }
++}
++</script>
++
++<template>
++  <div class="form-field" :class="{ 'form-field--error': Boolean(error) }">
++    <label v-if="label" class="form-label" :for="selectId">
++      {{ label }}
++      <span v-if="required" class="form-required" aria-hidden="true">*</span>
++    </label>
++    <select
++      :id="selectId"
++      class="form-select"
++      :value="String(modelValue)"
++      :disabled="disabled"
++      :required="required"
++      :aria-invalid="Boolean(error)"
++      :aria-describedby="error ? errorId : undefined"
++      @change="handleChange"
++    >
++      <option
++        v-for="option in options"
++        :key="String(option.value)"
++        :value="String(option.value)"
++      >
++        {{ option.label }}
++      </option>
++    </select>
++    <p v-if="error" :id="errorId" class="form-error" role="alert">{{ error }}</p>
++  </div>
++</template>
++
++<style scoped>
++.form-field {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  min-width: 0;
++}
++
++.form-label {
++  font-size: 12px;
++  font-weight: 550;
++  color: var(--fg-2);
++  line-height: 1.4;
++}
++
++.form-required {
++  color: var(--state-danger);
++  margin-left: 2px;
++}
++
++.form-select {
++  width: 100%;
++  height: 36px;
++  padding: 0 32px 0 11px;
++  border: 1px solid var(--border-strong);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 13px;
++  line-height: 1.4;
++  appearance: none;
++  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23626e67' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
++  background-repeat: no-repeat;
++  background-position: right 11px center;
++  transition:
++    border-color var(--motion) var(--ease),
++    box-shadow var(--motion) var(--ease);
++}
++
++.form-select:hover:not(:disabled) {
++  border-color: var(--border-strong);
++}
++
++.form-select:focus {
++  outline: none;
++  border-color: var(--accent);
++  box-shadow: var(--focus);
++}
++
++.form-select:disabled {
++  background: var(--surface-2);
++  color: var(--muted);
++  cursor: not-allowed;
++  opacity: 0.7;
++}
++
++.form-field--error .form-select {
++  border-color: var(--state-danger);
++}
++
++.form-field--error .form-select:focus {
++  box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger), transparent 80%);
++}
++
++.form-error {
++  font-size: 11.5px;
++  color: var(--state-danger);
++  line-height: 1.5;
++  margin: 0;
++}
++</style>
+diff --git a/apps/web/src/components/form/FormTextarea.vue b/apps/web/src/components/form/FormTextarea.vue
+new file mode 100644
+index 0000000..e90a584
+--- /dev/null
++++ b/apps/web/src/components/form/FormTextarea.vue
+@@ -0,0 +1,127 @@
++<script setup lang="ts">
++import { computed, useId } from 'vue';
++
++withDefaults(
++  defineProps<{
++    modelValue: string;
++    label?: string;
++    rows?: number;
++    disabled?: boolean;
++    error?: string;
++    required?: boolean;
++  }>(),
++  {
++    label: '',
++    rows: 4,
++    disabled: false,
++    error: '',
++    required: false,
++  },
++);
++
++const emit = defineEmits<{
++  'update:modelValue': [value: string];
++}>();
++
++const textareaId = useId();
++const errorId = computed(() => `${textareaId}-error`);
++
++function handleInput(event: Event) {
++  const target = event.target as HTMLTextAreaElement;
++  emit('update:modelValue', target.value);
++}
++</script>
++
++<template>
++  <div class="form-field" :class="{ 'form-field--error': Boolean(error) }">
++    <label v-if="label" class="form-label" :for="textareaId">
++      {{ label }}
++      <span v-if="required" class="form-required" aria-hidden="true">*</span>
++    </label>
++    <textarea
++      :id="textareaId"
++      class="form-textarea"
++      :value="modelValue"
++      :rows="rows"
++      :disabled="disabled"
++      :required="required"
++      :aria-invalid="Boolean(error)"
++      :aria-describedby="error ? errorId : undefined"
++      @input="handleInput"
++    ></textarea>
++    <p v-if="error" :id="errorId" class="form-error" role="alert">{{ error }}</p>
++  </div>
++</template>
++
++<style scoped>
++.form-field {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  min-width: 0;
++}
++
++.form-label {
++  font-size: 12px;
++  font-weight: 550;
++  color: var(--fg-2);
++  line-height: 1.4;
++}
++
++.form-required {
++  color: var(--state-danger);
++  margin-left: 2px;
++}
++
++.form-textarea {
++  width: 100%;
++  padding: 9px 11px;
++  border: 1px solid var(--border-strong);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 13px;
++  line-height: 1.6;
++  resize: vertical;
++  min-height: 80px;
++  transition:
++    border-color var(--motion) var(--ease),
++    box-shadow var(--motion) var(--ease);
++}
++
++.form-textarea::placeholder {
++  color: var(--faint);
++}
++
++.form-textarea:hover:not(:disabled) {
++  border-color: var(--border-strong);
++}
++
++.form-textarea:focus {
++  outline: none;
++  border-color: var(--accent);
++  box-shadow: var(--focus);
++}
++
++.form-textarea:disabled {
++  background: var(--surface-2);
++  color: var(--muted);
++  cursor: not-allowed;
++  opacity: 0.7;
++}
++
++.form-field--error .form-textarea {
++  border-color: var(--state-danger);
++}
++
++.form-field--error .form-textarea:focus {
++  box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger), transparent 80%);
++}
++
++.form-error {
++  font-size: 11.5px;
++  color: var(--state-danger);
++  line-height: 1.5;
++  margin: 0;
++}
++</style>
+diff --git a/apps/web/src/components/form/Tabs.vue b/apps/web/src/components/form/Tabs.vue
+new file mode 100644
+index 0000000..fc20d7c
+--- /dev/null
++++ b/apps/web/src/components/form/Tabs.vue
+@@ -0,0 +1,128 @@
++<script setup lang="ts">
++defineOptions({ name: 'FormTabs' });
++
++const props = defineProps<{
++  tabs: { key: string; label: string; disabled?: boolean }[];
++  modelValue: string;
++}>();
++
++const emit = defineEmits<{
++  'update:modelValue': [value: string];
++}>();
++
++function selectTab(key: string, disabled?: boolean) {
++  if (disabled) {
++    return;
++  }
++  emit('update:modelValue', key);
++}
++
++function handleKeydown(event: KeyboardEvent, key: string, disabled?: boolean) {
++  if (disabled) {
++    return;
++  }
++  if (event.key === 'Enter' || event.key === ' ') {
++    event.preventDefault();
++    selectTab(key, disabled);
++    return;
++  }
++  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
++    event.preventDefault();
++    const enabledTabs = props.tabs.filter((tab) => !tab.disabled);
++    const currentIndex = enabledTabs.findIndex((tab) => tab.key === key);
++    if (currentIndex === -1) {
++      return;
++    }
++    const direction = event.key === 'ArrowRight' ? 1 : -1;
++    const nextIndex = (currentIndex + direction + enabledTabs.length) % enabledTabs.length;
++    const nextTab = enabledTabs[nextIndex];
++    if (nextTab) {
++      emit('update:modelValue', nextTab.key);
++    }
++  }
++}
++</script>
++
++<template>
++  <div class="tabs" role="tablist">
++    <button
++      v-for="tab in tabs"
++      :key="tab.key"
++      type="button"
++      class="tab"
++      :class="{
++        'tab--active': modelValue === tab.key,
++        'tab--disabled': tab.disabled,
++      }"
++      role="tab"
++      :aria-selected="modelValue === tab.key"
++      :aria-disabled="tab.disabled"
++      :aria-controls="`${tab.key}-panel`"
++      :tabindex="tab.disabled ? -1 : 0"
++      @click="selectTab(tab.key, tab.disabled)"
++      @keydown="handleKeydown($event, tab.key, tab.disabled)"
++    >
++      {{ tab.label }}
++    </button>
++  </div>
++</template>
++
++<style scoped>
++.tabs {
++  display: flex;
++  align-items: center;
++  gap: 2px;
++  border-bottom: 1px solid var(--border);
++  overflow-x: auto;
++  scrollbar-width: thin;
++}
++
++.tab {
++  position: relative;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  height: 38px;
++  padding: 0 16px;
++  border-radius: var(--r-md) var(--r-md) 0 0;
++  font-size: 12.75px;
++  font-weight: 500;
++  color: var(--muted);
++  white-space: nowrap;
++  transition:
++    color var(--motion) var(--ease),
++    background var(--motion) var(--ease);
++}
++
++.tab:hover:not(.tab--disabled):not(.tab--active) {
++  color: var(--fg);
++  background: var(--surface-2);
++}
++
++.tab--active {
++  color: var(--accent);
++  font-weight: 600;
++}
++
++.tab--active::after {
++  content: '';
++  position: absolute;
++  left: 12px;
++  right: 12px;
++  bottom: -1px;
++  height: 2px;
++  border-radius: 2px 2px 0 0;
++  background: var(--accent);
++}
++
++.tab--disabled {
++  color: var(--faint);
++  cursor: not-allowed;
++  opacity: 0.5;
++}
++
++.tab:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: -2px;
++}
++</style>
