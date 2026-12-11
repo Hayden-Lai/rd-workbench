@@ -7,7 +7,7 @@
 - 密钥只从环境变量 DEEPSEEK_API_KEY 读取；绝不打印、不写文件、不写日志；异常信息不回显请求内容
 - 每次调用追加一行到 docs/cost-ledger/ledger.csv（token 与估算费用）
 """
-import csv, json, os, sys, time, urllib.request, urllib.error
+import csv, json, os, re, sys, time, urllib.request, urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,7 +45,7 @@ def _ledger(rec):
 
 
 def call(messages, model="deepseek-flash", *, task="", round_no=0, role="writer",
-         json_mode=False, max_tokens=32000, retries=3, timeout=900, thinking=False):
+         json_mode=False, max_tokens=64000, retries=3, timeout=900, thinking=False):
     """返回 (content, rec)。rec 含 token 与费用。"""
     if model not in ALLOWED_MODELS:
         raise ValueError("不允许的模型名：" + model)
@@ -95,6 +95,34 @@ def call(messages, model="deepseek-flash", *, task="", round_no=0, role="writer"
             last = type(e).__name__
         time.sleep(3 * 2 ** attempt)
     raise RuntimeError("DeepSeek 调用失败：" + str(last))
+
+
+CONTINUE_MSG = "你的输出在上一条被长度上限截断。请紧接最后一个字符继续输出剩余内容：不要重复已输出的内容、不要加任何解释或新的代码围栏开头，直接续写。"
+
+
+def call_full(messages, model="deepseek-flash", *, max_tokens=64000, thinking=False, max_continue=6, **kw):
+    """finish=length 时自动续写并拼接，不算返工。DeepSeek V4 单次最大输出 384K（官方 pricing 页 MAX OUTPUT），
+    此前 32000 是本项目自设上限。开启思考时推理 token 也占 max_tokens，思考档上限至少 128000；
+    若思考把预算耗尽而正文为空，则关闭思考重试一次。返回 (全文, 汇总 rec)；续写次数用尽仍截断则抛 RuntimeError。"""
+    msgs = list(messages)
+    parts, total_cost, total_out, n_cont = [], 0.0, 0, 0
+    mt = max(max_tokens, 128000) if thinking else max_tokens
+    for _ in range(max_continue + 2):
+        text, rec = call(msgs, model, max_tokens=mt, thinking=thinking, **kw)
+        total_cost += rec["cost_usd"]; total_out += rec["out"]
+        if rec["finish"] != "length":
+            parts.append(text)
+            rec = dict(rec, cost_usd=round(total_cost, 6), out=total_out, continuations=n_cont)
+            return "".join(parts), rec
+        if not text.strip() and thinking:  # 推理耗尽预算，正文为空：关思考重试
+            thinking, mt = False, max(max_tokens, 64000)
+            continue
+        parts.append(text)
+        n_cont += 1
+        if n_cont > max_continue:
+            break
+        msgs = msgs + [{"role": "assistant", "content": text}, {"role": "user", "content": CONTINUE_MSG}]
+    raise RuntimeError("输出过长：续写 %d 次仍被截断，任务需要拆分" % max_continue)
 
 
 def ping():

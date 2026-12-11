@@ -33,6 +33,24 @@ def tail(s, n=60, cap=6000):
     return t[-cap:]
 
 
+ERR_RE = re.compile(r"error|✖|✗|×|FAIL|AssertionError|expected|TS\d{4}|Cannot find|is not defined|problem|failed|Unhandled|not found", re.I)
+
+
+def digest(s, cap=6000, max_key=70, tail_n=15):
+    """检查输出摘要：先列含 error/FAIL/expected/TSxxxx 的关键行（保留各自的文件位置），再附末尾几行；不再只取末尾 60 行。"""
+    s = re.sub(r"\x1b\[[0-9;]*m", "", s)
+    lines = [l.rstrip()[:300] for l in s.strip().splitlines()]
+    key, seen = [], set()
+    for i, l in enumerate(lines):
+        if ERR_RE.search(l) and l.strip() not in seen:
+            seen.add(l.strip()); key.append(l)
+            if len(key) >= max_key:
+                break
+    out = ("【关键报错行】\n" + "\n".join(key) + "\n") if key else ""
+    out += "【输出末尾】\n" + "\n".join(lines[-tail_n:])
+    return out[:cap]
+
+
 def read(p, cap=CTX_CAP):
     try:
         t = Path(p).read_text(encoding="utf-8")
@@ -118,12 +136,12 @@ def run_checks(spec):
     if Path("package.json").exists() and spec.get("checks", True):
         for name, cmd in CHECKS:
             code, out = sh(cmd, 1200)
-            res.append({"name": name, "ok": code == 0, "out": tail(out)})
+            res.append({"name": name, "ok": code == 0, "out": digest(out)})
     else:
         res += [{"name": n, "ok": None, "out": "工程尚未建立（N/A）"} for n, _ in CHECKS]
     for name, cmd in spec.get("extra_checks", []):
         code, out = sh(cmd, 1200)
-        res.append({"name": name, "ok": code == 0, "out": tail(out)})
+        res.append({"name": name, "ok": code == 0, "out": digest(out)})
     return res
 
 
@@ -142,7 +160,7 @@ def review(spec, diff, checks, rnd):
     sysmsg = "\n\n".join([read("tools/prompts/reviewer.md"), "## 审查清单\n" + (read("tools/prompts/review-checklist.md") or ""),
                           "## AGENTS.md\n" + (read("AGENTS.md") or "")] + ["## %s\n%s" % (a, read(a) or "") for a in spec.get("agents", [])]
                          + ["## 方案摘要\n" + (read("docs/context/plan-core.md") or "")])
-    chk = "\n".join("- %s：%s\n```\n%s\n```" % (c["name"], {True: "通过", False: "失败", None: "N/A"}[c["ok"]], c["out"][-2500:] if c["ok"] is False else "") for c in checks)
+    chk = "\n".join("- %s：%s\n```\n%s\n```" % (c["name"], {True: "通过", False: "失败", None: "N/A"}[c["ok"]], c["out"][:4000] if c["ok"] is False else "") for c in checks)
     dod = "\n".join("- %s %s　〔验证：%s〕" % (d["id"], d["text"], d.get("verify", "")) for d in spec["dod"])
     user = "## 任务 %s %s\n## DoD\n%s\n## 允许写入范围\n%s\n## 具体要求\n%s\n## 检查结果\n%s\n## diff\n```diff\n%s\n```\n请输出 json。" % (
         spec["id"], spec["title"], dod, "\n".join(spec["allowed"]), spec.get("instructions", ""), chk, diff)
@@ -159,6 +177,25 @@ def review(spec, diff, checks, rnd):
     if r.get("verdict") == "approved" and any(isinstance(f, dict) and f.get("level") in ("P0", "P1") for f in r.get("findings", [])):
         r["verdict"] = "needs_changes"
     return r, rec
+
+
+def lock_tests(spec, tid, feedback=""):
+    """TDD 第一阶段：只让模型写测试文件（spec["tdd_tests"]），写完即锁定。返回 {路径: 内容} 与费用。"""
+    tpat = spec["tdd_tests"]
+    sp = dict(spec, allowed=tpat, instructions=spec.get("instructions", "") + "\n\n【当前为 TDD 第一阶段：只输出测试文件（%s），不要输出实现文件；测试期望值必须逐字取自任务卡与 requirements 测试向量，不得自行推算。】" % "、".join(tpat))
+    vec = "\n".join(l for l in (read("docs/requirements.md", 400000) or "").splitlines() if l.startswith("| T-"))
+    fb = ("## 测试向量（requirements 第 20 节，期望值以此为准）\n" + vec + ("\n\n## 审核意见（测试与验收标准矛盾，请据此重写测试）\n" + feedback if feedback else ""))
+    msgs = [{"role": "system", "content": system_prompt(sp)}, {"role": "user", "content": task_prompt(sp, fb, "")}]
+    text, rec = ds_client.call_full(msgs, "deepseek-v4-pro", task=tid, round_no=0, role="tests", max_tokens=64000, thinking=bool(spec.get("thinking")))
+    _, files = parse_output(text)
+    locked = {}
+    for p, body in files:
+        p = p.strip().removeprefix("./")
+        if guard.allowed(p, tpat):
+            Path(p).parent.mkdir(parents=True, exist_ok=True)
+            Path(p).write_text(body.rstrip("\n") + "\n", encoding="utf-8")
+            locked[p] = body.rstrip("\n") + "\n"
+    return locked, rec["cost_usd"]
 
 
 def main():
@@ -180,6 +217,16 @@ def main():
         if prev.get("status") == "needs_changes":
             base_round = int(prev.get("reworkCount", 0)) + 1
     final, checks, rv, stat = "blocked", [], {}, ""
+    locked = {}
+    if spec.get("tdd_tests") and not manual:
+        try:
+            locked, c0 = lock_tests(spec, tid); cost += c0; written |= set(locked)
+        except Exception as e:
+            history.append({"round": 0, "error": "测试先行阶段失败：" + str(e)[:200]}); locked = {}
+        if not locked:
+            history.append({"round": 0, "error": "测试先行阶段未产出测试文件"})
+        else:
+            feedback = "测试文件已先行写好并锁定（只读，见上方现有文件）。只输出实现文件，使这些测试全部通过；不要输出任何测试文件。"
     # 第 0 轮为首次编写，第 1..MAX_REWORK 轮为返工，即「最多返工 3 轮」= 最多 4 次编写；用完仍未通过则保持 final="blocked"
     for rnd in range(0, MAX_REWORK + 1):
         rounds = rnd
@@ -188,13 +235,11 @@ def main():
             current = ctx_block(sorted(written)) if written else ""
             msgs = [{"role": "system", "content": system_prompt(spec)}, {"role": "user", "content": task_prompt(spec, feedback, current)}]
             try:
-                text, rec = ds_client.call(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 32000), thinking=bool(spec.get("thinking")))
+                text, rec = ds_client.call_full(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 64000), thinking=bool(spec.get("thinking")))
             except Exception as e:
                 history.append({"round": rnd, "error": str(e)}); final = "blocked"; break
             cost += rec["cost_usd"]
             meta, files = parse_output(text)
-            if rec["finish"] == "length":
-                feedback = "上一轮输出被截断（finish_reason=length）。请减少冗余、只输出必要文件。"; history.append({"round": rnd, "error": "输出截断"}); continue
             if not files:
                 feedback = "上一轮没有任何 <<<FILE>>> 块或格式错误。元信息：%s" % json.dumps(meta, ensure_ascii=False)[:500]
                 history.append({"round": rnd, "error": "无文件块", "meta": meta}); continue
@@ -202,6 +247,8 @@ def main():
                 p = p.strip().removeprefix("./")
                 if not guard.allowed(p, spec["allowed"]):
                     violations.append(p); continue
+                if p in locked:  # TDD：测试已锁定，写手改测试 → 丢弃并自动打回
+                    violations.append(p + "（TDD 测试已锁定，禁止修改；实现必须让现有测试通过）"); continue
                 Path(p).parent.mkdir(parents=True, exist_ok=True)
                 Path(p).write_text(body.rstrip("\n") + "\n", encoding="utf-8")
                 written.add(p)
@@ -237,10 +284,22 @@ def main():
             if manual:
                 rounds = base_round
             break
+        if rv.get("tests_contradict_dod") and locked and not manual and rnd < MAX_REWORK:
+            # 测试与验收标准矛盾：按 T-xx 测试向量重写并重新锁定，计一轮返工
+            try:
+                for p in list(locked):
+                    revert(p)
+                bad = "\n".join("- %s：%s → %s" % (f.get("file", ""), f.get("issue", ""), f.get("fix", "")) for f in rv.get("findings", []) if f.get("level") in ("P0", "P1"))
+                locked, c1 = lock_tests(spec, tid, bad); cost += c1; written |= set(locked)
+                feedback = "测试已按 T-xx 测试向量重写并重新锁定（只读）。请让实现通过这些测试。\n" + "\n".join(["- [%s] %s：%s → %s" % (f.get("level"), f.get("file", ""), f.get("issue", ""), f.get("fix", "")) for f in rv.get("findings", []) if f.get("level") in ("P0", "P1") and f.get("file") not in locked] + [])
+                history[-1]["tests_rewritten"] = True
+                continue
+            except Exception as e:
+                history[-1]["tests_rewrite_error"] = str(e)[:200]
         if rv.get("verdict") == "blocked" and not manual:
             final = "blocked"; break
         fb = ["- [%s] %s：%s → %s" % (f.get("level"), f.get("file", ""), f.get("issue", ""), f.get("fix", "")) for f in rv.get("findings", []) if f.get("level") in ("P0", "P1")]
-        fb += ["- [检查失败] %s：\n```\n%s\n```" % (c["name"], c["out"][-3000:]) for c in checks if c["ok"] is False]
+        fb += ["- [检查失败] %s：\n```\n%s\n```" % (c["name"], c["out"][:5000]) for c in checks if c["ok"] is False]
         fb += ["- [范围违规] 写了不允许的文件 %s，已丢弃" % v for v in violations]
         fb += ["- [扫描] %s" % s for s in scan]
         if not fb and rv.get("verdict") != "approved":
