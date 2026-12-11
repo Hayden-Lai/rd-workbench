@@ -142,3 +142,17 @@ describe('assertNotSelfReview', () => {
     ).not.toThrow();
   });
 });
+
+describe('TK-16 总管补充', () => {
+  it('占位符序号可偏移', () => {
+    const c = buildScopeClause({ userId: 7, scope: 'self' }, { ownerCol: 't.owner_id' }, 3);
+    expect(c).toEqual({ sql: 't.owner_id = $3', params: [7] });
+  });
+  it('拒绝非法列名', () => {
+    expect(() => buildScopeClause({ userId: 7, scope: 'self' }, { ownerCol: 'id; drop table x' })).toThrow();
+  });
+  it('BOSS 无审计回调不放行自审', () => {
+    expect(() => assertNotSelfReview(1, 1, { isBoss: true })).toThrow();
+  });
+});
+
