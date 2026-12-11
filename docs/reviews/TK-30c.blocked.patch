@@ -1,6 +1,6 @@
 diff --git a/apps/web/src/components/form/HalfStepInput.spec.ts b/apps/web/src/components/form/HalfStepInput.spec.ts
 new file mode 100644
-index 0000000..1d734c0
+index 0000000..e23f52b
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.spec.ts
 @@ -0,0 +1,60 @@
@@ -9,7 +9,7 @@ index 0000000..1d734c0
 +import HalfStepInput from './HalfStepInput.vue';
 +
 +describe('half step input', () => {
-+  it('输入合法 0.5 倍数时提交更新', async () => {
++  it('输入合法 0.5 倍数时触发 update:modelValue', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -22,7 +22,7 @@ index 0000000..1d734c0
 +    expect(wrapper.find('.field-error').exists()).toBe(false);
 +  });
 +
-+  it('输入非 0.5 倍数时回退并提示', async () => {
++  it('输入非 0.5 倍数时回退并显示错误', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -36,7 +36,7 @@ index 0000000..1d734c0
 +    expect(wrapper.find('.field-error').text()).toBe('请输入 0.5 的倍数');
 +  });
 +
-+  it('输入越界值时回退并提示范围', async () => {
++  it('输入越界值时回退并显示范围错误', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -50,7 +50,7 @@ index 0000000..1d734c0
 +    expect(wrapper.find('.field-error').text()).toBe('请输入 0 到 100 之间的值');
 +  });
 +
-+  it('输入空值或非数字时回退并提示', async () => {
++  it('输入空串或非数字时回退并显示错误', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
@@ -66,12 +66,12 @@ index 0000000..1d734c0
 +});
 diff --git a/apps/web/src/components/form/HalfStepInput.vue b/apps/web/src/components/form/HalfStepInput.vue
 new file mode 100644
-index 0000000..f240f22
+index 0000000..5e12dac
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.vue
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,160 @@
 +<script setup lang="ts">
-+import { ref, watch } from 'vue';
++import { ref, useId, watch } from 'vue';
 +
 +const props = withDefaults(
 +  defineProps<{
@@ -95,9 +95,8 @@ index 0000000..f240f22
 +  'update:modelValue': [value: number];
 +}>();
 +
-+let inputIdCounter = 0;
-+const inputId = `half-step-input-${++inputIdCounter}`;
-+
++const inputId = useId();
++const inputRef = ref<HTMLInputElement | null>(null);
 +const text = ref(String(props.modelValue));
 +const innerError = ref('');
 +
@@ -105,6 +104,9 @@ index 0000000..f240f22
 +  () => props.modelValue,
 +  (value) => {
 +    text.value = String(value);
++    if (inputRef.value) {
++      inputRef.value.value = text.value;
++    }
 +  },
 +);
 +
@@ -115,28 +117,40 @@ index 0000000..f240f22
 +
 +function commit() {
 +  if (text.value.trim() === '') {
-+    innerError.value = '请输入 0.5 的倍数';
 +    text.value = String(props.modelValue);
++    innerError.value = '请输入 0.5 的倍数';
++    if (inputRef.value) {
++      inputRef.value.value = text.value;
++    }
 +    return;
 +  }
 +
 +  const value = Number(text.value);
 +
 +  if (!Number.isFinite(value)) {
-+    innerError.value = '请输入 0.5 的倍数';
 +    text.value = String(props.modelValue);
++    innerError.value = '请输入 0.5 的倍数';
++    if (inputRef.value) {
++      inputRef.value.value = text.value;
++    }
 +    return;
 +  }
 +
 +  if (value < props.min || value > props.max) {
-+    innerError.value = `请输入 ${props.min} 到 ${props.max} 之间的值`;
 +    text.value = String(props.modelValue);
++    innerError.value = `请输入 ${props.min} 到 ${props.max} 之间的值`;
++    if (inputRef.value) {
++      inputRef.value.value = text.value;
++    }
 +    return;
 +  }
 +
-+  if (!Number.isInteger(value * 2)) {
-+    innerError.value = '请输入 0.5 的倍数';
++  if (value * 2 !== Math.round(value * 2)) {
 +    text.value = String(props.modelValue);
++    innerError.value = '请输入 0.5 的倍数';
++    if (inputRef.value) {
++      inputRef.value.value = text.value;
++    }
 +    return;
 +  }
 +
@@ -150,6 +164,7 @@ index 0000000..f240f22
 +    <label v-if="label" class="half-step-input__label" :for="inputId">{{ label }}</label>
 +    <input
 +      :id="inputId"
++      ref="inputRef"
 +      class="half-step-input__control"
 +      :class="{ 'half-step-input__control--error': innerError || error }"
 +      type="number"
@@ -162,9 +177,7 @@ index 0000000..f240f22
 +      @input="handleInput"
 +      @change="commit"
 +    />
-+    <p v-if="innerError || error" class="field-error" role="alert">
-+      {{ innerError || error }}
-+    </p>
++    <p v-if="innerError || error" class="field-error" role="alert">{{ innerError || error }}</p>
 +  </div>
 +</template>
 +
