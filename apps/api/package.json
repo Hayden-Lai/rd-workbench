@@ -6,7 +6,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

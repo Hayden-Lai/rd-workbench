@@ -229,7 +229,7 @@
   "key": "mig",
   "title": "迁移执行器（只新增、校验和、拒绝改旧文件）+ 基线迁移",
   "milestone": "M0",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-05"
   ],
@@ -262,9 +262,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0334
+  "costUSD": 0.0584
  },
  {
   "id": "TK-07",
