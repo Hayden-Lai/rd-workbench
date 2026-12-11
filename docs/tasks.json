@@ -4101,7 +4101,7 @@
   "key": "auth",
   "title": "认证 A：用户查询/密码/登录锁定/token 版本（业务层）",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-12",
    "TK-05",
@@ -4139,8 +4139,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0,
-  "costUSD": 0
+  "reworkCount": 1,
+  "costUSD": 0.1315,
+  "review": "deepseek-self"
  },
  {
   "id": "TK-14b",
