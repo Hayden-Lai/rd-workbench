@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-39 | blocked | DeepSeek 自审 | 2 | 核心 DoD 测试通过，但 packages/shared 的 errors.spec.ts 失败：ERROR_CODES 新增了 3 个错误码，而 openapi.yaml 的 ErrorCode.enum 未同步（流水线生成物未包含新增 | $0.2956 | GET_ACTIVE_BOSS_PERMISSIONS_SQL 使用 GROUP BY r.id + LIMIT 1，若；assertWriteRequest 手动检查 X-Requested-With 头，若项目已有全局守卫或装饰器处理该逻 |
+| TK-39 | blocked | DeepSeek 自审 | 2 | 核心 DoD 与检查均通过，但存在两个 P1：错误码未同步到 openapi.base.yaml 的 ErrorCode.enum（errors.spec 会失败），以及 assertActiveBossSafeguard 在修改 BOSS | $0.2990 | — |
 | TK-37 | blocked | DeepSeek 自审 | 2 | 四项检查与 DoD 测试均通过，但存在两个 P0：seedInit 中 seedKpiRoles/seedSuggestionRules 未接收 Queryable 参数（违反规格且与事务边界不符），以及 InitModule 导入 Aut | $0.3432 | seedDemo 中先调用 seedInit()，再在事务中检查 demo.seeded。若 seedInit 已初始化；INIT_PATHS 使用精确路径匹配，但未包含 /api/init（无尾斜杠）的变体。normalizePath 已处 |
 | TK-32 | done | DeepSeek 自审 | 0 | TK-32 登录页实现符合 DoD，四项检查全部通过，测试覆盖了扫码区灰显、错误提示、remember 参数与无预填内容，代码分层与安全约束均满足。 | $0.0889 | login action 中先调用 loginApi 获取基础 user，再调用 getMeApi 获取完整信息，若 g；AUTH_MUST_CHANGE_PASSWORD 仅提示「首次登录需修改密码」，未跳转改密页（任务卡允许路由未实现时仅 |
 | TK-31 | done | DeepSeek 自审 | 2 | TK-31 应用外壳实现符合 DoD，前端包级四项检查全部通过，权限码已按后端种子映射修正，测试使用真实路由且覆盖守卫、顶栏、侧栏与 403 页。 | $0.2482 | MenuItem 接口额外增加了 hidden 字段，任务卡未要求，但用于隐藏任务详情菜单，属于合理扩展。；ROLE_CODES 硬编码角色码列表，与后端种子可能不同步；建议从 @rdw/shared 导入 RoleCode 枚；通知角标未读数暂时硬编码为 0，待通知 store 就绪后接入。 |
