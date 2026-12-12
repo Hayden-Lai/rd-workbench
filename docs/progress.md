@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-31 | blocked | DeepSeek 自审 | 2 | 路由守卫与菜单权限码已按真实种子修正，但两个测试失败：ForbiddenView 点击返回工作台未跳转、AppShell 退出未跳转 /login，且存在 history is not defined 未处理拒绝，需修复。 | $0.1769 | parseMeResponse 中 roles 校验仅接受固定五个角色码，若后端返回其他角色码会被静默丢弃，可能导致权限 |
+| TK-31 | done | DeepSeek 自审 | 2 | TK-31 应用外壳实现符合 DoD，前端包级四项检查全部通过，权限码已按后端种子映射修正，测试使用真实路由且覆盖守卫、顶栏、侧栏与 403 页。 | $0.2482 | MenuItem 接口额外增加了 hidden 字段，任务卡未要求，但用于隐藏任务详情菜单，属于合理扩展。；ROLE_CODES 硬编码角色码列表，与后端种子可能不同步；建议从 @rdw/shared 导入 RoleCode 枚；通知角标未读数暂时硬编码为 0，待通知 store 就绪后接入。 |
 | TK-30c | blocked | DeepSeek 自审 | 2 | HalfStepInput.vue 模板仍同时绑定 @change 和 @blur 提交，导致合法输入 emit 两次、非法输入错误提示被第二次 commit 清空，6 个测试失败；需按最新诊断删除 @blur 提交。 | $0.0965 | setInvalid 中同时写 text.value 和 target.value 属于冗余同步；在删除 @blur 后 |
 | TK-23 | done | DeepSeek 自审 | 0 | TK-23 实时分数四层引擎实现符合总管第二次诊断后的规格，DoD 全部满足，四项检查与指定测试均通过，无 P0/P1 问题。 | $0.0582 | RealtimeInput.currentMonth 字段在实现中未被使用，但规格要求保留该字段；当前实现不依赖它，属于；computeTaskShare 中跨月任务在 acceptanceResult 为 fail 且 status 为 p |
 | TK-91 | blocked | DeepSeek 自审 | 2 | DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。 | $0.2807 | — |

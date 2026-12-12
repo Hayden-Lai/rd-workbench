@@ -1223,7 +1223,7 @@
   "key": "web_shell",
   "title": "应用外壳：侧栏、顶栏（无视角切换）、路由守卫、403 页",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-29",
    "TK-14b"
@@ -1262,7 +1262,7 @@
   "cut": "",
   "reworkCount": 2,
   "review": "deepseek-self",
-  "costUSD": 0.1769
+  "costUSD": 0.2482
  },
  {
   "id": "TK-32",
