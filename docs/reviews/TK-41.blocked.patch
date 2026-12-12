@@ -1,205 +1,187 @@
 diff --git a/apps/api/src/modules/params/params.controller.ts b/apps/api/src/modules/params/params.controller.ts
 new file mode 100644
-index 0000000..955e326
+index 0000000..b44d2aa
 --- /dev/null
 +++ b/apps/api/src/modules/params/params.controller.ts
-@@ -0,0 +1,54 @@
-+import { Body, Controller, Get, Put, Query, Req } from '@nestjs/common';
+@@ -0,0 +1,95 @@
++import {
++  Body,
++  Controller,
++  Get,
++  Put,
++  Query,
++  Req,
++} from '@nestjs/common';
 +import type { FastifyRequest } from 'fastify';
 +
 +import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-+import {
-+  KeyQuerySchema,
-+  MonthQuerySchema,
-+  UpdateParamsDtoSchema,
-+  type UpdateParamsDto,
-+} from './params.dto';
++import { AppError } from '../../common/errors/app-error';
++import type { SafeUser } from '../auth/auth.types';
++import { MonthSchema, UpdateParamsDtoSchema } from './params.dto';
 +import { ParamsService } from './params.service';
 +
-+interface ParamsRequest extends FastifyRequest {
-+  user: {
-+    id: number;
-+    username: string;
-+  };
-+}
++type AuthenticatedRequest = FastifyRequest & {
++  user: SafeUser;
++};
 +
-+@Controller('api/params')
++@Controller('params')
 +@RequirePerm('config.admin')
 +export class ParamsController {
 +  constructor(private readonly paramsService: ParamsService) {}
 +
++  @Get()
++  async getParams(
++    @Query('month') month?: string,
++  ): Promise<Record<string, unknown>> {
++    if (month === undefined || month.trim().length === 0) {
++      throw new AppError('VALIDATION_FAILED', '月份参数不能为空', {
++        field: 'month',
++      });
++    }
++
++    const parsed = MonthSchema.safeParse(month);
++    if (!parsed.success) {
++      throw new AppError('VALIDATION_FAILED', '月份参数不合法', {
++        field: 'month',
++      });
++    }
++
++    return this.paramsService.getParams(parsed.data);
++  }
++
++  @Put()
++  async updateParams(
++    @Body() body: unknown,
++    @Req() request: AuthenticatedRequest,
++  ): Promise<{ versionNo: number; effectiveMonth: string }> {
++    this.assertWriteRequest(request);
++
++    const parsed = UpdateParamsDtoSchema.safeParse(body);
++    if (!parsed.success) {
++      const details = Object.fromEntries(
++        parsed.error.issues.map((issue) => [
++          issue.path.join('.') || 'params',
++          issue.message,
++        ]),
++      );
++      throw new AppError('VALIDATION_FAILED', '参数校验失败', details);
++    }
++
++    return this.paramsService.updateParams(parsed.data, {
++      id: request.user.id,
++      username: request.user.username,
++    });
++  }
++
 +  @Get('history')
 +  async getHistory(
-+    @Query('key', new ZodValidationPipe(KeyQuerySchema)) key: string,
++    @Query('key') key?: string,
 +  ): Promise<{
 +    items: Array<{
 +      effective_month: string;
 +      value: unknown;
 +      version_no: number | null;
-+      created_at: string;
++      created_at: Date | string;
 +    }>;
 +  }> {
-+    return { items: await this.paramsService.getParamHistory(key) };
++    if (!key || key.trim().length === 0) {
++      throw new AppError('VALIDATION_FAILED', 'key 不能为空', {
++        field: 'key',
++      });
++    }
++
++    return this.paramsService.getParamHistory(key);
 +  }
 +
-+  @Get()
-+  async getParams(
-+    @Query('month', new ZodValidationPipe(MonthQuerySchema)) month: string,
-+  ): Promise<Record<string, unknown>> {
-+    return this.paramsService.getParams(month);
-+  }
-+
-+  @Put()
-+  async updateParams(
-+    @Body(new ZodValidationPipe(UpdateParamsDtoSchema)) dto: UpdateParamsDto,
-+    @Req() request: ParamsRequest,
-+  ): Promise<{ versionNo: number; effectiveMonth: string }> {
-+    return this.paramsService.updateParams(dto, request.user);
++  private assertWriteRequest(request: FastifyRequest): void {
++    if (request.headers['x-requested-with'] !== 'rdw') {
++      throw new AppError('PERM_FORBIDDEN', '写操作缺少 X-Requested-With: rdw');
++    }
 +  }
 +}
-diff --git a/apps/api/src/modules/params/params.defaults.ts b/apps/api/src/modules/params/params.defaults.ts
-new file mode 100644
-index 0000000..9af735f
---- /dev/null
-+++ b/apps/api/src/modules/params/params.defaults.ts
-@@ -0,0 +1,23 @@
-+/**
-+ * 规则参数默认值（与 apps/api/seeds/params.ts 中的 PARAM_SEEDS 保持一致）。
-+ *
-+ * 说明：src 代码受 tsconfig.build.json rootDir 限制，不能跨 rootDir
-+ * 导入 seeds；因此在此复制默认值。将来种子变更时必须同步本文件。
-+ */
-+export const PARAM_DEFAULTS: Record<string, unknown> = {
-+  a_target: { engineer: 45, lead: 40, manager: 40, boss: 30 },
-+  b_target: { normal: 15, low_support: 5 },
-+  c_target: { normal: 5, low_support: 4 },
-+  d_target: 3,
-+  sample_rate: 0.2,
-+  cross_month_cap: 0.8,
-+  buffer_rate: 0.1,
-+  cycle_change_max_count: 3,
-+  cycle_change_min_reason_chars: 20,
-+  cycle_change_max_extend_days: 5,
-+  evidence_deadline_days: 3,
-+  acceptance_window_days: 5,
-+  settlement_publish_day: 5,
-+  appeal_window_days: 3,
-+  overdue_reminder_days: { evidence: [3, 1], cycle_change: 2, settlement: 5 },
-+};
 diff --git a/apps/api/src/modules/params/params.dto.ts b/apps/api/src/modules/params/params.dto.ts
 new file mode 100644
-index 0000000..bd9b32e
+index 0000000..92dcb14
 --- /dev/null
 +++ b/apps/api/src/modules/params/params.dto.ts
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,45 @@
 +import { z } from 'zod';
 +
-+export const MONTH_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
-+
-+export const MonthQuerySchema = z
++export const MonthSchema = z
 +  .string()
-+  .regex(MONTH_REGEX, '月份格式必须为 YYYY-MM');
++  .regex(/^\d{4}-\d{2}$/, '月份格式应为 YYYY-MM')
++  .refine((month) => {
++    const monthPart = Number(month.slice(5, 7));
++    return monthPart >= 1 && monthPart <= 12;
++  }, '月份必须在 01–12 之间');
 +
-+export const KeyQuerySchema = z.string().min(1, 'key 不能为空');
++const windowParamSchema = z.number().int().positive();
++const percentageParamSchema = z.number().int().min(0).max(100);
 +
-+const WORKDAY_KEYS = [
-+  'evidence_deadline_workday',
-+  'acceptance_window_workdays',
-+  'settlement_window_workdays',
-+  'appeal_window_workdays',
-+  'cycle_change_review_workdays',
-+  'settlement_overdue_workdays',
-+  'content_eval_remind_workdays',
-+  'content_eval_escalate_workdays',
-+  'support_confirm_workdays',
-+] as const;
-+
-+const PERCENT_KEYS = [
-+  'sample_rate',
-+  'cross_month_cap',
-+  'buffer_rate',
-+  'attention_rate',
-+] as const;
-+
-+export const UpdateParamsDtoSchema = z
++export const ParamsObjectSchema = z
 +  .object({
-+    reason: z.string().min(10, '原因至少 10 个字符'),
-+    confirm: z.boolean().refine((value) => value === true, {
-+      message: '必须二次确认',
-+    }),
-+    effectiveMonth: z.string().regex(MONTH_REGEX).optional(),
-+    params: z
-+      .record(z.string(), z.unknown())
-+      .refine((value) => Object.keys(value).length > 0, {
-+        message: '参数不能为空',
-+      }),
++    evidence_deadline_workday: windowParamSchema,
++    acceptance_window_workdays: windowParamSchema,
++    settlement_window_workdays: windowParamSchema,
++    appeal_window_workdays: windowParamSchema,
++    cycle_change_review_workdays: windowParamSchema,
++    settlement_overdue_workdays: windowParamSchema,
++    content_eval_remind_workdays: windowParamSchema,
++    content_eval_escalate_workdays: windowParamSchema,
++    support_confirm_workdays: windowParamSchema,
++    sample_rate: percentageParamSchema,
++    cross_month_cap: percentageParamSchema,
++    buffer_rate: percentageParamSchema,
++    attention_rate: percentageParamSchema,
 +  })
-+  .superRefine((value, ctx) => {
-+    for (const [key, paramValue] of Object.entries(value.params)) {
-+      if ((WORKDAY_KEYS as readonly string[]).includes(key)) {
-+        if (
-+          typeof paramValue !== 'number' ||
-+          !Number.isInteger(paramValue) ||
-+          paramValue <= 0
-+        ) {
-+          ctx.addIssue({
-+            code: z.ZodIssueCode.custom,
-+            message: '窗口参数必须为正整数',
-+            path: ['params', key],
-+          });
-+        }
-+      }
-+
-+      if ((PERCENT_KEYS as readonly string[]).includes(key)) {
-+        if (
-+          typeof paramValue !== 'number' ||
-+          !Number.isInteger(paramValue) ||
-+          paramValue < 0 ||
-+          paramValue > 100
-+        ) {
-+          ctx.addIssue({
-+            code: z.ZodIssueCode.custom,
-+            message: '百分比参数必须是 0-100 的整数',
-+            path: ['params', key],
-+          });
-+        }
-+      }
-+    }
++  .partial()
++  .catchall(z.unknown())
++  .refine((obj) => Object.keys(obj).length > 0, {
++    message: '参数不能为空',
 +  });
++
++export const UpdateParamsDtoSchema = z.object({
++  reason: z.string().min(10, '原因至少 10 个字符'),
++  confirm: z.boolean().refine((value) => value === true, {
++    message: '必须二次确认',
++  }),
++  effectiveMonth: MonthSchema.optional(),
++  params: ParamsObjectSchema,
++});
 +
 +export type UpdateParamsDto = z.infer<typeof UpdateParamsDtoSchema>;
 diff --git a/apps/api/src/modules/params/params.module.ts b/apps/api/src/modules/params/params.module.ts
 new file mode 100644
-index 0000000..5dea366
+index 0000000..594f477
 --- /dev/null
 +++ b/apps/api/src/modules/params/params.module.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +import { Module } from '@nestjs/common';
 +
-+import { Clock, clock } from '../../common/clock';
++import { Clock, clock } from '../../common/clock/clock';
++import { DbModule } from '../../db/db.module';
 +import { AuditModule } from '../audit/audit.module';
++import { RbacModule } from '../rbac/rbac.module';
 +import { ParamsController } from './params.controller';
 +import { ParamsRepository } from './params.repository';
 +import { ParamsService } from './params.service';
 +
 +@Module({
-+  imports: [AuditModule],
++  imports: [DbModule, AuditModule, RbacModule],
 +  controllers: [ParamsController],
 +  providers: [
-+    ParamsRepository,
 +    ParamsService,
++    ParamsRepository,
 +    { provide: Clock, useValue: clock },
 +  ],
-+  exports: [ParamsService],
 +})
 +export class ParamsModule {}
 diff --git a/apps/api/src/modules/params/params.repository.ts b/apps/api/src/modules/params/params.repository.ts
 new file mode 100644
-index 0000000..d5688b1
+index 0000000..935d09d
 --- /dev/null
 +++ b/apps/api/src/modules/params/params.repository.ts
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,105 @@
 +import { Injectable } from '@nestjs/common';
 +
 +import { DbService } from '../../db/db.service';
@@ -214,203 +196,31 @@ index 0000000..d5688b1
 +  effective_month: string;
 +  value: unknown;
 +  version_no: number | null;
-+  created_at: string;
++  created_at: Date | string;
 +}
-+
-+const EFFECTIVE_PARAMS_SQL = `
-+  SELECT key, value
-+    FROM rule_param
-+   WHERE effective_month = (
-+           SELECT MAX(effective_month)
-+             FROM rule_param
-+            WHERE effective_month <= $1
-+         )
-+   ORDER BY key
-+`;
-+
-+/** 仅取指定生效月实际存在的参数行，不做向前回退。 */
-+const STORED_PARAMS_SQL = `
-+  SELECT key, value
-+    FROM rule_param
-+   WHERE effective_month = $1
-+   ORDER BY key
-+`;
-+
-+const PARAM_HISTORY_SQL = `
-+  SELECT rp.effective_month,
-+         rp.value,
-+         rv.version_no,
-+         rp.created_at
-+    FROM rule_param rp
-+    LEFT JOIN rule_version rv ON rv.id = rp.rule_version_id
-+   WHERE rp.key = $1
-+   ORDER BY rp.effective_month DESC, rv.version_no DESC
-+`;
-+
-+const INSERT_RULE_VERSION_SQL = `
-+  INSERT INTO rule_version
-+    (version_no, effective_month, status, created_by, snapshot)
-+  VALUES
-+    ($1, $2, 'active', $3, $4::jsonb)
-+  RETURNING id
-+`;
-+
-+const INSERT_RULE_PARAM_SQL = `
-+  INSERT INTO rule_param
-+    (key, value, effective_month, rule_version_id)
-+  VALUES
-+    ($1, $2::jsonb, $3, $4)
-+  ON CONFLICT (key, effective_month) DO UPDATE
-+  SET value = EXCLUDED.value,
-+      rule_version_id = EXCLUDED.rule_version_id,
-+      updated_at = now()
-+`;
 +
 +@Injectable()
 +export class ParamsRepository {
 +  constructor(private readonly db: DbService) {}
 +
 +  async getParams(month: string): Promise<Record<string, unknown>> {
-+    const rows = await this.getEffectiveRows(month);
-+    return this.rowsToParams(rows);
-+  }
-+
-+  /** 返回指定生效月真实保存的参数快照，不合并默认值。 */
-+  async getStoredParams(
-+    month: string,
-+    q?: Queryable,
-+  ): Promise<Record<string, unknown>> {
-+    const client = q ?? this.db;
-+    const result = await client.query<ParamRow>(STORED_PARAMS_SQL, [month]);
-+    return this.rowsToParams(result.rows);
-+  }
-+
-+  async getParamHistory(key: string): Promise<ParamHistoryRow[]> {
-+    const result = await this.db.query<{
-+      effective_month: string;
-+      value: unknown;
-+      version_no: number | null;
-+      created_at: Date;
-+    }>(PARAM_HISTORY_SQL, [key]);
-+
-+    return result.rows.map((row) => ({
-+      effective_month: row.effective_month,
-+      value: row.value,
-+      version_no: row.version_no,
-+      created_at:
-+        row.created_at instanceof Date
-+          ? row.created_at.toISOString()
-+          : String(row.created_at),
-+    }));
-+  }
-+
-+  async getNextVersionNo(q?: Queryable): Promise<number> {
-+    const client = q ?? this.db;
-+    const result = await client.query<{ next: number }>(
-+      'SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM rule_version',
++    const result = await this.db.query<ParamRow>(
++      `SELECT key, value
++         FROM rule_param
++        WHERE effective_month = (
++                SELECT MAX(effective_month)
++                  FROM rule_param
++                 WHERE effective_month <= $1
++              )
++        ORDER BY key`,
++      [month],
 +    );
-+    return result.rows[0]?.next ?? 1;
-+  }
 +
-+  async updateParams(
-+    q: Queryable,
-+    month: string,
-+    params: Record<string, unknown>,
-+    versionNo: number,
-+    createdBy: number,
-+  ): Promise<void> {
-+    const versionResult = await q.query<{ id: number }>(
-+      INSERT_RULE_VERSION_SQL,
-+      [versionNo, month, createdBy, JSON.stringify(params)],
-+    );
-+    const ruleVersionId = versionResult.rows[0]?.id;
-+    if (ruleVersionId === undefined) {
-+      throw new Error('规则版本插入失败');
++    const params: Record<string, unknown> = {};
++    for (const row of result.rows) {
++      params[row.key] = row.value;
 +    }
-+
-+    for (const [key, value] of Object.entries(params)) {
-+      await q.query(INSERT_RULE_PARAM_SQL, [
-+        key,
-+        JSON.stringify(value),
-+        month,
-+        ruleVersionId,
-+      ]);
-+    }
-+  }
-+
-+  private rowsToParams(rows: ParamRow[]): Record<string, unknown> {
-+    const result: Record<string, unknown> = {};
-+    for (const row of rows) {
-+      result[row.key] = row.value;
-+    }
-+    return result;
-+  }
-+
-+  private async getEffectiveRows(
-+    month: string,
-+    q?: Queryable,
-+  ): Promise<ParamRow[]> {
-+    const client = q ?? this.db;
-+    const result = await client.query<ParamRow>(EFFECTIVE_PARAMS_SQL, [month]);
-+    return result.rows;
-+  }
-+}
-diff --git a/apps/api/src/modules/params/params.service.ts b/apps/api/src/modules/params/params.service.ts
-new file mode 100644
-index 0000000..2aa928a
---- /dev/null
-+++ b/apps/api/src/modules/params/params.service.ts
-@@ -0,0 +1,222 @@
-+import { Injectable } from '@nestjs/common';
-+
-+import { AppError } from '../../common/errors/app-error';
-+import { Clock } from '../../common/clock';
-+import { DbService } from '../../db/db.service';
-+import { AuditService } from '../audit/audit.service';
-+import { MONTH_REGEX } from './params.dto';
-+import type { UpdateParamsDto } from './params.dto';
-+import { PARAM_DEFAULTS } from './params.defaults';
-+import { ParamsRepository } from './params.repository';
-+
-+interface ParamsActor {
-+  id: number;
-+  username: string;
-+}
-+
-+const WORKDAY_KEYS = new Set([
-+  'evidence_deadline_workday',
-+  'acceptance_window_workdays',
-+  'settlement_window_workdays',
-+  'appeal_window_workdays',
-+  'cycle_change_review_workdays',
-+  'settlement_overdue_workdays',
-+  'content_eval_remind_workdays',
-+  'content_eval_escalate_workdays',
-+  'support_confirm_workdays',
-+]);
-+
-+const PERCENT_KEYS = new Set([
-+  'sample_rate',
-+  'cross_month_cap',
-+  'buffer_rate',
-+  'attention_rate',
-+]);
-+
-+@Injectable()
-+export class ParamsService {
-+  private readonly defaults = PARAM_DEFAULTS;
-+
-+  constructor(
-+    private readonly paramsRepository: ParamsRepository,
-+    private readonly auditService: AuditService,
-+    private readonly clock: Clock,
-+    private readonly db: DbService,
-+  ) {}
-+
-+  async getParams(month: string): Promise<Record<string, unknown>> {
-+    this.assertMonth(month);
-+    const stored = await this.paramsRepository.getParams(month);
-+    return { ...this.defaults, ...stored };
++    return params;
 +  }
 +
 +  async getParamHistory(
@@ -420,43 +230,211 @@ index 0000000..2aa928a
 +      effective_month: string;
 +      value: unknown;
 +      version_no: number | null;
-+      created_at: string;
++      created_at: Date | string;
 +    }>
 +  > {
-+    return this.paramsRepository.getParamHistory(key);
++    const result = await this.db.query<ParamHistoryRow>(
++      `SELECT rp.effective_month,
++              rp.value,
++              rv.version_no,
++              rp.created_at
++         FROM rule_param rp
++         LEFT JOIN rule_version rv ON rv.id = rp.rule_version_id
++        WHERE rp.key = $1
++        ORDER BY rp.effective_month DESC, rp.id DESC`,
++      [key],
++    );
++
++    return result.rows.map((row) => ({
++      effective_month: row.effective_month,
++      value: row.value,
++      version_no: row.version_no,
++      created_at: row.created_at,
++    }));
++  }
++
++  async updateParams(
++    month: string,
++    params: Record<string, unknown>,
++    versionNo: number,
++    createdBy: number,
++    q?: Queryable,
++  ): Promise<void> {
++    const queryable = q ?? this.db;
++
++    const versionResult = await queryable.query<{ id: number }>(
++      `INSERT INTO rule_version (version_no, effective_month, status, created_by, snapshot)
++       VALUES ($1, $2, 'active', $3, $4::jsonb)
++       RETURNING id`,
++      [versionNo, month, createdBy, JSON.stringify(params)],
++    );
++    const versionId = versionResult.rows[0]?.id;
++    if (versionId === undefined) {
++      throw new Error('创建规则版本失败');
++    }
++
++    for (const [key, value] of Object.entries(params)) {
++      await queryable.query(
++        `INSERT INTO rule_param (key, value, effective_month, rule_version_id)
++         VALUES ($1, $2::jsonb, $3, $4)
++         ON CONFLICT (key, effective_month)
++         DO UPDATE SET
++           value = EXCLUDED.value,
++           rule_version_id = EXCLUDED.rule_version_id,
++           updated_at = now()`,
++        [key, JSON.stringify(value), month, versionId],
++      );
++    }
++  }
++}
+diff --git a/apps/api/src/modules/params/params.service.ts b/apps/api/src/modules/params/params.service.ts
+new file mode 100644
+index 0000000..ab81c5e
+--- /dev/null
++++ b/apps/api/src/modules/params/params.service.ts
+@@ -0,0 +1,160 @@
++import { Injectable } from '@nestjs/common';
++
++import { AppError } from '../../common/errors/app-error';
++import { Clock } from '../../common/clock/clock';
++import { DbService } from '../../db/db.service';
++import { AuditService } from '../audit/audit.service';
++import { PARAM_SEEDS } from '../../../seeds/params.js';
++import { ParamsRepository } from './params.repository';
++import {
++  MonthSchema,
++  UpdateParamsDtoSchema,
++  type UpdateParamsDto,
++} from './params.dto';
++
++function toMonthKey(month: string): number {
++  const [yearText, monthText] = month.split('-');
++  const year = Number(yearText);
++  const monthNumber = Number(monthText);
++  return year * 12 + (monthNumber - 1);
++}
++
++function nextMonthKey(date: Date): string {
++  const year = date.getFullYear();
++  const month = date.getMonth() + 1;
++  if (month === 12) {
++    return `${year + 1}-01`;
++  }
++  return `${year}-${String(month + 1).padStart(2, '0')}`;
++}
++
++@Injectable()
++export class ParamsService {
++  constructor(
++    private readonly repository: ParamsRepository,
++    private readonly auditService: AuditService,
++    private readonly db: DbService,
++    private readonly clock: Clock,
++  ) {}
++
++  private defaultParams(): Record<string, unknown> {
++    return Object.fromEntries(
++      PARAM_SEEDS.map((seed) => [seed.key, seed.value]),
++    );
++  }
++
++  async getParams(month: string): Promise<Record<string, unknown>> {
++    const parsed = MonthSchema.safeParse(month);
++    if (!parsed.success) {
++      throw new AppError('VALIDATION_FAILED', '月份参数不合法', {
++        field: 'month',
++      });
++    }
++
++    const stored = await this.repository.getParams(parsed.data);
++    const effectiveStored = Object.fromEntries(
++      Object.entries(stored).filter(
++        ([, value]) => value !== null && value !== undefined,
++      ),
++    );
++    return { ...this.defaultParams(), ...effectiveStored };
++  }
++
++  async getParamHistory(key: string): Promise<{
++    items: Array<{
++      effective_month: string;
++      value: unknown;
++      version_no: number | null;
++      created_at: Date | string;
++    }>;
++  }> {
++    if (key.trim().length === 0) {
++      throw new AppError('VALIDATION_FAILED', 'key 不能为空', {
++        field: 'key',
++      });
++    }
++
++    const items = await this.repository.getParamHistory(key);
++    return { items };
 +  }
 +
 +  async updateParams(
 +    dto: UpdateParamsDto,
-+    actor: ParamsActor,
++    actor: { id: number; username: string },
 +  ): Promise<{ versionNo: number; effectiveMonth: string }> {
-+    this.validateDto(dto);
++    const parsed = UpdateParamsDtoSchema.safeParse(dto);
++    if (!parsed.success) {
++      const details = Object.fromEntries(
++        parsed.error.issues.map((issue) => [
++          issue.path.join('.') || 'params',
++          issue.message,
++        ]),
++      );
++      throw new AppError('VALIDATION_FAILED', '参数校验失败', details);
++    }
 +
++    const input = parsed.data;
 +    const now = this.clock.now();
-+    const minMonth = this.addMonths(this.currentMonth(now), 1);
-+    const effectiveMonth = dto.effectiveMonth ?? minMonth;
++    const defaultEffectiveMonth = nextMonthKey(now);
++    const effectiveMonth = input.effectiveMonth ?? defaultEffectiveMonth;
++
++    if (input.effectiveMonth) {
++      const monthParsed = MonthSchema.safeParse(input.effectiveMonth);
++      if (!monthParsed.success) {
++        throw new AppError('VALIDATION_FAILED', '生效月格式不正确', {
++          field: 'effectiveMonth',
++        });
++      }
++    }
++
++    if (toMonthKey(effectiveMonth) < toMonthKey(defaultEffectiveMonth)) {
++      throw new AppError('VALIDATION_FAILED', '生效月不能早于下一考核月', {
++        field: 'effectiveMonth',
++      });
++    }
 +
 +    return this.db.tx(async (q) => {
-+      const before = await this.paramsRepository.getStoredParams(
-+        effectiveMonth,
-+        q,
++      const beforeRows = await q.query<{ key: string; value: unknown }>(
++        'SELECT key, value FROM rule_param WHERE effective_month = $1',
++        [effectiveMonth],
 +      );
-+      const versionNo = await this.paramsRepository.getNextVersionNo(q);
-+      const merged = { ...before, ...dto.params };
++      const before = Object.fromEntries(
++        beforeRows.rows.map((row) => [row.key, row.value]),
++      );
 +
-+      await this.paramsRepository.updateParams(
-+        q,
++      const versionResult = await q.query<{ next_version: number }>(
++        'SELECT COALESCE(MAX(version_no), 0) + 1 AS next_version FROM rule_version',
++      );
++      const versionNo = versionResult.rows[0]?.next_version;
++      if (versionNo === undefined) {
++        throw new Error('无法计算规则版本号');
++      }
++
++      await this.repository.updateParams(
 +        effectiveMonth,
-+        merged,
++        input.params,
 +        versionNo,
 +        actor.id,
-+      );
-+
-+      const after = await this.paramsRepository.getStoredParams(
-+        effectiveMonth,
 +        q,
 +      );
 +
++      // 已核对 apps/api/migrations/0003_audit.sql：audit_log.target_id 列为 text，
++      // 因此版本号需要转换为字符串后写入审计。
 +      await this.auditService.write(
 +        {
 +          actorId: actor.id,
@@ -464,8 +442,8 @@ index 0000000..2aa928a
 +          targetType: 'rule_param',
 +          targetId: String(versionNo),
 +          before,
-+          after,
-+          reason: dto.reason,
++          after: input.params,
++          reason: input.reason,
 +          result: 'success',
 +        },
 +        q,
@@ -474,125 +452,24 @@ index 0000000..2aa928a
 +      return { versionNo, effectiveMonth };
 +    });
 +  }
-+
-+  private validateDto(dto: UpdateParamsDto): void {
-+    if (typeof dto.reason !== 'string' || dto.reason.trim().length < 10) {
-+      throw new AppError('VALIDATION_FAILED', '原因至少 10 个字符', {
-+        field: 'reason',
-+      });
-+    }
-+
-+    if (dto.confirm !== true) {
-+      throw new AppError('VALIDATION_FAILED', '必须二次确认', {
-+        field: 'confirm',
-+      });
-+    }
-+
-+    if (
-+      typeof dto.params !== 'object' ||
-+      dto.params === null ||
-+      Array.isArray(dto.params) ||
-+      Object.keys(dto.params).length === 0
-+    ) {
-+      throw new AppError('VALIDATION_FAILED', '参数不能为空', {
-+        field: 'params',
-+      });
-+    }
-+
-+    const now = this.clock.now();
-+    const minMonth = this.addMonths(this.currentMonth(now), 1);
-+
-+    if (
-+      dto.effectiveMonth !== undefined &&
-+      !MONTH_REGEX.test(dto.effectiveMonth)
-+    ) {
-+      throw new AppError('VALIDATION_FAILED', '生效月份格式必须为 YYYY-MM', {
-+        field: 'effectiveMonth',
-+      });
-+    }
-+
-+    const effectiveMonth = dto.effectiveMonth ?? minMonth;
-+    if (this.monthToNumber(effectiveMonth) < this.monthToNumber(minMonth)) {
-+      throw new AppError(
-+        'VALIDATION_FAILED',
-+        '生效月份不能早于下一考核月',
-+        { field: 'effectiveMonth' },
-+      );
-+    }
-+
-+    this.validateParamRanges(dto.params);
-+  }
-+
-+  private validateParamRanges(params: Record<string, unknown>): void {
-+    for (const [key, value] of Object.entries(params)) {
-+      if (WORKDAY_KEYS.has(key)) {
-+        if (
-+          typeof value !== 'number' ||
-+          !Number.isInteger(value) ||
-+          value <= 0
-+        ) {
-+          throw new AppError('VALIDATION_FAILED', '窗口参数必须为正整数', {
-+            field: key,
-+          });
-+        }
-+      }
-+
-+      if (PERCENT_KEYS.has(key)) {
-+        if (
-+          typeof value !== 'number' ||
-+          !Number.isInteger(value) ||
-+          value < 0 ||
-+          value > 100
-+        ) {
-+          throw new AppError(
-+            'VALIDATION_FAILED',
-+            '百分比参数必须是 0-100 的整数',
-+            { field: key },
-+          );
-+        }
-+      }
-+    }
-+  }
-+
-+  private assertMonth(month: string): void {
-+    if (!MONTH_REGEX.test(month)) {
-+      throw new AppError('VALIDATION_FAILED', '月份格式必须为 YYYY-MM', {
-+        field: 'month',
-+      });
-+    }
-+  }
-+
-+  private currentMonth(now: Date): string {
-+    const year = now.getFullYear();
-+    const month = now.getMonth() + 1;
-+    return `${year}-${String(month).padStart(2, '0')}`;
-+  }
-+
-+  private addMonths(month: string, delta: number): string {
-+    const [yearText, monthText] = month.split('-');
-+    const year = Number(yearText);
-+    const monthIndex = Number(monthText) - 1;
-+    const total = year * 12 + monthIndex + delta;
-+    const newYear = Math.floor(total / 12);
-+    const newMonthIndex = total - newYear * 12;
-+    return `${newYear}-${String(newMonthIndex + 1).padStart(2, '0')}`;
-+  }
-+
-+  private monthToNumber(month: string): number {
-+    const [yearText, monthText] = month.split('-');
-+    return Number(yearText) * 12 + Number(monthText) - 1;
-+  }
 +}
 diff --git a/apps/api/test/params.spec.ts b/apps/api/test/params.spec.ts
 new file mode 100644
-index 0000000..8dfdc38
+index 0000000..1baca0a
 --- /dev/null
 +++ b/apps/api/test/params.spec.ts
-@@ -0,0 +1,423 @@
-+import '@fastify/jwt';
-+
+@@ -0,0 +1,561 @@
 +import { randomBytes } from 'node:crypto';
-+import { Module } from '@nestjs/common';
++import { join } from 'node:path';
++import {
++  afterAll,
++  beforeAll,
++  beforeEach,
++  describe,
++  expect,
++  inject,
++  it,
++} from 'vitest';
 +import { APP_GUARD } from '@nestjs/core';
 +import {
 +  FastifyAdapter,
@@ -600,442 +477,588 @@ index 0000000..8dfdc38
 +} from '@nestjs/platform-fastify';
 +import { Test } from '@nestjs/testing';
 +import type { FastifyInstance } from 'fastify';
-+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import pg from 'pg';
 +
-+import { clock } from '../src/common/clock';
 +import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 +import { AuthGuard } from '../src/common/guards/auth.guard';
 +import { DbModule } from '../src/db/db.module';
-+import { DbService } from '../src/db/db.service';
 +import { DB_POOL } from '../src/db/db.tokens';
-+import { AuditModule } from '../src/modules/audit/audit.module';
-+import { AuditService } from '../src/modules/audit/audit.service';
++import { registerTypeParsers } from '../src/db/type-parsers';
 +import { AuthModule } from '../src/modules/auth/auth.module';
++import { ParamsModule } from '../src/modules/params/params.module';
 +import { hashPassword } from '../src/modules/auth/password';
 +import { RbacModule } from '../src/modules/rbac/rbac.module';
-+import { ParamsModule } from '../src/modules/params/params.module';
-+import { ParamsRepository } from '../src/modules/params/params.repository';
-+import { ParamsService } from '../src/modules/params/params.service';
-+import { PARAM_SEEDS } from '../seeds/params';
-+import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++import { runMigrations } from '../scripts/migrate';
 +
-+function pad2(value: number): string {
-+  return String(value).padStart(2, '0');
++const databaseUrl = (() => {
++  try {
++    return inject('TEST_DATABASE_URL');
++  } catch {
++    return process.env.TEST_DATABASE_URL;
++  }
++})();
++
++const hasDb = typeof databaseUrl === 'string' && databaseUrl.length > 0;
++const realMigrationsDir = join(process.cwd(), 'migrations');
++const SCHEMA_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
++
++function uniqueSchemaName(): string {
++  return `params_${randomBytes(8).toString('hex')}`;
 +}
 +
-+function monthFromDate(date: Date): string {
-+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
++function assertSafeSchemaName(schema: string): void {
++  if (!SCHEMA_NAME_PATTERN.test(schema)) {
++    throw new Error(`非法 schema 名：${schema}`);
++  }
 +}
 +
-+function currentMonth(): string {
-+  return monthFromDate(clock.now());
++async function createTestSchema(pool: pg.Pool, schema: string): Promise<void> {
++  assertSafeSchemaName(schema);
++  await pool.query('CREATE SCHEMA ' + schema);
++}
++
++async function dropTestSchema(pool: pg.Pool, schema: string): Promise<void> {
++  assertSafeSchemaName(schema);
++  await pool.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
++}
++
++function schemaPool(schema: string): pg.Pool {
++  assertSafeSchemaName(schema);
++  return new pg.Pool({
++    connectionString: databaseUrl,
++    options: '-c search_path=' + schema,
++  });
++}
++
++function toMonth(date: Date): string {
++  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 +}
 +
 +function shiftMonth(month: string, delta: number): string {
 +  const [yearText, monthText] = month.split('-');
 +  const year = Number(yearText);
-+  const monthIndex = Number(monthText) - 1;
-+  const total = year * 12 + monthIndex + delta;
++  const monthIndex = Number(monthText) - 1 + delta;
++  const total = year * 12 + monthIndex;
 +  const newYear = Math.floor(total / 12);
-+  const newMonthIndex = total - newYear * 12;
-+  return `${newYear}-${pad2(newMonthIndex + 1)}`;
++  const newMonth = (total % 12) + 1;
++  return `${newYear}-${String(newMonth).padStart(2, '0')}`;
 +}
 +
-+const actor = { id: 1, username: 'boss' };
++const envKeys = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET', 'NODE_ENV'] as const;
++type EnvKey = (typeof envKeys)[number];
++const savedEnv: Partial<Record<EnvKey, string | undefined>> = {};
 +
-+let db: TestDatabase;
-+let dbService: DbService;
-+let paramsRepository: ParamsRepository;
-+let auditService: AuditService;
-+let paramsService: ParamsService;
-+let passwordHash = '';
++for (const key of envKeys) {
++  savedEnv[key] = process.env[key];
++}
 +
-+@Module({
-+  imports: [DbModule, RbacModule, AuthModule, AuditModule, ParamsModule],
-+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
-+})
-+class ParamsAuthzTestModule {}
-+
-+beforeAll(async () => {
-+  db = await createTestDatabase();
-+  dbService = new DbService(db.pool);
-+  paramsRepository = new ParamsRepository(dbService);
-+  auditService = new AuditService(dbService);
-+  paramsService = new ParamsService(
-+    paramsRepository,
-+    auditService,
-+    clock,
-+    dbService,
-+  );
-+  passwordHash = await hashPassword('TestPass123');
-+}, 120000);
-+
-+afterAll(async () => {
-+  await db?.drop();
-+}, 120000);
-+
-+describe('param effective month', () => {
-+  it('returns effective month params and falls back to seed defaults before first effective month', async () => {
-+    const previousMonth = shiftMonth(currentMonth(), -1);
-+    const current = currentMonth();
-+    const earlierMonth = shiftMonth(current, -2);
-+
-+    await db.pool.query(
-+      `INSERT INTO rule_param (key, value, effective_month)
-+       VALUES ($1, $2::jsonb, $3)`,
-+      ['a_target', JSON.stringify({ engineer: 45 }), previousMonth],
-+    );
-+    await db.pool.query(
-+      `INSERT INTO rule_param (key, value, effective_month)
-+       VALUES ($1, $2::jsonb, $3)`,
-+      ['a_target', JSON.stringify({ engineer: 50 }), current],
-+    );
-+
-+    await expect(paramsService.getParams(previousMonth)).resolves.toMatchObject({
-+      a_target: { engineer: 45 },
-+    });
-+    await expect(paramsService.getParams(current)).resolves.toMatchObject({
-+      a_target: { engineer: 50 },
-+    });
-+
-+    const defaults = await paramsService.getParams(earlierMonth);
-+    const sampleRateSeed = PARAM_SEEDS.find(
-+      (seed) => seed.key === 'sample_rate',
-+    );
-+    expect(sampleRateSeed).toBeDefined();
-+    expect(defaults.sample_rate).toBe(sampleRateSeed?.value);
-+  });
-+
-+  it('defaults update to next assessment month and does not retroactively change current month', async () => {
-+    const current = currentMonth();
-+    const next = shiftMonth(current, 1);
-+
-+    await db.pool.query(
-+      `INSERT INTO rule_param (key, value, effective_month)
-+       VALUES ($1, $2::jsonb, $3)`,
-+      ['sample_rate', JSON.stringify(10), current],
-+    );
-+
-+    const result = await paramsService.updateParams(
-+      {
-+        reason: '调整抽检比例，需要下一考核月生效',
-+        confirm: true,
-+        params: { sample_rate: 20 },
-+      },
-+      actor,
-+    );
-+
-+    expect(result.effectiveMonth).toBe(next);
-+    await expect(paramsService.getParams(current)).resolves.toMatchObject({
-+      sample_rate: 10,
-+    });
-+    await expect(paramsService.getParams(next)).resolves.toMatchObject({
-+      sample_rate: 20,
-+    });
-+  });
-+});
-+
-+describe('param change audit', () => {
-+  it('rejects missing or too-short reason and confirm=false', async () => {
-+    await expect(
-+      paramsService.updateParams(
-+        { reason: '太短', confirm: true, params: { sample_rate: 30 } },
-+        actor,
-+      ),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+      details: { field: 'reason' },
-+    });
-+
-+    await expect(
-+      paramsService.updateParams(
-+        {
-+          reason: '足够长的原因说明',
-+          confirm: false,
-+          params: { sample_rate: 30 },
-+        },
-+        actor,
-+      ),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+      details: { field: 'confirm' },
-+    });
-+  });
-+
-+  it('writes success audit with before/after snapshots and reason', async () => {
-+    const effectiveMonth = shiftMonth(currentMonth(), 2);
-+
-+    await db.pool.query(
-+      `INSERT INTO rule_param (key, value, effective_month)
-+       VALUES ($1, $2::jsonb, $3)`,
-+      ['attention_rate', JSON.stringify(80), effectiveMonth],
-+    );
-+
-+    const result = await paramsService.updateParams(
-+      {
-+        reason: '调整关注线比例，提高预警灵敏度',
-+        confirm: true,
-+        effectiveMonth,
-+        params: { attention_rate: 75 },
-+      },
-+      actor,
-+    );
-+
-+    const audit = await db.pool.query<{
-+      action: string;
-+      target_type: string;
-+      target_id: string;
-+      before: unknown;
-+      after: unknown;
-+      reason: string;
-+      result: string;
-+    }>(
-+      `SELECT action, target_type, target_id, before, after, reason, result
-+         FROM audit_log
-+        WHERE action = 'param.update'
-+        ORDER BY id DESC
-+        LIMIT 1`,
-+    );
-+
-+    const row = audit.rows[0];
-+    expect(row).toBeDefined();
-+    expect(row).toMatchObject({
-+      action: 'param.update',
-+      target_type: 'rule_param',
-+      target_id: String(result.versionNo),
-+      reason: '调整关注线比例，提高预警灵敏度',
-+      result: 'success',
-+    });
-+
-+    const before = row?.before as Record<string, unknown> | undefined;
-+    const after = row?.after as Record<string, unknown> | undefined;
-+    expect(before?.attention_rate).toBe(80);
-+    expect(after?.attention_rate).toBe(75);
-+  });
-+});
-+
-+describe('window params', () => {
-+  const windowKeys = [
-+    'evidence_deadline_workday',
-+    'acceptance_window_workdays',
-+    'settlement_window_workdays',
-+    'appeal_window_workdays',
-+    'cycle_change_review_workdays',
-+    'settlement_overdue_workdays',
-+    'content_eval_remind_workdays',
-+    'content_eval_escalate_workdays',
-+    'support_confirm_workdays',
-+  ];
-+
-+  it('reads all time window params', async () => {
-+    const effectiveMonth = currentMonth();
-+
-+    for (const key of windowKeys) {
-+      await db.pool.query(
-+        `INSERT INTO rule_param (key, value, effective_month)
-+         VALUES ($1, $2::jsonb, $3)
-+         ON CONFLICT (key, effective_month) DO UPDATE
-+         SET value = EXCLUDED.value`,
-+        [key, JSON.stringify(1), effectiveMonth],
-+      );
++function restoreEnv(): void {
++  for (const key of envKeys) {
++    const saved = savedEnv[key];
++    if (saved === undefined) {
++      delete process.env[key];
++    } else {
++      process.env[key] = saved;
 +    }
++  }
++}
 +
-+    const params = await paramsService.getParams(effectiveMonth);
-+    for (const key of windowKeys) {
-+      expect(params[key]).toBe(1);
-+    }
-+  });
-+
-+  it('validates window params and applies effective-month change', async () => {
-+    const next = shiftMonth(currentMonth(), 1);
-+
-+    await expect(
-+      paramsService.updateParams(
-+        {
-+          reason: '调整验收窗口参数',
-+          confirm: true,
-+          effectiveMonth: next,
-+          params: { acceptance_window_workdays: 0 },
-+        },
-+        actor,
-+      ),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+      details: { field: 'acceptance_window_workdays' },
-+    });
-+
-+    await expect(
-+      paramsService.updateParams(
-+        {
-+          reason: '调整验收窗口参数',
-+          confirm: true,
-+          effectiveMonth: next,
-+          params: { acceptance_window_workdays: -1 },
-+        },
-+        actor,
-+      ),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+      details: { field: 'acceptance_window_workdays' },
-+    });
-+
-+    const result = await paramsService.updateParams(
-+      {
-+        reason: '调整验收窗口参数',
-+        confirm: true,
-+        effectiveMonth: next,
-+        params: { acceptance_window_workdays: 5 },
-+      },
-+      actor,
-+    );
-+
-+    expect(result.effectiveMonth).toBe(next);
-+    await expect(paramsService.getParams(next)).resolves.toMatchObject({
-+      acceptance_window_workdays: 5,
-+    });
-+    await expect(
-+      paramsService.getParams(currentMonth()),
-+    ).resolves.not.toMatchObject({ acceptance_window_workdays: 5 });
-+  });
-+});
-+
-+describe('params api authz', () => {
++describe.skipIf(!hasDb)('params 集成', () => {
++  const schema = uniqueSchemaName();
++  let adminPool: pg.Pool;
++  let pool: pg.Pool;
 +  let app: NestFastifyApplication;
 +  let fastify: FastifyInstance;
-+  let deniedCookie = '';
++  let passwordHash: string;
++  let adminUser: { id: number; username: string };
++  let deniedUser: { id: number; username: string };
 +
-+  const savedEnv = {
-+    DATABASE_URL: process.env.DATABASE_URL,
-+    JWT_SECRET: process.env.JWT_SECRET,
-+    APP_SECRET: process.env.APP_SECRET,
-+  };
++  function getFastify(): FastifyInstance {
++    return fastify;
++  }
++
++  function cookieForUser(
++    userId: number,
++    username: string,
++    tokenVersion = 1,
++  ): string {
++    const token = getFastify().jwt.sign({
++      sub: userId,
++      username,
++      tv: tokenVersion,
++    });
++    return 'rdw_session=' + token;
++  }
++
++  function adminCookie(): string {
++    return cookieForUser(adminUser.id, adminUser.username);
++  }
++
++  function deniedCookie(): string {
++    return cookieForUser(deniedUser.id, deniedUser.username);
++  }
++
++  async function clearParams(): Promise<void> {
++    await pool.query('DELETE FROM rule_param');
++    await pool.query('DELETE FROM rule_version');
++  }
++
++  async function insertParam(
++    key: string,
++    value: unknown,
++    effectiveMonth: string,
++  ): Promise<void> {
++    await pool.query(
++      `INSERT INTO rule_param (key, value, effective_month)
++       VALUES ($1, $2::jsonb, $3)`,
++      [key, JSON.stringify(value), effectiveMonth],
++    );
++  }
 +
 +  beforeAll(async () => {
-+    process.env.DATABASE_URL = db.url;
++    registerTypeParsers();
++
++    adminPool = new pg.Pool({ connectionString: databaseUrl });
++    await createTestSchema(adminPool, schema);
++    pool = schemaPool(schema);
++    await runMigrations(pool, realMigrationsDir);
++
++    process.env.DATABASE_URL = databaseUrl;
 +    process.env.JWT_SECRET = randomBytes(32).toString('hex');
 +    process.env.APP_SECRET = randomBytes(32).toString('hex');
++    process.env.NODE_ENV = 'test';
 +
 +    const moduleRef = await Test.createTestingModule({
-+      imports: [ParamsAuthzTestModule],
++      imports: [DbModule, RbacModule, AuthModule, ParamsModule],
++      providers: [{ provide: APP_GUARD, useExisting: AuthGuard }],
 +    })
 +      .overrideProvider(DB_POOL)
-+      .useValue(db.pool)
++      .useValue(pool)
 +      .compile();
 +
 +    app = moduleRef.createNestApplication<NestFastifyApplication>(
 +      new FastifyAdapter({ genReqId: () => 'test-request-id' }),
 +    );
++    app.setGlobalPrefix('api');
 +    app.useGlobalFilters(new HttpExceptionFilter());
 +    await app.init();
-+    fastify = app.getHttpAdapter().getInstance();
 +
-+    await db.pool.query(
-+      'INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING',
++    fastify = app.getHttpAdapter().getInstance();
++    passwordHash = await hashPassword('TestPass123');
++
++    await pool.query(
++      `INSERT INTO permission (code)
++       VALUES ($1)
++       ON CONFLICT (code) DO NOTHING`,
 +      ['config.admin'],
 +    );
-+    await db.pool.query(
-+      `INSERT INTO role (code, name, data_scope)
-+       VALUES ($1, $2, 'self')
-+       ON CONFLICT (code) DO NOTHING`,
-+      ['boss_role', 'boss_role'],
++
++    const adminResult = await pool.query<{ id: number }>(
++      `INSERT INTO app_user (username, display_name, password_hash, token_version)
++       VALUES ($1, $2, $3, 1)
++       RETURNING id`,
++      ['params_admin', 'params_admin', passwordHash],
 +    );
-+    await db.pool.query(
-+      `INSERT INTO role_permission (role_id, permission_id)
-+       SELECT r.id, p.id
-+         FROM role r
-+         JOIN permission p ON p.code = $2
-+        WHERE r.code = $1
-+       ON CONFLICT DO NOTHING`,
-+      ['boss_role', 'config.admin'],
++    const adminRow = adminResult.rows[0];
++    if (!adminRow) {
++      throw new Error('创建 admin 测试用户失败');
++    }
++    adminUser = { id: adminRow.id, username: 'params_admin' };
++
++    await pool.query(
++      `INSERT INTO user_permission_override (user_id, permission_id, effect)
++       SELECT $1, id, 'grant'
++         FROM permission
++        WHERE code = $2`,
++      [adminUser.id, 'config.admin'],
 +    );
 +
-+    const denied = await insertUser('params_denied_user');
-+    deniedCookie = cookieForUser(denied.id, denied.username);
++    const deniedResult = await pool.query<{ id: number }>(
++      `INSERT INTO app_user (username, display_name, password_hash, token_version)
++       VALUES ($1, $2, $3, 1)
++       RETURNING id`,
++      ['params_denied', 'params_denied', passwordHash],
++    );
++    const deniedRow = deniedResult.rows[0];
++    if (!deniedRow) {
++      throw new Error('创建 denied 测试用户失败');
++    }
++    deniedUser = { id: deniedRow.id, username: 'params_denied' };
 +  }, 120000);
 +
 +  afterAll(async () => {
 +    await app?.close();
-+    if (savedEnv.DATABASE_URL === undefined) {
-+      delete process.env.DATABASE_URL;
-+    } else {
-+      process.env.DATABASE_URL = savedEnv.DATABASE_URL;
-+    }
-+    if (savedEnv.JWT_SECRET === undefined) {
-+      delete process.env.JWT_SECRET;
-+    } else {
-+      process.env.JWT_SECRET = savedEnv.JWT_SECRET;
-+    }
-+    if (savedEnv.APP_SECRET === undefined) {
-+      delete process.env.APP_SECRET;
-+    } else {
-+      process.env.APP_SECRET = savedEnv.APP_SECRET;
-+    }
++    await pool?.end();
++    await dropTestSchema(adminPool, schema);
++    await adminPool?.end();
++    restoreEnv();
 +  }, 120000);
 +
-+  function cookieForUser(userId: number, username: string): string {
-+    const token = fastify.jwt.sign({ sub: userId, username, tv: 1 });
-+    return `rdw_session=${token}`;
-+  }
-+
-+  async function insertUser(
-+    username: string,
-+  ): Promise<{ id: number; username: string }> {
-+    const result = await db.pool.query<{ id: number }>(
-+      `INSERT INTO app_user (username, display_name, password_hash, token_version)
-+       VALUES ($1, $2, $3, 1)
-+       RETURNING id`,
-+      [username, username, passwordHash],
-+    );
-+    const row = result.rows[0];
-+    if (!row) {
-+      throw new Error('插入测试用户失败');
-+    }
-+    return { id: row.id, username };
-+  }
-+
-+  it('PUT /api/params by non-BOSS user returns 403', async () => {
-+    const res = await fastify.inject({
-+      method: 'PUT',
-+      url: '/api/params',
-+      headers: {
-+        cookie: deniedCookie,
-+        'x-requested-with': 'rdw',
-+      },
-+      payload: {
-+        reason: '足够长的原因说明',
-+        confirm: true,
-+        params: { sample_rate: 50 },
-+      },
++  describe('param effective month', () => {
++    beforeEach(async () => {
++      await clearParams();
 +    });
 +
-+    expect(res.statusCode).toBe(403);
-+    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++    it('按月返回最大生效参数集，更早月份回退默认值', async () => {
++      const current = toMonth(new Date());
++      const older = shiftMonth(current, -2);
++      const beforeAllRows = shiftMonth(current, -3);
++
++      await insertParam('sample_rate', 0.1, older);
++      await insertParam('sample_rate', 0.3, current);
++
++      const olderRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + older,
++        headers: { cookie: adminCookie() },
++      });
++      expect(olderRes.statusCode).toBe(200);
++      const olderBody = olderRes.json<{ sample_rate: number }>();
++      expect(olderBody.sample_rate).toBe(0.1);
++
++      const currentRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + current,
++        headers: { cookie: adminCookie() },
++      });
++      expect(currentRes.statusCode).toBe(200);
++      const currentBody = currentRes.json<{ sample_rate: number }>();
++      expect(currentBody.sample_rate).toBe(0.3);
++
++      const beforeRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + beforeAllRows,
++        headers: { cookie: adminCookie() },
++      });
++      expect(beforeRes.statusCode).toBe(200);
++      const beforeBody = beforeRes.json<{
++        sample_rate: number;
++        a_target?: unknown;
++      }>();
++      expect(beforeBody.sample_rate).toBe(0.2);
++      expect(beforeBody.a_target).toBeDefined();
++    });
++
++    it('修改默认下一考核月生效，不追溯当前月', async () => {
++      const current = toMonth(new Date());
++      const next = shiftMonth(current, 1);
++
++      const putRes = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: adminCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          reason: '测试原因长度至少十个字符',
++          confirm: true,
++          params: { sample_rate: 25 },
++        },
++      });
++      expect(putRes.statusCode).toBe(200);
++      const putBody = putRes.json<{
++        versionNo: number;
++        effectiveMonth: string;
++      }>();
++      expect(putBody.effectiveMonth).toBe(next);
++
++      const currentRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + current,
++        headers: { cookie: adminCookie() },
++      });
++      expect(currentRes.statusCode).toBe(200);
++      const currentBody = currentRes.json<{ sample_rate: number }>();
++      expect(currentBody.sample_rate).toBe(0.2);
++
++      const nextRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + next,
++        headers: { cookie: adminCookie() },
++      });
++      expect(nextRes.statusCode).toBe(200);
++      const nextBody = nextRes.json<{ sample_rate: number }>();
++      expect(nextBody.sample_rate).toBe(25);
++    });
++  });
++
++  describe('param change audit', () => {
++    beforeEach(async () => {
++      await clearParams();
++    });
++
++    it('缺少 reason 返回 422', async () => {
++      const res = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: adminCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          confirm: true,
++          params: { acceptance_window_workdays: 5 },
++        },
++      });
++
++      expect(res.statusCode).toBe(422);
++      expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++    });
++
++    it('confirm=false 返回 422', async () => {
++      const res = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: adminCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          reason: '审计理由至少十个字',
++          confirm: false,
++          params: { acceptance_window_workdays: 5 },
++        },
++      });
++
++      expect(res.statusCode).toBe(422);
++      expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++    });
++
++    it('成功更新后写入审计，before/after 包含旧新值', async () => {
++      const current = toMonth(new Date());
++      const next = shiftMonth(current, 1);
++
++      await insertParam('legacy_param', 1, next);
++
++      const reason = '审计理由至少十个字';
++      const putRes = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: adminCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          reason,
++          confirm: true,
++          effectiveMonth: next,
++          params: { acceptance_window_workdays: 5 },
++        },
++      });
++      expect(putRes.statusCode).toBe(200);
++      const putBody = putRes.json<{
++        versionNo: number;
++        effectiveMonth: string;
++      }>();
++      expect(putBody.versionNo).toBeTypeOf('number');
++      expect(putBody.effectiveMonth).toBe(next);
++
++      const auditResult = await pool.query<{
++        target_id: string | null;
++        reason: string | null;
++        before: Record<string, unknown> | null;
++        after: Record<string, unknown> | null;
++      }>(
++        `SELECT target_id, reason, before, after
++           FROM audit_log
++          WHERE action = $1
++            AND target_type = $2
++          ORDER BY id DESC
++          LIMIT 1`,
++        ['param.update', 'rule_param'],
++      );
++      const audit = auditResult.rows[0];
++      expect(audit).toBeDefined();
++      if (!audit) return;
++
++      expect(audit.target_id).toBe(String(putBody.versionNo));
++      expect(audit.reason).toBe(reason);
++      expect(audit.before).toMatchObject({ legacy_param: 1 });
++      expect(audit.after).toMatchObject({ acceptance_window_workdays: 5 });
++    });
++  });
++
++  describe('window params', () => {
++    beforeEach(async () => {
++      await clearParams();
++    });
++
++    it('写入窗口参数后生效月返回新值，当前月保持不变', async () => {
++      const current = toMonth(new Date());
++      const next = shiftMonth(current, 1);
++
++      const windowParams = {
++        evidence_deadline_workday: 1,
++        acceptance_window_workdays: 5,
++        settlement_window_workdays: 2,
++        appeal_window_workdays: 3,
++        cycle_change_review_workdays: 2,
++        settlement_overdue_workdays: 5,
++        content_eval_remind_workdays: 2,
++        content_eval_escalate_workdays: 5,
++        support_confirm_workdays: 3,
++      };
++
++      const putRes = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: adminCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          reason: '窗口参数测试原因至少十个字',
++          confirm: true,
++          effectiveMonth: next,
++          params: windowParams,
++        },
++      });
++      expect(putRes.statusCode).toBe(200);
++      expect(putRes.json<{ effectiveMonth: string }>().effectiveMonth).toBe(next);
++
++      const nextRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + next,
++        headers: { cookie: adminCookie() },
++      });
++      expect(nextRes.statusCode).toBe(200);
++      const nextBody = nextRes.json<Record<string, unknown>>();
++      for (const [key, value] of Object.entries(windowParams)) {
++        expect(nextBody[key]).toBe(value);
++      }
++
++      const currentRes = await getFastify().inject({
++        method: 'GET',
++        url: '/api/params?month=' + current,
++        headers: { cookie: adminCookie() },
++      });
++      expect(currentRes.statusCode).toBe(200);
++      const currentBody = currentRes.json<Record<string, unknown>>();
++      expect(currentBody.acceptance_window_workdays).toBeUndefined();
++    });
++
++    it('acceptance_window_workdays 为 0 或负数返回 422', async () => {
++      const current = toMonth(new Date());
++      const next = shiftMonth(current, 1);
++
++      for (const invalidValue of [0, -1]) {
++        const res = await getFastify().inject({
++          method: 'PUT',
++          url: '/api/params',
++          headers: {
++            cookie: adminCookie(),
++            'content-type': 'application/json',
++            'x-requested-with': 'rdw',
++          },
++          payload: {
++            reason: '窗口参数范围测试原因十个字',
++            confirm: true,
++            effectiveMonth: next,
++            params: { acceptance_window_workdays: invalidValue },
++          },
++        });
++        expect(res.statusCode).toBe(422);
++        expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++      }
++    });
++
++    it('百分比参数超范围返回 422', async () => {
++      const current = toMonth(new Date());
++      const next = shiftMonth(current, 1);
++
++      const res = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: adminCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          reason: '百分比范围测试原因十个字',
++          confirm: true,
++          effectiveMonth: next,
++          params: { sample_rate: 101 },
++        },
++      });
++      expect(res.statusCode).toBe(422);
++      expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++    });
++  });
++
++  describe('params permission', () => {
++    it('无权限用户调用 PUT /api/params 返回 403', async () => {
++      const res = await getFastify().inject({
++        method: 'PUT',
++        url: '/api/params',
++        headers: {
++          cookie: deniedCookie(),
++          'content-type': 'application/json',
++          'x-requested-with': 'rdw',
++        },
++        payload: {
++          reason: '无权限用户测试原因十个字',
++          confirm: true,
++          params: { acceptance_window_workdays: 2 },
++        },
++      });
++
++      expect(res.statusCode).toBe(403);
++      expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++    });
 +  });
 +});
++
++describe.runIf(!hasDb)('params（无数据库）', () => {
++  it('集成测试未运行：无可用 PG18', () => {
++    console.warn('集成测试未运行：无可用 PG18');
++  });
++});
+diff --git a/apps/api/tsconfig.build.json b/apps/api/tsconfig.build.json
+index 4da8a98..2168f33 100644
+--- a/apps/api/tsconfig.build.json
++++ b/apps/api/tsconfig.build.json
+@@ -5,8 +5,8 @@
+     "moduleResolution": "nodenext",
+     "experimentalDecorators": true,
+     "emitDecoratorMetadata": true,
+-    "rootDir": "src",
++    "rootDir": ".",
+     "outDir": "dist"
+   },
+-  "include": ["src"]
++  "include": ["src", "seeds"]
+ }
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c594434..b489cc4 100644
+index c594434..fd87687 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -261,6 +261,169 @@ paths:
+@@ -261,6 +261,183 @@ paths:
                      enum:
                        - up
                        - down
-+  /api/params:
++  /params:
 +    get:
-+      summary: 获取指定月份生效的规则参数
++      summary: 查询指定月生效参数
 +      security:
 +        - cookieAuth: []
 +      parameters:
 +        - name: month
 +          in: query
 +          required: true
-+          description: 月份，格式 YYYY-MM
++          description: 考核月，格式 YYYY-MM
 +          schema:
 +            type: string
-+            pattern: ^\d{4}-(0[1-9]|1[0-2])$
++            pattern: ^\d{4}-\d{2}$
 +      responses:
 +        "200":
-+          description: 参数对象
++          description: 该月生效参数对象
 +          content:
 +            application/json:
 +              schema:
@@ -1046,13 +1069,11 @@ index c594434..b489cc4 100644
 +        "403":
 +          $ref: "#/components/responses/Forbidden"
 +        "422":
-+          description: 校验失败（VALIDATION_FAILED）
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
++          $ref: "#/components/responses/BadRequest"
++        "500":
++          $ref: "#/components/responses/InternalError"
 +    put:
-+      summary: 修改规则参数
++      summary: 修改规则参数（默认下一考核月生效）
 +      security:
 +        - cookieAuth: []
 +      requestBody:
@@ -1071,12 +1092,14 @@ index c594434..b489cc4 100644
 +                  minLength: 10
 +                confirm:
 +                  type: boolean
++                  enum:
++                    - true
 +                effectiveMonth:
 +                  type: string
-+                  pattern: ^\d{4}-(0[1-9]|1[0-2])$
++                  pattern: ^\d{4}-\d{2}$
 +                params:
 +                  type: object
-+                  additionalProperties: true
++                  minProperties: 1
 +                  properties:
 +                    evidence_deadline_workday:
 +                      type: integer
@@ -1105,9 +1128,26 @@ index c594434..b489cc4 100644
 +                    support_confirm_workdays:
 +                      type: integer
 +                      minimum: 1
++                    sample_rate:
++                      type: integer
++                      minimum: 0
++                      maximum: 100
++                    cross_month_cap:
++                      type: integer
++                      minimum: 0
++                      maximum: 100
++                    buffer_rate:
++                      type: integer
++                      minimum: 0
++                      maximum: 100
++                    attention_rate:
++                      type: integer
++                      minimum: 0
++                      maximum: 100
++                  additionalProperties: true
 +      responses:
 +        "200":
-+          description: 修改成功
++          description: 修改成功，返回新版本号与生效月
 +          content:
 +            application/json:
 +              schema:
@@ -1125,27 +1165,24 @@ index c594434..b489cc4 100644
 +        "403":
 +          $ref: "#/components/responses/Forbidden"
 +        "422":
-+          description: 校验失败（VALIDATION_FAILED）
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
-+  /api/params/history:
++          $ref: "#/components/responses/BadRequest"
++        "500":
++          $ref: "#/components/responses/InternalError"
++  /params/history:
 +    get:
-+      summary: 获取参数历史
++      summary: 查询参数历史
 +      security:
 +        - cookieAuth: []
 +      parameters:
 +        - name: key
 +          in: query
 +          required: true
-+          description: 参数键
++          description: 参数 key
 +          schema:
 +            type: string
-+            minLength: 1
 +      responses:
 +        "200":
-+          description: 参数历史列表
++          description: 参数历史
 +          content:
 +            application/json:
 +              schema:
@@ -1165,7 +1202,9 @@ index c594434..b489cc4 100644
 +                      properties:
 +                        effective_month:
 +                          type: string
-+                        value: {}
++                        value:
++                          type: object
++                          additionalProperties: true
 +                        version_no:
 +                          type:
 +                            - integer
@@ -1178,36 +1217,34 @@ index c594434..b489cc4 100644
 +        "403":
 +          $ref: "#/components/responses/Forbidden"
 +        "422":
-+          description: 校验失败（VALIDATION_FAILED）
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
++          $ref: "#/components/responses/BadRequest"
++        "500":
++          $ref: "#/components/responses/InternalError"
  components:
    securitySchemes:
      cookieAuth:
 diff --git a/docs/api/paths/params.yaml b/docs/api/paths/params.yaml
 new file mode 100644
-index 0000000..3341320
+index 0000000..0ade299
 --- /dev/null
 +++ b/docs/api/paths/params.yaml
-@@ -0,0 +1,162 @@
-+/api/params:
+@@ -0,0 +1,178 @@
++/params:
 +  get:
-+    summary: 获取指定月份生效的规则参数
++    summary: 查询指定月生效参数
 +    security:
 +      - cookieAuth: []
 +    parameters:
 +      - name: month
 +        in: query
 +        required: true
-+        description: 月份，格式 YYYY-MM
++        description: 考核月，格式 YYYY-MM
 +        schema:
 +          type: string
-+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
++          pattern: '^\d{4}-\d{2}$'
 +    responses:
 +      '200':
-+        description: 参数对象
++        description: 该月生效参数对象
 +        content:
 +          application/json:
 +            schema:
@@ -1218,13 +1255,11 @@ index 0000000..3341320
 +      '403':
 +        $ref: '#/components/responses/Forbidden'
 +      '422':
-+        description: 校验失败（VALIDATION_FAILED）
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
++        $ref: '#/components/responses/BadRequest'
++      '500':
++        $ref: '#/components/responses/InternalError'
 +  put:
-+    summary: 修改规则参数
++    summary: 修改规则参数（默认下一考核月生效）
 +    security:
 +      - cookieAuth: []
 +    requestBody:
@@ -1243,12 +1278,14 @@ index 0000000..3341320
 +                minLength: 10
 +              confirm:
 +                type: boolean
++                enum:
++                  - true
 +              effectiveMonth:
 +                type: string
-+                pattern: '^\d{4}-(0[1-9]|1[0-2])$'
++                pattern: '^\d{4}-\d{2}$'
 +              params:
 +                type: object
-+                additionalProperties: true
++                minProperties: 1
 +                properties:
 +                  evidence_deadline_workday:
 +                    type: integer
@@ -1277,9 +1314,26 @@ index 0000000..3341320
 +                  support_confirm_workdays:
 +                    type: integer
 +                    minimum: 1
++                  sample_rate:
++                    type: integer
++                    minimum: 0
++                    maximum: 100
++                  cross_month_cap:
++                    type: integer
++                    minimum: 0
++                    maximum: 100
++                  buffer_rate:
++                    type: integer
++                    minimum: 0
++                    maximum: 100
++                  attention_rate:
++                    type: integer
++                    minimum: 0
++                    maximum: 100
++                additionalProperties: true
 +    responses:
 +      '200':
-+        description: 修改成功
++        description: 修改成功，返回新版本号与生效月
 +        content:
 +          application/json:
 +            schema:
@@ -1297,28 +1351,25 @@ index 0000000..3341320
 +      '403':
 +        $ref: '#/components/responses/Forbidden'
 +      '422':
-+        description: 校验失败（VALIDATION_FAILED）
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
++        $ref: '#/components/responses/BadRequest'
++      '500':
++        $ref: '#/components/responses/InternalError'
 +
-+/api/params/history:
++/params/history:
 +  get:
-+    summary: 获取参数历史
++    summary: 查询参数历史
 +    security:
 +      - cookieAuth: []
 +    parameters:
 +      - name: key
 +        in: query
 +        required: true
-+        description: 参数键
++        description: 参数 key
 +        schema:
 +          type: string
-+          minLength: 1
 +    responses:
 +      '200':
-+        description: 参数历史列表
++        description: 参数历史
 +        content:
 +          application/json:
 +            schema:
@@ -1338,9 +1389,13 @@ index 0000000..3341320
 +                    properties:
 +                      effective_month:
 +                        type: string
-+                      value: {}
++                      value:
++                        type: object
++                        additionalProperties: true
 +                      version_no:
-+                        type: [integer, 'null']
++                        type:
++                          - integer
++                          - 'null'
 +                      created_at:
 +                        type: string
 +                        format: date-time
@@ -1349,31 +1404,29 @@ index 0000000..3341320
 +      '403':
 +        $ref: '#/components/responses/Forbidden'
 +      '422':
-+        description: 校验失败（VALIDATION_FAILED）
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
++        $ref: '#/components/responses/BadRequest'
++      '500':
++        $ref: '#/components/responses/InternalError'
 diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index eaacb4d..f9c8b19 100644
+index eaacb4d..cf2a478 100644
 --- a/packages/shared/src/api-types.gen.ts
 +++ b/packages/shared/src/api-types.gen.ts
-@@ -102,6 +102,171 @@ export interface paths {
+@@ -102,6 +102,157 @@ export interface paths {
          patch?: never;
          trace?: never;
      };
-+    "/api/params": {
++    "/params": {
 +        parameters: {
 +            query?: never;
 +            header?: never;
 +            path?: never;
 +            cookie?: never;
 +        };
-+        /** 获取指定月份生效的规则参数 */
++        /** 查询指定月生效参数 */
 +        get: {
 +            parameters: {
 +                query: {
-+                    /** @description 月份，格式 YYYY-MM */
++                    /** @description 考核月，格式 YYYY-MM */
 +                    month: string;
 +                };
 +                header?: never;
@@ -1382,7 +1435,7 @@ index eaacb4d..f9c8b19 100644
 +            };
 +            requestBody?: never;
 +            responses: {
-+                /** @description 参数对象 */
++                /** @description 该月生效参数对象 */
 +                200: {
 +                    headers: {
 +                        [name: string]: unknown;
@@ -1395,18 +1448,11 @@ index eaacb4d..f9c8b19 100644
 +                };
 +                401: components["responses"]["Unauthorized"];
 +                403: components["responses"]["Forbidden"];
-+                /** @description 校验失败（VALIDATION_FAILED） */
-+                422: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": components["schemas"]["Error"];
-+                    };
-+                };
++                422: components["responses"]["BadRequest"];
++                500: components["responses"]["InternalError"];
 +            };
 +        };
-+        /** 修改规则参数 */
++        /** 修改规则参数（默认下一考核月生效） */
 +        put: {
 +            parameters: {
 +                query?: never;
@@ -1418,7 +1464,8 @@ index eaacb4d..f9c8b19 100644
 +                content: {
 +                    "application/json": {
 +                        reason: string;
-+                        confirm: boolean;
++                        /** @enum {boolean} */
++                        confirm: true;
 +                        effectiveMonth?: string;
 +                        params: {
 +                            evidence_deadline_workday?: number;
@@ -1430,6 +1477,10 @@ index eaacb4d..f9c8b19 100644
 +                            content_eval_remind_workdays?: number;
 +                            content_eval_escalate_workdays?: number;
 +                            support_confirm_workdays?: number;
++                            sample_rate?: number;
++                            cross_month_cap?: number;
++                            buffer_rate?: number;
++                            attention_rate?: number;
 +                        } & {
 +                            [key: string]: unknown;
 +                        };
@@ -1437,7 +1488,7 @@ index eaacb4d..f9c8b19 100644
 +                };
 +            };
 +            responses: {
-+                /** @description 修改成功 */
++                /** @description 修改成功，返回新版本号与生效月 */
 +                200: {
 +                    headers: {
 +                        [name: string]: unknown;
@@ -1451,15 +1502,8 @@ index eaacb4d..f9c8b19 100644
 +                };
 +                401: components["responses"]["Unauthorized"];
 +                403: components["responses"]["Forbidden"];
-+                /** @description 校验失败（VALIDATION_FAILED） */
-+                422: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": components["schemas"]["Error"];
-+                    };
-+                };
++                422: components["responses"]["BadRequest"];
++                500: components["responses"]["InternalError"];
 +            };
 +        };
 +        post?: never;
@@ -1469,18 +1513,18 @@ index eaacb4d..f9c8b19 100644
 +        patch?: never;
 +        trace?: never;
 +    };
-+    "/api/params/history": {
++    "/params/history": {
 +        parameters: {
 +            query?: never;
 +            header?: never;
 +            path?: never;
 +            cookie?: never;
 +        };
-+        /** 获取参数历史 */
++        /** 查询参数历史 */
 +        get: {
 +            parameters: {
 +                query: {
-+                    /** @description 参数键 */
++                    /** @description 参数 key */
 +                    key: string;
 +                };
 +                header?: never;
@@ -1489,7 +1533,7 @@ index eaacb4d..f9c8b19 100644
 +            };
 +            requestBody?: never;
 +            responses: {
-+                /** @description 参数历史列表 */
++                /** @description 参数历史 */
 +                200: {
 +                    headers: {
 +                        [name: string]: unknown;
@@ -1498,7 +1542,9 @@ index eaacb4d..f9c8b19 100644
 +                        "application/json": {
 +                            items: {
 +                                effective_month: string;
-+                                value: unknown;
++                                value: {
++                                    [key: string]: unknown;
++                                };
 +                                version_no: number | null;
 +                                /** Format: date-time */
 +                                created_at: string;
@@ -1508,15 +1554,8 @@ index eaacb4d..f9c8b19 100644
 +                };
 +                401: components["responses"]["Unauthorized"];
 +                403: components["responses"]["Forbidden"];
-+                /** @description 校验失败（VALIDATION_FAILED） */
-+                422: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": components["schemas"]["Error"];
-+                    };
-+                };
++                422: components["responses"]["BadRequest"];
++                500: components["responses"]["InternalError"];
 +            };
 +        };
 +        put?: never;

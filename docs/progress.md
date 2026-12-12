@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-41 | blocked | DeepSeek 自审 | 2 | 核心功能与测试基本满足 DoD，但存在默认值来源违规、审计 target_id 类型硬编码、DTO 与契约不一致等 P0/P1 问题，需修复后重新审查。 | $0.2613 | validateDto 中重复校验 reason、confirm、params 等，而 zod schema 已定义这些；测试中直接使用 db.pool.query 插入数据，未通过 repository 或 service，可能绕过业务逻辑 |
+| TK-41 | blocked | DeepSeek 自审 | 2 | 实现基本符合 DoD，但存在测试与实现不一致（默认值断言）、审计 before 快照语义偏差、以及若干契约/健壮性问题，需修复后合入。 | $0.2619 | ParamsObjectSchema 使用 .catchall(z.unknown()) 允许未知键，但 OpenAPI；测试中直接使用 new Date() 计算当前月，与业务代码禁止 new Date() 的规则不一致（测试代码可豁免，但 |
 | TK-39 | blocked | DeepSeek 自审 | 2 | 核心 DoD 与检查均通过，但存在两个 P1：错误码未同步到 openapi.base.yaml 的 ErrorCode.enum（errors.spec 会失败），以及 assertActiveBossSafeguard 在修改 BOSS | $0.2990 | — |
 | TK-37 | blocked | DeepSeek 自审 | 2 | 四项检查与 DoD 测试均通过，但存在两个 P0：seedInit 中 seedKpiRoles/seedSuggestionRules 未接收 Queryable 参数（违反规格且与事务边界不符），以及 InitModule 导入 Aut | $0.3432 | seedDemo 中先调用 seedInit()，再在事务中检查 demo.seeded。若 seedInit 已初始化；INIT_PATHS 使用精确路径匹配，但未包含 /api/init（无尾斜杠）的变体。normalizePath 已处 |
 | TK-32 | done | DeepSeek 自审 | 0 | TK-32 登录页实现符合 DoD，四项检查全部通过，测试覆盖了扫码区灰显、错误提示、remember 参数与无预填内容，代码分层与安全约束均满足。 | $0.0889 | login action 中先调用 loginApi 获取基础 user，再调用 getMeApi 获取完整信息，若 g；AUTH_MUST_CHANGE_PASSWORD 仅提示「首次登录需修改密码」，未跳转改密页（任务卡允许路由未实现时仅 |
