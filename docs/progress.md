@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-48 | blocked | DeepSeek 自审 | 2 | 核心功能与测试基本满足 DoD，但存在一个 P0 级权限缺陷：上传写权限判断使用了不存在的权限码 'task.create'，导致非任务 owner 即使持有真实编辑权限也无法上传；同时下载接口对 GET 请求强制要求 X-Requeste | $0.2719 | FilesHttpExceptionFilter 通过比较 message === WRITE_HEADER_MESSA；GROUP_TEAM_VISIBLE_SQL 中 owner_unit.type = $3 与 actor_unit.t |
+| TK-48 | blocked | DeepSeek 自审 | 2 | typecheck/build 因 files.controller.ts:112 的 unknown 类型赋值失败，且 TASK_WRITE_PERMISSION_CODES 仍使用不存在的权限码 task.create，违反最新诊断要求 | $0.3115 | assertTaskAccess 对每个 scope 执行一次 SQL 查询，多 scope 用户可能产生多次查询，性能 |
 | TK-45 | blocked | DeepSeek 自审 | 2 | 核心 DoD 基本满足，但存在数据范围越权（group/team 范围未包含自身）、任务编号并发控制不可靠（count+1 在 advisory lock 下仍可能重复）、以及若干契约/校验不一致问题，需修复后合入。 | $0.3504 | TASK_SCOPE_COLUMNS 中 groupCol 和 teamCol 都映射到 owner_id，但 buil；create 方法中 periodId 查询使用 dto.start_date.slice(0, 7) 获取月份，但未校；测试 'task no unique' 仅创建 20 个并发任务，未覆盖任务卡要求的 100 个并发场景，且未验证序号递 |
 | TK-43 | done | DeepSeek 自审 | 2 | TK-43 实现符合 DoD，路径冲突、BOSS 判定、批量插入、时区比较、multipart 注册等历史根因均已修复；四项检查与 calendar 专项测试、redocly、contract-routes 全部通过。 | $0.2062 | generateYear 的并发检查与插入不在同一事务内：countByYear 在事务外执行，两个并发请求可能同时通过；isMonthLocked 依赖该月已有日历数据（findMaxDay 为空时返回 false），若某月完全无数据则不会；import 接口未显式限制文件大小/类型（multipart 注册时限制了 5MB 和 1 个文件，但未校验 MIME |
 | TK-42 | done | DeepSeek 自审 | 1 | TK-42 实现符合 DoD 与总管最新诊断要求，系统类型不可编辑/删除、自定义类型引用检查、快照测试通过原生 SQL 插入 task 行验证，四项检查及契约检查均通过。 | $0.2138 | WORK_TYPE_COLUMNS 中 description 硬编码为 NULL::text，未从 work_type；UpdateWorkTypeDto 包含 code 字段，但系统类型已禁止修改 code，自定义类型修改 code 时若 |

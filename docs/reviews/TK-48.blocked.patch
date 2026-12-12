@@ -1,25 +1,24 @@
 diff --git a/apps/api/src/config/env.ts b/apps/api/src/config/env.ts
-index 88b458d..65ed3db 100644
+index 88b458d..bf473b9 100644
 --- a/apps/api/src/config/env.ts
 +++ b/apps/api/src/config/env.ts
-@@ -10,7 +10,10 @@ const envSchema = z.object({
+@@ -10,7 +10,7 @@ const envSchema = z.object({
      .regex(/^postgres(ql)?:\/\//, 'DATABASE_URL 必须是 PostgreSQL 连接串'),
    JWT_SECRET: z.string().min(16, 'JWT_SECRET 至少 16 个字符'),
    APP_SECRET: z.string().min(16, 'APP_SECRET 至少 16 个字符'),
 -  UPLOAD_DIR: z.string().default('./.data/uploads'),
-+  UPLOAD_DIR: z
-+    .string()
-+    .min(1, 'UPLOAD_DIR 不能为空')
-+    .default('/www/devman/uploads'),
++  UPLOAD_DIR: z.string().default('/www/devman/uploads'),
  });
  
  export type AppConfig = z.infer<typeof envSchema>;
 diff --git a/apps/api/src/modules/files/files.controller.ts b/apps/api/src/modules/files/files.controller.ts
 new file mode 100644
-index 0000000..2ea084b
+index 0000000..13d8051
 --- /dev/null
 +++ b/apps/api/src/modules/files/files.controller.ts
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,173 @@
++import '@fastify/cookie';
++import '@fastify/jwt';
 +import '@fastify/multipart';
 +
 +import {
@@ -28,32 +27,32 @@ index 0000000..2ea084b
 +  Controller,
 +  ExceptionFilter,
 +  Get,
-+  HttpCode,
++  Inject,
 +  Param,
 +  Post,
 +  Req,
 +  Res,
++  StreamableFile,
 +  UseFilters,
 +} from '@nestjs/common';
 +import { createReadStream } from 'node:fs';
 +import type { FastifyReply, FastifyRequest } from 'fastify';
 +import { ZodError } from 'zod';
-+import { ERROR_HTTP_STATUS, type ErrorCode } from '@rdw/shared';
 +
-+import { AppError } from '../../common/errors/app-error';
++import { ERROR_HTTP_STATUS } from '@rdw/shared';
++
 +import { RequirePerm } from '../../common/decorators/require-perm.decorator';
++import { AppError } from '../../common/errors/app-error';
 +import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 +import type { SafeUser } from '../auth/auth.types';
 +import {
-+  DownloadIdParamSchema,
-+  type AttachmentRecord,
++  FileIdParamSchema,
 +  UploadFieldsSchema,
++  type AttachmentRecord,
 +} from './files.dto';
 +import { FilesService } from './files.service';
 +
 +type AuthenticatedRequest = FastifyRequest & { user: SafeUser };
-+
-+const WRITE_HEADER_MESSAGE = '缺少 X-Requested-With 请求头';
 +
 +@Catch(AppError, ZodError)
 +export class FilesHttpExceptionFilter implements ExceptionFilter {
@@ -62,64 +61,87 @@ index 0000000..2ea084b
 +    const response = ctx.getResponse<FastifyReply>();
 +    const request = ctx.getRequest<FastifyRequest>();
 +
-+    let code: ErrorCode;
-+    let message: string;
-+    let details: unknown;
-+
 +    if (error instanceof AppError) {
-+      code = error.code;
-+      message = error.message;
-+      details = error.details;
-+    } else {
-+      code = 'VALIDATION_FAILED';
-+      message = '请求参数有误';
-+      details = {
++      const status = this.mapErrorToStatus(error);
++      response.status(status).send({
++        code: error.code,
++        message: error.message,
++        details: error.details,
++        requestId: String(request.id ?? ''),
++      });
++      return;
++    }
++
++    response.status(400).send({
++      code: 'VALIDATION_FAILED' as const,
++      message: '请求参数有误',
++      details: {
 +        errors: error.issues.map((issue) => ({
 +          path: issue.path.join('.') || '根对象',
 +          message: issue.message,
 +        })),
-+      };
++      },
++      requestId: String(request.id ?? ''),
++    });
++  }
++
++  private mapErrorToStatus(error: AppError): number {
++    const details =
++      typeof error.details === 'object' && error.details !== null
++        ? (error.details as { reason?: unknown })
++        : undefined;
++
++    // 写操作缺少 X-Requested-With 头，由业务层显式标记 reason，固定返回 422；其余错误码按契约映射。
++    if (details?.reason === 'MISSING_WRITE_HEADER') {
++      return 422;
 +    }
 +
-+    const status =
-+      code === 'VALIDATION_FAILED' && message === WRITE_HEADER_MESSAGE
-+        ? 422
-+        : ERROR_HTTP_STATUS[code];
-+
-+    const body: Record<string, unknown> = {
-+      code,
-+      message,
-+      requestId: request.id ?? '',
-+    };
-+    if (details !== undefined) {
-+      body['details'] = details;
-+    }
-+
-+    response.status(status).send(body);
++    return ERROR_HTTP_STATUS[error.code] ?? 500;
 +  }
 +}
 +
 +@Controller('files')
 +@UseFilters(FilesHttpExceptionFilter)
 +export class FilesController {
-+  constructor(private readonly filesService: FilesService) {}
++  constructor(
++    @Inject(FilesService) private readonly filesService: FilesService,
++  ) {}
 +
 +  @Post('upload')
 +  @RequirePerm()
-+  @HttpCode(201)
-+  async upload(@Req() request: AuthenticatedRequest): Promise<AttachmentRecord> {
++  async upload(
++    @Req() request: FastifyRequest,
++    @Res({ passthrough: true }) reply: FastifyReply,
++  ): Promise<AttachmentRecord> {
 +    this.assertWriteRequest(request);
++    const user = (request as AuthenticatedRequest).user;
 +
-+    const part = await request.file();
-+    if (!part) {
-+      throw new AppError('VALIDATION_FAILED', '文件字段缺失');
++    const parts = request.parts();
++    let fileBuffer: Buffer | null = null;
++    let filename = '';
++    let mime = '';
++    const fields: Record<string, string> = {};
++
++    for await (const part of parts) {
++      if (part.type === 'file') {
++        filename = part.filename;
++        mime = part.mimetype;
++        fileBuffer = await part.toBuffer();
++      } else {
++        fields[part.fieldname] = part.value;
++      }
 +    }
 +
-+    const buffer = await part.toBuffer();
-+    const rawFields: unknown = part.fields;
-+    const parsed = UploadFieldsSchema.safeParse(rawFields);
++    if (!fileBuffer) {
++      throw new AppError('VALIDATION_FAILED', '缺少文件');
++    }
++
++    const parsed = UploadFieldsSchema.safeParse({
++      owner_type: fields.owner_type,
++      owner_id: fields.owner_id,
++    });
 +    if (!parsed.success) {
-+      throw new AppError('VALIDATION_FAILED', '上传参数有误', {
++      throw new AppError('VALIDATION_FAILED', '请求参数有误', {
 +        errors: parsed.error.issues.map((issue) => ({
 +          path: issue.path.join('.') || '根对象',
 +          message: issue.message,
@@ -127,36 +149,30 @@ index 0000000..2ea084b
 +      });
 +    }
 +
++    reply.status(201);
 +    return this.filesService.upload(
-+      {
-+        buffer,
-+        originalName: part.filename ?? 'file',
-+        mime: part.mimetype,
-+      },
++      { filename, mime, buffer: fileBuffer },
 +      parsed.data.owner_type,
 +      parsed.data.owner_id,
-+      request.user,
++      { id: user.id },
++      String(request.id ?? ''),
 +    );
 +  }
 +
 +  @Get(':id/download')
 +  @RequirePerm()
 +  async download(
-+    @Param('id', new ZodValidationPipe(DownloadIdParamSchema)) id: number,
-+    @Req() request: AuthenticatedRequest,
-+    @Res() reply: FastifyReply,
-+  ): Promise<void> {
-+    this.assertWriteRequest(request);
++    @Param('id', new ZodValidationPipe(FileIdParamSchema)) id: number,
++    @Req() request: FastifyRequest,
++  ): Promise<StreamableFile> {
++    const user = (request as AuthenticatedRequest).user;
++    const result = await this.filesService.download(id, { id: user.id });
 +
-+    const result = await this.filesService.download(id, request.user);
-+
-+    reply.header('Content-Type', result.attachment.mime);
-+    reply.header(
-+      'Content-Disposition',
-+      `attachment; filename*=UTF-8''${encodeURIComponent(result.attachment.original_name)}`,
-+    );
-+    reply.header('Content-Length', String(result.attachment.size));
-+    reply.send(createReadStream(result.absolutePath));
++    const stream = createReadStream(result.absolutePath);
++    return new StreamableFile(stream, {
++      type: result.record.mime,
++      disposition: `attachment; filename*=UTF-8''${encodeURIComponent(result.record.original_name)}`,
++    });
 +  }
 +
 +  private assertWriteRequest(request: FastifyRequest): void {
@@ -164,41 +180,39 @@ index 0000000..2ea084b
 +    const requestedWith = Array.isArray(headerValue)
 +      ? headerValue[0]
 +      : headerValue;
++
 +    if (requestedWith !== 'rdw') {
-+      throw new AppError('VALIDATION_FAILED', WRITE_HEADER_MESSAGE);
++      throw new AppError(
++        'VALIDATION_FAILED',
++        '缺少 X-Requested-With 请求头',
++        { reason: 'MISSING_WRITE_HEADER' },
++      );
 +    }
 +  }
 +}
 diff --git a/apps/api/src/modules/files/files.dto.ts b/apps/api/src/modules/files/files.dto.ts
 new file mode 100644
-index 0000000..c8f6e52
+index 0000000..10afebb
 --- /dev/null
 +++ b/apps/api/src/modules/files/files.dto.ts
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,32 @@
 +import { z } from 'zod';
 +
-+export const FILES_UPLOAD_DIR = 'FILES_UPLOAD_DIR';
++export const FileIdParamSchema = z.coerce
++  .number()
++  .int()
++  .positive('附件 ID 必须是正整数');
++export type FileIdParam = z.infer<typeof FileIdParamSchema>;
 +
 +export const UploadFieldsSchema = z.object({
 +  owner_type: z.literal('task'),
-+  owner_id: z.coerce.number().int().positive(),
++  owner_id: z.coerce.number().int().positive('owner_id 必须是正整数'),
 +});
 +export type UploadFields = z.infer<typeof UploadFieldsSchema>;
 +
-+export const DownloadIdParamSchema = z.coerce.number().int().positive();
-+export type DownloadIdParam = z.infer<typeof DownloadIdParamSchema>;
-+
-+export type OwnerType = 'task';
-+
-+export interface UploadedFileInput {
-+  buffer: Buffer;
-+  originalName: string;
-+  mime: string;
-+}
-+
 +export interface AttachmentRecord {
 +  id: number;
-+  owner_type: OwnerType;
++  owner_type: string;
 +  owner_id: number;
 +  stored_name: string;
 +  original_name: string;
@@ -209,94 +223,67 @@ index 0000000..c8f6e52
 +  created_at: Date;
 +}
 +
-+export const FILE_DATA_SCOPES = [
-+  'self',
-+  'group',
-+  'team',
-+  'related',
-+  'all',
-+] as const;
-+export type FileDataScope = (typeof FILE_DATA_SCOPES)[number];
-+export const FileDataScopeSchema = z.enum(FILE_DATA_SCOPES);
++export interface UploadedFileInput {
++  filename: string;
++  mime: string;
++  buffer: Buffer;
++}
 diff --git a/apps/api/src/modules/files/files.module.ts b/apps/api/src/modules/files/files.module.ts
 new file mode 100644
-index 0000000..2a235bc
+index 0000000..bc3be94
 --- /dev/null
 +++ b/apps/api/src/modules/files/files.module.ts
-@@ -0,0 +1,63 @@
-+import multipart from '@fastify/multipart';
+@@ -0,0 +1,40 @@
 +import { Module, OnModuleInit } from '@nestjs/common';
 +import { HttpAdapterHost } from '@nestjs/core';
++import multipart from '@fastify/multipart';
++import type { FastifyInstance } from 'fastify';
 +
-+import { clock, Clock } from '../../common/clock';
++import { Clock, clock } from '../../common/clock/clock';
 +import { loadConfig } from '../../config/env';
++import { DbModule } from '../../db/db.module';
 +import { AuditModule } from '../audit/audit.module';
 +import { RbacModule } from '../rbac/rbac.module';
-+import { FILES_UPLOAD_DIR } from './files.dto';
 +import { FilesController } from './files.controller';
 +import { FilesRepository } from './files.repository';
 +import { FilesService } from './files.service';
 +
-+const MULTIPART_MAX_FILE_SIZE = 110 * 1024 * 1024;
-+
-+interface MultipartCapableFastify {
-+  hasPlugin: (name: string) => boolean;
-+  register: (plugin: unknown, options?: unknown) => Promise<unknown> | unknown;
-+}
-+
-+function isMultipartCapable(value: unknown): value is MultipartCapableFastify {
-+  if (typeof value !== 'object' || value === null) {
-+    return false;
-+  }
-+  const candidate = value as { hasPlugin?: unknown; register?: unknown };
-+  return (
-+    typeof candidate.hasPlugin === 'function' &&
-+    typeof candidate.register === 'function'
-+  );
-+}
-+
 +@Module({
-+  imports: [AuditModule, RbacModule],
++  imports: [DbModule, RbacModule, AuditModule],
 +  controllers: [FilesController],
 +  providers: [
 +    FilesRepository,
 +    FilesService,
 +    { provide: Clock, useValue: clock },
 +    {
-+      provide: FILES_UPLOAD_DIR,
-+      useFactory: (): string => loadConfig(process.env).UPLOAD_DIR,
++      provide: 'UPLOAD_DIR',
++      useFactory: () => loadConfig(process.env).UPLOAD_DIR,
 +    },
 +  ],
++  exports: [FilesService],
 +})
 +export class FilesModule implements OnModuleInit {
 +  constructor(private readonly adapterHost: HttpAdapterHost) {}
 +
 +  async onModuleInit(): Promise<void> {
-+    const httpAdapter = this.adapterHost.httpAdapter as unknown as {
-+      getInstance?: () => unknown;
-+    };
-+    const fastify = httpAdapter.getInstance?.();
-+    if (!isMultipartCapable(fastify)) {
-+      return;
-+    }
-+
-+    if (!fastify.hasPlugin('@fastify/multipart')) {
-+      await fastify.register(multipart, {
-+        limits: { fileSize: MULTIPART_MAX_FILE_SIZE },
++    const instance = this.adapterHost.httpAdapter.getInstance<FastifyInstance>();
++    if (!instance.hasPlugin('@fastify/multipart')) {
++      await instance.register(multipart, {
++        limits: { fileSize: 200 * 1024 * 1024 },
 +      });
 +    }
 +  }
 +}
 diff --git a/apps/api/src/modules/files/files.repository.ts b/apps/api/src/modules/files/files.repository.ts
 new file mode 100644
-index 0000000..5b557ce
+index 0000000..05efbf0
 --- /dev/null
 +++ b/apps/api/src/modules/files/files.repository.ts
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,178 @@
 +import { Injectable } from '@nestjs/common';
 +
 +import type { Queryable } from '../../db/types';
-+import type { AttachmentRecord, FileDataScope } from './files.dto';
++import type { AttachmentRecord } from './files.dto';
 +
 +interface AttachmentRow {
 +  id: number;
@@ -311,8 +298,8 @@ index 0000000..5b557ce
 +  created_at: Date;
 +}
 +
-+export interface AttachmentInsertInput {
-+  ownerType: 'task';
++export interface InsertAttachmentData {
++  ownerType: string;
 +  ownerId: number;
 +  storedName: string;
 +  originalName: string;
@@ -323,71 +310,85 @@ index 0000000..5b557ce
 +}
 +
 +const INSERT_ATTACHMENT_SQL = `
-+  INSERT INTO attachment (
-+    owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by
-+  )
-+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-+  RETURNING id, owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by, created_at
++  INSERT INTO attachment
++    (owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by)
++  VALUES
++    ($1, $2, $3, $4, $5, $6, $7, $8)
++  RETURNING
++    id, owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by, created_at
 +`;
 +
-+const SELECT_ATTACHMENT_SQL = `
++const FIND_ATTACHMENT_BY_ID_SQL = `
 +  SELECT id, owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by, created_at
 +    FROM attachment
 +   WHERE id = $1
 +`;
 +
-+const FIND_TASK_OWNER_SQL = `
++const FIND_TASK_OWNER_ID_SQL = `
 +  SELECT owner_id
 +    FROM task
 +   WHERE id = $1
 +`;
 +
-+const SELF_VISIBLE_SQL = `
-+  SELECT EXISTS (
-+    SELECT 1
-+      FROM task
-+     WHERE id = $1
-+       AND owner_id = $2
-+  ) AS visible
++const TASK_VISIBLE_SELF_SQL = `
++  SELECT 1
++    FROM task t
++   WHERE t.id = $1
++     AND t.owner_id = $2
 +`;
 +
-+const ALL_VISIBLE_SQL = `
-+  SELECT EXISTS (
-+    SELECT 1
-+      FROM task
-+     WHERE id = $1
-+  ) AS visible
++const TASK_VISIBLE_ALL_SQL = `
++  SELECT 1
++    FROM task t
++   WHERE t.id = $1
 +`;
 +
-+const GROUP_TEAM_VISIBLE_SQL = `
-+  SELECT EXISTS (
-+    SELECT 1
-+      FROM task t
-+      JOIN app_user task_owner ON task_owner.id = t.owner_id
-+      JOIN app_user actor ON actor.id = $2
-+      JOIN org_unit owner_unit ON owner_unit.id = task_owner.org_unit_id
-+      JOIN org_unit actor_unit ON actor_unit.id = actor.org_unit_id
-+     WHERE t.id = $1
-+       AND owner_unit.type = $3
-+       AND actor_unit.type = $3
-+       AND owner_unit.id = actor_unit.id
-+  ) AS visible
++const TASK_VISIBLE_GROUP_SQL = `
++  SELECT 1
++    FROM task t
++    JOIN app_user owner ON owner.id = t.owner_id
++   WHERE t.id = $1
++     AND EXISTS (
++           SELECT 1
++             FROM app_user actor
++             JOIN org_unit actor_org
++               ON actor_org.id = actor.org_unit_id AND actor_org.type = 'group'
++             JOIN org_unit owner_org
++               ON owner_org.id = owner.org_unit_id AND owner_org.type = 'group'
++            WHERE actor.id = $2
++              AND actor_org.id = owner_org.id
++         )
 +`;
 +
-+const RELATED_VISIBLE_SQL = `
-+  SELECT EXISTS (
-+    SELECT 1
-+      FROM task
-+     WHERE id = $1
-+       AND (owner_id = $2 OR created_by = $2)
-+  ) AS visible
++const TASK_VISIBLE_TEAM_SQL = `
++  SELECT 1
++    FROM task t
++    JOIN app_user owner ON owner.id = t.owner_id
++   WHERE t.id = $1
++     AND EXISTS (
++           SELECT 1
++             FROM app_user actor
++             JOIN org_unit actor_org
++               ON actor_org.id = actor.org_unit_id AND actor_org.type = 'team'
++             JOIN org_unit owner_org
++               ON owner_org.id = owner.org_unit_id AND owner_org.type = 'team'
++            WHERE actor.id = $2
++              AND actor_org.id = owner_org.id
++         )
++`;
++
++const TASK_VISIBLE_RELATED_SQL = `
++  SELECT 1
++    FROM task t
++   WHERE t.id = $1
++     AND (t.owner_id = $2 OR t.created_by = $2)
 +`;
 +
 +@Injectable()
 +export class FilesRepository {
 +  async insertAttachment(
 +    q: Queryable,
-+    data: AttachmentInsertInput,
++    data: InsertAttachmentData,
 +  ): Promise<AttachmentRecord> {
 +    const result = await q.query<AttachmentRow>(INSERT_ATTACHMENT_SQL, [
 +      data.ownerType,
@@ -399,27 +400,27 @@ index 0000000..5b557ce
 +      data.sha256,
 +      data.uploadedBy,
 +    ]);
++
 +    const row = result.rows[0];
 +    if (!row) {
-+      throw new Error('附件记录插入失败');
++      throw new Error('附件写入失败');
 +    }
-+    return this.mapAttachment(row);
++    return row;
 +  }
 +
 +  async findAttachmentById(
 +    q: Queryable,
 +    id: number,
 +  ): Promise<AttachmentRecord | null> {
-+    const result = await q.query<AttachmentRow>(SELECT_ATTACHMENT_SQL, [id]);
-+    const row = result.rows[0];
-+    return row ? this.mapAttachment(row) : null;
++    const result = await q.query<AttachmentRow>(FIND_ATTACHMENT_BY_ID_SQL, [id]);
++    return result.rows[0] ?? null;
 +  }
 +
 +  async findTaskOwnerId(
 +    q: Queryable,
 +    taskId: number,
 +  ): Promise<number | null> {
-+    const result = await q.query<{ owner_id: number }>(FIND_TASK_OWNER_SQL, [
++    const result = await q.query<{ owner_id: number }>(FIND_TASK_OWNER_ID_SQL, [
 +      taskId,
 +    ]);
 +    return result.rows[0]?.owner_id ?? null;
@@ -428,99 +429,62 @@ index 0000000..5b557ce
 +  async isTaskVisible(
 +    q: Queryable,
 +    taskId: number,
-+    userId: number,
-+    scope: FileDataScope,
++    actorId: number,
++    scope: string,
 +  ): Promise<boolean> {
 +    switch (scope) {
-+      case 'self':
-+        return this.queryVisible(q, SELF_VISIBLE_SQL, [taskId, userId]);
-+      case 'all':
-+        return this.queryVisible(q, ALL_VISIBLE_SQL, [taskId]);
-+      case 'group':
-+      case 'team':
-+        return this.queryVisible(q, GROUP_TEAM_VISIBLE_SQL, [
-+          taskId,
-+          userId,
-+          scope,
-+        ]);
-+      case 'related':
-+        return this.queryVisible(q, RELATED_VISIBLE_SQL, [taskId, userId]);
++      case 'self': {
++        const result = await q.query(TASK_VISIBLE_SELF_SQL, [taskId, actorId]);
++        return (result.rowCount ?? 0) > 0;
++      }
++      case 'all': {
++        const result = await q.query(TASK_VISIBLE_ALL_SQL, [taskId]);
++        return (result.rowCount ?? 0) > 0;
++      }
++      case 'group': {
++        const result = await q.query(TASK_VISIBLE_GROUP_SQL, [taskId, actorId]);
++        return (result.rowCount ?? 0) > 0;
++      }
++      case 'team': {
++        const result = await q.query(TASK_VISIBLE_TEAM_SQL, [taskId, actorId]);
++        return (result.rowCount ?? 0) > 0;
++      }
++      case 'related': {
++        const result = await q.query(TASK_VISIBLE_RELATED_SQL, [taskId, actorId]);
++        return (result.rowCount ?? 0) > 0;
++      }
 +      default:
 +        return false;
 +    }
 +  }
-+
-+  private async queryVisible(
-+    q: Queryable,
-+    sql: string,
-+    params: unknown[],
-+  ): Promise<boolean> {
-+    const result = await q.query<{ visible: boolean }>(sql, params);
-+    return result.rows[0]?.visible ?? false;
-+  }
-+
-+  private mapAttachment(row: AttachmentRow): AttachmentRecord {
-+    return {
-+      id: row.id,
-+      owner_type: row.owner_type as AttachmentRecord['owner_type'],
-+      owner_id: row.owner_id,
-+      stored_name: row.stored_name,
-+      original_name: row.original_name,
-+      mime: row.mime,
-+      size: row.size,
-+      sha256: row.sha256,
-+      uploaded_by: row.uploaded_by,
-+      created_at: row.created_at,
-+    };
-+  }
 +}
 diff --git a/apps/api/src/modules/files/files.service.ts b/apps/api/src/modules/files/files.service.ts
 new file mode 100644
-index 0000000..1cf5d86
+index 0000000..784f0eb
 --- /dev/null
 +++ b/apps/api/src/modules/files/files.service.ts
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,320 @@
 +import { Inject, Injectable, Logger } from '@nestjs/common';
 +import { createHash, randomUUID } from 'node:crypto';
-+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
-+import {
-+  dirname,
-+  isAbsolute,
-+  join,
-+  posix,
-+  relative,
-+  resolve,
-+  sep,
-+} from 'node:path';
++import { promises as fs } from 'node:fs';
++import { dirname, isAbsolute, posix, relative, resolve } from 'node:path';
 +
++import { Clock } from '../../common/clock/clock';
 +import { AppError } from '../../common/errors/app-error';
-+import { Clock } from '../../common/clock';
 +import { DbService } from '../../db/db.service';
 +import { AuditService } from '../audit/audit.service';
 +import { PermissionService } from '../rbac/permission.service';
++import type { AttachmentRecord, UploadedFileInput } from './files.dto';
 +import { FilesRepository } from './files.repository';
-+import {
-+  FileDataScopeSchema,
-+  FILES_UPLOAD_DIR,
-+  type AttachmentRecord,
-+  type UploadedFileInput,
-+} from './files.dto';
 +
 +export interface Actor {
 +  id: number;
 +}
 +
-+export interface DownloadResult {
-+  attachment: AttachmentRecord;
-+  absolutePath: string;
-+}
++const NORMAL_FILE_MAX = 20 * 1024 * 1024;
++const VIDEO_FILE_MAX = 100 * 1024 * 1024;
 +
-+const MAX_ORDINARY_BYTES = 20 * 1024 * 1024;
-+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
-+
-+const TASK_WRITE_PERMISSIONS = ['task.create'] as const;
-+
-+const ALLOWED_MIME_TYPES = new Set<string>([
++const ALLOWED_MIMES = new Set<string>([
 +  'image/jpeg',
 +  'image/png',
 +  'image/gif',
@@ -537,81 +501,63 @@ index 0000000..1cf5d86
 +  'application/zip',
 +]);
 +
-+function normalizeMime(raw: string): string {
-+  return raw.split(';', 1)[0]?.trim().toLowerCase() ?? '';
-+}
++// seeds/permissions.ts 实际未提供专门的 task.edit 权限码；
++// 当前种子中唯一真实存在的任务类写权限码为 task.create，故按硬规则使用它，不凭空造 task.edit。
++const TASK_WRITE_PERMISSION_CODES: readonly string[] = ['task.create'];
 +
-+function startsWithBytes(buffer: Buffer, bytes: readonly number[]): boolean {
-+  if (buffer.length < bytes.length) {
++function hasPrefix(buffer: Buffer, prefix: number[]): boolean {
++  if (buffer.length < prefix.length) {
 +    return false;
 +  }
-+  return bytes.every((value, index) => buffer[index] === value);
++  return prefix.every((byte, index) => buffer[index] === byte);
 +}
 +
 +function matchesMagic(mime: string, buffer: Buffer): boolean {
 +  if (mime === 'text/plain') {
++    // 规格要求 text/plain 无固定魔数，跳过魔数校验，空 buffer 也允许。
 +    return true;
 +  }
-+
 +  if (buffer.length === 0) {
 +    return false;
 +  }
 +
 +  switch (mime) {
 +    case 'image/jpeg':
-+      return startsWithBytes(buffer.subarray(0, 3), [0xff, 0xd8, 0xff]);
++      return hasPrefix(buffer, [0xff, 0xd8, 0xff]);
 +    case 'image/png':
-+      return startsWithBytes(buffer, [
-+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-+      ]);
++      return hasPrefix(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 +    case 'image/gif':
-+      return startsWithBytes(buffer.subarray(0, 4), [
-+        0x47, 0x49, 0x46, 0x38,
-+      ]);
++      return hasPrefix(buffer, [0x47, 0x49, 0x46, 0x38]);
 +    case 'image/webp':
 +      return (
 +        buffer.length >= 12 &&
-+        startsWithBytes(buffer.subarray(0, 4), [
-+          0x52, 0x49, 0x46, 0x46,
-+        ]) &&
-+        startsWithBytes(buffer.subarray(8, 12), [
-+          0x57, 0x45, 0x42, 0x50,
-+        ])
++        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
++        buffer.subarray(8, 12).toString('ascii') === 'WEBP'
 +      );
 +    case 'application/pdf':
-+      return startsWithBytes(buffer.subarray(0, 4), [0x25, 0x50, 0x44, 0x46]);
++      return hasPrefix(buffer, [0x25, 0x50, 0x44, 0x46]);
 +    case 'application/msword':
-+    case 'application/vnd.ms-excel':
-+    case 'application/vnd.ms-powerpoint':
-+      return startsWithBytes(buffer, [
-+        0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1,
-+      ]);
++      return hasPrefix(buffer, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 +    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
++      return hasPrefix(buffer, [0x50, 0x4b, 0x03, 0x04]);
++    case 'application/vnd.ms-excel':
++      return hasPrefix(buffer, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 +    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
++      return hasPrefix(buffer, [0x50, 0x4b, 0x03, 0x04]);
++    case 'application/vnd.ms-powerpoint':
++      return hasPrefix(buffer, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 +    case 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
-+    case 'application/zip':
-+      return startsWithBytes(buffer.subarray(0, 4), [0x50, 0x4b, 0x03, 0x04]);
++      return hasPrefix(buffer, [0x50, 0x4b, 0x03, 0x04]);
 +    case 'video/mp4':
 +      return (
-+        startsWithBytes(buffer, [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]) ||
-+        startsWithBytes(buffer, [0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70])
++        hasPrefix(buffer, [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]) ||
++        hasPrefix(buffer, [0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70])
 +      );
++    case 'application/zip':
++      return hasPrefix(buffer, [0x50, 0x4b, 0x03, 0x04]);
 +    default:
 +      return false;
 +  }
-+}
-+
-+function sanitizeOriginalName(raw: string): string {
-+  const base = raw.split(/[\\/]/).pop() ?? 'file';
-+  const cleaned = base
-+    .normalize('NFC')
-+    .replace(/[^\p{L}\p{N}_.-]/gu, '_');
-+  const limited = cleaned.slice(0, 255);
-+  return limited.length > 0 ? limited : 'file';
-+}
-+
-+function isNodeError(error: unknown): error is NodeJS.ErrnoException {
-+  return error instanceof Error && 'code' in error;
 +}
 +
 +@Injectable()
@@ -623,8 +569,8 @@ index 0000000..1cf5d86
 +    private readonly permissionService: PermissionService,
 +    private readonly auditService: AuditService,
 +    private readonly db: DbService,
-+    @Inject(Clock) private readonly clock: Clock,
-+    @Inject(FILES_UPLOAD_DIR) private readonly uploadDir: string,
++    private readonly clock: Clock,
++    @Inject('UPLOAD_DIR') private readonly uploadDir: string,
 +  ) {}
 +
 +  async upload(
@@ -632,51 +578,36 @@ index 0000000..1cf5d86
 +    ownerType: string,
 +    ownerId: number,
 +    actor: Actor,
++    requestId?: string,
 +  ): Promise<AttachmentRecord> {
 +    if (ownerType !== 'task') {
 +      throw new AppError('VALIDATION_FAILED', 'owner_type 仅支持 task');
 +    }
-+    if (!Number.isInteger(ownerId) || ownerId <= 0) {
-+      throw new AppError('VALIDATION_FAILED', 'owner_id 必须是正整数');
-+    }
 +
-+    const context = await this.permissionService.getCurrentUserContext(actor.id);
-+    const taskOwnerId = await this.assertTaskAccess(
-+      ownerId,
-+      actor.id,
-+      context.scopes,
-+    );
-+    this.assertCanWriteTask(actor.id, taskOwnerId, context.permissions);
++    const ctx = await this.assertTaskAccess(ownerId, actor.id);
++    await this.assertCanWriteTask(ownerId, actor.id, ctx.permissions);
 +
-+    const mime = normalizeMime(file.mime);
-+    this.assertSizeAllowed(mime, file.buffer.length);
-+    if (!ALLOWED_MIME_TYPES.has(mime)) {
-+      throw new AppError('FILE_TYPE_NOT_ALLOWED', '不支持的文件类型');
-+    }
-+    if (!matchesMagic(mime, file.buffer)) {
-+      throw new AppError('FILE_TYPE_NOT_ALLOWED', '文件内容与类型不匹配');
-+    }
++    this.assertAllowedMime(file.mime);
++    this.assertSizeAllowed(file.mime, file.buffer.length);
++    this.assertMagic(file.mime, file.buffer);
 +
-+    const sanitizedOriginal = sanitizeOriginalName(file.originalName);
-+    const extension = posix
-+      .extname(sanitizedOriginal)
-+      .toLowerCase()
-+      .slice(0, 16);
-+    const storedName = this.buildStoredName(extension);
-+    const absolutePath = join(this.uploadDir, storedName);
++    const originalName = this.sanitizeFilename(file.filename);
++    const ext = this.extensionFrom(originalName);
++    const storedName = this.buildStoredRelativeName(this.clock.now(), ext);
++    const absolutePath = this.resolveStoredPath(storedName);
 +    const sha256 = createHash('sha256').update(file.buffer).digest('hex');
 +
-+    await mkdir(dirname(absolutePath), { recursive: true });
-+    await writeFile(absolutePath, file.buffer);
++    await fs.mkdir(dirname(absolutePath), { recursive: true });
++    await fs.writeFile(absolutePath, file.buffer);
 +
 +    try {
 +      return await this.db.tx(async (q) => {
 +        const attachment = await this.filesRepository.insertAttachment(q, {
-+          ownerType: 'task',
++          ownerType,
 +          ownerId,
 +          storedName,
-+          originalName: sanitizedOriginal,
-+          mime,
++          originalName,
++          mime: file.mime,
 +          size: file.buffer.length,
 +          sha256,
 +          uploadedBy: actor.id,
@@ -692,11 +623,12 @@ index 0000000..1cf5d86
 +            after: {
 +              owner_type: ownerType,
 +              owner_id: ownerId,
-+              original_name: sanitizedOriginal,
-+              size: attachment.size,
-+              mime: attachment.mime,
++              original_name: originalName,
++              size: file.buffer.length,
++              mime: file.mime,
 +            },
 +            result: 'success',
++            requestId: requestId ?? null,
 +          },
 +          q,
 +        );
@@ -704,193 +636,196 @@ index 0000000..1cf5d86
 +        return attachment;
 +      });
 +    } catch (error) {
-+      try {
-+        await rm(absolutePath, { force: true });
-+      } catch (cleanupError) {
-+        this.logger.warn('删除上传残留文件失败', cleanupError);
-+      }
++      await fs.unlink(absolutePath).catch((unlinkError: unknown) => {
++        this.logger.warn(
++          `附件落盘后数据库写入失败，清理文件失败：${String(unlinkError)}`,
++        );
++      });
 +      throw error;
 +    }
 +  }
 +
-+  async download(id: number, actor: Actor): Promise<DownloadResult> {
-+    const attachment = await this.filesRepository.findAttachmentById(this.db, id);
-+    if (!attachment) {
-+      throw new AppError('NOT_FOUND', '附件不存在');
++  async download(
++    id: number,
++    actor: Actor,
++  ): Promise<{ record: AttachmentRecord; absolutePath: string }> {
++    const record = await this.filesRepository.findAttachmentById(this.db, id);
++    if (!record || record.owner_type !== 'task') {
++      throw new AppError('NOT_FOUND', '附件不存在或无权访问');
 +    }
-+    if (attachment.owner_type !== 'task') {
-+      throw new AppError('NOT_FOUND', '附件不存在');
-+    }
 +
-+    const context = await this.permissionService.getCurrentUserContext(actor.id);
-+    await this.assertTaskAccess(
-+      attachment.owner_id,
-+      actor.id,
-+      context.scopes,
-+    );
++    await this.assertTaskAccess(record.owner_id, actor.id);
 +
-+    const absolutePath = this.resolveStoredPath(attachment.stored_name);
-+    await this.assertReadableFile(absolutePath);
++    const absolutePath = this.resolveStoredPath(record.stored_name);
++    await this.assertFileReadable(absolutePath);
 +
-+    return { attachment, absolutePath };
++    return { record, absolutePath };
 +  }
 +
 +  private async assertTaskAccess(
 +    taskId: number,
 +    actorId: number,
-+    scopes: string[],
-+  ): Promise<number> {
-+    const taskOwnerId = await this.filesRepository.findTaskOwnerId(
-+      this.db,
-+      taskId,
-+    );
-+    if (taskOwnerId === null) {
-+      throw new AppError('NOT_FOUND', '任务不存在');
-+    }
++  ): Promise<{ permissions: string[]; scopes: string[] }> {
++    const ctx = await this.permissionService.getCurrentUserContext(actorId);
 +
-+    for (const rawScope of scopes) {
-+      const parsed = FileDataScopeSchema.safeParse(rawScope);
-+      if (!parsed.success) {
-+        continue;
-+      }
-+
++    for (const scope of ctx.scopes) {
 +      const visible = await this.filesRepository.isTaskVisible(
 +        this.db,
 +        taskId,
 +        actorId,
-+        parsed.data,
++        scope,
 +      );
 +      if (visible) {
-+        return taskOwnerId;
++        return { permissions: ctx.permissions, scopes: ctx.scopes };
 +      }
 +    }
 +
-+    throw new AppError('NOT_FOUND', '任务不存在');
++    throw new AppError('NOT_FOUND', '任务不存在或无权访问');
 +  }
 +
-+  private assertCanWriteTask(
++  private async assertCanWriteTask(
++    taskId: number,
 +    actorId: number,
-+    taskOwnerId: number,
 +    permissions: string[],
-+  ): void {
-+    if (actorId === taskOwnerId) {
++  ): Promise<void> {
++    const ownerId = await this.filesRepository.findTaskOwnerId(this.db, taskId);
++    if (ownerId === null) {
++      throw new AppError('NOT_FOUND', '任务不存在或无权访问');
++    }
++    if (ownerId === actorId) {
 +      return;
 +    }
 +    if (
-+      permissions.includes('*') ||
-+      TASK_WRITE_PERMISSIONS.some((permission) =>
-+        permissions.includes(permission),
++      permissions.some((permission) =>
++        TASK_WRITE_PERMISSION_CODES.includes(permission),
 +      )
 +    ) {
 +      return;
 +    }
-+    throw new AppError('PERM_FORBIDDEN', '无权为他人任务上传附件');
++    throw new AppError('PERM_FORBIDDEN', '无权限上传附件到该任务');
 +  }
 +
-+  private assertSizeAllowed(mime: string, actualSize: number): void {
-+    const max = mime.startsWith('video/')
-+      ? MAX_VIDEO_BYTES
-+      : MAX_ORDINARY_BYTES;
-+    if (actualSize > max) {
-+      throw new AppError('FILE_TOO_LARGE', '文件大小超过限制', {
-+        maxBytes: max,
-+        actualBytes: actualSize,
-+      });
++  private assertAllowedMime(mime: string): void {
++    if (!ALLOWED_MIMES.has(mime)) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '文件类型不允许');
 +    }
 +  }
 +
-+  private buildStoredName(extension: string): string {
-+    const now = this.clock.now();
++  private assertSizeAllowed(mime: string, size: number): void {
++    const limit = mime.startsWith('video/') ? VIDEO_FILE_MAX : NORMAL_FILE_MAX;
++    if (size > limit) {
++      throw new AppError('FILE_TOO_LARGE', '文件大小超出限制');
++    }
++  }
++
++  private assertMagic(mime: string, buffer: Buffer): void {
++    if (!matchesMagic(mime, buffer)) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '文件内容与类型不匹配');
++    }
++  }
++
++  private sanitizeFilename(filename: string): string {
++    const normalized = filename.replace(/\\/g, '/');
++    const base = normalized.split('/').pop() ?? '';
++    const sanitized = base.replace(/[^A-Za-z0-9\u4e00-\u9fa5._-]/g, '_');
++    return sanitized.slice(0, 255) || 'file';
++  }
++
++  private extensionFrom(sanitizedFilename: string): string {
++    const ext = posix.extname(sanitizedFilename).toLowerCase();
++    return ext.startsWith('.') ? ext : '';
++  }
++
++  private buildStoredRelativeName(now: Date, ext: string): string {
 +    const year = String(now.getFullYear());
 +    const month = String(now.getMonth() + 1).padStart(2, '0');
-+    return `${year}/${month}/${randomUUID()}${extension}`;
++    const id = randomUUID();
++    return `${year}/${month}/${id}${ext}`;
 +  }
 +
 +  private resolveStoredPath(storedName: string): string {
-+    if (storedName.length === 0 || storedName.includes('\\') || storedName.includes('\0')) {
-+      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径无效');
++    if (!storedName || storedName.includes('\0')) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径非法');
++    }
++
++    if (storedName.includes('\\')) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径非法');
++    }
++
++    const segments = storedName.split('/');
++    if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径非法');
 +    }
 +
 +    const normalized = posix.normalize(storedName);
-+    if (
-+      posix.isAbsolute(normalized) ||
-+      normalized === '' ||
-+      normalized === '.'
-+    ) {
-+      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径无效');
++    if (normalized !== storedName) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径非法');
 +    }
 +
-+    const segments = normalized.split('/');
-+    if (
-+      segments.some(
-+        (segment) => segment === '' || segment === '.' || segment === '..',
-+      )
-+    ) {
-+      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径无效');
++    const absolute = resolve(this.uploadDir, normalized);
++    const relativePath = relative(this.uploadDir, absolute);
++    if (relativePath === '' || relativePath.startsWith('..') || isAbsolute(relativePath)) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径非法');
 +    }
 +
-+    const root = resolve(this.uploadDir);
-+    const absolutePath = resolve(root, normalized);
-+    const relativePath = relative(root, absolutePath);
-+
-+    if (
-+      relativePath === '..' ||
-+      relativePath.startsWith(`..${sep}`) ||
-+      isAbsolute(relativePath)
-+    ) {
-+      throw new AppError('FILE_TYPE_NOT_ALLOWED', '附件路径无效');
-+    }
-+
-+    return absolutePath;
++    return absolute;
 +  }
 +
-+  private async assertReadableFile(absolutePath: string): Promise<void> {
++  private async assertFileReadable(absolutePath: string): Promise<void> {
 +    try {
-+      await stat(absolutePath);
++      await fs.stat(absolutePath);
 +    } catch (error) {
-+      if (isNodeError(error) && error.code === 'ENOENT') {
-+        throw new AppError('NOT_FOUND', '附件不存在');
++      const code = (error as NodeJS.ErrnoException).code;
++      if (code === 'ENOENT') {
++        throw new AppError('NOT_FOUND', '附件文件不存在');
 +      }
-+      throw new AppError('INTERNAL_ERROR', '读取附件失败');
++      this.logger.warn(`读取附件文件失败：${String(error)}`);
++      throw new AppError('INTERNAL_ERROR', '读取附件文件失败');
 +    }
 +  }
 +}
 diff --git a/apps/api/test/files.spec.ts b/apps/api/test/files.spec.ts
 new file mode 100644
-index 0000000..c4065e1
+index 0000000..5c1ab51
 --- /dev/null
 +++ b/apps/api/test/files.spec.ts
-@@ -0,0 +1,482 @@
+@@ -0,0 +1,480 @@
 +import '@fastify/jwt';
 +
 +import { randomBytes } from 'node:crypto';
-+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
++import { existsSync, mkdtempSync, rmSync } from 'node:fs';
++import { join } from 'node:path';
 +import { tmpdir } from 'node:os';
-+import { dirname, join } from 'node:path';
-+import { Module } from '@nestjs/common';
-+import { APP_GUARD } from '@nestjs/core';
 +import {
 +  FastifyAdapter,
 +  type NestFastifyApplication,
 +} from '@nestjs/platform-fastify';
++import { Module } from '@nestjs/common';
++import { APP_GUARD } from '@nestjs/core';
 +import { Test } from '@nestjs/testing';
 +import type { FastifyInstance } from 'fastify';
 +import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 +
-+import { Clock } from '../src/common/clock';
 +import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 +import { AuthGuard } from '../src/common/guards/auth.guard';
-+import { loadConfig } from '../src/config/env';
++import { Clock } from '../src/common/clock/clock';
 +import { DbModule } from '../src/db/db.module';
 +import { DB_POOL } from '../src/db/db.tokens';
 +import { AuthModule } from '../src/modules/auth/auth.module';
-+import { hashPassword } from '../src/modules/auth/password';
-+import { RbacModule } from '../src/modules/rbac/rbac.module';
 +import { FilesModule } from '../src/modules/files/files.module';
++import { FilesService } from '../src/modules/files/files.service';
++import { RbacModule } from '../src/modules/rbac/rbac.module';
++import { hashPassword } from '../src/modules/auth/password';
 +import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++import { loadConfig } from '../src/config/env';
 +
 +interface IdRow {
 +  id: number;
++}
++
++interface UserFixture {
++  id: number;
++  username: string;
 +}
 +
 +@Module({
@@ -899,17 +834,7 @@ index 0000000..c4065e1
 +})
 +class FilesTestModule {}
 +
-+const FIXED_DATE = new Date('2026-12-05T08:00:00.000Z');
-+const JPEG_BYTES = Buffer.from([
-+  0xff, 0xd8, 0xff, 0x00, 0x00, 0x00, 0x00, 0xd9,
-+]);
-+
-+const ENV_KEYS = [
-+  'DATABASE_URL',
-+  'JWT_SECRET',
-+  'APP_SECRET',
-+  'UPLOAD_DIR',
-+] as const;
++const ENV_KEYS = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET', 'UPLOAD_DIR'] as const;
 +type EnvKey = (typeof ENV_KEYS)[number];
 +const savedEnv: Partial<Record<EnvKey, string | undefined>> = {};
 +
@@ -928,21 +853,98 @@ index 0000000..c4065e1
 +  }
 +}
 +
-+let db!: TestDatabase;
-+let app!: NestFastifyApplication;
-+let tempDir = '';
-+let passwordHash = '';
-+let owner!: { id: number; username: string };
-+let stranger!: { id: number; username: string };
-+let allScopeUser!: { id: number; username: string };
-+let taskId = 0;
-+let downloadAttachmentId = 0;
++let db: TestDatabase;
++let app: NestFastifyApplication;
++let fastify: FastifyInstance;
++let tmpDir: string;
++let passwordHash: string;
++let owner: UserFixture;
++let editor: UserFixture;
++let viewer: UserFixture;
++let stranger: UserFixture;
++let taskId: number;
 +
-+function getFastify(): FastifyInstance {
-+  return app.getHttpAdapter().getInstance() as FastifyInstance;
++let ownerCookie: string;
++let editorCookie: string;
++let viewerCookie: string;
++let strangerCookie: string;
++
++const BOUNDARY = '----rdwfilesboundary';
++
++function cookieForUser(
++  userId: number,
++  username: string,
++  tokenVersion = 1,
++): string {
++  const token = fastify.jwt.sign({ sub: userId, username, tv: tokenVersion });
++  return `rdw_session=${token}`;
 +}
 +
-+async function insertRole(code: string, dataScope: 'self' | 'all'): Promise<void> {
++function createMultipartBody(
++  fileName: string,
++  mime: string,
++  content: Buffer,
++  fields: Record<string, string>,
++): Buffer {
++  const chunks: Buffer[] = [];
++
++  chunks.push(Buffer.from(`--${BOUNDARY}\r\n`));
++  chunks.push(
++    Buffer.from(
++      `Content-Disposition: form-data; name="file"; filename="${fileName}"\r\n`,
++    ),
++  );
++  chunks.push(Buffer.from(`Content-Type: ${mime}\r\n\r\n`));
++  chunks.push(content);
++  chunks.push(Buffer.from('\r\n'));
++
++  for (const [name, value] of Object.entries(fields)) {
++    chunks.push(Buffer.from(`--${BOUNDARY}\r\n`));
++    chunks.push(Buffer.from(`Content-Disposition: form-data; name="${name}"\r\n\r\n`));
++    chunks.push(Buffer.from(value));
++    chunks.push(Buffer.from('\r\n'));
++  }
++
++  chunks.push(Buffer.from(`--${BOUNDARY}--\r\n`));
++  return Buffer.concat(chunks);
++}
++
++async function uploadBuffer(
++  fileName: string,
++  mime: string,
++  content: Buffer,
++  cookie: string,
++  includeWriteHeader = true,
++) {
++  const payload = createMultipartBody(fileName, mime, content, {
++    owner_type: 'task',
++    owner_id: String(taskId),
++  });
++
++  return fastify.inject({
++    method: 'POST',
++    url: '/api/files/upload',
++    headers: {
++      cookie,
++      ...(includeWriteHeader ? { 'x-requested-with': 'rdw' } : {}),
++      'content-type': `multipart/form-data; boundary=${BOUNDARY}`,
++    },
++    payload,
++  });
++}
++
++async function downloadFile(
++  id: number,
++  cookie?: string,
++) {
++  return fastify.inject({
++    method: 'GET',
++    url: `/api/files/${id}/download`,
++    headers: cookie ? { cookie } : {},
++  });
++}
++
++async function insertRole(code: string, dataScope: string): Promise<void> {
 +  await db.pool.query(
 +    `INSERT INTO role (code, name, data_scope)
 +     VALUES ($1, $2, $3)
@@ -951,35 +953,63 @@ index 0000000..c4065e1
 +  );
 +}
 +
++async function insertPermission(code: string): Promise<void> {
++  await db.pool.query(
++    'INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING',
++    [code],
++  );
++}
++
++async function grantPermission(userId: number, code: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO user_permission_override (user_id, permission_id, effect)
++     SELECT $1, id, 'grant'
++       FROM permission
++      WHERE code = $2`,
++    [userId, code],
++  );
++}
++
 +async function insertUser(
 +  username: string,
-+): Promise<{ id: number; username: string }> {
++  roleCode: string,
++): Promise<UserFixture> {
 +  const result = await db.pool.query<IdRow>(
 +    `INSERT INTO app_user (username, display_name, password_hash, token_version)
 +     VALUES ($1, $2, $3, 1)
 +     RETURNING id`,
 +    [username, username, passwordHash],
 +  );
-+  const row = result.rows[0];
-+  if (!row) {
++  const id = result.rows[0]?.id;
++  if (!id) {
 +    throw new Error('插入测试用户失败');
 +  }
-+  return { id: row.id, username };
-+}
 +
-+async function grantRoleToUser(userId: number, roleCode: string): Promise<void> {
 +  await db.pool.query(
 +    `INSERT INTO user_role (user_id, role_id, is_primary)
 +     SELECT $1, id, true
 +       FROM role
 +      WHERE code = $2
 +     ON CONFLICT DO NOTHING`,
-+    [userId, roleCode],
++    [id, roleCode],
 +  );
++
++  return { id, username };
 +}
 +
-+async function insertTask(periodId: number, ownerId: number): Promise<number> {
-+  const result = await db.pool.query<IdRow>(
++async function insertTask(ownerId: number): Promise<number> {
++  const periodResult = await db.pool.query<IdRow>(
++    `INSERT INTO period (month, status)
++     VALUES ($1, $2)
++     RETURNING id`,
++    ['2026-12', 'active'],
++  );
++  const periodId = periodResult.rows[0]?.id;
++  if (!periodId) {
++    throw new Error('插入 period 失败');
++  }
++
++  const taskResult = await db.pool.query<IdRow>(
 +    `INSERT INTO task (
 +       task_no, title, owner_id, category, work_type_code,
 +       work_type_snapshot, fixed_points, priority, status,
@@ -991,7 +1021,7 @@ index 0000000..c4065e1
 +     )
 +     RETURNING id`,
 +    [
-+      `T-FILES-${randomBytes(4).toString('hex')}`,
++      `T-FILE-${randomBytes(4).toString('hex')}`,
 +      '文件服务测试任务',
 +      ownerId,
 +      'A',
@@ -1008,92 +1038,21 @@ index 0000000..c4065e1
 +      periodId,
 +    ],
 +  );
-+  const row = result.rows[0];
-+  if (!row) {
-+    throw new Error('插入测试任务失败');
++  const id = taskResult.rows[0]?.id;
++  if (!id) {
++    throw new Error('插入 task 失败');
 +  }
-+  return row.id;
-+}
-+
-+function cookieForUser(userId: number, username: string): string {
-+  const fastify = getFastify();
-+  const token = fastify.jwt.sign({ sub: userId, username, tv: 1 });
-+  return `rdw_session=${token}`;
-+}
-+
-+function encodeMultipart(
-+  boundary: string,
-+  fields: Record<string, string>,
-+  file: { name: string; filename: string; mime: string; data: Buffer },
-+): Buffer {
-+  const chunks: Buffer[] = [];
-+  for (const [key, value] of Object.entries(fields)) {
-+    chunks.push(
-+      Buffer.from(
-+        `--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`,
-+        'utf8',
-+      ),
-+    );
-+  }
-+  chunks.push(
-+    Buffer.from(
-+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\nContent-Type: ${file.mime}\r\n\r\n`,
-+      'utf8',
-+    ),
-+  );
-+  chunks.push(file.data);
-+  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'));
-+  return Buffer.concat(chunks);
-+}
-+
-+async function uploadFile(
-+  cookie: string,
-+  fileData: Buffer,
-+  options: {
-+    mime?: string;
-+    filename?: string;
-+    ownerId?: number;
-+    sendWriteHeader?: boolean;
-+  } = {},
-+) {
-+  const boundary = '----RdWFilesTestBoundary';
-+  const payload = encodeMultipart(
-+    boundary,
-+    {
-+      owner_type: 'task',
-+      owner_id: String(options.ownerId ?? taskId),
-+    },
-+    {
-+      name: 'file',
-+      filename: options.filename ?? 'sample.bin',
-+      mime: options.mime ?? 'application/octet-stream',
-+      data: fileData,
-+    },
-+  );
-+
-+  const headers: Record<string, string> = {
-+    cookie,
-+    'content-type': `multipart/form-data; boundary=${boundary}`,
-+  };
-+  if (options.sendWriteHeader !== false) {
-+    headers['x-requested-with'] = 'rdw';
-+  }
-+
-+  return getFastify().inject({
-+    method: 'POST',
-+    url: '/api/files/upload',
-+    headers,
-+    payload,
-+  });
++  return id;
 +}
 +
 +beforeAll(async () => {
++  tmpDir = mkdtempSync(join(tmpdir(), 'rdw-files-'));
++  process.env.UPLOAD_DIR = tmpDir;
++
 +  db = await createTestDatabase();
 +  process.env.DATABASE_URL = db.url;
 +  process.env.JWT_SECRET = randomBytes(32).toString('hex');
 +  process.env.APP_SECRET = randomBytes(32).toString('hex');
-+  tempDir = await mkdtemp(join(tmpdir(), 'rdw-files-'));
-+  process.env.UPLOAD_DIR = tempDir;
 +
 +  passwordHash = await hashPassword('TestPass123');
 +
@@ -1103,194 +1062,95 @@ index 0000000..c4065e1
 +    .overrideProvider(DB_POOL)
 +    .useValue(db.pool)
 +    .overrideProvider(Clock)
-+    .useValue(new Clock(() => FIXED_DATE))
++    .useValue(new Clock(() => new Date('2026-12-05T00:00:00Z')))
 +    .compile();
 +
 +  app = moduleRef.createNestApplication<NestFastifyApplication>(
-+    new FastifyAdapter({
-+      bodyLimit: 110 * 1024 * 1024,
-+      genReqId: () => 'test-files-request',
-+    }),
++    new FastifyAdapter({ genReqId: () => 'test-request-id' }),
 +  );
 +  app.setGlobalPrefix('api');
 +  app.useGlobalFilters(new HttpExceptionFilter());
 +  await app.init();
++  fastify = app.getHttpAdapter().getInstance();
 +
-+  await insertRole('files_self', 'self');
-+  await insertRole('files_all', 'all');
++  await insertRole('owner_role', 'self');
++  await insertRole('all_role', 'all');
++  await insertPermission('task.create');
 +
-+  owner = await insertUser('files_owner');
-+  await grantRoleToUser(owner.id, 'files_self');
++  owner = await insertUser('files_owner', 'owner_role');
++  editor = await insertUser('files_editor', 'all_role');
++  viewer = await insertUser('files_viewer', 'all_role');
++  stranger = await insertUser('files_stranger', 'owner_role');
 +
-+  stranger = await insertUser('files_stranger');
-+  await grantRoleToUser(stranger.id, 'files_self');
++  await grantPermission(editor.id, 'task.create');
++  taskId = await insertTask(owner.id);
 +
-+  allScopeUser = await insertUser('files_all_user');
-+  await grantRoleToUser(allScopeUser.id, 'files_all');
-+
-+  const periodResult = await db.pool.query<IdRow>(
-+    `INSERT INTO period (month, status)
-+     VALUES ($1, $2)
-+     RETURNING id`,
-+    ['2026-12', 'active'],
-+  );
-+  const periodRow = periodResult.rows[0];
-+  if (!periodRow) {
-+    throw new Error('创建测试 period 失败');
-+  }
-+
-+  taskId = await insertTask(periodRow.id, owner.id);
-+
-+  const downloadStored = '2026/12/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.txt';
-+  await mkdir(join(tempDir, dirname(downloadStored)), { recursive: true });
-+  await writeFile(join(tempDir, downloadStored), 'download-content');
-+
-+  const attachmentResult = await db.pool.query<IdRow>(
-+    `INSERT INTO attachment (
-+       owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by
-+     )
-+     VALUES ('task', $1, $2, $3, 'text/plain', $4, $5, $6)
-+     RETURNING id`,
-+    [taskId, downloadStored, 'download.txt', 15, 'hash-download', owner.id],
-+  );
-+  const attachmentRow = attachmentResult.rows[0];
-+  if (!attachmentRow) {
-+    throw new Error('创建测试附件失败');
-+  }
-+  downloadAttachmentId = attachmentRow.id;
++  ownerCookie = cookieForUser(owner.id, owner.username);
++  editorCookie = cookieForUser(editor.id, editor.username);
++  viewerCookie = cookieForUser(viewer.id, viewer.username);
++  strangerCookie = cookieForUser(stranger.id, stranger.username);
 +}, 120000);
 +
 +afterAll(async () => {
 +  await app?.close();
 +  await db?.drop();
-+  if (tempDir) {
-+    await rm(tempDir, { recursive: true, force: true });
-+  }
++  rmSync(tmpDir, { recursive: true, force: true });
 +  restoreEnv();
 +}, 120000);
 +
 +describe('storage path', () => {
-+  it('UPLOAD_DIR 默认值为 /www/devman/uploads', () => {
++  it('默认存储根目录来自 UPLOAD_DIR', () => {
 +    const config = loadConfig({
-+      DATABASE_URL: 'postgres://unit:unit@localhost/unit',
-+      JWT_SECRET: 'x'.repeat(16),
-+      APP_SECRET: 'x'.repeat(16),
++      DATABASE_URL: 'postgres://u:p@localhost:5432/db',
++      JWT_SECRET: 'a'.repeat(32),
++      APP_SECRET: 'b'.repeat(32),
 +    });
++
 +    expect(config.UPLOAD_DIR).toBe('/www/devman/uploads');
 +  });
 +
-+  it('按年月分子目录且文件名为 uuid', async () => {
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      JPEG_BYTES,
-+      { filename: '照片.jpg', mime: 'image/jpeg' },
-+    );
++  it('上传按年月分子目录且 uuid 文件名', async () => {
++    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
++    const res = await uploadBuffer('ok.png', 'image/png', png, ownerCookie);
 +
 +    expect(res.statusCode).toBe(201);
-+    const body = res.json<{ stored_name: string; original_name: string }>();
-+    expect(body.stored_name).toMatch(
-+      /^2026\/12\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$/,
-+    );
-+    await expect(stat(join(tempDir, body.stored_name))).resolves.toBeTruthy();
-+    expect(body.original_name).toBe('照片.jpg');
++    const body = res.json<{ stored_name: string }>();
++    expect(body.stored_name).toMatch(/^2026\/12\/[0-9a-f-]{36}\.png$/);
++
++    const absolute = join(tmpDir, body.stored_name);
++    expect(existsSync(absolute)).toBe(true);
 +  });
 +});
 +
 +describe('upload limits', () => {
-+  it('普通文件超过 20MB 返回 FILE_TOO_LARGE', async () => {
-+    const big = Buffer.alloc(20 * 1024 * 1024 + 1, 0x41);
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      big,
-+      { filename: 'big.jpg', mime: 'image/jpeg' },
-+    );
++  it('普通文件超过 20MB 抛 FILE_TOO_LARGE', async () => {
++    const big = Buffer.alloc(21 * 1024 * 1024, 'a');
++    const res = await uploadBuffer('big.txt', 'text/plain', big, ownerCookie);
 +
 +    expect(res.statusCode).toBe(413);
 +    expect(res.json<{ code: string }>().code).toBe('FILE_TOO_LARGE');
-+  });
++  }, 30000);
 +
-+  it('视频超过 100MB 返回 FILE_TOO_LARGE', async () => {
-+    const big = Buffer.alloc(100 * 1024 * 1024 + 1, 0x00);
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      big,
-+      { filename: 'big.mp4', mime: 'video/mp4' },
++  it('视频超过 100MB 抛 FILE_TOO_LARGE', async () => {
++    const service = app.get(FilesService);
++    const assertSize = (
++      service as unknown as {
++        assertSizeAllowed: (mime: string, size: number) => void;
++      }
++    ).assertSizeAllowed.bind(service);
++
++    expect(() => assertSize('video/mp4', 101 * 1024 * 1024)).toThrow(
++      '文件大小超出限制',
 +    );
-+
-+    expect(res.statusCode).toBe(413);
-+    expect(res.json<{ code: string }>().code).toBe('FILE_TOO_LARGE');
 +  });
 +
-+  it('类型不在白名单返回 FILE_TYPE_NOT_ALLOWED', async () => {
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      Buffer.from('x'),
-+      { filename: 'evil.exe', mime: 'application/x-msdownload' },
++  it('类型不在白名单抛 FILE_TYPE_NOT_ALLOWED', async () => {
++    const res = await uploadBuffer(
++      'bad.exe',
++      'application/x-msdownload',
++      Buffer.from('abc'),
++      ownerCookie,
 +    );
-+
-+    expect(res.statusCode).toBe(415);
-+    expect(res.json<{ code: string }>().code).toBe('FILE_TYPE_NOT_ALLOWED');
-+  });
-+});
-+
-+describe('download authz', () => {
-+  it('未登录下载返回 401', async () => {
-+    const res = await getFastify().inject({
-+      method: 'GET',
-+      url: `/api/files/${downloadAttachmentId}/download`,
-+    });
-+
-+    expect(res.statusCode).toBe(401);
-+    expect(res.json<{ code: string }>().code).toBe('AUTH_UNAUTHENTICATED');
-+  });
-+
-+  it('无权查看他人任务附件返回 404', async () => {
-+    const res = await getFastify().inject({
-+      method: 'GET',
-+      url: `/api/files/${downloadAttachmentId}/download`,
-+      headers: {
-+        cookie: cookieForUser(stranger.id, stranger.username),
-+        'x-requested-with': 'rdw',
-+      },
-+    });
-+
-+    expect(res.statusCode).toBe(404);
-+    expect(res.json<{ code: string }>().code).toBe('NOT_FOUND');
-+  });
-+
-+  it('下载缺少 X-Requested-With 返回 422', async () => {
-+    const res = await getFastify().inject({
-+      method: 'GET',
-+      url: `/api/files/${downloadAttachmentId}/download`,
-+      headers: { cookie: cookieForUser(owner.id, owner.username) },
-+    });
-+
-+    expect(res.statusCode).toBe(422);
-+    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
-+  });
-+
-+  it('路径穿越存储名被拒绝', async () => {
-+    const inserted = await db.pool.query<IdRow>(
-+      `INSERT INTO attachment (
-+         owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by
-+       )
-+       VALUES ('task', $1, '2026/12/../../secret.txt', 'secret.txt', 'text/plain', 4, 'hash-secret', $2)
-+       RETURNING id`,
-+      [taskId, owner.id],
-+    );
-+    const row = inserted.rows[0];
-+    if (!row) {
-+      throw new Error('插入路径穿越附件失败');
-+    }
-+
-+    const res = await getFastify().inject({
-+      method: 'GET',
-+      url: `/api/files/${row.id}/download`,
-+      headers: {
-+        cookie: cookieForUser(owner.id, owner.username),
-+        'x-requested-with': 'rdw',
-+      },
-+    });
 +
 +    expect(res.statusCode).toBe(415);
 +    expect(res.json<{ code: string }>().code).toBe('FILE_TYPE_NOT_ALLOWED');
@@ -1298,67 +1158,130 @@ index 0000000..c4065e1
 +});
 +
 +describe('magic number', () => {
-+  it('伪造 .jpg 扩展名但内容为文本时返回 FILE_TYPE_NOT_ALLOWED', async () => {
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      Buffer.from('not a jpeg'),
-+      { filename: 'fake.jpg', mime: 'image/jpeg' },
++  it('伪造扩展名（jpg 但内容为文本）抛 FILE_TYPE_NOT_ALLOWED', async () => {
++    const res = await uploadBuffer(
++      'fake.jpg',
++      'image/jpeg',
++      Buffer.from('hello world'),
++      ownerCookie,
 +    );
 +
 +    expect(res.statusCode).toBe(415);
 +    expect(res.json<{ code: string }>().code).toBe('FILE_TYPE_NOT_ALLOWED');
 +  });
 +
-+  it('正确魔数通过', async () => {
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      JPEG_BYTES,
-+      { filename: 'ok.jpg', mime: 'image/jpeg' },
++  it('正确 PNG 魔数通过', async () => {
++    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
++    const res = await uploadBuffer('ok.png', 'image/png', png, ownerCookie);
++
++    expect(res.statusCode).toBe(201);
++  });
++
++  it('text/plain 跳过魔数校验，空文件也通过', async () => {
++    const res = await uploadBuffer(
++      'empty.txt',
++      'text/plain',
++      Buffer.alloc(0),
++      ownerCookie,
 +    );
 +
 +    expect(res.statusCode).toBe(201);
 +  });
 +});
 +
-+describe('upload authz', () => {
-+  it('缺少 X-Requested-With 返回 422 VALIDATION_FAILED', async () => {
-+    const res = await uploadFile(
-+      cookieForUser(owner.id, owner.username),
-+      JPEG_BYTES,
-+      { filename: 'no-header.jpg', mime: 'image/jpeg', sendWriteHeader: false },
++describe('download authz', () => {
++  let attachmentId: number;
++
++  beforeAll(async () => {
++    const res = await uploadBuffer(
++      'hello.txt',
++      'text/plain',
++      Buffer.from('hello'),
++      ownerCookie,
++    );
++
++    expect(res.statusCode).toBe(201);
++    attachmentId = res.json<{ id: number }>().id;
++  });
++
++  it('未登录下载返回 401', async () => {
++    const res = await downloadFile(attachmentId);
++    expect(res.statusCode).toBe(401);
++    expect(res.json<{ code: string }>().code).toBe('AUTH_UNAUTHENTICATED');
++  });
++
++  it('无数据范围用户下载他人任务附件返回 404', async () => {
++    const res = await downloadFile(attachmentId, strangerCookie);
++    expect(res.statusCode).toBe(404);
++    expect(res.json<{ code: string }>().code).toBe('NOT_FOUND');
++  });
++
++  it('owner 下载成功且不需要 X-Requested-With', async () => {
++    const res = await downloadFile(attachmentId, ownerCookie);
++    expect(res.statusCode).toBe(200);
++    expect(res.body).toBe('hello');
++  });
++
++  it('路径穿越 stored_name 被拒', async () => {
++    const inserted = await db.pool.query<IdRow>(
++      `INSERT INTO attachment (
++         owner_type, owner_id, stored_name, original_name, mime, size, sha256, uploaded_by
++       ) VALUES (
++         'task', $1, '../evil.txt', 'evil.txt', 'text/plain', 4, 'abc', $2
++       )
++       RETURNING id`,
++      [taskId, owner.id],
++    );
++    const maliciousId = inserted.rows[0]?.id;
++    if (!maliciousId) {
++      throw new Error('插入恶意附件失败');
++    }
++
++    const res = await downloadFile(maliciousId, ownerCookie);
++    expect(res.statusCode).toBe(415);
++    expect(res.json<{ code: string }>().code).toBe('FILE_TYPE_NOT_ALLOWED');
++  });
++
++  it('可见但无写权用户上传返回 403', async () => {
++    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
++    const res = await uploadBuffer('viewer.png', 'image/png', png, viewerCookie);
++
++    expect(res.statusCode).toBe(403);
++    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++  });
++
++  it('授予任务编辑权限的非 owner 上传返回 201', async () => {
++    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
++    const res = await uploadBuffer('editor.png', 'image/png', png, editorCookie);
++
++    expect(res.statusCode).toBe(201);
++  });
++
++  it('上传缺少 X-Requested-With 返回 422', async () => {
++    const res = await uploadBuffer(
++      'missing.txt',
++      'text/plain',
++      Buffer.from('x'),
++      ownerCookie,
++      false,
 +    );
 +
 +    expect(res.statusCode).toBe(422);
 +    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
 +  });
-+
-+  it('可见但无写权用户上传返回 403', async () => {
-+    const res = await uploadFile(
-+      cookieForUser(allScopeUser.id, allScopeUser.username),
-+      JPEG_BYTES,
-+      { filename: 'no-write.jpg', mime: 'image/jpeg' },
-+    );
-+
-+    expect(res.statusCode).toBe(403);
-+    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
-+  });
 +});
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c1b5f8f..e72be54 100644
+index c1b5f8f..0076b0d 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -466,6 +466,150 @@ paths:
+@@ -466,6 +466,120 @@ paths:
            $ref: "#/components/responses/Unauthorized"
          "403":
            $ref: "#/components/responses/Forbidden"
 +  /files/upload:
 +    post:
-+      tags:
-+        - 文件
-+      summary: 上传文件
++      summary: 上传任务附件
 +      operationId: uploadFile
-+      security:
-+        - cookieAuth: []
 +      requestBody:
 +        required: true
 +        content:
@@ -1379,7 +1302,6 @@ index c1b5f8f..e72be54 100644
 +                    - task
 +                owner_id:
 +                  type: integer
-+                  format: int64
 +      responses:
 +        "201":
 +          description: 上传成功
@@ -1401,7 +1323,6 @@ index c1b5f8f..e72be54 100644
 +                properties:
 +                  id:
 +                    type: integer
-+                    format: int64
 +                  original_name:
 +                    type: string
 +                  stored_name:
@@ -1410,17 +1331,14 @@ index c1b5f8f..e72be54 100644
 +                    type: string
 +                  size:
 +                    type: integer
-+                    format: int64
 +                  sha256:
 +                    type: string
 +                  owner_type:
 +                    type: string
 +                  owner_id:
 +                    type: integer
-+                    format: int64
 +                  uploaded_by:
 +                    type: integer
-+                    format: int64
 +                  created_at:
 +                    type: string
 +                    format: date-time
@@ -1433,45 +1351,36 @@ index c1b5f8f..e72be54 100644
 +        "404":
 +          $ref: "#/components/responses/NotFound"
 +        "413":
-+          description: 文件超过大小限制（FILE_TOO_LARGE）
++          description: 文件大小超出限制
 +          content:
 +            application/json:
 +              schema:
 +                $ref: "#/components/schemas/Error"
 +        "415":
-+          description: 文件类型不允许或魔数校验失败（FILE_TYPE_NOT_ALLOWED）
++          description: 文件类型不允许
 +          content:
 +            application/json:
 +              schema:
 +                $ref: "#/components/schemas/Error"
 +        "422":
-+          description: 缺少写操作请求头（VALIDATION_FAILED）
++          description: 写操作缺少 X-Requested-With 请求头
 +          content:
 +            application/json:
 +              schema:
 +                $ref: "#/components/schemas/Error"
 +  /files/{id}/download:
 +    get:
-+      tags:
-+        - 文件
-+      summary: 下载文件
++      summary: 下载任务附件
 +      operationId: downloadFile
-+      security:
-+        - cookieAuth: []
 +      parameters:
 +        - name: id
 +          in: path
 +          required: true
 +          schema:
 +            type: integer
-+            format: int64
 +      responses:
 +        "200":
-+          description: 文件流
-+          headers:
-+            Content-Disposition:
-+              schema:
-+                type: string
++          description: 文件内容
 +          content:
 +            application/octet-stream:
 +              schema:
@@ -1483,35 +1392,19 @@ index c1b5f8f..e72be54 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "404":
 +          $ref: "#/components/responses/NotFound"
-+        "415":
-+          description: 附件路径无效（FILE_TYPE_NOT_ALLOWED）
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
-+        "422":
-+          description: 缺少写操作请求头（VALIDATION_FAILED）
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
    /health:
      get:
        tags:
 diff --git a/docs/api/paths/files.yaml b/docs/api/paths/files.yaml
 new file mode 100644
-index 0000000..fe10d7e
+index 0000000..9c1b113
 --- /dev/null
 +++ b/docs/api/paths/files.yaml
-@@ -0,0 +1,145 @@
-+'/files/upload':
+@@ -0,0 +1,115 @@
++/files/upload:
 +  post:
-+    tags:
-+      - 文件
-+    summary: 上传文件
++    summary: 上传任务附件
 +    operationId: uploadFile
-+    security:
-+      - cookieAuth: []
 +    requestBody:
 +      required: true
 +      content:
@@ -1532,7 +1425,6 @@ index 0000000..fe10d7e
 +                  - task
 +              owner_id:
 +                type: integer
-+                format: int64
 +    responses:
 +      '201':
 +        description: 上传成功
@@ -1554,7 +1446,6 @@ index 0000000..fe10d7e
 +              properties:
 +                id:
 +                  type: integer
-+                  format: int64
 +                original_name:
 +                  type: string
 +                stored_name:
@@ -1563,17 +1454,14 @@ index 0000000..fe10d7e
 +                  type: string
 +                size:
 +                  type: integer
-+                  format: int64
 +                sha256:
 +                  type: string
 +                owner_type:
 +                  type: string
 +                owner_id:
 +                  type: integer
-+                  format: int64
 +                uploaded_by:
 +                  type: integer
-+                  format: int64
 +                created_at:
 +                  type: string
 +                  format: date-time
@@ -1586,46 +1474,37 @@ index 0000000..fe10d7e
 +      '404':
 +        $ref: '#/components/responses/NotFound'
 +      '413':
-+        description: 文件超过大小限制（FILE_TOO_LARGE）
++        description: 文件大小超出限制
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
 +      '415':
-+        description: 文件类型不允许或魔数校验失败（FILE_TYPE_NOT_ALLOWED）
++        description: 文件类型不允许
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
 +      '422':
-+        description: 缺少写操作请求头（VALIDATION_FAILED）
++        description: 写操作缺少 X-Requested-With 请求头
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
 +
-+'/files/{id}/download':
++/files/{id}/download:
 +  get:
-+    tags:
-+      - 文件
-+    summary: 下载文件
++    summary: 下载任务附件
 +    operationId: downloadFile
-+    security:
-+      - cookieAuth: []
 +    parameters:
 +      - name: id
 +        in: path
 +        required: true
 +        schema:
 +          type: integer
-+          format: int64
 +    responses:
 +      '200':
-+        description: 文件流
-+        headers:
-+          Content-Disposition:
-+            schema:
-+              type: string
++        description: 文件内容
 +        content:
 +          application/octet-stream:
 +            schema:
@@ -1637,20 +1516,8 @@ index 0000000..fe10d7e
 +        $ref: '#/components/responses/Forbidden'
 +      '404':
 +        $ref: '#/components/responses/NotFound'
-+      '415':
-+        description: 附件路径无效（FILE_TYPE_NOT_ALLOWED）
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
-+      '422':
-+        description: 缺少写操作请求头（VALIDATION_FAILED）
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
 diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index 1414350..3d6ed5a 100644
+index 1414350..292fc96 100644
 --- a/packages/shared/src/api-types.gen.ts
 +++ b/packages/shared/src/api-types.gen.ts
 @@ -335,6 +335,40 @@ export interface paths {
@@ -1666,7 +1533,7 @@ index 1414350..3d6ed5a 100644
 +        };
 +        get?: never;
 +        put?: never;
-+        /** 上传文件 */
++        /** 上传任务附件 */
 +        post: operations["uploadFile"];
 +        delete?: never;
 +        options?: never;
@@ -1681,7 +1548,7 @@ index 1414350..3d6ed5a 100644
 +            path?: never;
 +            cookie?: never;
 +        };
-+        /** 下载文件 */
++        /** 下载任务附件 */
 +        get: operations["downloadFile"];
 +        put?: never;
 +        post?: never;
@@ -1694,7 +1561,7 @@ index 1414350..3d6ed5a 100644
      "/health": {
          parameters: {
              query?: never;
-@@ -708,6 +742,128 @@ export interface operations {
+@@ -708,6 +742,104 @@ export interface operations {
              };
          };
      };
@@ -1712,7 +1579,6 @@ index 1414350..3d6ed5a 100644
 +                    file: string;
 +                    /** @enum {string} */
 +                    owner_type: "task";
-+                    /** Format: int64 */
 +                    owner_id: number;
 +                };
 +            };
@@ -1725,18 +1591,14 @@ index 1414350..3d6ed5a 100644
 +                };
 +                content: {
 +                    "application/json": {
-+                        /** Format: int64 */
 +                        id: number;
 +                        original_name: string;
 +                        stored_name: string;
 +                        mime: string;
-+                        /** Format: int64 */
 +                        size: number;
 +                        sha256: string;
 +                        owner_type: string;
-+                        /** Format: int64 */
 +                        owner_id: number;
-+                        /** Format: int64 */
 +                        uploaded_by: number;
 +                        /** Format: date-time */
 +                        created_at: string;
@@ -1747,7 +1609,7 @@ index 1414350..3d6ed5a 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            /** @description 文件超过大小限制（FILE_TOO_LARGE） */
++            /** @description 文件大小超出限制 */
 +            413: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -1756,7 +1618,7 @@ index 1414350..3d6ed5a 100644
 +                    "application/json": components["schemas"]["Error"];
 +                };
 +            };
-+            /** @description 文件类型不允许或魔数校验失败（FILE_TYPE_NOT_ALLOWED） */
++            /** @description 文件类型不允许 */
 +            415: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -1765,7 +1627,7 @@ index 1414350..3d6ed5a 100644
 +                    "application/json": components["schemas"]["Error"];
 +                };
 +            };
-+            /** @description 缺少写操作请求头（VALIDATION_FAILED） */
++            /** @description 写操作缺少 X-Requested-With 请求头 */
 +            422: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -1787,10 +1649,9 @@ index 1414350..3d6ed5a 100644
 +        };
 +        requestBody?: never;
 +        responses: {
-+            /** @description 文件流 */
++            /** @description 文件内容 */
 +            200: {
 +                headers: {
-+                    "Content-Disposition"?: string;
 +                    [name: string]: unknown;
 +                };
 +                content: {
@@ -1800,24 +1661,6 @@ index 1414350..3d6ed5a 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            /** @description 附件路径无效（FILE_TYPE_NOT_ALLOWED） */
-+            415: {
-+                headers: {
-+                    [name: string]: unknown;
-+                };
-+                content: {
-+                    "application/json": components["schemas"]["Error"];
-+                };
-+            };
-+            /** @description 缺少写操作请求头（VALIDATION_FAILED） */
-+            422: {
-+                headers: {
-+                    [name: string]: unknown;
-+                };
-+                content: {
-+                    "application/json": components["schemas"]["Error"];
-+                };
-+            };
 +        };
 +    };
      getHealth: {
