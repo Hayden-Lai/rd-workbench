@@ -188,4 +188,4 @@
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-90
 - DeepSeek 累计费用：$9.942
 
-**当前状态**（12-13 01:23，Asia/Shanghai）：done 42 / blocked 59；进程：run_retry.sh(pid 1243281)、milestone M1、run_passes.sh(pid 1642100)、任务 TK-37；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
+**当前状态**（12-13 01:34，Asia/Shanghai）：done 42 / blocked 59；进程：run_retry.sh(pid 1243281)、milestone M1、run_passes.sh(pid 1642100)、任务 TK-37；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
