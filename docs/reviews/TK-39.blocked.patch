@@ -1,2540 +1,83 @@
-diff --git a/apps/api/src/modules/roles/roles.controller.ts b/apps/api/src/modules/roles/roles.controller.ts
+diff --git a/apps/api/src/modules/roles/role-defaults.ts b/apps/api/src/modules/roles/role-defaults.ts
 new file mode 100644
-index 0000000..b785dfe
+index 0000000..682b20e
 --- /dev/null
-+++ b/apps/api/src/modules/roles/roles.controller.ts
++++ b/apps/api/src/modules/roles/role-defaults.ts
 @@ -0,0 +1,198 @@
-+import {
-+  Body,
-+  Controller,
-+  Delete,
-+  Get,
-+  HttpCode,
-+  HttpStatus,
-+  Param,
-+  Patch,
-+  Post,
-+  Query,
-+  Req,
-+  Res,
-+} from '@nestjs/common';
-+import type { FastifyReply, FastifyRequest } from 'fastify';
-+import { z } from 'zod';
-+
-+import { AppError } from '../../common/errors/app-error';
-+import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-+import type { SafeUser } from '../auth/auth.types';
-+import {
-+  createRoleSchema,
-+  listRolesQuerySchema,
-+  roleIdSchema,
-+  updateRoleSchema,
-+  type CreateRoleDto,
-+  type ListRolesQuery,
-+  type UpdateRoleDto,
-+} from './roles.dto';
-+import { RolesService } from './roles.service';
-+import type { RoleRecord } from './roles.repository';
-+
-+type AuthedRequest = FastifyRequest & { user: SafeUser };
-+
-+type RoleDataScope = 'self' | 'group' | 'team' | 'related' | 'all';
-+
-+interface RoleResponse {
-+  id: number;
-+  code: string;
-+  name: string;
-+  description: string | null;
-+  data_scope: RoleDataScope;
-+  is_default: boolean;
-+  is_immutable: boolean;
-+  is_active: boolean;
-+  permissions: string[];
-+}
-+
-+function toRoleResponse(role: RoleRecord): RoleResponse {
-+  return {
-+    id: role.id,
-+    code: role.code,
-+    name: role.name,
-+    description: role.description,
-+    data_scope: role.dataScope,
-+    is_default: role.isDefault,
-+    is_immutable: role.isImmutable,
-+    is_active: role.isActive,
-+    permissions: role.permissions,
-+  };
-+}
-+
-+function throwValidationError(error: z.ZodError): never {
-+  throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
-+    issues: error.issues.map((issue) => ({
-+      path: issue.path.join('.'),
-+      message: issue.message,
-+    })),
-+  });
-+}
-+
-+function parseRoleId(value: string): number {
-+  const parsed = roleIdSchema.safeParse(value);
-+  if (!parsed.success) {
-+    throwValidationError(parsed.error);
-+  }
-+  return parsed.data;
-+}
-+
-+function parseCreateRoleDto(value: unknown): CreateRoleDto {
-+  const parsed = createRoleSchema.safeParse(value);
-+  if (!parsed.success) {
-+    throwValidationError(parsed.error);
-+  }
-+  return parsed.data;
-+}
-+
-+function parseUpdateRoleDto(value: unknown): UpdateRoleDto {
-+  const parsed = updateRoleSchema.safeParse(value);
-+  if (!parsed.success) {
-+    throwValidationError(parsed.error);
-+  }
-+  return parsed.data;
-+}
-+
-+function parseListRolesQuery(value: unknown): ListRolesQuery {
-+  const parsed = listRolesQuerySchema.safeParse(value);
-+  if (!parsed.success) {
-+    throwValidationError(parsed.error);
-+  }
-+  return parsed.data;
-+}
-+
-+@Controller('roles')
-+@RequirePerm('role.manage')
-+export class RolesController {
-+  constructor(private readonly rolesService: RolesService) {}
-+
-+  @Get()
-+  async list(@Query() query: unknown): Promise<{
-+    items: RoleResponse[];
-+    page: number;
-+    pageSize: number;
-+    total: number;
-+  }> {
-+    const parsed = parseListRolesQuery(query ?? {});
-+    const page = parsed.page ?? 1;
-+    const pageSize = parsed.pageSize ?? 20;
-+    const result = await this.rolesService.list(page, pageSize);
-+    return {
-+      items: result.items.map(toRoleResponse),
-+      page: result.page,
-+      pageSize: result.pageSize,
-+      total: result.total,
-+    };
-+  }
-+
-+  @Get(':id')
-+  async get(@Param('id') id: string): Promise<RoleResponse> {
-+    return toRoleResponse(await this.rolesService.get(parseRoleId(id)));
-+  }
-+
-+  @Post()
-+  async create(
-+    @Body() body: unknown,
-+    @Req() request: AuthedRequest,
-+  ): Promise<RoleResponse> {
-+    return toRoleResponse(
-+      await this.rolesService.create(
-+        parseCreateRoleDto(body),
-+        request.user,
-+      ),
-+    );
-+  }
-+
-+  @Patch(':id')
-+  async update(
-+    @Param('id') id: string,
-+    @Body() body: unknown,
-+    @Req() request: AuthedRequest,
-+  ): Promise<RoleResponse> {
-+    return toRoleResponse(
-+      await this.rolesService.update(
-+        parseRoleId(id),
-+        parseUpdateRoleDto(body),
-+        request.user,
-+      ),
-+    );
-+  }
-+
-+  @Post(':id/restore-default')
-+  @HttpCode(HttpStatus.OK)
-+  async restoreDefault(
-+    @Param('id') id: string,
-+    @Req() request: AuthedRequest,
-+  ): Promise<RoleResponse> {
-+    return toRoleResponse(
-+      await this.rolesService.restoreDefault(
-+        parseRoleId(id),
-+        request.user,
-+      ),
-+    );
-+  }
-+
-+  @Delete(':id')
-+  async remove(
-+    @Param('id') id: string,
-+    @Req() request: AuthedRequest,
-+    @Res({ passthrough: true }) reply: FastifyReply,
-+  ): Promise<RoleResponse | undefined> {
-+    const result = await this.rolesService.remove(
-+      parseRoleId(id),
-+      request.user,
-+    );
-+
-+    if (result.deleted) {
-+      reply.status(HttpStatus.NO_CONTENT);
-+      return undefined;
-+    }
-+
-+    if (!result.role) {
-+      throw new AppError('NOT_FOUND');
-+    }
-+
-+    reply.status(HttpStatus.OK);
-+    return toRoleResponse(result.role);
-+  }
-+}
-diff --git a/apps/api/src/modules/roles/roles.dto.ts b/apps/api/src/modules/roles/roles.dto.ts
-new file mode 100644
-index 0000000..3b78afe
---- /dev/null
-+++ b/apps/api/src/modules/roles/roles.dto.ts
-@@ -0,0 +1,59 @@
-+import { z } from 'zod';
-+
-+const DATA_SCOPES = ['self', 'group', 'team', 'related', 'all'] as const;
-+
-+const roleCodeSchema = z
-+  .string()
-+  .regex(/^[a-z][a-z0-9_.]*$/, '角色编码需以小写字母开头，且只能包含小写字母、数字、下划线和点');
-+
-+const roleNameSchema = z
-+  .string()
-+  .min(2, '角色名称至少 2 个字符')
-+  .max(50, '角色名称最多 50 个字符');
-+
-+const roleDescriptionSchema = z
-+  .string()
-+  .max(200, '角色说明最多 200 个字符');
-+
-+const dataScopeSchema = z.enum(DATA_SCOPES);
-+
-+const permissionCodeSchema = z
-+  .string()
-+  .min(1, '权限编码不能为空')
-+  .max(100, '权限编码最多 100 个字符');
-+
-+const permissionsSchema = z
-+  .array(permissionCodeSchema)
-+  .max(200, '权限数量最多 200 个');
-+
-+export const createRoleSchema = z.object({
-+  code: roleCodeSchema,
-+  name: roleNameSchema,
-+  description: roleDescriptionSchema,
-+  data_scope: dataScopeSchema,
-+  permissions: permissionsSchema,
-+});
-+
-+export type CreateRoleDto = z.infer<typeof createRoleSchema>;
-+
-+export const updateRoleSchema = z
-+  .object({
-+    name: roleNameSchema.optional(),
-+    description: roleDescriptionSchema.optional(),
-+    data_scope: dataScopeSchema.optional(),
-+    permissions: permissionsSchema.optional(),
-+  })
-+  .refine((data) => Object.keys(data).length > 0, {
-+    message: '至少提供一个要修改的字段',
-+  });
-+
-+export type UpdateRoleDto = z.infer<typeof updateRoleSchema>;
-+
-+export const roleIdSchema = z.coerce.number().int().positive();
-+
-+export const listRolesQuerySchema = z.object({
-+  page: z.coerce.number().int().min(1).optional(),
-+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
-+});
-+
-+export type ListRolesQuery = z.infer<typeof listRolesQuerySchema>;
-diff --git a/apps/api/src/modules/roles/roles.module.ts b/apps/api/src/modules/roles/roles.module.ts
-new file mode 100644
-index 0000000..8d0a946
---- /dev/null
-+++ b/apps/api/src/modules/roles/roles.module.ts
-@@ -0,0 +1,16 @@
-+import { Module } from '@nestjs/common';
-+
-+import { AuditModule } from '../audit/audit.module';
-+import { RbacModule } from '../rbac/rbac.module';
-+import { DbModule } from '../../db/db.module';
-+import { RolesController } from './roles.controller';
-+import { RolesRepository } from './roles.repository';
-+import { RolesService } from './roles.service';
-+
-+@Module({
-+  imports: [DbModule, AuditModule, RbacModule],
-+  controllers: [RolesController],
-+  providers: [RolesService, RolesRepository],
-+  exports: [RolesService, RolesRepository],
-+})
-+export class RolesModule {}
-diff --git a/apps/api/src/modules/roles/roles.repository.ts b/apps/api/src/modules/roles/roles.repository.ts
-new file mode 100644
-index 0000000..3dfff56
---- /dev/null
-+++ b/apps/api/src/modules/roles/roles.repository.ts
-@@ -0,0 +1,372 @@
-+import { Injectable } from '@nestjs/common';
-+
-+import { DbService } from '../../db/db.service';
-+import type { Queryable } from '../../db/types';
-+
-+export type RoleDataScope = 'self' | 'group' | 'team' | 'related' | 'all';
-+
-+export interface RoleRecord {
-+  id: number;
-+  code: string;
-+  name: string;
-+  description: string | null;
-+  dataScope: RoleDataScope;
-+  isDefault: boolean;
-+  isImmutable: boolean;
-+  isActive: boolean;
-+  permissions: string[];
-+}
-+
-+export interface CreateRoleData {
-+  code: string;
-+  name: string;
-+  description: string;
-+  dataScope: RoleDataScope;
-+  isDefault: boolean;
-+  isImmutable: boolean;
-+  isActive: boolean;
-+  permissions: readonly string[];
-+}
-+
-+export interface UpdateRoleData {
-+  name: string;
-+  description: string | null;
-+  dataScope: RoleDataScope;
-+  permissions?: readonly string[];
-+}
-+
-+interface RoleRow {
-+  id: number;
-+  code: string;
-+  name: string;
-+  description: string | null;
-+  dataScope: RoleDataScope;
-+  isDefault: boolean;
-+  isImmutable: boolean;
-+  isActive: boolean;
-+  permissions: string[] | null;
-+}
-+
-+interface PermissionIdRow {
-+  id: number;
-+  code: string;
-+}
-+
-+interface UserCountRow {
-+  activeCount: number;
-+  assignedCount: number;
-+}
-+
-+interface BossPermissionFlagsRow {
-+  hasRoleManage: boolean;
-+  hasConfigAdmin: boolean;
-+}
-+
-+const ROLE_SELECT = `
-+  SELECT r.id,
-+         r.code,
-+         r.name,
-+         r.description,
-+         r.data_scope AS "dataScope",
-+         r.is_default AS "isDefault",
-+         r.is_immutable AS "isImmutable",
-+         r.is_active AS "isActive",
-+         COALESCE(array_agg(p.code ORDER BY p.code) FILTER (WHERE p.id IS NOT NULL), '{}') AS permissions
-+    FROM role r
-+    LEFT JOIN role_permission rp ON rp.role_id = r.id
-+    LEFT JOIN permission p ON p.id = rp.permission_id
-+`;
-+
-+const FIND_ALL_ROLES_SQL = `
-+${ROLE_SELECT}
-+   GROUP BY r.id
-+   ORDER BY r.id
-+   LIMIT $1 OFFSET $2
-+`;
-+
-+const FIND_ROLE_BY_ID_SQL = `
-+${ROLE_SELECT}
-+   WHERE r.id = $1
-+   GROUP BY r.id
-+`;
-+
-+const FIND_ROLE_BY_CODE_SQL = `
-+${ROLE_SELECT}
-+   WHERE r.code = $1
-+   GROUP BY r.id
-+`;
-+
-+const COUNT_ROLES_SQL = `
-+  SELECT count(*)::int AS total
-+    FROM role
-+`;
-+
-+const GET_ROLE_PERMISSIONS_SQL = `
-+  SELECT p.code AS code
-+    FROM role_permission rp
-+    JOIN permission p ON p.id = rp.permission_id
-+   WHERE rp.role_id = $1
-+   ORDER BY p.code
-+`;
-+
-+const FIND_PERMISSION_IDS_BY_CODES_SQL = `
-+  SELECT id, code
-+    FROM permission
-+   WHERE code = ANY($1::text[])
-+   ORDER BY code
-+`;
-+
-+const INSERT_ROLE_SQL = `
-+  INSERT INTO role
-+    (code, name, description, data_scope, is_default, is_immutable, is_active)
-+  VALUES
-+    ($1, $2, $3, $4, $5, $6, $7)
-+  RETURNING id
-+`;
-+
-+const UPDATE_ROLE_SQL = `
-+  UPDATE role
-+     SET name = $2,
-+         description = $3,
-+         data_scope = $4,
-+         updated_at = now()
-+   WHERE id = $1
-+  RETURNING id
-+`;
-+
-+const DEACTIVATE_ROLE_SQL = `
-+  UPDATE role
-+     SET is_active = false,
-+         updated_at = now()
-+   WHERE id = $1
-+`;
-+
-+const DELETE_ROLE_PERMISSIONS_SQL = `
-+  DELETE FROM role_permission
-+   WHERE role_id = $1
-+`;
-+
-+const INSERT_ROLE_PERMISSIONS_SQL = `
-+  INSERT INTO role_permission (role_id, permission_id)
-+  SELECT $1, id
-+    FROM permission
-+   WHERE code = ANY($2::text[])
-+  ON CONFLICT DO NOTHING
-+`;
-+
-+const DELETE_ROLE_SQL = `
-+  DELETE FROM role
-+   WHERE id = $1
-+`;
-+
-+const GET_USER_COUNT_BY_ROLE_SQL = `
-+  SELECT count(*) FILTER (WHERE u.status = 'active')::int AS "activeCount",
-+         count(*)::int AS "assignedCount"
-+    FROM user_role ur
-+    LEFT JOIN app_user u ON u.id = ur.user_id
-+   WHERE ur.role_id = $1
-+`;
-+
-+const GET_HISTORICAL_DATA_COUNT_SQL = `
-+  SELECT count(*)::int AS count
-+    FROM audit_log
-+   WHERE target_type = 'role'
-+     AND target_id = $1::text
-+`;
-+
-+const GET_ACTIVE_BOSS_PERMISSION_FLAGS_SQL = `
-+  SELECT COALESCE(bool_or(p.code = 'role.manage'), false) AS "hasRoleManage",
-+         COALESCE(bool_or(p.code = 'config.admin'), false) AS "hasConfigAdmin"
-+    FROM role r
-+    LEFT JOIN role_permission rp ON rp.role_id = r.id
-+    LEFT JOIN permission p ON p.id = rp.permission_id
-+   WHERE r.code = 'boss'
-+     AND r.is_active = true
-+`;
-+
-+function mapRole(row: RoleRow): RoleRecord {
-+  return {
-+    id: row.id,
-+    code: row.code,
-+    name: row.name,
-+    description: row.description,
-+    dataScope: row.dataScope,
-+    isDefault: row.isDefault,
-+    isImmutable: row.isImmutable,
-+    isActive: row.isActive,
-+    permissions: row.permissions ?? [],
-+  };
-+}
-+
-+@Injectable()
-+export class RolesRepository {
-+  constructor(private readonly db: DbService) {}
-+
-+  async findAll(
-+    page: number,
-+    pageSize: number,
-+  ): Promise<{ items: RoleRecord[]; total: number }> {
-+    const offset = (page - 1) * pageSize;
-+
-+    const [countResult, listResult] = await Promise.all([
-+      this.db.query<{ total: number }>(COUNT_ROLES_SQL),
-+      this.db.query<RoleRow>(FIND_ALL_ROLES_SQL, [pageSize, offset]),
-+    ]);
-+
-+    return {
-+      items: listResult.rows.map(mapRole),
-+      total: countResult.rows[0]?.total ?? 0,
-+    };
-+  }
-+
-+  async findById(
-+    id: number,
-+    q: Queryable = this.db,
-+  ): Promise<RoleRecord | null> {
-+    const result = await q.query<RoleRow>(FIND_ROLE_BY_ID_SQL, [id]);
-+    return result.rows[0] ? mapRole(result.rows[0]) : null;
-+  }
-+
-+  async findByCode(
-+    code: string,
-+    q: Queryable = this.db,
-+  ): Promise<RoleRecord | null> {
-+    const result = await q.query<RoleRow>(FIND_ROLE_BY_CODE_SQL, [code]);
-+    return result.rows[0] ? mapRole(result.rows[0]) : null;
-+  }
-+
-+  async getRolePermissions(
-+    roleId: number,
-+    q: Queryable = this.db,
-+  ): Promise<string[]> {
-+    const result = await q.query<{ code: string }>(GET_ROLE_PERMISSIONS_SQL, [
-+      roleId,
-+    ]);
-+    return result.rows.map((row) => row.code);
-+  }
-+
-+  async findPermissionIdsByCodes(
-+    codes: readonly string[],
-+    q: Queryable = this.db,
-+  ): Promise<PermissionIdRow[]> {
-+    if (codes.length === 0) {
-+      return [];
-+    }
-+
-+    const result = await q.query<PermissionIdRow>(
-+      FIND_PERMISSION_IDS_BY_CODES_SQL,
-+      [codes],
-+    );
-+    return result.rows;
-+  }
-+
-+  async createRole(
-+    data: CreateRoleData,
-+    q: Queryable = this.db,
-+  ): Promise<RoleRecord> {
-+    const inserted = await q.query<{ id: number }>(INSERT_ROLE_SQL, [
-+      data.code,
-+      data.name,
-+      data.description,
-+      data.dataScope,
-+      data.isDefault,
-+      data.isImmutable,
-+      data.isActive,
-+    ]);
-+
-+    const id = inserted.rows[0]?.id;
-+    if (!id) {
-+      throw new Error('创建角色失败');
-+    }
-+
-+    if (data.permissions.length > 0) {
-+      await q.query(INSERT_ROLE_PERMISSIONS_SQL, [id, data.permissions]);
-+    }
-+
-+    const role = await this.findById(id, q);
-+    if (!role) {
-+      throw new Error('创建角色后读取失败');
-+    }
-+    return role;
-+  }
-+
-+  async updateRole(
-+    id: number,
-+    data: UpdateRoleData,
-+    q: Queryable = this.db,
-+  ): Promise<RoleRecord | null> {
-+    const updated = await q.query(UPDATE_ROLE_SQL, [
-+      id,
-+      data.name,
-+      data.description,
-+      data.dataScope,
-+    ]);
-+
-+    if ((updated.rowCount ?? 0) === 0) {
-+      return null;
-+    }
-+
-+    if (data.permissions !== undefined) {
-+      await q.query(DELETE_ROLE_PERMISSIONS_SQL, [id]);
-+      if (data.permissions.length > 0) {
-+        await q.query(INSERT_ROLE_PERMISSIONS_SQL, [id, data.permissions]);
-+      }
-+    }
-+
-+    return this.findById(id, q);
-+  }
-+
-+  async restoreDefaultPermissions(
-+    roleId: number,
-+    permissionCodes: readonly string[],
-+    q: Queryable = this.db,
-+  ): Promise<void> {
-+    await q.query(DELETE_ROLE_PERMISSIONS_SQL, [roleId]);
-+    if (permissionCodes.length > 0) {
-+      await q.query(INSERT_ROLE_PERMISSIONS_SQL, [roleId, permissionCodes]);
-+    }
-+  }
-+
-+  async deactivateRole(roleId: number, q: Queryable = this.db): Promise<boolean> {
-+    const result = await q.query(DEACTIVATE_ROLE_SQL, [roleId]);
-+    return (result.rowCount ?? 0) > 0;
-+  }
-+
-+  async deleteRole(roleId: number, q: Queryable = this.db): Promise<boolean> {
-+    await q.query(DELETE_ROLE_PERMISSIONS_SQL, [roleId]);
-+    const result = await q.query(DELETE_ROLE_SQL, [roleId]);
-+    return (result.rowCount ?? 0) > 0;
-+  }
-+
-+  async getUserCountByRole(
-+    roleId: number,
-+    q: Queryable = this.db,
-+  ): Promise<UserCountRow> {
-+    const result = await q.query<UserCountRow>(GET_USER_COUNT_BY_ROLE_SQL, [
-+      roleId,
-+    ]);
-+    return result.rows[0] ?? { activeCount: 0, assignedCount: 0 };
-+  }
-+
-+  async getHistoricalDataCount(
-+    roleId: number,
-+    q: Queryable = this.db,
-+  ): Promise<number> {
-+    const result = await q.query<{ count: number }>(
-+      GET_HISTORICAL_DATA_COUNT_SQL,
-+      [String(roleId)],
-+    );
-+    return result.rows[0]?.count ?? 0;
-+  }
-+
-+  async getActiveBossPermissionFlags(
-+    q: Queryable = this.db,
-+  ): Promise<BossPermissionFlagsRow> {
-+    const result = await q.query<BossPermissionFlagsRow>(
-+      GET_ACTIVE_BOSS_PERMISSION_FLAGS_SQL,
-+    );
-+    return (
-+      result.rows[0] ?? { hasRoleManage: false, hasConfigAdmin: false }
-+    );
-+  }
-+}
-diff --git a/apps/api/src/modules/roles/roles.service.ts b/apps/api/src/modules/roles/roles.service.ts
-new file mode 100644
-index 0000000..512617d
---- /dev/null
-+++ b/apps/api/src/modules/roles/roles.service.ts
-@@ -0,0 +1,299 @@
-+import { Injectable } from '@nestjs/common';
-+
-+import {
-+  DEFAULT_ROLE_PERMISSIONS,
-+  isDefaultRoleCode,
-+} from '@rdw/shared';
-+
-+import { AppError } from '../../common/errors/app-error';
-+import { DbService } from '../../db/db.service';
-+import type { Queryable } from '../../db/types';
-+import { AuditService } from '../audit/audit.service';
-+import type { CreateRoleDto, UpdateRoleDto } from './roles.dto';
-+import {
-+  RolesRepository,
-+  type RoleRecord,
-+} from './roles.repository';
-+
-+export interface RoleActor {
-+  id: number;
-+  username?: string;
-+}
-+
-+export interface RoleListResult {
-+  items: RoleRecord[];
-+  page: number;
-+  pageSize: number;
-+  total: number;
-+}
-+
-+export interface RoleRemoveResult {
-+  deleted: boolean;
-+  role: RoleRecord | null;
-+}
-+
-+@Injectable()
-+export class RolesService {
-+  constructor(
-+    private readonly repo: RolesRepository,
-+    private readonly audit: AuditService,
-+    private readonly db: DbService,
-+  ) {}
-+
-+  async list(page: number, pageSize: number): Promise<RoleListResult> {
-+    const result = await this.repo.findAll(page, pageSize);
-+    return {
-+      items: result.items,
-+      page,
-+      pageSize,
-+      total: result.total,
-+    };
-+  }
-+
-+  async get(id: number): Promise<RoleRecord> {
-+    const role = await this.repo.findById(id);
-+    if (!role) {
-+      throw new AppError('NOT_FOUND');
-+    }
-+    return role;
-+  }
-+
-+  async create(dto: CreateRoleDto, actor: RoleActor): Promise<RoleRecord> {
-+    return this.db.tx(async (q) => {
-+      const existing = await this.repo.findByCode(dto.code, q);
-+      if (existing) {
-+        throw new AppError('CONFLICT_DUPLICATE');
-+      }
-+
-+      await this.assertPermissionsExist(dto.permissions, q);
-+
-+      const role = await this.repo.createRole(
-+        {
-+          code: dto.code,
-+          name: dto.name,
-+          description: dto.description,
-+          dataScope: dto.data_scope,
-+          isDefault: false,
-+          isImmutable: false,
-+          isActive: true,
-+          permissions: dto.permissions,
-+        },
-+        q,
-+      );
-+
-+      await this.audit.write(
-+        {
-+          actorId: actor.id,
-+          action: 'role.create',
-+          targetType: 'role',
-+          targetId: String(role.id),
-+          after: role,
-+        },
-+        q,
-+      );
-+
-+      return role;
-+    });
-+  }
-+
-+  async update(
-+    id: number,
-+    dto: UpdateRoleDto,
-+    actor: RoleActor,
-+  ): Promise<RoleRecord> {
-+    return this.db.tx(async (q) => {
-+      const before = await this.repo.findById(id, q);
-+      if (!before) {
-+        throw new AppError('NOT_FOUND');
-+      }
-+
-+      if (before.code === 'boss' || before.isImmutable) {
-+        throw new AppError('RULE_ROLE_IMMUTABLE');
-+      }
-+
-+      if (dto.permissions !== undefined) {
-+        await this.assertPermissionsExist(dto.permissions, q);
-+      }
-+
-+      const updated = await this.repo.updateRole(
-+        id,
-+        {
-+          name: dto.name ?? before.name,
-+          description:
-+            dto.description !== undefined
-+              ? dto.description
-+              : before.description,
-+          dataScope: dto.data_scope ?? before.dataScope,
-+          permissions: dto.permissions,
-+        },
-+        q,
-+      );
-+
-+      if (!updated) {
-+        throw new AppError('NOT_FOUND');
-+      }
-+
-+      await this.assertActiveBossSafeguard(q);
-+
-+      await this.audit.write(
-+        {
-+          actorId: actor.id,
-+          action: 'role.update',
-+          targetType: 'role',
-+          targetId: String(id),
-+          before,
-+          after: updated,
-+        },
-+        q,
-+      );
-+
-+      return updated;
-+    });
-+  }
-+
-+  async restoreDefault(
-+    id: number,
-+    actor: RoleActor,
-+  ): Promise<RoleRecord> {
-+    return this.db.tx(async (q) => {
-+      const before = await this.repo.findById(id, q);
-+      if (!before) {
-+        throw new AppError('NOT_FOUND');
-+      }
-+
-+      if (
-+        before.code === 'boss' ||
-+        before.isImmutable ||
-+        !before.isDefault
-+      ) {
-+        throw new AppError('RULE_ROLE_IMMUTABLE');
-+      }
-+
-+      const permissionCodes = this.getDefaultPermissions(before.code);
-+      await this.assertPermissionsExist(permissionCodes, q);
-+      await this.repo.restoreDefaultPermissions(id, permissionCodes, q);
-+
-+      const after = await this.repo.findById(id, q);
-+      if (!after) {
-+        throw new AppError('NOT_FOUND');
-+      }
-+
-+      await this.assertActiveBossSafeguard(q);
-+
-+      await this.audit.write(
-+        {
-+          actorId: actor.id,
-+          action: 'role.restore_default',
-+          targetType: 'role',
-+          targetId: String(id),
-+          before,
-+          after,
-+        },
-+        q,
-+      );
-+
-+      return after;
-+    });
-+  }
-+
-+  async remove(id: number, actor: RoleActor): Promise<RoleRemoveResult> {
-+    return this.db.tx(async (q) => {
-+      const before = await this.repo.findById(id, q);
-+      if (!before) {
-+        throw new AppError('NOT_FOUND');
-+      }
-+
-+      if (before.code === 'boss' || before.isImmutable) {
-+        throw new AppError('RULE_ROLE_IMMUTABLE');
-+      }
-+
-+      if (before.isDefault) {
-+        throw new AppError('RULE_ROLE_IMMUTABLE');
-+      }
-+
-+      const counts = await this.repo.getUserCountByRole(id, q);
-+      if (counts.activeCount > 0) {
-+        throw new AppError('CONFLICT_ROLE_IN_USE');
-+      }
-+
-+      const historicalCount = await this.repo.getHistoricalDataCount(id, q);
-+
-+      if (counts.assignedCount > 0 || historicalCount > 0) {
-+        const deactivated = await this.repo.deactivateRole(id, q);
-+        if (!deactivated) {
-+          throw new AppError('NOT_FOUND');
-+        }
-+
-+        const after = await this.repo.findById(id, q);
-+        if (!after) {
-+          throw new AppError('NOT_FOUND');
-+        }
-+
-+        await this.audit.write(
-+          {
-+            actorId: actor.id,
-+            action: 'role.update',
-+            targetType: 'role',
-+            targetId: String(id),
-+            before,
-+            after,
-+            reason: '存在历史数据或历史用户引用，已停用角色',
-+          },
-+          q,
-+        );
-+
-+        return { deleted: false, role: after };
-+      }
-+
-+      await this.repo.deleteRole(id, q);
-+
-+      await this.audit.write(
-+        {
-+          actorId: actor.id,
-+          action: 'role.delete',
-+          targetType: 'role',
-+          targetId: String(id),
-+          before,
-+          after: null,
-+        },
-+        q,
-+      );
-+
-+      return { deleted: true, role: null };
-+    });
-+  }
-+
-+  private getDefaultPermissions(code: string): readonly string[] {
-+    if (!isDefaultRoleCode(code)) {
-+      throw new AppError('RULE_ROLE_IMMUTABLE');
-+    }
-+    return DEFAULT_ROLE_PERMISSIONS[code];
-+  }
-+
-+  private async assertPermissionsExist(
-+    codes: readonly string[],
-+    q: Queryable,
-+  ): Promise<void> {
-+    if (codes.length === 0) {
-+      return;
-+    }
-+
-+    const found = await this.repo.findPermissionIdsByCodes(codes, q);
-+    const foundCodes = new Set(found.map((row) => row.code));
-+    const uniqueCodes = [...new Set(codes)];
-+    const missing = uniqueCodes.filter((code) => !foundCodes.has(code));
-+
-+    if (missing.length > 0) {
-+      throw new AppError('VALIDATION_FAILED', '包含不存在的权限编码', {
-+        missing,
-+      });
-+    }
-+  }
-+
-+  private async assertActiveBossSafeguard(q: Queryable): Promise<void> {
-+    const flags = await this.repo.getActiveBossPermissionFlags(q);
-+    if (!flags.hasRoleManage || !flags.hasConfigAdmin) {
-+      throw new AppError('RULE_LAST_BOSS');
-+    }
-+  }
-+}
-diff --git a/apps/api/test/roles.spec.ts b/apps/api/test/roles.spec.ts
-new file mode 100644
-index 0000000..552e283
---- /dev/null
-+++ b/apps/api/test/roles.spec.ts
-@@ -0,0 +1,245 @@
-+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-+
-+import { DEFAULT_ROLE_PERMISSIONS } from '@rdw/shared';
-+
-+import { DbService } from '../src/db/db.service';
-+import { AuditService } from '../src/modules/audit/audit.service';
-+import { PermissionService } from '../src/modules/rbac/permission.service';
-+import { RolesRepository } from '../src/modules/roles/roles.repository';
-+import { RolesService } from '../src/modules/roles/roles.service';
-+import { hashPassword } from '../src/modules/auth/password';
-+import { seedRoles } from '../seeds/roles';
-+import { createTestDatabase, type TestDatabase } from './helpers/test-db';
-+
-+interface IdRow {
-+  id: number;
-+}
-+
-+let db: TestDatabase;
-+let dbService: DbService;
-+let auditService: AuditService;
-+let permissionService: PermissionService;
-+let rolesRepository: RolesRepository;
-+let rolesService: RolesService;
-+
-+let bossRoleId: number;
-+let engineerRoleId: number;
-+let bossUserId: number;
-+let passwordHash = '';
-+
-+beforeAll(async () => {
-+  db = await createTestDatabase();
-+  dbService = new DbService(db.pool as never);
-+  auditService = new AuditService(dbService);
-+  permissionService = new PermissionService(dbService);
-+  rolesRepository = new RolesRepository(dbService);
-+  rolesService = new RolesService(rolesRepository, auditService, dbService);
-+
-+  passwordHash = await hashPassword('TestPass123');
-+
-+  await seedRoles(dbService);
-+
-+  const bossRole = await rolesRepository.findByCode('boss');
-+  if (!bossRole) {
-+    throw new Error('缺少 boss 测试角色');
-+  }
-+  bossRoleId = bossRole.id;
-+
-+  const engineerRole = await rolesRepository.findByCode('engineer');
-+  if (!engineerRole) {
-+    throw new Error('缺少 engineer 测试角色');
-+  }
-+  engineerRoleId = engineerRole.id;
-+
-+  bossUserId = await insertUser('boss_user');
-+  await assignRole(bossUserId, bossRoleId);
-+}, 120000);
-+
-+afterAll(async () => {
-+  await db?.drop();
-+}, 120000);
-+
-+async function insertUser(username: string): Promise<number> {
-+  const result = await dbService.query<IdRow>(
-+    `INSERT INTO app_user (username, display_name, password_hash, token_version)
-+     VALUES ($1, $2, $3, 1)
-+     RETURNING id`,
-+    [username, username, passwordHash],
-+  );
-+  const row = result.rows[0];
-+  if (!row || typeof row.id !== 'number') {
-+    throw new Error('插入测试用户失败');
-+  }
-+  return row.id;
-+}
-+
-+async function assignRole(userId: number, roleId: number): Promise<void> {
-+  await dbService.query(
-+    `INSERT INTO user_role (user_id, role_id, is_primary)
-+     VALUES ($1, $2, false)
-+     ON CONFLICT DO NOTHING`,
-+    [userId, roleId],
-+  );
-+}
-+
-+async function createCustomRole(
-+  code: string,
-+  permissions: readonly string[] = [],
-+): Promise<{ id: number }> {
-+  const role = await rolesService.create(
-+    {
-+      code,
-+      name: code,
-+      description: '角色与权限 API 测试角色',
-+      data_scope: 'self',
-+      permissions: [...permissions],
-+    },
-+    { id: bossUserId },
-+  );
-+  return { id: role.id };
-+}
-+
-+async function roleActive(roleId: number): Promise<boolean> {
-+  const result = await dbService.query<{ isActive: boolean }>(
-+    'SELECT is_active AS "isActive" FROM role WHERE id = $1',
-+    [roleId],
-+  );
-+  return result.rows[0]?.isActive ?? false;
-+}
-+
-+describe('role immutable', () => {
-+  it('BOSS 角色不可编辑，返回 422 RULE_ROLE_IMMUTABLE', async () => {
-+    await expect(
-+      rolesService.update(bossRoleId, { name: '不允许修改' }, { id: bossUserId }),
-+    ).rejects.toMatchObject({ code: 'RULE_ROLE_IMMUTABLE' });
-+  });
-+
-+  it('BOSS 角色不可删除，返回 422 RULE_ROLE_IMMUTABLE', async () => {
-+    await expect(
-+      rolesService.remove(bossRoleId, { id: bossUserId }),
-+    ).rejects.toMatchObject({ code: 'RULE_ROLE_IMMUTABLE' });
-+  });
-+
-+  it('BOSS 角色不可恢复默认，返回 422 RULE_ROLE_IMMUTABLE', async () => {
-+    await expect(
-+      rolesService.restoreDefault(bossRoleId, { id: bossUserId }),
-+    ).rejects.toMatchObject({ code: 'RULE_ROLE_IMMUTABLE' });
-+  });
-+
-+  it('默认角色不可删除，返回 422 RULE_ROLE_IMMUTABLE', async () => {
-+    await expect(
-+      rolesService.remove(engineerRoleId, { id: bossUserId }),
-+    ).rejects.toMatchObject({ code: 'RULE_ROLE_IMMUTABLE' });
-+  });
-+
-+  it('默认角色可恢复默认权限', async () => {
-+    await dbService.query('DELETE FROM role_permission WHERE role_id = $1', [
-+      engineerRoleId,
-+    ]);
-+
-+    const restored = await rolesService.restoreDefault(engineerRoleId, {
-+      id: bossUserId,
-+    });
-+
-+    const expected = [...DEFAULT_ROLE_PERMISSIONS.engineer].sort();
-+    expect([...restored.permissions].sort()).toEqual(expected);
-+  });
-+});
-+
-+describe('custom role delete', () => {
-+  it('有在岗用户时删除返回 409 CONFLICT_ROLE_IN_USE', async () => {
-+    const role = await createCustomRole('delete_in_use', ['workbench.view']);
-+    const userId = await insertUser('delete_in_use_user');
-+    await assignRole(userId, role.id);
-+
-+    await expect(
-+      rolesService.remove(role.id, { id: bossUserId }),
-+    ).rejects.toMatchObject({ code: 'CONFLICT_ROLE_IN_USE' });
-+  });
-+
-+  it('有历史数据且无用户引用时停用而非删除', async () => {
-+    const role = await createCustomRole('delete_history', ['workbench.view']);
-+
-+    const result = await rolesService.remove(role.id, { id: bossUserId });
-+
-+    expect(result.deleted).toBe(false);
-+    expect(result.role?.isActive).toBe(false);
-+    await expect(roleActive(role.id)).resolves.toBe(false);
-+  });
-+
-+  it('无用户且无历史数据时删除成功', async () => {
-+    const role = await rolesRepository.createRole({
-+      code: 'delete_clean',
-+      name: 'delete_clean',
-+      description: '无审计历史的测试角色',
-+      dataScope: 'self',
-+      isDefault: false,
-+      isImmutable: false,
-+      isActive: true,
-+      permissions: [],
-+    });
-+
-+    const result = await rolesService.remove(role.id, { id: bossUserId });
-+
-+    expect(result.deleted).toBe(true);
-+    expect(result.role).toBeNull();
-+
-+    const countResult = await dbService.query<{ count: number }>(
-+      'SELECT count(*)::int AS count FROM role WHERE id = $1',
-+      [role.id],
-+    );
-+    expect(countResult.rows[0]?.count).toBe(0);
-+  });
-+});
-+
-+describe('role change effect', () => {
-+  it('修改角色权限后，用户有效权限在下一请求生效', async () => {
-+    const role = await createCustomRole('change_effect', ['workbench.view']);
-+    const userId = await insertUser('change_effect_user');
-+    await assignRole(userId, role.id);
-+
-+    const before = await permissionService.getEffectivePermissions(userId);
-+    expect(before.permissions).toContain('workbench.view');
-+    expect(before.permissions).not.toContain('settings.view');
-+
-+    await rolesService.update(
-+      role.id,
-+      { permissions: ['settings.view'] },
-+      { id: bossUserId },
-+    );
-+
-+    const after = await permissionService.getEffectivePermissions(userId);
-+    expect(after.permissions).toContain('settings.view');
-+    expect(after.permissions).not.toContain('workbench.view');
-+  });
-+
-+  it('尝试移除最后一个活跃 BOSS 的 role.manage 时返回 422 RULE_LAST_BOSS', async () => {
-+    const targetRole = await createCustomRole('last_boss_guard_target');
-+
-+    await dbService.query(
-+      `DELETE FROM role_permission
-+        WHERE role_id = $1
-+          AND permission_id = (SELECT id FROM permission WHERE code = 'role.manage')`,
-+      [bossRoleId],
-+    );
-+
-+    try {
-+      await expect(
-+        rolesService.update(
-+          targetRole.id,
-+          { name: '不应执行成功' },
-+          { id: bossUserId },
-+        ),
-+      ).rejects.toMatchObject({ code: 'RULE_LAST_BOSS' });
-+    } finally {
-+      await dbService.query(
-+        `INSERT INTO role_permission (role_id, permission_id)
-+         SELECT $1, id
-+           FROM permission
-+          WHERE code = 'role.manage'
-+         ON CONFLICT DO NOTHING`,
-+        [bossRoleId],
-+      );
-+    }
-+  });
-+});
-diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c594434..d83479b 100644
---- a/docs/api/openapi.yaml
-+++ b/docs/api/openapi.yaml
-@@ -261,6 +261,485 @@ paths:
-                     enum:
-                       - up
-                       - down
-+  /roles:
-+    get:
-+      tags:
-+        - 角色与权限
-+      summary: 获取角色列表
-+      security:
-+        - cookieAuth: []
-+      parameters:
-+        - $ref: "#/components/parameters/Page"
-+        - $ref: "#/components/parameters/PageSize"
-+      responses:
-+        "200":
-+          description: 角色列表
-+          content:
-+            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - items
-+                  - page
-+                  - pageSize
-+                  - total
-+                properties:
-+                  items:
-+                    type: array
-+                    items:
-+                      type: object
-+                      required:
-+                        - id
-+                        - code
-+                        - name
-+                        - data_scope
-+                        - is_default
-+                        - is_immutable
-+                        - is_active
-+                        - permissions
-+                      properties:
-+                        id:
-+                          type: integer
-+                          minimum: 1
-+                        code:
-+                          type: string
-+                        name:
-+                          type: string
-+                        description:
-+                          type:
-+                            - string
-+                            - "null"
-+                        data_scope:
-+                          type: string
-+                          enum:
-+                            - self
-+                            - group
-+                            - team
-+                            - related
-+                            - all
-+                        is_default:
-+                          type: boolean
-+                        is_immutable:
-+                          type: boolean
-+                        is_active:
-+                          type: boolean
-+                        permissions:
-+                          type: array
-+                          items:
-+                            type: string
-+                  page:
-+                    type: integer
-+                    minimum: 1
-+                  pageSize:
-+                    type: integer
-+                    minimum: 1
-+                    maximum: 100
-+                  total:
-+                    type: integer
-+                    minimum: 0
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+    post:
-+      tags:
-+        - 角色与权限
-+      summary: 创建自定义角色
-+      security:
-+        - cookieAuth: []
-+      requestBody:
-+        required: true
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required:
-+                - code
-+                - name
-+                - description
-+                - data_scope
-+                - permissions
-+              properties:
-+                code:
-+                  type: string
-+                  pattern: ^[a-z][a-z0-9_.]*$
-+                name:
-+                  type: string
-+                  minLength: 2
-+                  maxLength: 50
-+                description:
-+                  type: string
-+                  maxLength: 200
-+                data_scope:
-+                  type: string
-+                  enum:
-+                    - self
-+                    - group
-+                    - team
-+                    - related
-+                    - all
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      responses:
-+        "201":
-+          description: 创建成功
-+          content:
-+            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - code
-+                  - name
-+                  - data_scope
-+                  - is_default
-+                  - is_immutable
-+                  - is_active
-+                  - permissions
-+                properties:
-+                  id:
-+                    type: integer
-+                    minimum: 1
-+                  code:
-+                    type: string
-+                  name:
-+                    type: string
-+                  description:
-+                    type:
-+                      - string
-+                      - "null"
-+                  data_scope:
-+                    type: string
-+                    enum:
-+                      - self
-+                      - group
-+                      - team
-+                      - related
-+                      - all
-+                  is_default:
-+                    type: boolean
-+                  is_immutable:
-+                    type: boolean
-+                  is_active:
-+                    type: boolean
-+                  permissions:
-+                    type: array
-+                    items:
-+                      type: string
-+        "400":
-+          $ref: "#/components/responses/BadRequest"
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+        "409":
-+          $ref: "#/components/responses/Conflict"
-+        "422":
-+          $ref: "#/components/responses/UnprocessableEntity"
-+  /roles/{id}:
-+    get:
-+      tags:
-+        - 角色与权限
-+      summary: 获取角色详情
-+      security:
-+        - cookieAuth: []
-+      parameters:
-+        - name: id
-+          in: path
-+          required: true
-+          schema:
-+            type: integer
-+            minimum: 1
-+      responses:
-+        "200":
-+          description: 角色详情
-+          content:
-+            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - code
-+                  - name
-+                  - data_scope
-+                  - is_default
-+                  - is_immutable
-+                  - is_active
-+                  - permissions
-+                properties:
-+                  id:
-+                    type: integer
-+                    minimum: 1
-+                  code:
-+                    type: string
-+                  name:
-+                    type: string
-+                  description:
-+                    type:
-+                      - string
-+                      - "null"
-+                  data_scope:
-+                    type: string
-+                    enum:
-+                      - self
-+                      - group
-+                      - team
-+                      - related
-+                      - all
-+                  is_default:
-+                    type: boolean
-+                  is_immutable:
-+                    type: boolean
-+                  is_active:
-+                    type: boolean
-+                  permissions:
-+                    type: array
-+                    items:
-+                      type: string
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+        "404":
-+          $ref: "#/components/responses/NotFound"
-+    patch:
-+      tags:
-+        - 角色与权限
-+      summary: 修改角色
-+      security:
-+        - cookieAuth: []
-+      parameters:
-+        - name: id
-+          in: path
-+          required: true
-+          schema:
-+            type: integer
-+            minimum: 1
-+      requestBody:
-+        required: true
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              minProperties: 1
-+              properties:
-+                name:
-+                  type: string
-+                  minLength: 2
-+                  maxLength: 50
-+                description:
-+                  type: string
-+                  maxLength: 200
-+                data_scope:
-+                  type: string
-+                  enum:
-+                    - self
-+                    - group
-+                    - team
-+                    - related
-+                    - all
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      responses:
-+        "200":
-+          description: 修改成功
-+          content:
-+            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - code
-+                  - name
-+                  - data_scope
-+                  - is_default
-+                  - is_immutable
-+                  - is_active
-+                  - permissions
-+                properties:
-+                  id:
-+                    type: integer
-+                    minimum: 1
-+                  code:
-+                    type: string
-+                  name:
-+                    type: string
-+                  description:
-+                    type:
-+                      - string
-+                      - "null"
-+                  data_scope:
-+                    type: string
-+                    enum:
-+                      - self
-+                      - group
-+                      - team
-+                      - related
-+                      - all
-+                  is_default:
-+                    type: boolean
-+                  is_immutable:
-+                    type: boolean
-+                  is_active:
-+                    type: boolean
-+                  permissions:
-+                    type: array
-+                    items:
-+                      type: string
-+        "400":
-+          $ref: "#/components/responses/BadRequest"
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+        "404":
-+          $ref: "#/components/responses/NotFound"
-+        "422":
-+          $ref: "#/components/responses/UnprocessableEntity"
-+    delete:
-+      tags:
-+        - 角色与权限
-+      summary: 删除自定义角色
-+      description: 有历史数据时改为停用角色。
-+      security:
-+        - cookieAuth: []
-+      parameters:
-+        - name: id
-+          in: path
-+          required: true
-+          schema:
-+            type: integer
-+            minimum: 1
-+      responses:
-+        "200":
-+          description: 存在历史数据，角色已停用
-+          content:
-+            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - code
-+                  - name
-+                  - data_scope
-+                  - is_default
-+                  - is_immutable
-+                  - is_active
-+                  - permissions
-+                properties:
-+                  id:
-+                    type: integer
-+                    minimum: 1
-+                  code:
-+                    type: string
-+                  name:
-+                    type: string
-+                  description:
-+                    type:
-+                      - string
-+                      - "null"
-+                  data_scope:
-+                    type: string
-+                    enum:
-+                      - self
-+                      - group
-+                      - team
-+                      - related
-+                      - all
-+                  is_default:
-+                    type: boolean
-+                  is_immutable:
-+                    type: boolean
-+                  is_active:
-+                    type: boolean
-+                  permissions:
-+                    type: array
-+                    items:
-+                      type: string
-+        "204":
-+          description: 已删除
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+        "404":
-+          $ref: "#/components/responses/NotFound"
-+        "409":
-+          $ref: "#/components/responses/Conflict"
-+        "422":
-+          $ref: "#/components/responses/UnprocessableEntity"
-+  /roles/{id}/restore-default:
-+    post:
-+      tags:
-+        - 角色与权限
-+      summary: 恢复默认角色权限
-+      security:
-+        - cookieAuth: []
-+      parameters:
-+        - name: id
-+          in: path
-+          required: true
-+          schema:
-+            type: integer
-+            minimum: 1
-+      responses:
-+        "200":
-+          description: 恢复默认成功
-+          content:
-+            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - code
-+                  - name
-+                  - data_scope
-+                  - is_default
-+                  - is_immutable
-+                  - is_active
-+                  - permissions
-+                properties:
-+                  id:
-+                    type: integer
-+                    minimum: 1
-+                  code:
-+                    type: string
-+                  name:
-+                    type: string
-+                  description:
-+                    type:
-+                      - string
-+                      - "null"
-+                  data_scope:
-+                    type: string
-+                    enum:
-+                      - self
-+                      - group
-+                      - team
-+                      - related
-+                      - all
-+                  is_default:
-+                    type: boolean
-+                  is_immutable:
-+                    type: boolean
-+                  is_active:
-+                    type: boolean
-+                  permissions:
-+                    type: array
-+                    items:
-+                      type: string
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+        "404":
-+          $ref: "#/components/responses/NotFound"
-+        "422":
-+          $ref: "#/components/responses/UnprocessableEntity"
- components:
-   securitySchemes:
-     cookieAuth:
-diff --git a/docs/api/paths/roles.yaml b/docs/api/paths/roles.yaml
-new file mode 100644
-index 0000000..f9f7df8
---- /dev/null
-+++ b/docs/api/paths/roles.yaml
-@@ -0,0 +1,372 @@
-+/roles:
-+  get:
-+    tags: [角色与权限]
-+    summary: 获取角色列表
-+    security:
-+      - cookieAuth: []
-+    parameters:
-+      - $ref: '#/components/parameters/Page'
-+      - $ref: '#/components/parameters/PageSize'
-+    responses:
-+      '200':
-+        description: 角色列表
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required: [items, page, pageSize, total]
-+              properties:
-+                items:
-+                  type: array
-+                  items:
-+                    type: object
-+                    required:
-+                      [id, code, name, data_scope, is_default, is_immutable, is_active, permissions]
-+                    properties:
-+                      id:
-+                        type: integer
-+                        minimum: 1
-+                      code:
-+                        type: string
-+                      name:
-+                        type: string
-+                      description:
-+                        type: [string, 'null']
-+                      data_scope:
-+                        type: string
-+                        enum: [self, group, team, related, all]
-+                      is_default:
-+                        type: boolean
-+                      is_immutable:
-+                        type: boolean
-+                      is_active:
-+                        type: boolean
-+                      permissions:
-+                        type: array
-+                        items:
-+                          type: string
-+                page:
-+                  type: integer
-+                  minimum: 1
-+                pageSize:
-+                  type: integer
-+                  minimum: 1
-+                  maximum: 100
-+                total:
-+                  type: integer
-+                  minimum: 0
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+  post:
-+    tags: [角色与权限]
-+    summary: 创建自定义角色
-+    security:
-+      - cookieAuth: []
-+    requestBody:
-+      required: true
-+      content:
-+        application/json:
-+          schema:
-+            type: object
-+            required: [code, name, description, data_scope, permissions]
-+            properties:
-+              code:
-+                type: string
-+                pattern: '^[a-z][a-z0-9_.]*$'
-+              name:
-+                type: string
-+                minLength: 2
-+                maxLength: 50
-+              description:
-+                type: string
-+                maxLength: 200
-+              data_scope:
-+                type: string
-+                enum: [self, group, team, related, all]
-+              permissions:
-+                type: array
-+                items:
-+                  type: string
-+    responses:
-+      '201':
-+        description: 创建成功
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required:
-+                [id, code, name, data_scope, is_default, is_immutable, is_active, permissions]
-+              properties:
-+                id:
-+                  type: integer
-+                  minimum: 1
-+                code:
-+                  type: string
-+                name:
-+                  type: string
-+                description:
-+                  type: [string, 'null']
-+                data_scope:
-+                  type: string
-+                  enum: [self, group, team, related, all]
-+                is_default:
-+                  type: boolean
-+                is_immutable:
-+                  type: boolean
-+                is_active:
-+                  type: boolean
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      '400':
-+        $ref: '#/components/responses/BadRequest'
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+      '409':
-+        $ref: '#/components/responses/Conflict'
-+      '422':
-+        $ref: '#/components/responses/UnprocessableEntity'
-+
-+/roles/{id}:
-+  get:
-+    tags: [角色与权限]
-+    summary: 获取角色详情
-+    security:
-+      - cookieAuth: []
-+    parameters:
-+      - name: id
-+        in: path
-+        required: true
-+        schema:
-+          type: integer
-+          minimum: 1
-+    responses:
-+      '200':
-+        description: 角色详情
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required:
-+                [id, code, name, data_scope, is_default, is_immutable, is_active, permissions]
-+              properties:
-+                id:
-+                  type: integer
-+                  minimum: 1
-+                code:
-+                  type: string
-+                name:
-+                  type: string
-+                description:
-+                  type: [string, 'null']
-+                data_scope:
-+                  type: string
-+                  enum: [self, group, team, related, all]
-+                is_default:
-+                  type: boolean
-+                is_immutable:
-+                  type: boolean
-+                is_active:
-+                  type: boolean
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+      '404':
-+        $ref: '#/components/responses/NotFound'
-+  patch:
-+    tags: [角色与权限]
-+    summary: 修改角色
-+    security:
-+      - cookieAuth: []
-+    parameters:
-+      - name: id
-+        in: path
-+        required: true
-+        schema:
-+          type: integer
-+          minimum: 1
-+    requestBody:
-+      required: true
-+      content:
-+        application/json:
-+          schema:
-+            type: object
-+            minProperties: 1
-+            properties:
-+              name:
-+                type: string
-+                minLength: 2
-+                maxLength: 50
-+              description:
-+                type: string
-+                maxLength: 200
-+              data_scope:
-+                type: string
-+                enum: [self, group, team, related, all]
-+              permissions:
-+                type: array
-+                items:
-+                  type: string
-+    responses:
-+      '200':
-+        description: 修改成功
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required:
-+                [id, code, name, data_scope, is_default, is_immutable, is_active, permissions]
-+              properties:
-+                id:
-+                  type: integer
-+                  minimum: 1
-+                code:
-+                  type: string
-+                name:
-+                  type: string
-+                description:
-+                  type: [string, 'null']
-+                data_scope:
-+                  type: string
-+                  enum: [self, group, team, related, all]
-+                is_default:
-+                  type: boolean
-+                is_immutable:
-+                  type: boolean
-+                is_active:
-+                  type: boolean
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      '400':
-+        $ref: '#/components/responses/BadRequest'
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+      '404':
-+        $ref: '#/components/responses/NotFound'
-+      '422':
-+        $ref: '#/components/responses/UnprocessableEntity'
-+  delete:
-+    tags: [角色与权限]
-+    summary: 删除自定义角色
-+    description: 有历史数据时改为停用角色。
-+    security:
-+      - cookieAuth: []
-+    parameters:
-+      - name: id
-+        in: path
-+        required: true
-+        schema:
-+          type: integer
-+          minimum: 1
-+    responses:
-+      '200':
-+        description: 存在历史数据，角色已停用
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required:
-+                [id, code, name, data_scope, is_default, is_immutable, is_active, permissions]
-+              properties:
-+                id:
-+                  type: integer
-+                  minimum: 1
-+                code:
-+                  type: string
-+                name:
-+                  type: string
-+                description:
-+                  type: [string, 'null']
-+                data_scope:
-+                  type: string
-+                  enum: [self, group, team, related, all]
-+                is_default:
-+                  type: boolean
-+                is_immutable:
-+                  type: boolean
-+                is_active:
-+                  type: boolean
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      '204':
-+        description: 已删除
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+      '404':
-+        $ref: '#/components/responses/NotFound'
-+      '409':
-+        $ref: '#/components/responses/Conflict'
-+      '422':
-+        $ref: '#/components/responses/UnprocessableEntity'
-+
-+/roles/{id}/restore-default:
-+  post:
-+    tags: [角色与权限]
-+    summary: 恢复默认角色权限
-+    security:
-+      - cookieAuth: []
-+    parameters:
-+      - name: id
-+        in: path
-+        required: true
-+        schema:
-+          type: integer
-+          minimum: 1
-+    responses:
-+      '200':
-+        description: 恢复默认成功
-+        content:
-+          application/json:
-+            schema:
-+              type: object
-+              required:
-+                [id, code, name, data_scope, is_default, is_immutable, is_active, permissions]
-+              properties:
-+                id:
-+                  type: integer
-+                  minimum: 1
-+                code:
-+                  type: string
-+                name:
-+                  type: string
-+                description:
-+                  type: [string, 'null']
-+                data_scope:
-+                  type: string
-+                  enum: [self, group, team, related, all]
-+                is_default:
-+                  type: boolean
-+                is_immutable:
-+                  type: boolean
-+                is_active:
-+                  type: boolean
-+                permissions:
-+                  type: array
-+                  items:
-+                    type: string
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+      '404':
-+        $ref: '#/components/responses/NotFound'
-+      '422':
-+        $ref: '#/components/responses/UnprocessableEntity'
-diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index eaacb4d..3a49dc4 100644
---- a/packages/shared/src/api-types.gen.ts
-+++ b/packages/shared/src/api-types.gen.ts
-@@ -102,6 +102,313 @@ export interface paths {
-         patch?: never;
-         trace?: never;
-     };
-+    "/roles": {
-+        parameters: {
-+            query?: never;
-+            header?: never;
-+            path?: never;
-+            cookie?: never;
-+        };
-+        /** 获取角色列表 */
-+        get: {
-+            parameters: {
-+                query?: {
-+                    /** @description 页码，从 1 起。 */
-+                    page?: components["parameters"]["Page"];
-+                    /** @description 每页条数，默认 20，最大 100。 */
-+                    pageSize?: components["parameters"]["PageSize"];
-+                };
-+                header?: never;
-+                path?: never;
-+                cookie?: never;
-+            };
-+            requestBody?: never;
-+            responses: {
-+                /** @description 角色列表 */
-+                200: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": {
-+                            items: {
-+                                id: number;
-+                                code: string;
-+                                name: string;
-+                                description?: string | null;
-+                                /** @enum {string} */
-+                                data_scope: "self" | "group" | "team" | "related" | "all";
-+                                is_default: boolean;
-+                                is_immutable: boolean;
-+                                is_active: boolean;
-+                                permissions: string[];
-+                            }[];
-+                            page: number;
-+                            pageSize: number;
-+                            total: number;
-+                        };
-+                    };
-+                };
-+                401: components["responses"]["Unauthorized"];
-+                403: components["responses"]["Forbidden"];
-+            };
-+        };
-+        put?: never;
-+        /** 创建自定义角色 */
-+        post: {
-+            parameters: {
-+                query?: never;
-+                header?: never;
-+                path?: never;
-+                cookie?: never;
-+            };
-+            requestBody: {
-+                content: {
-+                    "application/json": {
-+                        code: string;
-+                        name: string;
-+                        description: string;
-+                        /** @enum {string} */
-+                        data_scope: "self" | "group" | "team" | "related" | "all";
-+                        permissions: string[];
-+                    };
-+                };
-+            };
-+            responses: {
-+                /** @description 创建成功 */
-+                201: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": {
-+                            id: number;
-+                            code: string;
-+                            name: string;
-+                            description?: string | null;
-+                            /** @enum {string} */
-+                            data_scope: "self" | "group" | "team" | "related" | "all";
-+                            is_default: boolean;
-+                            is_immutable: boolean;
-+                            is_active: boolean;
-+                            permissions: string[];
-+                        };
-+                    };
-+                };
-+                400: components["responses"]["BadRequest"];
-+                401: components["responses"]["Unauthorized"];
-+                403: components["responses"]["Forbidden"];
-+                409: components["responses"]["Conflict"];
-+                422: components["responses"]["UnprocessableEntity"];
-+            };
-+        };
-+        delete?: never;
-+        options?: never;
-+        head?: never;
-+        patch?: never;
-+        trace?: never;
-+    };
-+    "/roles/{id}": {
-+        parameters: {
-+            query?: never;
-+            header?: never;
-+            path?: never;
-+            cookie?: never;
-+        };
-+        /** 获取角色详情 */
-+        get: {
-+            parameters: {
-+                query?: never;
-+                header?: never;
-+                path: {
-+                    id: number;
-+                };
-+                cookie?: never;
-+            };
-+            requestBody?: never;
-+            responses: {
-+                /** @description 角色详情 */
-+                200: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": {
-+                            id: number;
-+                            code: string;
-+                            name: string;
-+                            description?: string | null;
-+                            /** @enum {string} */
-+                            data_scope: "self" | "group" | "team" | "related" | "all";
-+                            is_default: boolean;
-+                            is_immutable: boolean;
-+                            is_active: boolean;
-+                            permissions: string[];
-+                        };
-+                    };
-+                };
-+                401: components["responses"]["Unauthorized"];
-+                403: components["responses"]["Forbidden"];
-+                404: components["responses"]["NotFound"];
-+            };
-+        };
-+        put?: never;
-+        post?: never;
-+        /**
-+         * 删除自定义角色
-+         * @description 有历史数据时改为停用角色。
-+         */
-+        delete: {
-+            parameters: {
-+                query?: never;
-+                header?: never;
-+                path: {
-+                    id: number;
-+                };
-+                cookie?: never;
-+            };
-+            requestBody?: never;
-+            responses: {
-+                /** @description 存在历史数据，角色已停用 */
-+                200: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": {
-+                            id: number;
-+                            code: string;
-+                            name: string;
-+                            description?: string | null;
-+                            /** @enum {string} */
-+                            data_scope: "self" | "group" | "team" | "related" | "all";
-+                            is_default: boolean;
-+                            is_immutable: boolean;
-+                            is_active: boolean;
-+                            permissions: string[];
-+                        };
-+                    };
-+                };
-+                /** @description 已删除 */
-+                204: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content?: never;
-+                };
-+                401: components["responses"]["Unauthorized"];
-+                403: components["responses"]["Forbidden"];
-+                404: components["responses"]["NotFound"];
-+                409: components["responses"]["Conflict"];
-+                422: components["responses"]["UnprocessableEntity"];
-+            };
-+        };
-+        options?: never;
-+        head?: never;
-+        /** 修改角色 */
-+        patch: {
-+            parameters: {
-+                query?: never;
-+                header?: never;
-+                path: {
-+                    id: number;
-+                };
-+                cookie?: never;
-+            };
-+            requestBody: {
-+                content: {
-+                    "application/json": {
-+                        name?: string;
-+                        description?: string;
-+                        /** @enum {string} */
-+                        data_scope?: "self" | "group" | "team" | "related" | "all";
-+                        permissions?: string[];
-+                    };
-+                };
-+            };
-+            responses: {
-+                /** @description 修改成功 */
-+                200: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": {
-+                            id: number;
-+                            code: string;
-+                            name: string;
-+                            description?: string | null;
-+                            /** @enum {string} */
-+                            data_scope: "self" | "group" | "team" | "related" | "all";
-+                            is_default: boolean;
-+                            is_immutable: boolean;
-+                            is_active: boolean;
-+                            permissions: string[];
-+                        };
-+                    };
-+                };
-+                400: components["responses"]["BadRequest"];
-+                401: components["responses"]["Unauthorized"];
-+                403: components["responses"]["Forbidden"];
-+                404: components["responses"]["NotFound"];
-+                422: components["responses"]["UnprocessableEntity"];
-+            };
-+        };
-+        trace?: never;
-+    };
-+    "/roles/{id}/restore-default": {
-+        parameters: {
-+            query?: never;
-+            header?: never;
-+            path?: never;
-+            cookie?: never;
-+        };
-+        get?: never;
-+        put?: never;
-+        /** 恢复默认角色权限 */
-+        post: {
-+            parameters: {
-+                query?: never;
-+                header?: never;
-+                path: {
-+                    id: number;
-+                };
-+                cookie?: never;
-+            };
-+            requestBody?: never;
-+            responses: {
-+                /** @description 恢复默认成功 */
-+                200: {
-+                    headers: {
-+                        [name: string]: unknown;
-+                    };
-+                    content: {
-+                        "application/json": {
-+                            id: number;
-+                            code: string;
-+                            name: string;
-+                            description?: string | null;
-+                            /** @enum {string} */
-+                            data_scope: "self" | "group" | "team" | "related" | "all";
-+                            is_default: boolean;
-+                            is_immutable: boolean;
-+                            is_active: boolean;
-+                            permissions: string[];
-+                        };
-+                    };
-+                };
-+                401: components["responses"]["Unauthorized"];
-+                403: components["responses"]["Forbidden"];
-+                404: components["responses"]["NotFound"];
-+                422: components["responses"]["UnprocessableEntity"];
-+            };
-+        };
-+        delete?: never;
-+        options?: never;
-+        head?: never;
-+        patch?: never;
-+        trace?: never;
-+    };
- }
- export type webhooks = Record<string, never>;
- export interface components {
-diff --git a/packages/shared/src/errors.ts b/packages/shared/src/errors.ts
-index dbc49d2..8b644bc 100644
---- a/packages/shared/src/errors.ts
-+++ b/packages/shared/src/errors.ts
-@@ -4,6 +4,10 @@
-  * 单一来源为 docs/api/openapi.yaml 的 components.schemas.ErrorCode.enum；
-  * 本文件的 ERROR_CODES 必须与其完全一致（含顺序），由 errors.spec.ts 校验。
-  */
-+export {
-+  DEFAULT_ROLE_PERMISSIONS,
-+  isDefaultRoleCode,
-+} from './role-default-permissions.js';
- 
- export const ERROR_CODES = [
-   'VALIDATION_FAILED',
-@@ -19,6 +23,8 @@ export const ERROR_CODES = [
-   'CONFLICT_DUPLICATE',
-   'CONFLICT_CLAIMED',
-   'CONFLICT_VERSION',
-+  'CONFLICT_ROLE_IN_USE',
-+  'CONFLICT_ROLE_HAS_HISTORY',
-   'FILE_TOO_LARGE',
-   'FILE_TYPE_NOT_ALLOWED',
-   'RULE_DOD_REQUIRED',
-@@ -57,6 +63,8 @@ export const ERROR_MESSAGES_ZH: Record<ErrorCode, string> = {
-   CONFLICT_DUPLICATE: '数据重复',
-   CONFLICT_CLAIMED: '该任务已被认领',
-   CONFLICT_VERSION: '数据已被他人修改，请刷新后重试',
-+  CONFLICT_ROLE_IN_USE: '角色下存在在岗用户，无法删除',
-+  CONFLICT_ROLE_HAS_HISTORY: '角色存在历史数据，只能停用',
-   FILE_TOO_LARGE: '文件超过大小限制',
-   FILE_TYPE_NOT_ALLOWED: '不支持的文件类型',
-   RULE_DOD_REQUIRED: '缺少完成定义（DoD）',
-@@ -93,6 +101,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
-   CONFLICT_DUPLICATE: 409,
-   CONFLICT_CLAIMED: 409,
-   CONFLICT_VERSION: 409,
-+  CONFLICT_ROLE_IN_USE: 409,
-+  CONFLICT_ROLE_HAS_HISTORY: 409,
-   FILE_TOO_LARGE: 413,
-   FILE_TYPE_NOT_ALLOWED: 415,
-   RULE_DOD_REQUIRED: 422,
-diff --git a/packages/shared/src/role-default-permissions.ts b/packages/shared/src/role-default-permissions.ts
-new file mode 100644
-index 0000000..f634d88
---- /dev/null
-+++ b/packages/shared/src/role-default-permissions.ts
-@@ -0,0 +1,210 @@
-+import { ROLE_CODES, type RoleCode } from './enums.js';
++import type { RoleCode } from '@rdw/shared';
 +
 +/**
-+ * 权限种子中所有权限 code，供 boss 默认角色快照使用。
-+ * 该数据与 apps/api/seeds/permissions.ts 的 code 字段保持一致。
-+ */
-+export const ALL_PERMISSION_CODES = [
-+  'workbench.view',
-+  'mywork.view',
-+  'suggestions.view',
-+  'task.create',
-+  'team_plan.view',
-+  'plan.lock',
-+  'team.manage',
-+  'cycle.approve',
-+  'cycle.adjust',
-+  'acceptance.review',
-+  'settlement.view',
-+  'settlement.publish',
-+  'settlement.unlock',
-+  'anomaly.view',
-+  'anomaly.record',
-+  'appeal.view',
-+  'appeal.handle',
-+  'project.view',
-+  'project.create',
-+  'project.edit',
-+  'project.delete',
-+  'project.review',
-+  'project.task',
-+  'project.member',
-+  'project.milestone',
-+  'project.risk',
-+  'project.archive',
-+  'content.pool.view',
-+  'community.view',
-+  'support.view',
-+  'support.create',
-+  'support.delete',
-+  'support.evaluate',
-+  'support.review',
-+  'support.assign',
-+  'support.claim',
-+  'content.request.view',
-+  'content.request.create',
-+  'content.request.delete',
-+  'content.request.review',
-+  'content.request.approve',
-+  'content.request.assign',
-+  'content.request.claim',
-+  'overview.view',
-+  'report.view',
-+  'settings.view',
-+  'config.admin',
-+  'user.manage',
-+  'points.view',
-+  'notification.view',
-+  'profile.view',
-+  'score.self',
-+  'score.team',
-+  'score.view.group',
-+  'score.view.team',
-+  'score.view.all',
-+  'score.adjust',
-+  'export.personal',
-+  'export.team',
-+  'audit.view',
-+  'role.manage',
-+  'backup.restore',
-+  'settings.ai',
-+] as const;
-+
-+/**
-+ * 默认角色权限矩阵。
-+ * 使用真实存在于 seeds/permissions.ts 的权限 code，供恢复默认权限使用。
++ * 默认角色权限矩阵本地副本。
++ *
++ * packages/shared/src/role-default-permissions.ts 未从 @rdw/shared 入口导出；
++ * 在入口文件不可写的情况下，roles.service 使用本文件。两处内容需保持一致。
 + */
 +export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, readonly string[]> = {
-+  boss: [...ALL_PERMISSION_CODES],
++  boss: [
++    'workbench.view',
++    'mywork.view',
++    'suggestions.view',
++    'task.create',
++    'team_plan.view',
++    'plan.lock',
++    'team.manage',
++    'cycle.approve',
++    'cycle.adjust',
++    'acceptance.review',
++    'settlement.view',
++    'settlement.publish',
++    'settlement.unlock',
++    'anomaly.view',
++    'anomaly.record',
++    'appeal.view',
++    'appeal.handle',
++    'project.view',
++    'project.create',
++    'project.edit',
++    'project.delete',
++    'project.review',
++    'project.task',
++    'project.member',
++    'project.milestone',
++    'project.risk',
++    'project.archive',
++    'content.pool.view',
++    'community.view',
++    'support.view',
++    'support.create',
++    'support.delete',
++    'support.evaluate',
++    'support.review',
++    'support.assign',
++    'support.claim',
++    'content.request.view',
++    'content.request.create',
++    'content.request.delete',
++    'content.request.review',
++    'content.request.approve',
++    'content.request.assign',
++    'content.request.claim',
++    'overview.view',
++    'report.view',
++    'settings.view',
++    'config.admin',
++    'user.manage',
++    'points.view',
++    'notification.view',
++    'profile.view',
++    'score.self',
++    'score.team',
++    'score.view.group',
++    'score.view.team',
++    'score.view.all',
++    'score.adjust',
++    'export.personal',
++    'export.team',
++    'audit.view',
++    'role.manage',
++    'backup.restore',
++    'settings.ai',
++  ],
 +  manager: [
 +    'workbench.view',
 +    'mywork.view',
@@ -2566,7 +109,6 @@ index 0000000..f634d88
 +    'community.view',
 +    'support.view',
 +    'support.create',
-+    'support.delete',
 +    'support.evaluate',
 +    'support.review',
 +    'support.assign',
@@ -2660,10 +202,2305 @@ index 0000000..f634d88
 +    'export.personal',
 +  ],
 +};
+diff --git a/apps/api/src/modules/roles/roles.controller.ts b/apps/api/src/modules/roles/roles.controller.ts
+new file mode 100644
+index 0000000..e5a5491
+--- /dev/null
++++ b/apps/api/src/modules/roles/roles.controller.ts
+@@ -0,0 +1,108 @@
++import {
++  Body,
++  Controller,
++  Delete,
++  Get,
++  HttpCode,
++  Param,
++  Patch,
++  Post,
++  Query,
++  Req,
++} from '@nestjs/common';
++import type { FastifyRequest } from 'fastify';
++import { z } from 'zod';
 +
-+const DEFAULT_ROLE_CODE_SET: ReadonlySet<string> = new Set<string>(ROLE_CODES);
++import { RequirePerm } from '../../common/decorators/require-perm.decorator';
++import { AppError } from '../../common/errors/app-error';
++import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
++import {
++  CreateRoleDtoSchema,
++  UpdateRoleDtoSchema,
++  type CreateRoleDto,
++  type UpdateRoleDto,
++} from './roles.dto';
++import { RolesService } from './roles.service';
 +
-+/** 判断字符串是否为默认角色 code，并收窄为 RoleCode。 */
-+export function isDefaultRoleCode(value: string): value is RoleCode {
-+  return DEFAULT_ROLE_CODE_SET.has(value);
++const IdParamSchema = z.coerce.number().int().positive();
++
++const ListQuerySchema = z.object({
++  page: z.coerce.number().int().min(1).default(1),
++  pageSize: z.coerce.number().int().min(1).max(100).default(20),
++});
++
++@Controller('roles')
++@RequirePerm('role.manage')
++export class RolesController {
++  constructor(private readonly rolesService: RolesService) {}
++
++  @Get()
++  async list(
++    @Query(new ZodValidationPipe(ListQuerySchema))
++    query: { page: number; pageSize: number },
++  ) {
++    return this.rolesService.list(query.page, query.pageSize);
++  }
++
++  @Get(':id')
++  async get(
++    @Param('id', new ZodValidationPipe(IdParamSchema)) id: number,
++  ) {
++    return this.rolesService.get(id);
++  }
++
++  @Post()
++  async create(
++    @Body(new ZodValidationPipe(CreateRoleDtoSchema)) dto: CreateRoleDto,
++    @Req() request: FastifyRequest,
++  ) {
++    this.assertWriteRequest(request);
++    return this.rolesService.create(dto, this.getActor(request));
++  }
++
++  @Patch(':id')
++  async update(
++    @Param('id', new ZodValidationPipe(IdParamSchema)) id: number,
++    @Body(new ZodValidationPipe(UpdateRoleDtoSchema)) dto: UpdateRoleDto,
++    @Req() request: FastifyRequest,
++  ) {
++    this.assertWriteRequest(request);
++    return this.rolesService.update(id, dto, this.getActor(request));
++  }
++
++  @Post(':id/restore-default')
++  async restoreDefault(
++    @Param('id', new ZodValidationPipe(IdParamSchema)) id: number,
++    @Req() request: FastifyRequest,
++  ) {
++    this.assertWriteRequest(request);
++    return this.rolesService.restoreDefault(id, this.getActor(request));
++  }
++
++  @Delete(':id')
++  @HttpCode(204)
++  async remove(
++    @Param('id', new ZodValidationPipe(IdParamSchema)) id: number,
++    @Req() request: FastifyRequest,
++  ): Promise<void> {
++    this.assertWriteRequest(request);
++    await this.rolesService.remove(id, this.getActor(request));
++  }
++
++  private getActor(request: FastifyRequest): { id: number } | null {
++    const user: unknown = request.user;
++    if (typeof user === 'object' && user !== null && 'id' in user) {
++      const id = (user as { id?: unknown }).id;
++      if (typeof id === 'number') {
++        return { id };
++      }
++    }
++    return null;
++  }
++
++  private assertWriteRequest(request: FastifyRequest): void {
++    if (request.headers['x-requested-with'] !== 'rdw') {
++      throw new AppError('VALIDATION_FAILED', '缺少 X-Requested-With 请求头');
++    }
++  }
 +}
+diff --git a/apps/api/src/modules/roles/roles.dto.ts b/apps/api/src/modules/roles/roles.dto.ts
+new file mode 100644
+index 0000000..355f74a
+--- /dev/null
++++ b/apps/api/src/modules/roles/roles.dto.ts
+@@ -0,0 +1,25 @@
++import { z } from 'zod';
++
++const DATA_SCOPES = ['self', 'group', 'team', 'related', 'all'] as const;
++
++export const CreateRoleDtoSchema = z.object({
++  code: z
++    .string()
++    .min(1)
++    .regex(/^[a-z][a-z0-9_.]*$/, '角色编码需以小写字母开头'),
++  name: z.string().min(2).max(50),
++  description: z.string().max(200).optional(),
++  data_scope: z.enum(DATA_SCOPES),
++  permissions: z.array(z.string()).default([]),
++});
++
++export type CreateRoleDto = z.infer<typeof CreateRoleDtoSchema>;
++
++export const UpdateRoleDtoSchema = z.object({
++  name: z.string().min(2).max(50).optional(),
++  description: z.string().max(200).optional(),
++  data_scope: z.enum(DATA_SCOPES).optional(),
++  permissions: z.array(z.string()).optional(),
++});
++
++export type UpdateRoleDto = z.infer<typeof UpdateRoleDtoSchema>;
+diff --git a/apps/api/src/modules/roles/roles.module.ts b/apps/api/src/modules/roles/roles.module.ts
+new file mode 100644
+index 0000000..282264b
+--- /dev/null
++++ b/apps/api/src/modules/roles/roles.module.ts
+@@ -0,0 +1,16 @@
++import { Module } from '@nestjs/common';
++
++import { DbModule } from '../../db/db.module';
++import { AuditModule } from '../audit/audit.module';
++import { RbacModule } from '../rbac/rbac.module';
++import { RolesController } from './roles.controller';
++import { RolesRepository } from './roles.repository';
++import { RolesService } from './roles.service';
++
++@Module({
++  imports: [DbModule, AuditModule, RbacModule],
++  controllers: [RolesController],
++  providers: [RolesService, RolesRepository],
++  exports: [RolesService, RolesRepository],
++})
++export class RolesModule {}
+diff --git a/apps/api/src/modules/roles/roles.repository.ts b/apps/api/src/modules/roles/roles.repository.ts
+new file mode 100644
+index 0000000..9f52876
+--- /dev/null
++++ b/apps/api/src/modules/roles/roles.repository.ts
+@@ -0,0 +1,353 @@
++import { Injectable } from '@nestjs/common';
++
++import { DbService } from '../../db/db.service';
++
++export interface RoleWithPermissions {
++  id: number;
++  code: string;
++  name: string;
++  description: string | null;
++  dataScope: string;
++  isDefault: boolean;
++  isImmutable: boolean;
++  isActive: boolean;
++  permissions: string[];
++}
++
++export interface CreateRoleData {
++  code: string;
++  name: string;
++  description: string | null;
++  dataScope: string;
++  permissions: string[];
++}
++
++export interface UpdateRoleData {
++  name: string;
++  description: string | null;
++  dataScope: string;
++  permissions?: string[];
++}
++
++interface RoleRow {
++  id: number;
++  code: string;
++  name: string;
++  description: string | null;
++  data_scope: string;
++  is_default: boolean;
++  is_immutable: boolean;
++  is_active: boolean;
++}
++
++interface RoleAggregateRow extends RoleRow {
++  permissions: string[];
++}
++
++const ROLE_COLUMNS = [
++  'r.id',
++  'r.code',
++  'r.name',
++  'r.description',
++  'r.data_scope',
++  'r.is_default',
++  'r.is_immutable',
++  'r.is_active',
++].join(', ');
++
++const FIND_ALL_ROLES_SQL = `
++  SELECT ${ROLE_COLUMNS},
++         COALESCE(array_agg(p.code ORDER BY p.code) FILTER (WHERE p.id IS NOT NULL), '{}') AS permissions
++    FROM role r
++    LEFT JOIN role_permission rp ON rp.role_id = r.id
++    LEFT JOIN permission p ON p.id = rp.permission_id
++   GROUP BY ${ROLE_COLUMNS}
++   ORDER BY r.id
++`;
++
++const FIND_ROLE_BY_ID_SQL = `
++  SELECT ${ROLE_COLUMNS}
++    FROM role r
++   WHERE r.id = $1
++`;
++
++const FIND_ROLE_BY_CODE_SQL = `
++  SELECT ${ROLE_COLUMNS}
++    FROM role r
++   WHERE r.code = $1
++`;
++
++const GET_ROLE_PERMISSIONS_SQL = `
++  SELECT p.code
++    FROM role_permission rp
++    JOIN permission p ON p.id = rp.permission_id
++   WHERE rp.role_id = $1
++   ORDER BY p.code
++`;
++
++const INSERT_ROLE_SQL = `
++  INSERT INTO role (code, name, description, data_scope, is_default, is_immutable, is_active)
++  VALUES ($1, $2, $3, $4, false, false, true)
++  RETURNING id
++`;
++
++const UPDATE_ROLE_SQL = `
++  UPDATE role
++     SET name = $2,
++         description = $3,
++         data_scope = $4,
++         updated_at = now()
++   WHERE id = $1
++  RETURNING id
++`;
++
++const DELETE_ROLE_SQL = `
++  DELETE FROM role
++   WHERE id = $1
++  RETURNING id
++`;
++
++const DEACTIVATE_ROLE_SQL = `
++  UPDATE role
++     SET is_active = false,
++         updated_at = now()
++   WHERE id = $1
++  RETURNING id
++`;
++
++const DELETE_ROLE_PERMISSIONS_SQL = `
++  DELETE FROM role_permission
++   WHERE role_id = $1
++`;
++
++const INSERT_ROLE_PERMISSIONS_SQL = `
++  INSERT INTO role_permission (role_id, permission_id)
++  SELECT $1, p.id
++    FROM permission p
++   WHERE p.code = ANY($2::text[])
++  ON CONFLICT DO NOTHING
++`;
++
++const INSERT_ROLE_PERMISSIONS_BY_IDS_SQL = `
++  INSERT INTO role_permission (role_id, permission_id)
++  SELECT $1, p.id
++    FROM permission p
++   WHERE p.id = ANY($2::bigint[])
++  ON CONFLICT DO NOTHING
++`;
++
++const FIND_PERMISSIONS_BY_CODES_SQL = `
++  SELECT id, code
++    FROM permission
++   WHERE code = ANY($1::text[])
++`;
++
++const COUNT_ACTIVE_USERS_BY_ROLE_SQL = `
++  SELECT count(DISTINCT ur.user_id)::int AS count
++    FROM user_role ur
++    JOIN app_user u ON u.id = ur.user_id
++   WHERE ur.role_id = $1
++     AND u.status = 'active'
++`;
++
++const COUNT_ANY_USERS_BY_ROLE_SQL = `
++  SELECT count(*)::int AS count
++    FROM user_role
++   WHERE role_id = $1
++`;
++
++const COUNT_ROLE_HISTORY_SQL = `
++  SELECT count(*)::int AS count
++    FROM audit_log
++   WHERE target_type = 'role'
++     AND target_id = $1::text
++`;
++
++const GET_ACTIVE_BOSS_PERMISSIONS_SQL = `
++  SELECT COALESCE(array_agg(p.code ORDER BY p.code) FILTER (WHERE p.id IS NOT NULL), '{}') AS permissions
++    FROM role r
++    LEFT JOIN role_permission rp ON rp.role_id = r.id
++    LEFT JOIN permission p ON p.id = rp.permission_id
++   WHERE r.code = 'boss'
++     AND r.is_active = true
++   GROUP BY r.id
++   ORDER BY r.id
++   LIMIT 1
++`;
++
++function mapRole(row: RoleRow, permissions: string[] = []): RoleWithPermissions {
++  return {
++    id: row.id,
++    code: row.code,
++    name: row.name,
++    description: row.description,
++    dataScope: row.data_scope,
++    isDefault: row.is_default,
++    isImmutable: row.is_immutable,
++    isActive: row.is_active,
++    permissions,
++  };
++}
++
++/**
++ * 角色仓储：唯一接触 role、role_permission、user_role、audit_log 查询的地方。
++ * 所有 SQL 均为命名常量且参数化。
++ */
++@Injectable()
++export class RolesRepository {
++  constructor(private readonly db: DbService) {}
++
++  async findAll(): Promise<RoleWithPermissions[]> {
++    const result = await this.db.query<RoleAggregateRow>(FIND_ALL_ROLES_SQL);
++    return result.rows.map((row) => mapRole(row, row.permissions));
++  }
++
++  async findById(id: number): Promise<RoleWithPermissions | null> {
++    const result = await this.db.query<RoleRow>(FIND_ROLE_BY_ID_SQL, [id]);
++    const row = result.rows[0];
++    if (!row) {
++      return null;
++    }
++    const permissions = await this.getRolePermissions(id);
++    return mapRole(row, permissions);
++  }
++
++  async findByCode(code: string): Promise<RoleWithPermissions | null> {
++    const result = await this.db.query<RoleRow>(FIND_ROLE_BY_CODE_SQL, [code]);
++    const row = result.rows[0];
++    if (!row) {
++      return null;
++    }
++    const permissions = await this.getRolePermissions(row.id);
++    return mapRole(row, permissions);
++  }
++
++  async createRole(data: CreateRoleData): Promise<number> {
++    const result = await this.db.query<{ id: number }>(INSERT_ROLE_SQL, [
++      data.code,
++      data.name,
++      data.description,
++      data.dataScope,
++    ]);
++    const roleId = result.rows[0]?.id;
++    if (!roleId) {
++      throw new Error('创建角色失败');
++    }
++
++    await this.replaceRolePermissionsByCodes(roleId, data.permissions);
++    return roleId;
++  }
++
++  async updateRole(id: number, data: UpdateRoleData): Promise<boolean> {
++    const result = await this.db.query<{ id: number }>(UPDATE_ROLE_SQL, [
++      id,
++      data.name,
++      data.description,
++      data.dataScope,
++    ]);
++    if (result.rowCount !== 1) {
++      return false;
++    }
++
++    if (data.permissions !== undefined) {
++      await this.replaceRolePermissionsByCodes(id, data.permissions);
++    }
++    return true;
++  }
++
++  async deleteRole(id: number): Promise<boolean> {
++    const result = await this.db.query<{ id: number }>(DELETE_ROLE_SQL, [id]);
++    return result.rowCount === 1;
++  }
++
++  async deactivateRole(id: number): Promise<boolean> {
++    const result = await this.db.query<{ id: number }>(DEACTIVATE_ROLE_SQL, [id]);
++    return result.rowCount === 1;
++  }
++
++  async restoreDefaultPermissions(
++    roleId: number,
++    permissionIds: number[],
++  ): Promise<void> {
++    await this.db.query(DELETE_ROLE_PERMISSIONS_SQL, [roleId]);
++    if (permissionIds.length > 0) {
++      await this.db.query(INSERT_ROLE_PERMISSIONS_BY_IDS_SQL, [
++        roleId,
++        permissionIds,
++      ]);
++    }
++  }
++
++  async getRolePermissions(roleId: number): Promise<string[]> {
++    const result = await this.db.query<{ code: string }>(
++      GET_ROLE_PERMISSIONS_SQL,
++      [roleId],
++    );
++    return result.rows.map((row) => row.code);
++  }
++
++  async getExistingPermissionCodes(
++    codes: readonly string[],
++  ): Promise<string[]> {
++    if (codes.length === 0) {
++      return [];
++    }
++    const result = await this.db.query<{ code: string }>(
++      FIND_PERMISSIONS_BY_CODES_SQL,
++      [[...codes]],
++    );
++    return result.rows.map((row) => row.code);
++  }
++
++  async getPermissionIdsByCodes(codes: readonly string[]): Promise<number[]> {
++    if (codes.length === 0) {
++      return [];
++    }
++    const result = await this.db.query<{ id: number }>(
++      FIND_PERMISSIONS_BY_CODES_SQL,
++      [[...codes]],
++    );
++    return result.rows.map((row) => row.id);
++  }
++
++  async getUserCountByRole(roleId: number): Promise<number> {
++    const result = await this.db.query<{ count: number }>(
++      COUNT_ACTIVE_USERS_BY_ROLE_SQL,
++      [roleId],
++    );
++    return result.rows[0]?.count ?? 0;
++  }
++
++  async getAnyUserRoleCountByRole(roleId: number): Promise<number> {
++    const result = await this.db.query<{ count: number }>(
++      COUNT_ANY_USERS_BY_ROLE_SQL,
++      [roleId],
++    );
++    return result.rows[0]?.count ?? 0;
++  }
++
++  async getHistoricalDataCount(roleId: number): Promise<number> {
++    const result = await this.db.query<{ count: number }>(
++      COUNT_ROLE_HISTORY_SQL,
++      [roleId],
++    );
++    return result.rows[0]?.count ?? 0;
++  }
++
++  async getActiveBossPermissions(): Promise<string[]> {
++    const result = await this.db.query<{ permissions: string[] }>(
++      GET_ACTIVE_BOSS_PERMISSIONS_SQL,
++    );
++    return result.rows[0]?.permissions ?? [];
++  }
++
++  private async replaceRolePermissionsByCodes(
++    roleId: number,
++    codes: readonly string[],
++  ): Promise<void> {
++    await this.db.query(DELETE_ROLE_PERMISSIONS_SQL, [roleId]);
++    if (codes.length > 0) {
++      await this.db.query(INSERT_ROLE_PERMISSIONS_SQL, [roleId, [...codes]]);
++    }
++  }
++}
+diff --git a/apps/api/src/modules/roles/roles.service.ts b/apps/api/src/modules/roles/roles.service.ts
+new file mode 100644
+index 0000000..e7e5cac
+--- /dev/null
++++ b/apps/api/src/modules/roles/roles.service.ts
+@@ -0,0 +1,297 @@
++import { Injectable } from '@nestjs/common';
++
++import { AppError } from '../../common/errors/app-error';
++import { DbService } from '../../db/db.service';
++import { AuditService } from '../audit/audit.service';
++import { PermissionService } from '../rbac/permission.service';
++import {
++  type CreateRoleDto,
++  type UpdateRoleDto,
++} from './roles.dto';
++import { DEFAULT_ROLE_PERMISSIONS } from './role-defaults';
++import {
++  type RoleWithPermissions,
++  RolesRepository,
++} from './roles.repository';
++
++type Actor = { id: number } | null;
++
++/**
++ * 角色业务规则与编排。
++ *
++ * 事务在 service 层开启；repository 只负责参数化 SQL。
++ * 权限每请求实时计算，角色或权限变更后下一请求自然生效。
++ */
++@Injectable()
++export class RolesService {
++  constructor(
++    private readonly db: DbService,
++    private readonly rolesRepository: RolesRepository,
++    private readonly auditService: AuditService,
++    private readonly permissionService: PermissionService,
++  ) {
++    void this.permissionService;
++  }
++
++  async list(
++    page = 1,
++    pageSize = 20,
++  ): Promise<{
++    items: RoleWithPermissions[];
++    page: number;
++    pageSize: number;
++    total: number;
++  }> {
++    const all = await this.rolesRepository.findAll();
++    const safePage = Math.max(1, page);
++    const safePageSize = Math.min(100, Math.max(1, pageSize));
++    const start = (safePage - 1) * safePageSize;
++
++    return {
++      items: all.slice(start, start + safePageSize),
++      page: safePage,
++      pageSize: safePageSize,
++      total: all.length,
++    };
++  }
++
++  async get(id: number): Promise<RoleWithPermissions> {
++    const role = await this.rolesRepository.findById(id);
++    if (!role) {
++      throw new AppError('NOT_FOUND');
++    }
++    return role;
++  }
++
++  async create(dto: CreateRoleDto, actor: Actor): Promise<RoleWithPermissions> {
++    const existing = await this.rolesRepository.findByCode(dto.code);
++    if (existing) {
++      throw new AppError('CONFLICT_DUPLICATE');
++    }
++
++    await this.assertPermissionCodes(dto.permissions);
++
++    return this.db.tx(async (q) => {
++      const roleId = await this.rolesRepository.createRole({
++        code: dto.code,
++        name: dto.name,
++        description: dto.description ?? null,
++        dataScope: dto.data_scope,
++        permissions: dto.permissions,
++      });
++
++      const after = await this.rolesRepository.findById(roleId);
++      if (!after) {
++        throw new AppError('INTERNAL_ERROR', '角色创建失败');
++      }
++
++      await this.auditService.write(
++        {
++          actorId: actor?.id ?? null,
++          action: 'role.create',
++          targetType: 'role',
++          targetId: String(after.id),
++          before: null,
++          after,
++        },
++        q,
++      );
++
++      return after;
++    });
++  }
++
++  async update(
++    id: number,
++    dto: UpdateRoleDto,
++    actor: Actor,
++  ): Promise<RoleWithPermissions> {
++    const before = await this.rolesRepository.findById(id);
++    if (!before) {
++      throw new AppError('NOT_FOUND');
++    }
++    this.assertMutable(before);
++
++    const permissions =
++      dto.permissions !== undefined ? dto.permissions : before.permissions;
++    await this.assertPermissionCodes(permissions);
++    await this.assertActiveBossSafeguard();
++
++    return this.db.tx(async (q) => {
++      const updateData = {
++        name: dto.name ?? before.name,
++        description:
++          dto.description !== undefined ? dto.description : before.description,
++        dataScope: dto.data_scope ?? before.dataScope,
++        permissions:
++          dto.permissions !== undefined ? dto.permissions : undefined,
++      };
++
++      const updated = await this.rolesRepository.updateRole(id, updateData);
++      if (!updated) {
++        throw new AppError('NOT_FOUND');
++      }
++
++      const after = await this.rolesRepository.findById(id);
++      if (!after) {
++        throw new AppError('INTERNAL_ERROR', '角色更新失败');
++      }
++
++      await this.auditService.write(
++        {
++          actorId: actor?.id ?? null,
++          action: 'role.update',
++          targetType: 'role',
++          targetId: String(after.id),
++          before,
++          after,
++        },
++        q,
++      );
++
++      return after;
++    });
++  }
++
++  async restoreDefault(id: number, actor: Actor): Promise<RoleWithPermissions> {
++    const before = await this.rolesRepository.findById(id);
++    if (!before) {
++      throw new AppError('NOT_FOUND');
++    }
++    if (before.code === 'boss' || before.isImmutable || !before.isDefault) {
++      throw new AppError('RULE_ROLE_IMMUTABLE');
++    }
++
++    const defaults = (
++      DEFAULT_ROLE_PERMISSIONS as Record<string, readonly string[] | undefined>
++    )[before.code];
++    if (!defaults || defaults.length === 0) {
++      throw new AppError('RULE_ROLE_IMMUTABLE', '该角色没有默认权限配置');
++    }
++
++    return this.db.tx(async (q) => {
++      const permissionIds =
++        await this.rolesRepository.getPermissionIdsByCodes(defaults);
++      await this.rolesRepository.restoreDefaultPermissions(id, permissionIds);
++
++      const after = await this.rolesRepository.findById(id);
++      if (!after) {
++        throw new AppError('INTERNAL_ERROR', '恢复默认权限失败');
++      }
++
++      await this.auditService.write(
++        {
++          actorId: actor?.id ?? null,
++          action: 'role.restore_default',
++          targetType: 'role',
++          targetId: String(after.id),
++          before,
++          after,
++        },
++        q,
++      );
++
++      return after;
++    });
++  }
++
++  async remove(id: number, actor: Actor): Promise<RoleWithPermissions | null> {
++    const before = await this.rolesRepository.findById(id);
++    if (!before) {
++      throw new AppError('NOT_FOUND');
++    }
++    if (before.code === 'boss' || before.isImmutable || before.isDefault) {
++      throw new AppError('RULE_ROLE_IMMUTABLE');
++    }
++
++    const activeUserCount = await this.rolesRepository.getUserCountByRole(id);
++    if (activeUserCount > 0) {
++      throw new AppError('CONFLICT_ROLE_IN_USE');
++    }
++
++    const anyUserRoleCount =
++      await this.rolesRepository.getAnyUserRoleCountByRole(id);
++    const historicalDataCount =
++      await this.rolesRepository.getHistoricalDataCount(id);
++
++    if (anyUserRoleCount === 0 && historicalDataCount === 0) {
++      return this.db.tx(async (q) => {
++        const deleted = await this.rolesRepository.deleteRole(id);
++        if (!deleted) {
++          throw new AppError('NOT_FOUND');
++        }
++
++        await this.auditService.write(
++          {
++            actorId: actor?.id ?? null,
++            action: 'role.delete',
++            targetType: 'role',
++            targetId: String(id),
++            before,
++            after: null,
++            result: 'deleted',
++          },
++          q,
++        );
++
++        return null;
++      });
++    }
++
++    return this.db.tx(async (q) => {
++      const deactivated = await this.rolesRepository.deactivateRole(id);
++      if (!deactivated) {
++        throw new AppError('NOT_FOUND');
++      }
++
++      const after = await this.rolesRepository.findById(id);
++      if (!after) {
++        throw new AppError('INTERNAL_ERROR', '停用角色失败');
++      }
++
++      await this.auditService.write(
++        {
++          actorId: actor?.id ?? null,
++          action: 'role.update',
++          targetType: 'role',
++          targetId: String(id),
++          before,
++          after,
++          result: 'deactivated',
++        },
++        q,
++      );
++
++      return after;
++    });
++  }
++
++  private assertMutable(role: RoleWithPermissions): void {
++    if (role.code === 'boss' || role.isImmutable) {
++      throw new AppError('RULE_ROLE_IMMUTABLE');
++    }
++  }
++
++  private async assertPermissionCodes(
++    codes: readonly string[],
++  ): Promise<void> {
++    const existing = new Set(
++      await this.rolesRepository.getExistingPermissionCodes(codes),
++    );
++    const missing = codes.filter((code) => !existing.has(code));
++    if (missing.length > 0) {
++      throw new AppError('VALIDATION_FAILED', '存在无效的权限编码', {
++        missing,
++      });
++    }
++  }
++
++  private async assertActiveBossSafeguard(): Promise<void> {
++    const bossPermissions =
++      await this.rolesRepository.getActiveBossPermissions();
++    const set = new Set(bossPermissions);
++    if (!set.has('role.manage') || !set.has('config.admin')) {
++      throw new AppError('RULE_LAST_BOSS');
++    }
++  }
++}
+diff --git a/apps/api/test/roles.spec.ts b/apps/api/test/roles.spec.ts
+new file mode 100644
+index 0000000..87278f8
+--- /dev/null
++++ b/apps/api/test/roles.spec.ts
+@@ -0,0 +1,329 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { Test } from '@nestjs/testing';
++
++import { DbModule } from '../src/db/db.module';
++import { DB_POOL } from '../src/db/db.tokens';
++import { AuditModule } from '../src/modules/audit/audit.module';
++import { RbacModule } from '../src/modules/rbac/rbac.module';
++import { PermissionService } from '../src/modules/rbac/permission.service';
++import { RolesModule } from '../src/modules/roles/roles.module';
++import { RolesRepository } from '../src/modules/roles/roles.repository';
++import { RolesService } from '../src/modules/roles/roles.service';
++import { hashPassword } from '../src/modules/auth/password';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++let db!: TestDatabase;
++let rolesService!: RolesService;
++let rolesRepository!: RolesRepository;
++let permissionService!: PermissionService;
++let actor!: { id: number };
++
++async function insertPermission(code: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO permission (code)
++     VALUES ($1)
++     ON CONFLICT (code) DO NOTHING`,
++    [code],
++  );
++}
++
++async function getRoleIdByCode(code: string): Promise<number> {
++  const result = await db.pool.query<{ id: number }>(
++    `SELECT id FROM role WHERE code = $1`,
++    [code],
++  );
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error(`测试缺少角色：${code}`);
++  }
++  return row.id;
++}
++
++async function insertRole(
++  code: string,
++  options: {
++    name?: string;
++    dataScope?: string;
++    isDefault?: boolean;
++    isImmutable?: boolean;
++  } = {},
++): Promise<number> {
++  const existing = await db.pool.query<{ id: number }>(
++    `SELECT id FROM role WHERE code = $1`,
++    [code],
++  );
++  const current = existing.rows[0];
++  if (current) {
++    return current.id;
++  }
++
++  const inserted = await db.pool.query<{ id: number }>(
++    `INSERT INTO role (code, name, description, data_scope, is_default, is_immutable, is_active)
++     VALUES ($1, $2, '', $3, $4, $5, true)
++     RETURNING id`,
++    [
++      code,
++      options.name ?? code,
++      options.dataScope ?? 'self',
++      options.isDefault ?? false,
++      options.isImmutable ?? false,
++    ],
++  );
++  const row = inserted.rows[0];
++  if (!row) {
++    throw new Error(`插入角色失败：${code}`);
++  }
++  return row.id;
++}
++
++async function grantRolePermission(
++  roleCode: string,
++  permissionCode: string,
++): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO role_permission (role_id, permission_id)
++     SELECT r.id, p.id
++       FROM role r
++       JOIN permission p ON p.code = $2
++      WHERE r.code = $1
++     ON CONFLICT DO NOTHING`,
++    [roleCode, permissionCode],
++  );
++}
++
++async function insertActiveUser(username: string): Promise<number> {
++  const passwordHash = await hashPassword('TestPass123');
++  const result = await db.pool.query<{ id: number }>(
++    `INSERT INTO app_user (username, display_name, password_hash, token_version, status)
++     VALUES ($1, $2, $3, 1, 'active')
++     RETURNING id`,
++    [username, username, passwordHash],
++  );
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error(`插入测试用户失败：${username}`);
++  }
++  return row.id;
++}
++
++async function grantRoleToUser(
++  userId: number,
++  roleCode: string,
++): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO user_role (user_id, role_id, is_primary)
++     SELECT $1, id, true
++       FROM role
++      WHERE code = $2
++     ON CONFLICT DO NOTHING`,
++    [userId, roleCode],
++  );
++}
++
++async function seedBase(): Promise<void> {
++  for (const code of [
++    'role.manage',
++    'config.admin',
++    'workbench.view',
++    'mywork.view',
++  ]) {
++    await insertPermission(code);
++  }
++
++  await insertRole('boss', {
++    name: 'BOSS',
++    dataScope: 'all',
++    isDefault: true,
++    isImmutable: true,
++  });
++  await insertRole('manager', {
++    name: '研发经理',
++    dataScope: 'team',
++    isDefault: true,
++    isImmutable: false,
++  });
++
++  await grantRolePermission('boss', 'role.manage');
++  await grantRolePermission('boss', 'config.admin');
++  await grantRolePermission('boss', 'workbench.view');
++  await grantRolePermission('boss', 'mywork.view');
++  await grantRolePermission('manager', 'workbench.view');
++
++  const bossUserId = await insertActiveUser('roles_boss_actor');
++  await grantRoleToUser(bossUserId, 'boss');
++  actor = { id: bossUserId };
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  process.env.DATABASE_URL = db.url;
++
++  const moduleRef = await Test.createTestingModule({
++    imports: [DbModule, RolesModule, AuditModule, RbacModule],
++  })
++    .overrideProvider(DB_POOL)
++    .useValue(db.pool)
++    .compile();
++
++  rolesService = moduleRef.get(RolesService);
++  rolesRepository = moduleRef.get(RolesRepository);
++  permissionService = moduleRef.get(PermissionService);
++
++  await seedBase();
++}, 120000);
++
++afterAll(async () => {
++  await db?.drop();
++  delete process.env.DATABASE_URL;
++}, 120000);
++
++describe('role immutable', () => {
++  it('BOSS 角色不可编辑、不可删除、不可恢复默认', async () => {
++    const bossId = await getRoleIdByCode('boss');
++
++    await expect(
++      rolesService.update(bossId, { name: '改后的 BOSS' }, actor),
++    ).rejects.toMatchObject({ code: 'RULE_ROLE_IMMUTABLE' });
++
++    await expect(rolesService.remove(bossId, actor)).rejects.toMatchObject({
++      code: 'RULE_ROLE_IMMUTABLE',
++    });
++
++    await expect(
++      rolesService.restoreDefault(bossId, actor),
++    ).rejects.toMatchObject({ code: 'RULE_ROLE_IMMUTABLE' });
++  });
++
++  it('默认角色不可删除', async () => {
++    const managerId = await getRoleIdByCode('manager');
++
++    await expect(rolesService.remove(managerId, actor)).rejects.toMatchObject({
++      code: 'RULE_ROLE_IMMUTABLE',
++    });
++  });
++});
++
++describe('custom role delete', () => {
++  it('有在岗用户时删除返回 CONFLICT_ROLE_IN_USE', async () => {
++    const role = await rolesService.create(
++      {
++        code: 'custom_used',
++        name: '自定义在用角色',
++        description: '',
++        data_scope: 'self',
++        permissions: ['workbench.view'],
++      },
++      actor,
++    );
++
++    const userId = await insertActiveUser('custom_role_active_user');
++    await grantRoleToUser(userId, role.code);
++
++    await expect(rolesService.remove(role.id, actor)).rejects.toMatchObject({
++      code: 'CONFLICT_ROLE_IN_USE',
++    });
++  });
++
++  it('有历史数据时停用而非删除', async () => {
++    const role = await rolesService.create(
++      {
++        code: 'custom_history',
++        name: '自定义历史角色',
++        description: '',
++        data_scope: 'self',
++        permissions: ['workbench.view'],
++      },
++      actor,
++    );
++
++    await db.pool.query(
++      `INSERT INTO audit_log (actor_id, action, target_type, target_id)
++       VALUES ($1, $2, $3, $4)`,
++      [actor.id, 'role.update', 'role', String(role.id)],
++    );
++
++    const result = await rolesService.remove(role.id, actor);
++
++    expect(result).not.toBeNull();
++    expect(result?.isActive).toBe(false);
++
++    const stored = await rolesRepository.findById(role.id);
++    expect(stored).not.toBeNull();
++    expect(stored?.isActive).toBe(false);
++  });
++
++  it('无用户无历史数据时删除成功', async () => {
++    const role = await rolesService.create(
++      {
++        code: 'custom_deletable',
++        name: '可删除自定义角色',
++        description: '',
++        data_scope: 'self',
++        permissions: ['workbench.view'],
++      },
++      actor,
++    );
++
++    const result = await rolesService.remove(role.id, actor);
++
++    expect(result).toBeNull();
++    await expect(rolesRepository.findById(role.id)).resolves.toBeNull();
++  });
++});
++
++describe('role change effect', () => {
++  it('修改角色权限后，相关用户有效权限在下一请求生效', async () => {
++    const role = await rolesService.create(
++      {
++        code: 'custom_change_effect',
++        name: '权限变更角色',
++        description: '',
++        data_scope: 'self',
++        permissions: ['workbench.view'],
++      },
++      actor,
++    );
++
++    const userId = await insertActiveUser('custom_change_effect_user');
++    await grantRoleToUser(userId, role.code);
++
++    const before = await permissionService.getEffectivePermissions(userId);
++    expect(before.permissions).toContain('workbench.view');
++    expect(before.permissions).not.toContain('mywork.view');
++
++    await rolesService.update(
++      role.id,
++      { permissions: ['workbench.view', 'mywork.view'] },
++      actor,
++    );
++
++    const after = await permissionService.getEffectivePermissions(userId);
++    expect(after.permissions).toContain('workbench.view');
++    expect(after.permissions).toContain('mywork.view');
++  });
++
++  it('尝试移除最后一个活跃 BOSS 的 role.manage 后修改角色返回 RULE_LAST_BOSS', async () => {
++    await db.pool.query(
++      `DELETE FROM role_permission
++        WHERE role_id = (SELECT id FROM role WHERE code = 'boss')
++          AND permission_id = (SELECT id FROM permission WHERE code = 'role.manage')`,
++    );
++
++    const role = await rolesService.create(
++      {
++        code: 'custom_last_boss_guard',
++        name: '最后老板保护角色',
++        description: '',
++        data_scope: 'self',
++        permissions: ['workbench.view'],
++      },
++      actor,
++    );
++
++    await expect(
++      rolesService.update(role.id, { name: '不应成功' }, actor),
++    ).rejects.toMatchObject({ code: 'RULE_LAST_BOSS' });
++
++    await grantRolePermission('boss', 'role.manage');
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index c594434..16c9418 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -261,6 +261,291 @@ paths:
+                     enum:
+                       - up
+                       - down
++  /roles:
++    get:
++      summary: 获取角色列表
++      parameters:
++        - $ref: "#/components/parameters/Page"
++        - $ref: "#/components/parameters/PageSize"
++      responses:
++        "200":
++          description: 角色列表（包含权限数组）
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - items
++                  - page
++                  - pageSize
++                  - total
++                properties:
++                  items:
++                    type: array
++                    items: &a1
++                      type: object
++                      required:
++                        - id
++                        - code
++                        - name
++                        - description
++                        - data_scope
++                        - is_default
++                        - is_immutable
++                        - is_active
++                        - permissions
++                      properties:
++                        id:
++                          type: integer
++                        code:
++                          type: string
++                        name:
++                          type: string
++                        description:
++                          type:
++                            - string
++                            - "null"
++                        data_scope:
++                          type: string
++                          enum:
++                            - self
++                            - group
++                            - team
++                            - related
++                            - all
++                        is_default:
++                          type: boolean
++                        is_immutable:
++                          type: boolean
++                        is_active:
++                          type: boolean
++                        permissions:
++                          type: array
++                          items:
++                            type: string
++                  page:
++                    type: integer
++                    minimum: 1
++                  pageSize:
++                    type: integer
++                    minimum: 1
++                    maximum: 100
++                  total:
++                    type: integer
++                    minimum: 0
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "500":
++          $ref: "#/components/responses/InternalError"
++    post:
++      summary: 创建自定义角色
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          schema:
++            type: string
++            enum:
++              - rdw
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - code
++                - name
++                - data_scope
++                - permissions
++              properties:
++                code:
++                  type: string
++                  pattern: ^[a-z][a-z0-9_.]*$
++                name:
++                  type: string
++                  minLength: 2
++                  maxLength: 50
++                description:
++                  type:
++                    - string
++                    - "null"
++                data_scope:
++                  type: string
++                  enum:
++                    - self
++                    - group
++                    - team
++                    - related
++                    - all
++                permissions:
++                  type: array
++                  items:
++                    type: string
++      responses:
++        "201":
++          description: 创建成功
++          content:
++            application/json:
++              schema: *a1
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "409":
++          description: 角色 code 重复（CONFLICT_DUPLICATE）
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /roles/{id}:
++    parameters:
++      - name: id
++        in: path
++        required: true
++        schema:
++          type: integer
++    get:
++      summary: 获取单个角色详情
++      responses:
++        "200":
++          description: 角色详情
++          content:
++            application/json:
++              schema: *a1
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          $ref: "#/components/responses/NotFound"
++    patch:
++      summary: 修改角色
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          schema:
++            type: string
++            enum:
++              - rdw
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              properties:
++                name:
++                  type: string
++                  minLength: 2
++                  maxLength: 50
++                description:
++                  type:
++                    - string
++                    - "null"
++                data_scope:
++                  type: string
++                  enum:
++                    - self
++                    - group
++                    - team
++                    - related
++                    - all
++                permissions:
++                  type: array
++                  items:
++                    type: string
++      responses:
++        "200":
++          description: 修改成功
++          content:
++            application/json:
++              schema: *a1
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          $ref: "#/components/responses/NotFound"
++        "422":
++          description: 角色不可修改或最后一位活跃 BOSS 权限不足（RULE_ROLE_IMMUTABLE、RULE_LAST_BOSS）
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++    delete:
++      summary: 删除自定义角色
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          schema:
++            type: string
++            enum:
++              - rdw
++      responses:
++        "204":
++          description: 删除成功，或存在历史数据时已停用
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          $ref: "#/components/responses/NotFound"
++        "409":
++          description: 存在在岗用户，无法删除（CONFLICT_ROLE_IN_USE）
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "422":
++          description: 默认角色不可删除（RULE_ROLE_IMMUTABLE）
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /roles/{id}/restore-default:
++    parameters:
++      - name: id
++        in: path
++        required: true
++        schema:
++          type: integer
++    post:
++      summary: 恢复默认角色权限
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          schema:
++            type: string
++            enum:
++              - rdw
++      responses:
++        "200":
++          description: 恢复成功
++          content:
++            application/json:
++              schema: *a1
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          $ref: "#/components/responses/NotFound"
++        "422":
++          description: 角色不可恢复默认（RULE_ROLE_IMMUTABLE）
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
+ components:
+   securitySchemes:
+     cookieAuth:
+diff --git a/docs/api/paths/roles.yaml b/docs/api/paths/roles.yaml
+new file mode 100644
+index 0000000..474d27a
+--- /dev/null
++++ b/docs/api/paths/roles.yaml
+@@ -0,0 +1,254 @@
++/roles:
++  get:
++    summary: 获取角色列表
++    parameters:
++      - $ref: '#/components/parameters/Page'
++      - $ref: '#/components/parameters/PageSize'
++    responses:
++      '200':
++        description: 角色列表（包含权限数组）
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [items, page, pageSize, total]
++              properties:
++                items:
++                  type: array
++                  items: &role_schema
++                    type: object
++                    required:
++                      - id
++                      - code
++                      - name
++                      - description
++                      - data_scope
++                      - is_default
++                      - is_immutable
++                      - is_active
++                      - permissions
++                    properties:
++                      id:
++                        type: integer
++                      code:
++                        type: string
++                      name:
++                        type: string
++                      description:
++                        type: [string, 'null']
++                      data_scope:
++                        type: string
++                        enum: [self, group, team, related, all]
++                      is_default:
++                        type: boolean
++                      is_immutable:
++                        type: boolean
++                      is_active:
++                        type: boolean
++                      permissions:
++                        type: array
++                        items:
++                          type: string
++                page:
++                  type: integer
++                  minimum: 1
++                pageSize:
++                  type: integer
++                  minimum: 1
++                  maximum: 100
++                total:
++                  type: integer
++                  minimum: 0
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '500':
++        $ref: '#/components/responses/InternalError'
++  post:
++    summary: 创建自定义角色
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        schema:
++          type: string
++          enum: [rdw]
++    requestBody:
++      required: true
++      content:
++        application/json:
++          schema:
++            type: object
++            required: [code, name, data_scope, permissions]
++            properties:
++              code:
++                type: string
++                pattern: '^[a-z][a-z0-9_.]*$'
++              name:
++                type: string
++                minLength: 2
++                maxLength: 50
++              description:
++                type: [string, 'null']
++              data_scope:
++                type: string
++                enum: [self, group, team, related, all]
++              permissions:
++                type: array
++                items:
++                  type: string
++    responses:
++      '201':
++        description: 创建成功
++        content:
++          application/json:
++            schema: *role_schema
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '409':
++        description: 角色 code 重复（CONFLICT_DUPLICATE）
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++
++/roles/{id}:
++  parameters:
++    - name: id
++      in: path
++      required: true
++      schema:
++        type: integer
++  get:
++    summary: 获取单个角色详情
++    responses:
++      '200':
++        description: 角色详情
++        content:
++          application/json:
++            schema: *role_schema
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        $ref: '#/components/responses/NotFound'
++  patch:
++    summary: 修改角色
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        schema:
++          type: string
++          enum: [rdw]
++    requestBody:
++      required: true
++      content:
++        application/json:
++          schema:
++            type: object
++            properties:
++              name:
++                type: string
++                minLength: 2
++                maxLength: 50
++              description:
++                type: [string, 'null']
++              data_scope:
++                type: string
++                enum: [self, group, team, related, all]
++              permissions:
++                type: array
++                items:
++                  type: string
++    responses:
++      '200':
++        description: 修改成功
++        content:
++          application/json:
++            schema: *role_schema
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        $ref: '#/components/responses/NotFound'
++      '422':
++        description: 角色不可修改或最后一位活跃 BOSS 权限不足（RULE_ROLE_IMMUTABLE、RULE_LAST_BOSS）
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++  delete:
++    summary: 删除自定义角色
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        schema:
++          type: string
++          enum: [rdw]
++    responses:
++      '204':
++        description: 删除成功，或存在历史数据时已停用
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        $ref: '#/components/responses/NotFound'
++      '409':
++        description: 存在在岗用户，无法删除（CONFLICT_ROLE_IN_USE）
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '422':
++        description: 默认角色不可删除（RULE_ROLE_IMMUTABLE）
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++
++/roles/{id}/restore-default:
++  parameters:
++    - name: id
++      in: path
++      required: true
++      schema:
++        type: integer
++  post:
++    summary: 恢复默认角色权限
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        schema:
++          type: string
++          enum: [rdw]
++    responses:
++      '200':
++        description: 恢复成功
++        content:
++          application/json:
++            schema: *role_schema
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        $ref: '#/components/responses/NotFound'
++      '422':
++        description: 角色不可恢复默认（RULE_ROLE_IMMUTABLE）
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index eaacb4d..bccb6dc 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -102,6 +102,342 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/roles": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** 获取角色列表 */
++        get: {
++            parameters: {
++                query?: {
++                    /** @description 页码，从 1 起。 */
++                    page?: components["parameters"]["Page"];
++                    /** @description 每页条数，默认 20，最大 100。 */
++                    pageSize?: components["parameters"]["PageSize"];
++                };
++                header?: never;
++                path?: never;
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 角色列表（包含权限数组） */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            items: {
++                                id: number;
++                                code: string;
++                                name: string;
++                                description: string | null;
++                                /** @enum {string} */
++                                data_scope: "self" | "group" | "team" | "related" | "all";
++                                is_default: boolean;
++                                is_immutable: boolean;
++                                is_active: boolean;
++                                permissions: string[];
++                            }[];
++                            page: number;
++                            pageSize: number;
++                            total: number;
++                        };
++                    };
++                };
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                500: components["responses"]["InternalError"];
++            };
++        };
++        put?: never;
++        /** 创建自定义角色 */
++        post: {
++            parameters: {
++                query?: never;
++                header: {
++                    "X-Requested-With": "rdw";
++                };
++                path?: never;
++                cookie?: never;
++            };
++            requestBody: {
++                content: {
++                    "application/json": {
++                        code: string;
++                        name: string;
++                        description?: string | null;
++                        /** @enum {string} */
++                        data_scope: "self" | "group" | "team" | "related" | "all";
++                        permissions: string[];
++                    };
++                };
++            };
++            responses: {
++                /** @description 创建成功 */
++                201: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            id: number;
++                            code: string;
++                            name: string;
++                            description: string | null;
++                            /** @enum {string} */
++                            data_scope: "self" | "group" | "team" | "related" | "all";
++                            is_default: boolean;
++                            is_immutable: boolean;
++                            is_active: boolean;
++                            permissions: string[];
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                /** @description 角色 code 重复（CONFLICT_DUPLICATE） */
++                409: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++            };
++        };
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/roles/{id}": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                id: number;
++            };
++            cookie?: never;
++        };
++        /** 获取单个角色详情 */
++        get: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path: {
++                    id: number;
++                };
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 角色详情 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            id: number;
++                            code: string;
++                            name: string;
++                            description: string | null;
++                            /** @enum {string} */
++                            data_scope: "self" | "group" | "team" | "related" | "all";
++                            is_default: boolean;
++                            is_immutable: boolean;
++                            is_active: boolean;
++                            permissions: string[];
++                        };
++                    };
++                };
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                404: components["responses"]["NotFound"];
++            };
++        };
++        put?: never;
++        post?: never;
++        /** 删除自定义角色 */
++        delete: {
++            parameters: {
++                query?: never;
++                header: {
++                    "X-Requested-With": "rdw";
++                };
++                path: {
++                    id: number;
++                };
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 删除成功，或存在历史数据时已停用 */
++                204: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content?: never;
++                };
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                404: components["responses"]["NotFound"];
++                /** @description 存在在岗用户，无法删除（CONFLICT_ROLE_IN_USE） */
++                409: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++                /** @description 默认角色不可删除（RULE_ROLE_IMMUTABLE） */
++                422: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++            };
++        };
++        options?: never;
++        head?: never;
++        /** 修改角色 */
++        patch: {
++            parameters: {
++                query?: never;
++                header: {
++                    "X-Requested-With": "rdw";
++                };
++                path: {
++                    id: number;
++                };
++                cookie?: never;
++            };
++            requestBody: {
++                content: {
++                    "application/json": {
++                        name?: string;
++                        description?: string | null;
++                        /** @enum {string} */
++                        data_scope?: "self" | "group" | "team" | "related" | "all";
++                        permissions?: string[];
++                    };
++                };
++            };
++            responses: {
++                /** @description 修改成功 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            id: number;
++                            code: string;
++                            name: string;
++                            description: string | null;
++                            /** @enum {string} */
++                            data_scope: "self" | "group" | "team" | "related" | "all";
++                            is_default: boolean;
++                            is_immutable: boolean;
++                            is_active: boolean;
++                            permissions: string[];
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                404: components["responses"]["NotFound"];
++                /** @description 角色不可修改或最后一位活跃 BOSS 权限不足（RULE_ROLE_IMMUTABLE、RULE_LAST_BOSS） */
++                422: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++            };
++        };
++        trace?: never;
++    };
++    "/roles/{id}/restore-default": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                id: number;
++            };
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** 恢复默认角色权限 */
++        post: {
++            parameters: {
++                query?: never;
++                header: {
++                    "X-Requested-With": "rdw";
++                };
++                path: {
++                    id: number;
++                };
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 恢复成功 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            id: number;
++                            code: string;
++                            name: string;
++                            description: string | null;
++                            /** @enum {string} */
++                            data_scope: "self" | "group" | "team" | "related" | "all";
++                            is_default: boolean;
++                            is_immutable: boolean;
++                            is_active: boolean;
++                            permissions: string[];
++                        };
++                    };
++                };
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                404: components["responses"]["NotFound"];
++                /** @description 角色不可恢复默认（RULE_ROLE_IMMUTABLE） */
++                422: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++            };
++        };
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+ }
+ export type webhooks = Record<string, never>;
+ export interface components {
+diff --git a/packages/shared/src/errors.ts b/packages/shared/src/errors.ts
+index dbc49d2..a0af38c 100644
+--- a/packages/shared/src/errors.ts
++++ b/packages/shared/src/errors.ts
+@@ -19,6 +19,8 @@ export const ERROR_CODES = [
+   'CONFLICT_DUPLICATE',
+   'CONFLICT_CLAIMED',
+   'CONFLICT_VERSION',
++  'CONFLICT_ROLE_IN_USE',
++  'CONFLICT_ROLE_HAS_HISTORY',
+   'FILE_TOO_LARGE',
+   'FILE_TYPE_NOT_ALLOWED',
+   'RULE_DOD_REQUIRED',
+@@ -57,6 +59,8 @@ export const ERROR_MESSAGES_ZH: Record<ErrorCode, string> = {
+   CONFLICT_DUPLICATE: '数据重复',
+   CONFLICT_CLAIMED: '该任务已被认领',
+   CONFLICT_VERSION: '数据已被他人修改，请刷新后重试',
++  CONFLICT_ROLE_IN_USE: '该角色下存在在岗用户，无法删除',
++  CONFLICT_ROLE_HAS_HISTORY: '该角色存在历史数据，已停用',
+   FILE_TOO_LARGE: '文件超过大小限制',
+   FILE_TYPE_NOT_ALLOWED: '不支持的文件类型',
+   RULE_DOD_REQUIRED: '缺少完成定义（DoD）',
+@@ -93,6 +97,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
+   CONFLICT_DUPLICATE: 409,
+   CONFLICT_CLAIMED: 409,
+   CONFLICT_VERSION: 409,
++  CONFLICT_ROLE_IN_USE: 409,
++  CONFLICT_ROLE_HAS_HISTORY: 409,
+   FILE_TOO_LARGE: 413,
+   FILE_TYPE_NOT_ALLOWED: 415,
+   RULE_DOD_REQUIRED: 422,
+diff --git a/packages/shared/src/role-default-permissions.ts b/packages/shared/src/role-default-permissions.ts
+new file mode 100644
+index 0000000..21fb36c
+--- /dev/null
++++ b/packages/shared/src/role-default-permissions.ts
+@@ -0,0 +1,198 @@
++import type { RoleCode } from './enums.js';
++
++/**
++ * 默认角色权限矩阵。
++ *
++ * 当前未从 @rdw/shared 入口导出，详见任务 note；内容与 apps/api/seeds/permissions.ts
++ * 的 defaultRoles 推导结果保持一致。
++ */
++export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, readonly string[]> = {
++  boss: [
++    'workbench.view',
++    'mywork.view',
++    'suggestions.view',
++    'task.create',
++    'team_plan.view',
++    'plan.lock',
++    'team.manage',
++    'cycle.approve',
++    'cycle.adjust',
++    'acceptance.review',
++    'settlement.view',
++    'settlement.publish',
++    'settlement.unlock',
++    'anomaly.view',
++    'anomaly.record',
++    'appeal.view',
++    'appeal.handle',
++    'project.view',
++    'project.create',
++    'project.edit',
++    'project.delete',
++    'project.review',
++    'project.task',
++    'project.member',
++    'project.milestone',
++    'project.risk',
++    'project.archive',
++    'content.pool.view',
++    'community.view',
++    'support.view',
++    'support.create',
++    'support.delete',
++    'support.evaluate',
++    'support.review',
++    'support.assign',
++    'support.claim',
++    'content.request.view',
++    'content.request.create',
++    'content.request.delete',
++    'content.request.review',
++    'content.request.approve',
++    'content.request.assign',
++    'content.request.claim',
++    'overview.view',
++    'report.view',
++    'settings.view',
++    'config.admin',
++    'user.manage',
++    'points.view',
++    'notification.view',
++    'profile.view',
++    'score.self',
++    'score.team',
++    'score.view.group',
++    'score.view.team',
++    'score.view.all',
++    'score.adjust',
++    'export.personal',
++    'export.team',
++    'audit.view',
++    'role.manage',
++    'backup.restore',
++    'settings.ai',
++  ],
++  manager: [
++    'workbench.view',
++    'mywork.view',
++    'suggestions.view',
++    'task.create',
++    'team_plan.view',
++    'plan.lock',
++    'team.manage',
++    'cycle.approve',
++    'cycle.adjust',
++    'acceptance.review',
++    'settlement.view',
++    'settlement.publish',
++    'anomaly.view',
++    'anomaly.record',
++    'appeal.view',
++    'appeal.handle',
++    'project.view',
++    'project.create',
++    'project.edit',
++    'project.delete',
++    'project.review',
++    'project.task',
++    'project.member',
++    'project.milestone',
++    'project.risk',
++    'project.archive',
++    'content.pool.view',
++    'community.view',
++    'support.view',
++    'support.create',
++    'support.evaluate',
++    'support.review',
++    'support.assign',
++    'support.claim',
++    'content.request.view',
++    'content.request.create',
++    'content.request.delete',
++    'content.request.review',
++    'content.request.approve',
++    'content.request.assign',
++    'content.request.claim',
++    'report.view',
++    'points.view',
++    'notification.view',
++    'profile.view',
++    'score.self',
++    'score.team',
++    'score.view.team',
++    'score.adjust',
++    'export.personal',
++    'export.team',
++  ],
++  group_leader: [
++    'workbench.view',
++    'mywork.view',
++    'suggestions.view',
++    'task.create',
++    'team_plan.view',
++    'team.manage',
++    'cycle.approve',
++    'acceptance.review',
++    'anomaly.view',
++    'appeal.view',
++    'appeal.handle',
++    'project.view',
++    'project.task',
++    'project.risk',
++    'content.pool.view',
++    'community.view',
++    'support.view',
++    'support.create',
++    'support.delete',
++    'support.evaluate',
++    'support.review',
++    'support.assign',
++    'support.claim',
++    'content.request.view',
++    'content.request.create',
++    'content.request.delete',
++    'content.request.approve',
++    'content.request.assign',
++    'content.request.claim',
++    'points.view',
++    'notification.view',
++    'profile.view',
++    'score.self',
++    'score.team',
++    'score.view.group',
++    'export.personal',
++  ],
++  engineer: [
++    'workbench.view',
++    'mywork.view',
++    'suggestions.view',
++    'appeal.view',
++    'project.view',
++    'content.pool.view',
++    'community.view',
++    'support.view',
++    'support.create',
++    'support.claim',
++    'content.request.view',
++    'content.request.claim',
++    'points.view',
++    'notification.view',
++    'profile.view',
++    'score.self',
++    'export.personal',
++  ],
++  sales_ops: [
++    'workbench.view',
++    'suggestions.view',
++    'support.view',
++    'support.create',
++    'support.delete',
++    'content.request.view',
++    'content.request.create',
++    'content.request.delete',
++    'notification.view',
++    'profile.view',
++    'export.personal',
++  ],
++};
