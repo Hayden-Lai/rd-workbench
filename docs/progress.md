@@ -186,3 +186,5 @@
   - TK-98：SKIP 依赖未完成：TK-95,TK-96,TK-97
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-90
 - DeepSeek 累计费用：$9.942
+
+**当前状态**（12-13 00:48，Asia/Shanghai）：done 40 / blocked 61；进程：run_retry.sh(pid 1243281)、milestone M1、任务 TK-31、run_passes.sh(pid 1642100)；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
