@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-41 | blocked | DeepSeek 自审 | 2 | 核心功能与测试基本满足 DoD，但存在默认值来源违规、审计 target_id 类型硬编码、DTO 与契约不一致等 P0/P1 问题，需修复后重新审查。 | $0.2613 | validateDto 中重复校验 reason、confirm、params 等，而 zod schema 已定义这些；测试中直接使用 db.pool.query 插入数据，未通过 repository 或 service，可能绕过业务逻辑 |
 | TK-39 | blocked | DeepSeek 自审 | 2 | 核心 DoD 与检查均通过，但存在两个 P1：错误码未同步到 openapi.base.yaml 的 ErrorCode.enum（errors.spec 会失败），以及 assertActiveBossSafeguard 在修改 BOSS | $0.2990 | — |
 | TK-37 | blocked | DeepSeek 自审 | 2 | 四项检查与 DoD 测试均通过，但存在两个 P0：seedInit 中 seedKpiRoles/seedSuggestionRules 未接收 Queryable 参数（违反规格且与事务边界不符），以及 InitModule 导入 Aut | $0.3432 | seedDemo 中先调用 seedInit()，再在事务中检查 demo.seeded。若 seedInit 已初始化；INIT_PATHS 使用精确路径匹配，但未包含 /api/init（无尾斜杠）的变体。normalizePath 已处 |
 | TK-32 | done | DeepSeek 自审 | 0 | TK-32 登录页实现符合 DoD，四项检查全部通过，测试覆盖了扫码区灰显、错误提示、remember 参数与无预填内容，代码分层与安全约束均满足。 | $0.0889 | login action 中先调用 loginApi 获取基础 user，再调用 getMeApi 获取完整信息，若 g；AUTH_MUST_CHANGE_PASSWORD 仅提示「首次登录需修改密码」，未跳转改密页（任务卡允许路由未实现时仅 |
@@ -24,7 +25,6 @@
 | TK-48 | blocked | DeepSeek 自审 | 1 | 核心功能与 DoD 基本满足，但存在越权写入他人任务附件、上传接口未强制 X-Requested-With、以及手改生成文件等 P0/P1 问题，需修复后合入。 | $0.2031 | sanitizeFilename 对空文件名返回 'file'，但未保留原扩展名，可能导致下载时无扩展名。；readUpload 中若出现多个文件，直接抛错但未消费完剩余 part，可能导致请求流未正确结束。 |
 | TK-43 | blocked | DeepSeek 自审 | 1 | 核心功能与测试通过，但 typecheck/build 失败、redocly lint 失败，且违规手改 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts（超出允许写入 | $0.2030 | isMonthLocked 使用字符串比较 lastMonthDay < today，依赖 YYYY-MM-DD 格式， |
 | TK-42 | blocked | DeepSeek 自审 | 1 |  | $0.0389 | — |
-| TK-41 | blocked | DeepSeek 自审 | 1 | 核心 DoD 基本实现且测试通过，但存在 typecheck/build 失败、违反 Clock 规则、审计事务与规格不符、测试数据污染等 P0/P1 问题，需修复后重新审查。 | $0.2020 | DEFAULT_PARAMS 硬编码在 service 中，与 seeds/params.ts 的默认值重复定义，存在不；INSERT_AUDIT_SQL 中 request_id 参数传 null，但审计日志通常应记录 requestId  |
 | TK-40 | done | DeepSeek 自审 | 0 | 迁移 0005 的 DDL、schema 测试与 data-model 文档均符合任务卡 DoD，四项检查与专项测试通过，未发现 P0/P1 问题。 | $0.0350 | 测试文件直接 import 并调用 scripts/migrate 的 runMigrations，而非使用任务卡提到的；task_month_alloc 表未显式声明 created_at/updated_at，与任务卡中“所有表均含 cr |
 | TK-33 | done | DeepSeek 自审 | 0 | 权限种子数据与任务卡权限码表逐条一致，五角色默认矩阵、BOSS 专属权限及幂等 SQL 均符合 DoD，测试覆盖充分且四项检查通过。 | $0.0480 | — |
 | TK-17 | done | DeepSeek 自审 | 0 | TK-17 审计日志模块实现完整：迁移文件、AuditService、单元测试与集成测试均符合 DoD，四项检查通过，无 P0/P1 问题。 | $0.0186 | 单元测试通过 `as never` 和 `as unknown as` 绕过类型检查来访问私有方法 redact，可读性；SENSITIVE_FIELDS 数组中的值已转为小写，但类型断言 `normalizedKey as (typeof  |
