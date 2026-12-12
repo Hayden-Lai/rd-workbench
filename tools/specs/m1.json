@@ -806,7 +806,7 @@
   "checks": true,
   "thinking": true,
   "escalated": true,
-  "max_rework": 1
+  "max_rework": 2
  },
  "TK-24": {
   "title": "引擎：计划校验与特殊月调整",
@@ -1277,7 +1277,7 @@
   "checks": true,
   "thinking": false,
   "escalated": true,
-  "max_rework": 1
+  "max_rework": 2
  },
  "TK-32": {
   "title": "登录页 P-01（企微扫码区灰显「未启用」）",
@@ -1436,7 +1436,7 @@
   "checks": true,
   "thinking": false,
   "escalated": true,
-  "max_rework": 1
+  "max_rework": 2
  },
  "TK-34": {
   "title": "迁移 0004：配置表（工作类型、参数、版本、DoD、日历、通知模板、建议规则、系统设置）",
@@ -1763,7 +1763,7 @@
   "checks": true,
   "thinking": true,
   "escalated": true,
-  "max_rework": 1
+  "max_rework": 2
  },
  "TK-38": {
   "title": "用户管理 API：列表/创建/编辑/停用/重置密码/角色/KPI 绑定",
@@ -1978,7 +1978,7 @@
   "checks": true,
   "thinking": true,
   "escalated": true,
-  "max_rework": 1
+  "max_rework": 2
  },
  "TK-30a": {
   "title": "基础组件 B-1：DataTable/Pagination",
@@ -2126,7 +2126,7 @@
   "checks": true,
   "thinking": false,
   "escalated": true,
-  "max_rework": 1
+  "max_rework": 2
  },
  "TK-14a": {
   "title": "认证 A：用户查询/密码/登录锁定/token 版本（业务层）",
