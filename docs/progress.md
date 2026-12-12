@@ -154,3 +154,35 @@
 - **TK-48**：四项检查全绿，仅剩真实问题：上传缺 X-Requested-With 校验、缺写权限校验、错误泄露路径、落盘失败清理。
 - **TK-56**：四项检查全绿；迁移编号与已有 0006_settlement.sql 冲突，改 0007；仅 wecom 渠道时仍须写站内通知。
 - M1 的 TK-23/30c/31/37/39：规格已有诊断，先用修好的流水线重跑；仍失败则由自动诊断（现在看得到真实报错）再诊断。
+
+## M3 批量运行小结（12-13 00:24 北京时间）
+
+- 完成 2 / 27：TK-72、TK-90
+- 未完成 25：
+  - TK-73：SKIP 依赖未完成：TK-46,TK-56
+  - TK-74：SKIP 依赖未完成：TK-73,TK-50,TK-49
+  - TK-75：SKIP 依赖未完成：TK-46,TK-56
+  - TK-76：SKIP 依赖未完成：TK-75,TK-50
+  - TK-77：SKIP 依赖未完成：TK-58,TK-76,TK-74
+  - TK-78：SKIP 依赖未完成：TK-31,TK-73
+  - TK-79：SKIP 依赖未完成：TK-78,TK-49
+  - TK-80：SKIP 依赖未完成：TK-31,TK-75
+  - TK-81：SKIP 依赖未完成：TK-31,TK-38
+  - TK-82：SKIP 依赖未完成：TK-81,TK-39
+  - TK-83：SKIP 依赖未完成：TK-81,TK-42
+  - TK-84：SKIP 依赖未完成：TK-81,TK-41
+  - TK-85：SKIP 依赖未完成：TK-81,TK-43
+  - TK-86：SKIP 依赖未完成：TK-81,TK-37
+  - TK-87：SKIP 依赖未完成：TK-61
+  - TK-88：SKIP 依赖未完成：TK-46
+  - TK-89：SKIP 依赖未完成：TK-31,TK-88
+  - TK-91：BLOCK rw2 $0.281 DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。
+  - TK-92：SKIP 依赖未完成：TK-91,TK-88
+  - TK-93：SKIP 依赖未完成：TK-58,TK-88
+  - TK-94：SKIP 依赖未完成：TK-81,TK-91
+  - TK-95：SKIP 依赖未完成：TK-48
+  - TK-96：SKIP 依赖未完成：TK-67,TK-68,TK-65,TK-32
+  - TK-97：SKIP 依赖未完成：TK-38,TK-39,TK-46,TK-74,TK-76,TK-54,TK-91,TK-48,TK-58
+  - TK-98：SKIP 依赖未完成：TK-95,TK-96,TK-97
+- 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-90
+- DeepSeek 累计费用：$9.942
