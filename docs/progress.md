@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-39 | blocked | DeepSeek 自审 | 3 | 核心业务规则基本实现，但 typecheck 与 build 失败（根因是 roles.default-permissions.ts 引用了不存在的权限 code 或类型错误），且存在若干 P1 缺陷需修复。 | $0.2596 | create 方法中，permissions 数组允许为空，但未校验权限 code 是否合法（getPermission；list 方法返回 pageSize 为 items.length，可能超过 100 上限，且未实现分页参数。虽然任务卡；GET /api/roles 和 GET /api/roles/:id 使用了 @RequirePerm('role.m |
 | TK-37 | blocked | DeepSeek 自审 | 1 | 测试与构建失败的直接根因是 RbacModule 被改成空壳并导入 InitModule，导致全局 PermissionService 缺失，AuthGuard 无法解析；同时 diff 中混入了大量编译产物 .js 文件与手改的 open | $0.2134 | INSERT_AUDIT_LOG_SQL 未插入 created_at/updated_at，依赖表默认值；若 audi；seedDemo 中演示用户密码统一为 Demo@123，虽符合密码策略，但属于硬编码密码；若未来密码策略变化需同步修改 |
 | TK-33 | done | DeepSeek 自审 | 0 | 权限种子数据与任务卡权限码表逐条一致，五角色默认矩阵、BOSS 专属权限及幂等 SQL 均符合 DoD，测试覆盖充分且四项检查通过。 | $0.0480 | — |
 | TK-31 | blocked | DeepSeek 自审 | 1 | 所有源码文件被包裹在 ```ts/```vue 代码围栏中，导致 lint/typecheck/test/build 全部失败；需移除围栏并修复相关类型/导入问题。 | $0.1080 | 任务详情菜单项 path 为 '/tasks/:id'，但侧栏点击该路径会导航到字面量 '/tasks/:id' 而非具；通知角标使用硬编码 unreadCount = 0，且未从 useNotificationStore 获取；任务卡要求若 |
