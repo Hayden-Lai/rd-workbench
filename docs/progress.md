@@ -93,3 +93,40 @@
   - TK-30c：BLOCK rw1 $0.024 无文件块
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-15、TK-16、TK-17、TK-33、TK-14a、TK-14b
 - DeepSeek 累计费用：$7.039
+
+## M2 批量运行小结（12-12 23:38 北京时间）
+
+- 完成 2 / 32：TK-40、TK-53
+- 未完成 30：
+  - TK-41：BLOCK rw1 $0.202 核心 DoD 基本实现且测试通过，但存在 typecheck/build 失败、违反 Clock 规则、审计事务与规格不符、测试数据污染等 P0/P1 问题，需修复后重新审查。
+  - TK-42：BLOCK rw1 $0.039 无文件块
+  - TK-43：BLOCK rw1 $0.203 核心功能与测试通过，但 typecheck/build 失败、redocly lint 失败，且违规手改 docs/api/openapi.yaml 与 packages/shar
+  - TK-44：SKIP 依赖未完成：TK-41,TK-43
+  - TK-45：SKIP 依赖未完成：TK-42
+  - TK-46：SKIP 依赖未完成：TK-45
+  - TK-47：SKIP 依赖未完成：TK-46,TK-44
+  - TK-48：BLOCK rw1 $0.203 核心功能与 DoD 基本满足，但存在越权写入他人任务附件、上传接口未强制 X-Requested-With、以及手改生成文件等 P0/P1 问题，需修复后合入。
+  - TK-49：SKIP 依赖未完成：TK-46,TK-48
+  - TK-50：SKIP 依赖未完成：TK-49
+  - TK-51：SKIP 依赖未完成：TK-46
+  - TK-52：SKIP 依赖未完成：TK-46,TK-50,TK-23
+  - TK-54：SKIP 依赖未完成：TK-52,TK-44
+  - TK-55：SKIP 依赖未完成：TK-54
+  - TK-56：BLOCK rw1 $0.185 核心功能与测试通过，但存在两处 P0：docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts 被手写修改（违反任务
+  - TK-57：SKIP 依赖未完成：TK-56
+  - TK-58：SKIP 依赖未完成：TK-57,TK-47,TK-50,TK-51,TK-54
+  - TK-59：SKIP 依赖未完成：TK-52,TK-46,TK-47
+  - TK-60：SKIP 依赖未完成：TK-56
+  - TK-61：SKIP 依赖未完成：TK-31,TK-59,TK-52
+  - TK-62：SKIP 依赖未完成：TK-31,TK-47,TK-46
+  - TK-63：SKIP 依赖未完成：TK-31,TK-46,TK-42,TK-47
+  - TK-64：SKIP 依赖未完成：TK-31,TK-46
+  - TK-65：SKIP 依赖未完成：TK-64,TK-49,TK-51,TK-48
+  - TK-66：SKIP 依赖未完成：TK-31,TK-59,TK-47
+  - TK-67：SKIP 依赖未完成：TK-31,TK-50
+  - TK-68：SKIP 依赖未完成：TK-31,TK-54
+  - TK-69：SKIP 依赖未完成：TK-31,TK-52,TK-54
+  - TK-70：SKIP 依赖未完成：TK-31,TK-56
+  - TK-71：SKIP 依赖未完成：TK-31,TK-60
+- 待总管亲审（敏感类，DeepSeek 自审已合入）：无
+- DeepSeek 累计费用：$9.002
