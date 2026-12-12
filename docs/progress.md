@@ -189,3 +189,14 @@
 - DeepSeek 累计费用：$9.942
 
 **当前状态**（12-13 02:01，Asia/Shanghai）：done 42 / blocked 59；进程：run_retry.sh(pid 1243281)、milestone M1、run_passes.sh(pid 1642100)、任务 TK-39；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
+
+## M1 批量运行小结（12-13 02:09 北京时间）
+
+- 完成 27 / 31：TK-12、TK-13、TK-15、TK-16、TK-17、TK-18、TK-19、TK-20、TK-21、TK-22、TK-23、TK-24、TK-25、TK-26、TK-27、TK-28、TK-29、TK-31、TK-32、TK-33、TK-34、TK-35、TK-36、TK-30a、TK-30b、TK-14a、TK-14b
+- 未完成 4：
+  - TK-37：BLOCK rw2 $0.343 四项检查与 DoD 测试均通过，但存在两个 P0：seedInit 中 seedKpiRoles/seedSuggestionRules 未接收 Queryable 参数（违反规格
+  - TK-38：SKIP 依赖未完成：TK-37
+  - TK-39：BLOCK rw2 $0.299 核心 DoD 与检查均通过，但存在两个 P1：错误码未同步到 openapi.base.yaml 的 ErrorCode.enum（errors.spec 会失败），以及 asse
+  - TK-30c：BLOCK rw2 $0.097 HalfStepInput.vue 模板仍同时绑定 @change 和 @blur 提交，导致合法输入 emit 两次、非法输入错误提示被第二次 commit 清空，6 个测试失败
+- 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-15、TK-16、TK-17、TK-32、TK-33、TK-14a、TK-14b
+- DeepSeek 累计费用：$12.360
