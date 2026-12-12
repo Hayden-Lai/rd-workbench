@@ -61,17 +61,53 @@
 
 ### 2.4 计划、任务、验收（迁移 0005）
 
-- `period`：month 'YYYY-MM' unique、status、timeline jsonb。
-- `monthly_plan`：user_id、period_id、status draft/confirmed/locked、confirmed_at、locked_at、locked_by、auto_locked。
+- `period`：month 'YYYY-MM' unique、status draft/active/locked/closed、timeline jsonb。
+- `monthly_plan`：user_id、period_id、status draft/confirmed/locked、confirmed_at、locked_at、locked_by、auto_locked；unique(user_id, period_id)。
 - `plan_objection`：plan_id、scope、reason、resolution、resolved_by。
-- `task`：task_no unique、title、owner_id、project_id null、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id。
-- `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool。
-- `task_change_log`：任务变更记录。
-- `task_evidence`：task_id、version、text、links jsonb、submitted_at、is_late。
-- `attachment`：owner_type、owner_id、stored_name uuid、original_name、mime、size、sha256、uploaded_by。
-- `acceptance`：task_id、reviewer_id、result pass/fail/auto_pass、reason、mode full/sample、decided_at、is_self_review_exception。
-- `cycle_change_request`：task_id、applicant_id、approver_id、before jsonb、after jsonb、reason、status、count_no、decided_at。
-- `notification`：user_id、event、title、body、link、read_at。
+- `task`：task_no unique、title、owner_id、project_id null、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status draft/todo/active/blocked/pending/accepted/rejected/cancelled/closed、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id。
+- `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool；unique(task_id, month)。
+- `task_change_log`：task_id、changed_by、before jsonb、after jsonb、reason、created_at。
+- `task_evidence`：task_id、version、text、links jsonb、submitted_at、is_late；unique(task_id, version)。
+- `attachment`：owner_type、owner_id、stored_name uuid、original_name、mime、size、sha256、uploaded_by、created_at。
+- `acceptance`：task_id、reviewer_id、result pass/fail/auto_pass、reason、mode full/sample、decided_at、is_self_review_exception；unique(task_id)。
+- `cycle_change_request`：task_id、applicant_id、approver_id、before jsonb、after jsonb、reason、status pending/approved/rejected、count_no、decided_at。
+- `notification`：user_id、event、title、body、link、read_at、created_at。
+
+外键关系（均 ON DELETE RESTRICT）：
+
+- `monthly_plan.user_id → app_user.id`
+- `monthly_plan.period_id → period.id`
+- `monthly_plan.locked_by → app_user.id`
+- `plan_objection.plan_id → monthly_plan.id`
+- `plan_objection.resolved_by → app_user.id`
+- `task.owner_id → app_user.id`
+- `task.created_by → app_user.id`
+- `task.period_id → period.id`
+- `task_month_alloc.task_id → task.id`
+- `task_change_log.task_id → task.id`
+- `task_change_log.changed_by → app_user.id`
+- `task_evidence.task_id → task.id`
+- `attachment.uploaded_by → app_user.id`
+- `acceptance.task_id → task.id`
+- `acceptance.reviewer_id → app_user.id`
+- `cycle_change_request.task_id → task.id`
+- `cycle_change_request.applicant_id → app_user.id`
+- `cycle_change_request.approver_id → app_user.id`
+- `notification.user_id → app_user.id`
+
+索引：
+
+- `task_owner_period_idx`：(owner_id, period_id)
+- `task_status_due_idx`：(status, due_date)
+- `task_period_idx`：(period_id)
+- `task_owner_idx`：(owner_id)
+- `monthly_plan_period_idx`：(period_id)
+- `monthly_plan_user_idx`：(user_id)
+- `task_month_alloc_task_idx`：(task_id)
+- `task_evidence_task_idx`：(task_id)
+- `acceptance_task_idx`：(task_id)
+- `cycle_change_request_task_idx`：(task_id)
+- `notification_user_read_idx`：(user_id, read_at)
 
 ### 2.5 结算（迁移 0006）
 

@@ -1627,7 +1627,7 @@
   "key": "mig_plan",
   "title": "迁移 0005：期间、计划、任务、证据、验收、周期变更、通知",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-12",
    "TK-34"
@@ -1661,7 +1661,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.035
  },
  {
   "id": "TK-41",
