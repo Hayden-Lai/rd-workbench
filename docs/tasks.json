@@ -934,7 +934,7 @@
   "key": "eng_rt",
   "title": "引擎：实时分数四层",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-21"
   ],
@@ -966,9 +966,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 1,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.0975
+  "costUSD": 0.0582
  },
  {
   "id": "TK-24",

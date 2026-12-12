@@ -26,3 +26,12 @@ export type {
 } from './engine/cycle-change.js';
 export * from './engine/insert-buffer.js';
 export * from './engine/points.js';
+export { computeRealtimeLayers } from './engine/realtime.js';
+export type {
+  RealtimeCategory,
+  RealtimeStatus,
+  RealtimeTaskInput,
+  RealtimeInput,
+  RealtimeLayers,
+  TaskLayerShare,
+} from './engine/realtime.js';
