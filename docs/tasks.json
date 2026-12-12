@@ -1307,7 +1307,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.1515
  },
  {
   "id": "TK-33",

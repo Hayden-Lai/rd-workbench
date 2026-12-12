@@ -1,0 +1,697 @@
+diff --git a/apps/web/src/api/auth.spec.ts b/apps/web/src/api/auth.spec.ts
+new file mode 100644
+index 0000000..0d825e3
+--- /dev/null
++++ b/apps/web/src/api/auth.spec.ts
+@@ -0,0 +1,56 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { getMe, login, logout } from './auth';
++import * as client from './client';
++
++vi.mock('./client', () => ({
++  get: vi.fn(),
++  post: vi.fn(),
++}));
++
++describe('auth api', () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++  });
++
++  afterEach(() => {
++    vi.restoreAllMocks();
++  });
++
++  it('login 调用 POST /auth/login 并传递 payload', async () => {
++    const postMock = vi.mocked(client.post);
++    postMock.mockResolvedValue({
++      user: { id: 1, username: 'alice', displayName: '爱丽丝', mustChangePassword: false },
++    });
++
++    const payload = { username: 'alice', password: 'secret', remember: true };
++    await login(payload);
++
++    expect(postMock).toHaveBeenCalledTimes(1);
++    expect(postMock).toHaveBeenCalledWith('/auth/login', { body: payload });
++  });
++
++  it('logout 调用 POST /auth/logout', async () => {
++    const postMock = vi.mocked(client.post);
++    postMock.mockResolvedValue(undefined);
++
++    await logout();
++
++    expect(postMock).toHaveBeenCalledTimes(1);
++    expect(postMock).toHaveBeenCalledWith('/auth/logout');
++  });
++
++  it('getMe 调用 GET /auth/me', async () => {
++    const getMock = vi.mocked(client.get);
++    getMock.mockResolvedValue({
++      user: { id: 1, username: 'alice', displayName: '爱丽丝', mustChangePassword: false },
++      roles: ['engineer'],
++      permissions: ['workbench.view'],
++      scopes: {},
++    });
++
++    await getMe();
++
++    expect(getMock).toHaveBeenCalledTimes(1);
++    expect(getMock).toHaveBeenCalledWith('/auth/me');
++  });
++});
+diff --git a/apps/web/src/api/auth.ts b/apps/web/src/api/auth.ts
+new file mode 100644
+index 0000000..b7e5d35
+--- /dev/null
++++ b/apps/web/src/api/auth.ts
+@@ -0,0 +1,44 @@
++import { get, post } from './client';
++
++/** 登录响应中的用户信息。 */
++export interface AuthUser {
++  id: number;
++  username: string;
++  displayName: string;
++  mustChangePassword: boolean;
++}
++
++/** 登录响应。 */
++export interface LoginResponse {
++  user: AuthUser;
++}
++
++/** 当前登录用户响应。 */
++export interface MeResponse {
++  user: AuthUser;
++  roles: string[];
++  permissions: string[];
++  scopes: Record<string, string>;
++}
++
++/** 登录请求参数。 */
++export interface LoginPayload {
++  username: string;
++  password: string;
++  remember?: boolean;
++}
++
++/** 登录。 */
++export function login(payload: LoginPayload): Promise<LoginResponse> {
++  return post<LoginResponse>('/auth/login', { body: payload });
++}
++
++/** 登出。 */
++export function logout(): Promise<void> {
++  return post<void>('/auth/logout');
++}
++
++/** 查询当前登录用户。 */
++export function getMe(): Promise<MeResponse> {
++  return get<MeResponse>('/auth/me');
++}
+diff --git a/apps/web/src/stores/session.ts b/apps/web/src/stores/session.ts
+index 2dbe761..abc9822 100644
+--- a/apps/web/src/stores/session.ts
++++ b/apps/web/src/stores/session.ts
+@@ -1,6 +1,8 @@
+ import type { RoleCode } from '@rdw/shared';
+ import { defineStore } from 'pinia';
+-import { get, post } from '../api/client';
++import { login as authLogin, getMe as authGetMe, logout as authLogout } from '../api/auth';
++import type { LoginPayload } from '../api/auth';
++import { router } from '../router';
+ 
+ export interface SessionUser {
+   id: number;
+@@ -72,6 +74,33 @@ function parseMeResponse(value: unknown): {
+   };
+ }
+ 
++function parseLoginResponse(value: unknown): {
++  user: SessionUser;
++} {
++  if (!isRecord(value) || !isRecord(value.user)) {
++    throw new Error('无效的 /auth/login 响应');
++  }
++
++  const rawUser = value.user;
++  const id = rawUser.id;
++  const username = rawUser.username;
++  const displayName = rawUser.displayName;
++  const mustChangePassword = rawUser.mustChangePassword;
++
++  if (
++    typeof id !== 'number' ||
++    typeof username !== 'string' ||
++    typeof displayName !== 'string' ||
++    typeof mustChangePassword !== 'boolean'
++  ) {
++    throw new Error('无效的 /auth/login 用户字段');
++  }
++
++  return {
++    user: { id, username, displayName, mustChangePassword },
++  };
++}
++
+ export const useSessionStore = defineStore('session', {
+   state: () => ({
+     user: null as SessionUser | null,
+@@ -84,10 +113,38 @@ export const useSessionStore = defineStore('session', {
+     isLoggedIn: (state) => state.user !== null,
+   },
+   actions: {
++    async login(payload: LoginPayload): Promise<void> {
++      this.loading = true;
++      try {
++        const data = await authLogin(payload);
++        const parsed = parseLoginResponse(data);
++        this.user = parsed.user;
++        this.roles = [];
++        this.permissions = [];
++        this.scopes = {};
++
++        // 登录响应仅含 user，权限与数据范围需通过 /auth/me 获取。
++        try {
++          const meData = await authGetMe();
++          const meParsed = parseMeResponse(meData);
++          this.user = meParsed.user;
++          this.roles = meParsed.roles;
++          this.permissions = meParsed.permissions;
++          this.scopes = meParsed.scopes;
++        } catch {
++          // /auth/me 失败时保留登录返回的 user，权限为空。
++          // 注意：这可能导致用户登录后无权限访问任何页面，但按任务卡要求不中断登录流程。
++        }
++
++        await router.push('/');
++      } finally {
++        this.loading = false;
++      }
++    },
+     async fetchMe(): Promise<void> {
+       this.loading = true;
+       try {
+-        const data = await get<unknown>('/auth/me');
++        const data = await authGetMe();
+         const parsed = parseMeResponse(data);
+         this.user = parsed.user;
+         this.roles = parsed.roles;
+@@ -105,7 +162,7 @@ export const useSessionStore = defineStore('session', {
+     },
+     async logout(): Promise<void> {
+       try {
+-        await post<void>('/auth/logout');
++        await authLogout();
+       } catch {
+         // 失败也清理本地状态，避免残留登录态。
+       } finally {
+diff --git a/apps/web/src/views/LoginView.spec.ts b/apps/web/src/views/LoginView.spec.ts
+new file mode 100644
+index 0000000..db03d45
+--- /dev/null
++++ b/apps/web/src/views/LoginView.spec.ts
+@@ -0,0 +1,181 @@
++import { describe, expect, it, vi } from 'vitest';
++import { flushPromises, mount } from '@vue/test-utils';
++import { createPinia, setActivePinia } from 'pinia';
++import { createMemoryHistory } from 'vue-router';
++import type { Router } from 'vue-router';
++import LoginView from './LoginView.vue';
++import { ApiError } from '../api/client';
++import { createAppRouter } from '../router';
++import { useSessionStore } from '../stores/session';
++import * as authApi from '../api/auth';
++
++async function mountLoginView() {
++  const pinia = createPinia();
++  setActivePinia(pinia);
++  const router = createAppRouter(createMemoryHistory());
++  await router.push('/login');
++  await router.isReady();
++
++  const wrapper = mount(LoginView, {
++    global: { plugins: [pinia, router] },
++  });
++
++  return { wrapper, router, pinia };
++}
++
++async function waitForPath(router: Router, path: string): Promise<void> {
++  for (let attempt = 0; attempt < 30; attempt += 1) {
++    if (router.currentRoute.value.path === path) {
++      return;
++    }
++    await flushPromises();
++    await new Promise((resolve) => setTimeout(resolve, 0));
++  }
++  await router.isReady();
++  expect(router.currentRoute.value.path).toBe(path);
++}
++
++describe('wecom disabled', () => {
++  it('扫码区灰显并标注未启用，且不可点击', async () => {
++    const { wrapper } = await mountLoginView();
++
++    const wecom = wrapper.find('.login-view__wecom');
++    expect(wecom.exists()).toBe(true);
++    expect(wecom.text()).toContain('未启用');
++    expect(wecom.attributes('aria-disabled')).toBe('true');
++
++    const clickSpy = vi.fn();
++    await wecom.trigger('click');
++    expect(clickSpy).not.toHaveBeenCalled();
++  });
++});
++
++describe('login errors', () => {
++  it('AUTH_INVALID_CREDENTIALS 显示账号或密码错误', async () => {
++    const { wrapper } = await mountLoginView();
++    const sessionStore = useSessionStore();
++    vi.spyOn(sessionStore, 'login').mockRejectedValue(
++      new ApiError({
++        code: 'AUTH_INVALID_CREDENTIALS',
++        message: '账号或密码错误',
++        status: 401,
++      }),
++    );
++
++    await wrapper.find('#login-username').setValue('alice');
++    await wrapper.find('#login-password').setValue('wrong');
++    await wrapper.find('form').trigger('submit');
++    await flushPromises();
++
++    expect(wrapper.find('.login-view__error').text()).toBe('账号或密码错误');
++    expect(wrapper.text()).not.toContain('账号不存在');
++  });
++
++  it('AUTH_LOCKED 显示锁定分钟数', async () => {
++    const { wrapper } = await mountLoginView();
++    const sessionStore = useSessionStore();
++    vi.spyOn(sessionStore, 'login').mockRejectedValue(
++      new ApiError({
++        code: 'AUTH_LOCKED',
++        message: '账号已锁定',
++        status: 401,
++        details: { minutes: 15 },
++      }),
++    );
++
++    await wrapper.find('#login-username').setValue('alice');
++    await wrapper.find('#login-password').setValue('wrong');
++    await wrapper.find('form').trigger('submit');
++    await flushPromises();
++
++    expect(wrapper.find('.login-view__error').text()).toBe('账号已锁定，请 15 分钟后再试');
++  });
++
++  it('AUTH_LOCKED 无 minutes 时显示稍后再试', async () => {
++    const { wrapper } = await mountLoginView();
++    const sessionStore = useSessionStore();
++    vi.spyOn(sessionStore, 'login').mockRejectedValue(
++      new ApiError({
++        code: 'AUTH_LOCKED',
++        message: '账号已锁定',
++        status: 401,
++      }),
++    );
++
++    await wrapper.find('#login-username').setValue('alice');
++    await wrapper.find('#login-password').setValue('wrong');
++    await wrapper.find('form').trigger('submit');
++    await flushPromises();
++
++    expect(wrapper.find('.login-view__error').text()).toBe('账号已锁定，请稍后再试');
++  });
++});
++
++describe('remember', () => {
++  it('勾选保持登录后提交参数包含 remember: true', async () => {
++    const { wrapper, router } = await mountLoginView();
++    const loginSpy = vi.spyOn(authApi, 'login').mockResolvedValue({
++      user: { id: 1, username: 'alice', displayName: '爱丽丝', mustChangePassword: false },
++    });
++    vi.spyOn(authApi, 'getMe').mockResolvedValue({
++      user: { id: 1, username: 'alice', displayName: '爱丽丝', mustChangePassword: false },
++      roles: ['engineer'],
++      permissions: ['workbench.view'],
++      scopes: {},
++    });
++
++    await wrapper.find('#login-username').setValue('alice');
++    await wrapper.find('#login-password').setValue('secret');
++    await wrapper.find('input[name="remember"]').setValue(true);
++    await wrapper.find('form').trigger('submit');
++    await flushPromises();
++    await waitForPath(router, '/');
++
++    expect(loginSpy).toHaveBeenCalledTimes(1);
++    expect(loginSpy).toHaveBeenCalledWith({
++      username: 'alice',
++      password: 'secret',
++      remember: true,
++    });
++  });
++
++  it('不勾选保持登录时提交参数 remember 为 false', async () => {
++    const { wrapper, router } = await mountLoginView();
++    const loginSpy = vi.spyOn(authApi, 'login').mockResolvedValue({
++      user: { id: 1, username: 'alice', displayName: '爱丽丝', mustChangePassword: false },
++    });
++    vi.spyOn(authApi, 'getMe').mockResolvedValue({
++      user: { id: 1, username: 'alice', displayName: '爱丽丝', mustChangePassword: false },
++      roles: ['engineer'],
++      permissions: ['workbench.view'],
++      scopes: {},
++    });
++
++    await wrapper.find('#login-username').setValue('alice');
++    await wrapper.find('#login-password').setValue('secret');
++    await wrapper.find('form').trigger('submit');
++    await flushPromises();
++    await waitForPath(router, '/');
++
++    expect(loginSpy).toHaveBeenCalledTimes(1);
++    expect(loginSpy).toHaveBeenCalledWith({
++      username: 'alice',
++      password: 'secret',
++      remember: false,
++    });
++  });
++});
++
++describe('no prefilled', () => {
++  it('用户名与密码输入框初始为空，页面无演示入口', async () => {
++    const { wrapper } = await mountLoginView();
++
++    const usernameInput = wrapper.find('#login-username').element as HTMLInputElement;
++    const passwordInput = wrapper.find('#login-password').element as HTMLInputElement;
++    expect(usernameInput.value).toBe('');
++    expect(passwordInput.value).toBe('');
++
++    expect(wrapper.text()).not.toContain('快速进入');
++    expect(wrapper.text()).not.toContain('演示视角');
++  });
++});
+diff --git a/apps/web/src/views/LoginView.vue b/apps/web/src/views/LoginView.vue
+index 0d9f941..b961c7c 100644
+--- a/apps/web/src/views/LoginView.vue
++++ b/apps/web/src/views/LoginView.vue
+@@ -1,10 +1,291 @@
+ <script setup lang="ts">
+-// TODO(P-01)
++import { computed, ref } from 'vue';
++import { ApiError } from '../api/client';
++import { useSessionStore } from '../stores/session';
++
++const sessionStore = useSessionStore();
++
++const username = ref('');
++const password = ref('');
++const remember = ref(false);
++const submitting = ref(false);
++const errorMessage = ref('');
++
++const canSubmit = computed(() => {
++  return username.value.trim().length > 0 && password.value.length > 0 && !submitting.value;
++});
++
++function resolveErrorMessage(error: unknown): string {
++  if (error instanceof ApiError) {
++    switch (error.code) {
++      case 'AUTH_INVALID_CREDENTIALS':
++        return '账号或密码错误';
++      case 'AUTH_LOCKED': {
++        const minutes = error.details?.minutes;
++        if (typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0) {
++          return `账号已锁定，请 ${minutes} 分钟后再试`;
++        }
++        return '账号已锁定，请稍后再试';
++      }
++      case 'AUTH_MUST_CHANGE_PASSWORD':
++        return '首次登录需修改密码';
++      default:
++        return error.message;
++    }
++  }
++  return '登录失败，请稍后重试';
++}
++
++async function handleSubmit(): Promise<void> {
++  if (!canSubmit.value) {
++    return;
++  }
++
++  submitting.value = true;
++  errorMessage.value = '';
++
++  try {
++    await sessionStore.login({
++      username: username.value.trim(),
++      password: password.value,
++      remember: remember.value,
++    });
++  } catch (error) {
++    errorMessage.value = resolveErrorMessage(error);
++  } finally {
++    submitting.value = false;
++  }
++}
+ </script>
+ 
+ <template>
+-  <section class="page-placeholder">
+-    <h1>登录</h1>
+-    <p>TODO P-01 待实现</p>
+-  </section>
++  <main class="login-view">
++    <section class="login-view__brand" aria-label="品牌区">
++      <h1 class="login-view__title">研发工作台</h1>
++      <p class="login-view__subtitle">月度工作与积分管理</p>
++    </section>
++
++    <section class="login-view__panel" aria-label="登录表单">
++      <form class="login-view__form" novalidate @submit.prevent="handleSubmit">
++        <h2 class="login-view__form-title">账号登录</h2>
++
++        <div class="login-view__field">
++          <label class="login-view__label" for="login-username">用户名</label>
++          <input
++            id="login-username"
++            v-model="username"
++            class="login-view__input"
++            type="text"
++            name="username"
++            autocomplete="username"
++            placeholder="请输入用户名"
++          />
++        </div>
++
++        <div class="login-view__field">
++          <label class="login-view__label" for="login-password">密码</label>
++          <input
++            id="login-password"
++            v-model="password"
++            class="login-view__input"
++            type="password"
++            name="password"
++            autocomplete="current-password"
++            placeholder="请输入密码"
++          />
++        </div>
++
++        <label class="login-view__remember">
++          <input v-model="remember" type="checkbox" name="remember" />
++          <span>保持登录</span>
++        </label>
++
++        <p v-if="errorMessage" class="login-view__error" role="alert">
++          {{ errorMessage }}
++        </p>
++
++        <button
++          type="submit"
++          class="login-view__submit"
++          :disabled="!canSubmit"
++          :aria-busy="submitting"
++        >
++          {{ submitting ? '登录中…' : '登录' }}
++        </button>
++      </form>
++
++      <div
++        class="login-view__wecom"
++        aria-disabled="true"
++        role="button"
++        aria-label="企业微信扫码登录（未启用）"
++      >
++        <span class="login-view__wecom-icon" aria-hidden="true"></span>
++        <span class="login-view__wecom-text">企业微信扫码登录（未启用）</span>
++      </div>
++    </section>
++  </main>
+ </template>
++
++<style scoped>
++.login-view {
++  display: flex;
++  min-height: 100vh;
++  align-items: stretch;
++  background: var(--bg);
++  color: var(--fg);
++}
++
++.login-view__brand {
++  display: flex;
++  flex: 1;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 10px;
++  padding: 48px;
++  background: var(--surface);
++  border-right: 1px solid var(--border);
++}
++
++.login-view__title {
++  font-family: var(--font-display);
++  font-size: 32px;
++  font-weight: 600;
++  letter-spacing: -0.02em;
++}
++
++.login-view__subtitle {
++  font-size: 13px;
++  color: var(--muted);
++}
++
++.login-view__panel {
++  display: flex;
++  width: 420px;
++  flex: none;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 24px;
++  padding: 48px 40px;
++}
++
++.login-view__form {
++  display: flex;
++  width: 100%;
++  flex-direction: column;
++  gap: 16px;
++}
++
++.login-view__form-title {
++  margin-bottom: 4px;
++  font-size: 18px;
++  font-weight: 600;
++}
++
++.login-view__field {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++}
++
++.login-view__label {
++  font-size: 12px;
++  color: var(--fg-2);
++}
++
++.login-view__input {
++  height: 38px;
++  padding: 0 12px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 13px;
++  outline: none;
++  transition:
++    border-color var(--motion) var(--ease),
++    box-shadow var(--motion) var(--ease);
++}
++
++.login-view__input:focus {
++  border-color: var(--accent);
++  box-shadow: 0 0 0 3px var(--accent-soft);
++}
++
++.login-view__remember {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  font-size: 12px;
++  color: var(--fg-2);
++  cursor: pointer;
++  user-select: none;
++}
++
++.login-view__error {
++  padding: 8px 10px;
++  border-radius: var(--r-md);
++  background: var(--state-danger-soft);
++  color: var(--state-danger);
++  font-size: 12px;
++  line-height: 1.5;
++}
++
++.login-view__submit {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  height: 40px;
++  margin-top: 4px;
++  border: 1px solid transparent;
++  border-radius: var(--r-md);
++  background: var(--accent);
++  color: var(--accent-on);
++  font-size: 13px;
++  font-weight: 550;
++  cursor: pointer;
++  transition:
++    background var(--motion) var(--ease),
++    border-color var(--motion) var(--ease),
++    opacity var(--motion) var(--ease);
++}
++
++.login-view__submit:hover:not(:disabled) {
++  background: var(--accent-hover);
++  border-color: var(--accent-hover);
++}
++
++.login-view__submit:disabled {
++  cursor: not-allowed;
++  opacity: 0.55;
++}
++
++.login-view__wecom {
++  display: flex;
++  width: 100%;
++  flex-direction: column;
++  align-items: center;
++  gap: 8px;
++  padding: 18px 12px;
++  border: 1px dashed var(--border);
++  border-radius: var(--r-lg);
++  background: var(--surface-2);
++  color: var(--muted);
++  pointer-events: none;
++  user-select: none;
++}
++
++.login-view__wecom-icon {
++  width: 28px;
++  height: 28px;
++  border-radius: var(--r-md);
++  background: var(--muted);
++  opacity: 0.35;
++}
++
++.login-view__wecom-text {
++  font-size: 12px;
++}
++</style>
