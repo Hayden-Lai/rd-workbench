@@ -2990,7 +2990,7 @@
   "key": "mig_sales",
   "title": "迁移 0007：支持单与内容需求表",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-40"
   ],
@@ -3017,7 +3017,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0393
  },
  {
   "id": "TK-73",
