@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-48 | blocked | DeepSeek 自审 | 3 | 文件服务核心功能基本实现，但存在 typecheck 失败、魔数校验对空文件/文本文件处理不当、上传大小校验依赖客户端声明等 P0/P1 问题，需修复后重新审查。 | $0.3704 | sanitizeFileName 使用 Unicode 属性转义 \p{L}\p{N}，但未处理文件名过长的情况，可能导；upload 方法中先写文件再写数据库，如果数据库事务失败会删除文件，但删除操作可能失败（如权限问题），导致孤儿文件。；下载接口使用 StreamableFile 返回文件流，但未设置 Content-Length 头，可能影响客户端下载体 |
+| TK-48 | blocked | DeepSeek 自审 | 1 | 核心功能与 DoD 基本满足，但存在越权写入他人任务附件、上传接口未强制 X-Requested-With、以及手改生成文件等 P0/P1 问题，需修复后合入。 | $0.2031 | sanitizeFilename 对空文件名返回 'file'，但未保留原扩展名，可能导致下载时无扩展名。；readUpload 中若出现多个文件，直接抛错但未消费完剩余 part，可能导致请求流未正确结束。 |
 | TK-43 | blocked | DeepSeek 自审 | 1 | 核心功能与测试通过，但 typecheck/build 失败、redocly lint 失败，且违规手改 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts（超出允许写入 | $0.2030 | isMonthLocked 使用字符串比较 lastMonthDay < today，依赖 YYYY-MM-DD 格式， |
 | TK-42 | blocked | DeepSeek 自审 | 1 |  | $0.0389 | — |
 | TK-41 | blocked | DeepSeek 自审 | 1 | 核心 DoD 基本实现且测试通过，但存在 typecheck/build 失败、违反 Clock 规则、审计事务与规格不符、测试数据污染等 P0/P1 问题，需修复后重新审查。 | $0.2020 | DEFAULT_PARAMS 硬编码在 service 中，与 seeds/params.ts 的默认值重复定义，存在不；INSERT_AUDIT_SQL 中 request_id 参数传 null，但审计日志通常应记录 requestId  |
