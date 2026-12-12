@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-43 | blocked | DeepSeek 自审 | 3 | 核心功能与测试基本满足 DoD，但存在路由冲突、OpenAPI 引用错误、BOSS 判断逻辑错误、审计事务边界问题等 P0/P1 缺陷，需修复后重新审查。 | $0.1548 | insertDays 使用循环逐条 INSERT，性能较差（365 条）。；generateYear 中 countYear 和 insertDays 在事务内，但 countYear 使用 SE |
+| TK-43 | blocked | DeepSeek 自审 | 1 | 核心功能与测试通过，但 typecheck/build 失败、redocly lint 失败，且违规手改 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts（超出允许写入 | $0.2030 | isMonthLocked 使用字符串比较 lastMonthDay < today，依赖 YYYY-MM-DD 格式， |
 | TK-42 | blocked | DeepSeek 自审 | 1 |  | $0.0389 | — |
 | TK-41 | blocked | DeepSeek 自审 | 1 | 核心 DoD 基本实现且测试通过，但存在 typecheck/build 失败、违反 Clock 规则、审计事务与规格不符、测试数据污染等 P0/P1 问题，需修复后重新审查。 | $0.2020 | DEFAULT_PARAMS 硬编码在 service 中，与 seeds/params.ts 的默认值重复定义，存在不；INSERT_AUDIT_SQL 中 request_id 参数传 null，但审计日志通常应记录 requestId  |
 | TK-40 | done | DeepSeek 自审 | 0 | 迁移 0005 的 DDL、schema 测试与 data-model 文档均符合任务卡 DoD，四项检查与专项测试通过，未发现 P0/P1 问题。 | $0.0350 | 测试文件直接 import 并调用 scripts/migrate 的 runMigrations，而非使用任务卡提到的；task_month_alloc 表未显式声明 created_at/updated_at，与任务卡中“所有表均含 cr |

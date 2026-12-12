@@ -1,255 +1,262 @@
 diff --git a/apps/api/src/modules/calendar/calendar.controller.ts b/apps/api/src/modules/calendar/calendar.controller.ts
 new file mode 100644
-index 0000000..363014b
+index 0000000..3e58a7f
 --- /dev/null
 +++ b/apps/api/src/modules/calendar/calendar.controller.ts
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,147 @@
 +import {
 +  Body,
 +  Controller,
 +  Get,
++  HttpCode,
 +  Param,
 +  Post,
 +  Put,
 +  Req,
-+  UploadedFile,
-+  UseInterceptors,
 +} from '@nestjs/common';
-+import { FileInterceptor } from '@nestjs/platform-fastify';
 +import type { FastifyRequest } from 'fastify';
 +
 +import { AppError } from '../../common/errors/app-error';
 +import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-+import { CalendarService } from './calendar.service';
++import type { SafeUser } from '../auth/auth.types';
 +import {
-+  DayParamSchema,
-+  GenerateYearSchema,
-+  MonthParamSchema,
-+  UpdateDaySchema,
++  dayParamSchema,
++  formatZodErrors,
++  generateYearSchema,
++  monthParamSchema,
++  updateDaySchema,
 +} from './calendar.dto';
++import { CalendarService } from './calendar.service';
 +
-+interface RequestWithUser {
-+  user?: { id: number; permissions?: string[] };
++const MAX_CSV_BYTES = 1_000_000;
++
++type AuthenticatedRequest = FastifyRequest & { user: SafeUser };
++
++type MultipartFileLike = {
++  toBuffer: () => Promise<Buffer>;
++  mimetype?: string;
++  filename?: string;
++};
++
++type UploadRequest = AuthenticatedRequest & {
++  file: () => Promise<MultipartFileLike | undefined>;
++};
++
++function isAllowedCsv(file: MultipartFileLike): boolean {
++  const mimetype = file.mimetype?.trim().toLowerCase();
++  const filename = file.filename?.trim().toLowerCase();
++  return mimetype === 'text/csv' || filename?.endsWith('.csv') === true;
 +}
 +
-+type CalendarRequest = FastifyRequest & RequestWithUser;
-+
-+/**
-+ * 判断用户是否为 BOSS。
-+ * 当前权限体系中 BOSS 拥有 '*' 通配权限；config.admin 仅是日历编辑权限，
-+ * 不能作为 BOSS 判断依据。
-+ */
-+function isBossUser(
-+  user: { id: number; permissions?: string[] } | undefined,
-+): boolean {
-+  if (!user) {
-+    return false;
-+  }
-+  const permissions = user.permissions ?? [];
-+  return permissions.includes('*');
-+}
-+
-+/**
-+ * 工作日历接口。
-+ * 前缀 /api/calendar。
-+ */
-+@Controller('api/calendar')
++@Controller('calendar')
 +export class CalendarController {
 +  constructor(private readonly calendarService: CalendarService) {}
 +
-+  /** 查询某月日历日。 */
++  @Get('lock-status/:month')
++  @RequirePerm()
++  async getLockStatus(@Param('month') month: string) {
++    const parsedMonth = monthParamSchema.safeParse(month);
++    if (!parsedMonth.success) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: formatZodErrors(parsedMonth.error),
++      });
++    }
++
++    return this.calendarService.getLockStatus(parsedMonth.data);
++  }
++
 +  @Get(':month')
-+  async getMonth(@Param('month') month: string): Promise<unknown> {
-+    const parsed = MonthParamSchema.safeParse(month);
-+    if (!parsed.success) {
-+      throw new AppError('VALIDATION_FAILED', '月份格式应为 YYYY-MM');
++  @RequirePerm()
++  async getMonth(@Param('month') month: string) {
++    const parsedMonth = monthParamSchema.safeParse(month);
++    if (!parsedMonth.success) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: formatZodErrors(parsedMonth.error),
++      });
 +    }
-+    return this.calendarService.listMonth(parsed.data);
++
++    const items = await this.calendarService.getMonth(parsedMonth.data);
++    return { items, page: 1, pageSize: 31, total: items.length };
 +  }
 +
-+  /** 生成指定年份默认日历。 */
 +  @Post('generate')
++  @HttpCode(201)
 +  @RequirePerm('config.admin')
-+  async generateYear(
++  async generate(
 +    @Body() body: unknown,
-+    @Req() request: CalendarRequest,
-+  ): Promise<unknown> {
-+    const parsed = GenerateYearSchema.safeParse(body);
-+    if (!parsed.success) {
-+      throw new AppError('VALIDATION_FAILED', '请求参数校验失败');
++    @Req() request: AuthenticatedRequest,
++  ) {
++    const parsedBody = generateYearSchema.safeParse(body);
++    if (!parsedBody.success) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: formatZodErrors(parsedBody.error),
++      });
 +    }
-+    const actor = {
-+      id: request.user?.id ?? 0,
-+      isBoss: isBossUser(request.user),
-+    };
-+    return this.calendarService.generateYear(parsed.data.year, actor);
++
++    return this.calendarService.generateYear(parsedBody.data.year, {
++      id: request.user.id,
++    });
 +  }
 +
-+  /** 单日编辑。 */
 +  @Put(':day')
 +  @RequirePerm('config.admin')
 +  async updateDay(
 +    @Param('day') day: string,
 +    @Body() body: unknown,
-+    @Req() request: CalendarRequest,
-+  ): Promise<unknown> {
-+    const dayParsed = DayParamSchema.safeParse(day);
-+    if (!dayParsed.success) {
-+      throw new AppError('VALIDATION_FAILED', '日期格式应为 YYYY-MM-DD');
++    @Req() request: AuthenticatedRequest,
++  ) {
++    const parsedDay = dayParamSchema.safeParse(day);
++    if (!parsedDay.success) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: formatZodErrors(parsedDay.error),
++      });
 +    }
-+    const bodyParsed = UpdateDaySchema.safeParse(body);
-+    if (!bodyParsed.success) {
-+      throw new AppError('VALIDATION_FAILED', '请求参数校验失败');
++
++    const parsedBody = updateDaySchema.safeParse(body);
++    if (!parsedBody.success) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: formatZodErrors(parsedBody.error),
++      });
 +    }
-+    const actor = {
-+      id: request.user?.id ?? 0,
-+      isBoss: isBossUser(request.user),
-+    };
++
 +    return this.calendarService.updateDay(
-+      dayParsed.data,
-+      bodyParsed.data.kind,
-+      bodyParsed.data.note ?? null,
-+      actor,
-+      bodyParsed.data.confirm,
-+      bodyParsed.data.reason,
++      parsedDay.data,
++      { id: request.user.id },
++      parsedBody.data,
 +    );
 +  }
 +
-+  /** CSV 导入。 */
 +  @Post('import')
++  @HttpCode(201)
 +  @RequirePerm('config.admin')
-+  @UseInterceptors(FileInterceptor('file'))
-+  async importCsv(
-+    @UploadedFile() file: unknown,
-+    @Req() request: CalendarRequest,
-+  ): Promise<unknown> {
-+    const fileObj = file as { buffer?: Buffer } | undefined;
-+    if (!fileObj?.buffer) {
-+      throw new AppError('VALIDATION_FAILED', '缺少 CSV 文件');
++  async importCsv(@Req() request: UploadRequest) {
++    const file = await request.file();
++    if (!file) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: [{ path: 'file', message: '缺少 CSV 文件' }],
++      });
 +    }
-+    const actor = {
-+      id: request.user?.id ?? 0,
-+      isBoss: isBossUser(request.user),
-+    };
-+    return this.calendarService.importCsv(fileObj.buffer, actor);
-+  }
 +
-+  /** 查询锁定状态。 */
-+  @Get('lock-status/:month')
-+  @RequirePerm('config.admin')
-+  async getLockStatus(@Param('month') month: string): Promise<unknown> {
-+    const parsed = MonthParamSchema.safeParse(month);
-+    if (!parsed.success) {
-+      throw new AppError('VALIDATION_FAILED', '月份格式应为 YYYY-MM');
++    if (!isAllowedCsv(file)) {
++      throw new AppError('FILE_TYPE_NOT_ALLOWED', '仅支持 CSV 文件');
 +    }
-+    return this.calendarService.getLockStatus(parsed.data);
++
++    const buffer = await file.toBuffer();
++    if (buffer.length > MAX_CSV_BYTES) {
++      throw new AppError('FILE_TOO_LARGE', 'CSV 文件不能超过 1MB');
++    }
++
++    return this.calendarService.importCsv(buffer, {
++      id: request.user.id,
++    });
 +  }
 +}
 diff --git a/apps/api/src/modules/calendar/calendar.dto.ts b/apps/api/src/modules/calendar/calendar.dto.ts
 new file mode 100644
-index 0000000..9e24def
+index 0000000..be21dc4
 --- /dev/null
 +++ b/apps/api/src/modules/calendar/calendar.dto.ts
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,53 @@
 +import { z } from 'zod';
 +
-+/** 日历日类型。 */
-+export const CalendarKindSchema = z.enum(['work', 'rest', 'adjust_work']);
-+export type CalendarKind = z.infer<typeof CalendarKindSchema>;
++export const CALENDAR_KINDS = ['work', 'rest', 'adjust_work'] as const;
 +
-+/** 月份参数：YYYY-MM。 */
-+export const MonthParamSchema = z
++export type CalendarKind = (typeof CALENDAR_KINDS)[number];
++
++export const monthParamSchema = z
 +  .string()
-+  .regex(/^\d{4}-\d{2}$/, '月份格式应为 YYYY-MM');
++  .regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 +
-+/** 生成年份请求体。 */
-+export const GenerateYearSchema = z.object({
-+  year: z.number().int().min(2000).max(2100),
-+});
-+export type GenerateYearInput = z.infer<typeof GenerateYearSchema>;
-+
-+/** 单日编辑请求体。 */
-+export const UpdateDaySchema = z.object({
-+  kind: CalendarKindSchema,
-+  note: z.string().max(500).optional(),
-+  confirm: z.boolean().optional(),
-+  reason: z.string().max(500).optional(),
-+});
-+export type UpdateDayInput = z.infer<typeof UpdateDaySchema>;
-+
-+/** 单日路径参数：YYYY-MM-DD。 */
-+export const DayParamSchema = z
++export const dayParamSchema = z
 +  .string()
-+  .regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD');
++  .regex(/^\d{4}-\d{2}-\d{2}$/)
++  .refine(isValidDateString, '日期无效');
 +
-+/** CSV 行数据。 */
-+export interface CsvRow {
-+  line: number;
-+  day: string;
-+  kind: CalendarKind;
-+  note: string | null;
++export const generateYearSchema = z.object({
++  year: z.number().int().min(2000).max(2200),
++});
++
++export const updateDaySchema = z.object({
++  kind: z.enum(['work', 'rest', 'adjust_work']),
++  note: z.string().max(500).optional().nullable(),
++  confirm: z.boolean().optional().default(false),
++  reason: z.string().max(1000).optional().nullable(),
++});
++
++export function formatZodErrors(
++  error: z.ZodError,
++): Array<{ path: string; message: string }> {
++  return error.issues.map((issue) => ({
++    path: issue.path.join('.'),
++    message: issue.message,
++  }));
 +}
 +
-+/** CSV 导入错误行。 */
-+export interface CsvErrorRow {
-+  line: number;
-+  message: string;
++export function isValidDateString(value: string): boolean {
++  if (!/^\d{4}-(\d{2})-(\d{2})$/.test(value)) return false;
++
++  const parts = value.split('-');
++  const year = Number(parts[0]);
++  const month = Number(parts[1]);
++  const day = Number(parts[2]);
++
++  if (month < 1 || month > 12) return false;
++  const maxDays = daysInMonth(year, month);
++  return day >= 1 && day <= maxDays;
++}
++
++export function daysInMonth(year: number, month: number): number {
++  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
++  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
++  return days[month - 1] ?? 0;
 +}
 diff --git a/apps/api/src/modules/calendar/calendar.module.ts b/apps/api/src/modules/calendar/calendar.module.ts
 new file mode 100644
-index 0000000..debec88
+index 0000000..0c5c4bb
 --- /dev/null
 +++ b/apps/api/src/modules/calendar/calendar.module.ts
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,18 @@
 +import { Module } from '@nestjs/common';
 +
++import { Clock } from '../../common/clock';
 +import { AuditModule } from '../audit/audit.module';
-+import { Clock } from '../../common/clock/clock';
 +import { CalendarController } from './calendar.controller';
 +import { CalendarRepository } from './calendar.repository';
 +import { CalendarService } from './calendar.service';
 +
-+/**
-+ * 工作日历模块。
-+ * DbModule 为全局模块，无需重复导入。
-+ */
 +@Module({
 +  imports: [AuditModule],
 +  controllers: [CalendarController],
 +  providers: [
-+    CalendarRepository,
 +    CalendarService,
-+    { provide: Clock, useValue: new Clock() },
++    CalendarRepository,
++    { provide: Clock, useFactory: () => new Clock() },
 +  ],
-+  exports: [CalendarService],
 +})
 +export class CalendarModule {}
 diff --git a/apps/api/src/modules/calendar/calendar.repository.ts b/apps/api/src/modules/calendar/calendar.repository.ts
 new file mode 100644
-index 0000000..4a95645
+index 0000000..f20ddb2
 --- /dev/null
 +++ b/apps/api/src/modules/calendar/calendar.repository.ts
-@@ -0,0 +1,132 @@
-+import { Injectable } from '@nestjs/common';
+@@ -0,0 +1,174 @@
++import { Inject, Injectable } from '@nestjs/common';
 +
 +import { DbService } from '../../db/db.service';
 +import type { Queryable } from '../../db/types';
 +import type { CalendarKind } from './calendar.dto';
 +
-+/** 日历日数据库行。 */
 +export interface CalendarDayRow {
 +  day: string;
 +  kind: CalendarKind;
 +  note: string | null;
 +}
 +
-+const SELECT_MONTH_SQL = `
-+  SELECT day, kind, note
-+    FROM calendar_day
-+   WHERE day >= $1
-+     AND day < $2
-+   ORDER BY day
-+`;
++export interface CalendarDayInsert {
++  day: string;
++  kind: CalendarKind;
++  note?: string | null;
++}
 +
 +const COUNT_YEAR_SQL = `
 +  SELECT count(*)::int AS count
@@ -258,9 +265,18 @@ index 0000000..4a95645
 +     AND day <= $2
 +`;
 +
-+const INSERT_DAY_SQL = `
-+  INSERT INTO calendar_day (day, kind, note)
-+  VALUES ($1, $2, $3)
++const LIST_MONTH_SQL = `
++  SELECT day::text AS day, kind, note
++    FROM calendar_day
++   WHERE day >= $1
++     AND day < $2
++   ORDER BY day
++`;
++
++const FIND_DAY_SQL = `
++  SELECT day::text AS day, kind, note
++    FROM calendar_day
++   WHERE day = $1
 +`;
 +
 +const UPSERT_DAY_SQL = `
@@ -270,639 +286,784 @@ index 0000000..4a95645
 +     SET kind = EXCLUDED.kind,
 +         note = EXCLUDED.note,
 +         updated_at = now()
++  RETURNING day::text AS day, kind, note
 +`;
 +
-+const SELECT_DAY_SQL = `
-+  SELECT day, kind, note
-+    FROM calendar_day
-+   WHERE day = $1
++const IS_BOSS_SQL = `
++  SELECT EXISTS (
++    SELECT 1
++      FROM (
++             SELECT ur.role_id
++               FROM user_role ur
++              WHERE ur.user_id = $1
++             UNION
++             SELECT au.primary_role_id
++               FROM app_user au
++              WHERE au.id = $1
++                AND au.primary_role_id IS NOT NULL
++           ) assigned
++      JOIN role r ON r.id = assigned.role_id
++     WHERE r.code = 'BOSS'
++       AND r.is_active = true
++  ) AS is_boss
 +`;
 +
-+const UPDATE_DAY_SQL = `
-+  UPDATE calendar_day
-+     SET kind = $1,
-+         note = $2,
-+         updated_at = now()
-+   WHERE day = $3
-+`;
++const BATCH_SIZE = 500;
 +
-+/**
-+ * 日历数据访问层：唯一接触 calendar_day 表的地方。
-+ * 所有 SQL 参数化，不含业务规则。
-+ */
 +@Injectable()
 +export class CalendarRepository {
-+  constructor(private readonly db: DbService) {}
++  constructor(@Inject(DbService) private readonly db: DbService) {}
 +
-+  /** 查询某月全部日历日。 */
-+  async listMonth(
-+    monthStart: string,
-+    nextMonthStart: string,
-+    q?: Queryable,
-+  ): Promise<CalendarDayRow[]> {
-+    const queryable = q ?? this.db;
-+    const result = await queryable.query<CalendarDayRow>(SELECT_MONTH_SQL, [
-+      monthStart,
-+      nextMonthStart,
-+    ]);
-+    return result.rows;
-+  }
-+
-+  /** 统计某年已有日历数据条数。 */
-+  async countYear(
-+    yearStart: string,
-+    yearEnd: string,
-+    q?: Queryable,
-+  ): Promise<number> {
-+    const queryable = q ?? this.db;
-+    const result = await queryable.query<{ count: number }>(COUNT_YEAR_SQL, [
-+      yearStart,
-+      yearEnd,
++  async countYear(year: number, queryable?: Queryable): Promise<number> {
++    const q = queryable ?? this.db;
++    const result = await q.query<{ count: number }>(COUNT_YEAR_SQL, [
++      `${year}-01-01`,
++      `${year}-12-31`,
 +    ]);
 +    return result.rows[0]?.count ?? 0;
 +  }
 +
-+  /** 批量插入日历日（用于生成年份）。 */
-+  async insertDays(
-+    rows: Array<{ day: string; kind: CalendarKind; note: string | null }>,
-+    q?: Queryable,
-+  ): Promise<void> {
-+    const queryable = q ?? this.db;
-+    for (const row of rows) {
-+      await queryable.query(INSERT_DAY_SQL, [row.day, row.kind, row.note]);
-+    }
++  async listMonth(
++    month: string,
++    queryable?: Queryable,
++  ): Promise<CalendarDayRow[]> {
++    const q = queryable ?? this.db;
++    const result = await q.query<CalendarDayRow>(LIST_MONTH_SQL, [
++      `${month}-01`,
++      this.nextMonthStart(month),
++    ]);
++    return result.rows;
 +  }
 +
-+  /** 按日查询单条日历日。 */
-+  async findDay(day: string, q?: Queryable): Promise<CalendarDayRow | null> {
-+    const queryable = q ?? this.db;
-+    const result = await queryable.query<CalendarDayRow>(SELECT_DAY_SQL, [day]);
++  async findDay(
++    day: string,
++    queryable?: Queryable,
++  ): Promise<CalendarDayRow | null> {
++    const q = queryable ?? this.db;
++    const result = await q.query<CalendarDayRow>(FIND_DAY_SQL, [day]);
 +    return result.rows[0] ?? null;
 +  }
 +
-+  /** 插入或更新单日。 */
 +  async upsertDay(
 +    day: string,
 +    kind: CalendarKind,
 +    note: string | null,
-+    q?: Queryable,
-+  ): Promise<void> {
-+    const queryable = q ?? this.db;
-+    await queryable.query(UPSERT_DAY_SQL, [day, kind, note]);
++    queryable?: Queryable,
++  ): Promise<CalendarDayRow> {
++    const q = queryable ?? this.db;
++    const result = await q.query<CalendarDayRow>(UPSERT_DAY_SQL, [
++      day,
++      kind,
++      note,
++    ]);
++    const row = result.rows[0];
++    if (!row) {
++      throw new Error('更新日历日失败');
++    }
++    return row;
 +  }
 +
-+  /** 更新单日（仅当行存在）。 */
-+  async updateDay(
-+    day: string,
-+    kind: CalendarKind,
-+    note: string | null,
-+    q?: Queryable,
++  async insertDays(
++    days: CalendarDayInsert[],
++    queryable?: Queryable,
 +  ): Promise<void> {
-+    const queryable = q ?? this.db;
-+    await queryable.query(UPDATE_DAY_SQL, [kind, note, day]);
++    const q = queryable ?? this.db;
++
++    for (let start = 0; start < days.length; start += BATCH_SIZE) {
++      const batch = days.slice(start, start + BATCH_SIZE);
++      const valuesSql = batch
++        .map((_, index) => {
++          const base = index * 3;
++          return `($${base + 1}, $${base + 2}, $${base + 3})`;
++        })
++        .join(', ');
++
++      const sql = `
++        INSERT INTO calendar_day (day, kind, note)
++        VALUES ${valuesSql}
++        ON CONFLICT (day) DO UPDATE
++           SET kind = EXCLUDED.kind,
++               note = EXCLUDED.note,
++               updated_at = now()
++      `;
++
++      const params = batch.flatMap((row) => [
++        row.day,
++        row.kind,
++        row.note ?? null,
++      ]);
++
++      await q.query(sql, params);
++    }
++  }
++
++  async isBossUser(userId: number, queryable?: Queryable): Promise<boolean> {
++    const q = queryable ?? this.db;
++    const result = await q.query<{ is_boss: boolean }>(IS_BOSS_SQL, [userId]);
++    return result.rows[0]?.is_boss ?? false;
++  }
++
++  private nextMonthStart(month: string): string {
++    const year = Number(month.slice(0, 4));
++    const monthNumber = Number(month.slice(5, 7));
++
++    if (monthNumber === 12) {
++      return `${year + 1}-01-01`;
++    }
++
++    return `${year}-${String(monthNumber + 1).padStart(2, '0')}-01`;
 +  }
 +}
 diff --git a/apps/api/src/modules/calendar/calendar.service.ts b/apps/api/src/modules/calendar/calendar.service.ts
 new file mode 100644
-index 0000000..5d3531e
+index 0000000..e9c8409
 --- /dev/null
 +++ b/apps/api/src/modules/calendar/calendar.service.ts
-@@ -0,0 +1,359 @@
+@@ -0,0 +1,302 @@
 +import { Injectable } from '@nestjs/common';
++import { isWorkday } from '@rdw/shared';
 +
++import { Clock } from '../../common/clock';
 +import { AppError } from '../../common/errors/app-error';
-+import { Clock } from '../../common/clock/clock';
 +import { DbService } from '../../db/db.service';
 +import { AuditService } from '../audit/audit.service';
-+import { CalendarRepository } from './calendar.repository';
-+import type { CalendarKind, CsvErrorRow, CsvRow } from './calendar.dto';
++import {
++  CALENDAR_KINDS,
++  daysInMonth,
++  isValidDateString,
++  type CalendarKind,
++} from './calendar.dto';
++import {
++  CalendarRepository,
++  type CalendarDayInsert,
++  type CalendarDayRow,
++} from './calendar.repository';
 +
-+/** 生成年份结果。 */
-+export interface GenerateYearResult {
-+  generated: number;
-+}
-+
-+/** 导入结果。 */
-+export interface ImportResult {
-+  imported: number;
-+}
-+
-+/** 锁定状态。 */
-+export interface LockStatus {
-+  month: string;
-+  locked: boolean;
-+}
-+
-+/** 操作者信息。 */
-+export interface Actor {
++interface Actor {
 +  id: number;
-+  isBoss: boolean;
 +}
 +
-+/** 将 Date 格式化为 YYYY-MM-DD（按 UTC）。 */
-+function formatDateUtc(date: Date): string {
-+  const year = date.getUTCFullYear();
-+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-+  const day = String(date.getUTCDate()).padStart(2, '0');
-+  return `${year}-${month}-${day}`;
++interface UpdateDayInput {
++  kind: CalendarKind;
++  note?: string | null;
++  confirm?: boolean;
++  reason?: string | null;
 +}
 +
-+/** 判断字符串是否为有效日期（YYYY-MM-DD 且真实存在）。 */
-+function isValidDateString(value: string): boolean {
-+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-+    return false;
-+  }
-+  const [year, month, day] = value.split('-').map(Number);
-+  if (month < 1 || month > 12 || day < 1) {
-+    return false;
-+  }
-+  const daysInMonth = monthDays(year, month);
-+  return day <= daysInMonth;
-+}
-+
-+/** 计算某年某月天数（不依赖 Date 构造）。 */
-+function monthDays(year: number, month: number): number {
-+  const isLeap =
-+    (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-+  const days = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-+  return days[month - 1] ?? 0;
-+}
-+
-+/** 生成某年全部日期字符串。 */
-+function allDaysOfYear(year: number): string[] {
-+  const result: string[] = [];
-+  for (let month = 1; month <= 12; month += 1) {
-+    const days = monthDays(year, month);
-+    for (let day = 1; day <= days; day += 1) {
-+      const monthStr = String(month).padStart(2, '0');
-+      const dayStr = String(day).padStart(2, '0');
-+      result.push(`${year}-${monthStr}-${dayStr}`);
-+    }
-+  }
-+  return result;
-+}
-+
-+/** 使用 Zeller 公式判断日期字符串是否为周六或周日（不依赖 new Date()）。 */
-+function isWeekend(dateStr: string): boolean {
-+  const [year, month, day] = dateStr.split('-').map(Number);
-+  const adjustedMonth = month < 3 ? month + 12 : month;
-+  const adjustedYear = month < 3 ? year - 1 : year;
-+  const century = Math.floor(adjustedYear / 100);
-+  const yearOfCentury = adjustedYear % 100;
-+  const dayOfWeek =
-+    (day +
-+      Math.floor((13 * (adjustedMonth + 1)) / 5) +
-+      yearOfCentury +
-+      Math.floor(yearOfCentury / 4) +
-+      Math.floor(century / 4) +
-+      5 * century) %
-+    7;
-+  // Zeller 公式结果：0=周六，1=周日，2=周一，...，6=周五
-+  return dayOfWeek === 0 || dayOfWeek === 1;
-+}
-+
-+/** 解析 CSV 文本为行数组（支持引号包裹字段与 "" 转义）。 */
-+function parseCsv(text: string): string[][] {
-+  const normalized = text.replace(/^\uFEFF/, '');
-+  const lines = normalized
-+    .split(/\r?\n/)
-+    .filter((line) => line.trim().length > 0);
-+  return lines.map((line) => {
-+    const fields: string[] = [];
-+    let current = '';
-+    let inQuotes = false;
-+    for (let i = 0; i < line.length; i += 1) {
-+      const char = line[i];
-+      if (char === '"') {
-+        if (inQuotes && line[i + 1] === '"') {
-+          current += '"';
-+          i += 1;
-+        } else {
-+          inQuotes = !inQuotes;
-+        }
-+      } else if (char === ',' && !inQuotes) {
-+        fields.push(current);
-+        current = '';
-+      } else {
-+        current += char;
-+      }
-+    }
-+    fields.push(current);
-+    return fields;
-+  });
-+}
-+
-+/**
-+ * 工作日历服务：生成、编辑、导入、锁定判断。
-+ * 业务时间通过 Clock 获取，禁止直接 new Date()。
-+ */
 +@Injectable()
 +export class CalendarService {
 +  constructor(
++    private readonly db: DbService,
 +    private readonly repository: CalendarRepository,
 +    private readonly audit: AuditService,
 +    private readonly clock: Clock,
-+    private readonly db: DbService,
 +  ) {}
 +
-+  /** 查询某月日历日列表。 */
-+  async listMonth(month: string): Promise<{
-+    items: Array<{ day: string; kind: CalendarKind; note: string | null }>;
-+    page: number;
-+    pageSize: number;
-+    total: number;
-+  }> {
-+    const monthStart = `${month}-01`;
-+    const nextMonthStart = nextMonth(month);
-+
-+    const rows = await this.repository.listMonth(monthStart, nextMonthStart);
-+    return {
-+      items: rows.map((row) => ({
-+        day: row.day,
-+        kind: row.kind,
-+        note: row.note,
-+      })),
-+      page: 1,
-+      pageSize: 31,
-+      total: rows.length,
-+    };
++  async getMonth(month: string): Promise<CalendarDayRow[]> {
++    return this.repository.listMonth(month);
 +  }
 +
-+  /** 为指定年份生成默认日历（周六日休息）。 */
-+  async generateYear(year: number, actor: Actor): Promise<GenerateYearResult> {
-+    const yearStart = `${year}-01-01`;
-+    const yearEnd = `${year}-12-31`;
-+
-+    const days = allDaysOfYear(year);
-+    const rows = days.map((day) => ({
-+      day,
-+      kind: (isWeekend(day) ? 'rest' : 'work') as CalendarKind,
-+      note: null,
-+    }));
-+
-+    await this.db.tx(async (q) => {
-+      const existing = await this.repository.countYear(yearStart, yearEnd, q);
-+      if (existing > 0) {
-+        throw new AppError('CONFLICT_DUPLICATE', '该年份已存在日历数据', {
-+          year,
-+        });
++  async generateYear(
++    year: number,
++    actor: Actor,
++  ): Promise<{ generated: number }> {
++    return this.db.tx(async (q) => {
++      const count = await this.repository.countYear(year, q);
++      if (count > 0) {
++        throw new AppError('CONFLICT_DUPLICATE', '数据重复', { year });
 +      }
 +
-+      await this.repository.insertDays(rows, q);
++      const days = this.buildDefaultDays(year);
++      await this.repository.insertDays(days, q);
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'calendar.generate',
 +          targetType: 'calendar',
 +          targetId: String(year),
-+          after: { generated: rows.length },
++          after: { generated: days.length },
 +          result: 'success',
 +        },
 +        q,
 +      );
-+    });
 +
-+    return { generated: rows.length };
++      return { generated: days.length };
++    });
 +  }
 +
-+  /** 单日编辑。 */
 +  async updateDay(
 +    day: string,
-+    kind: CalendarKind,
-+    note: string | null,
 +    actor: Actor,
-+    confirm?: boolean,
-+    reason?: string,
-+  ): Promise<{ day: string; kind: CalendarKind; note: string | null }> {
++    input: UpdateDayInput,
++  ): Promise<CalendarDayRow> {
++    const today = this.formatClockDate(this.clock.now());
 +    const month = day.slice(0, 7);
-+    const locked = await this.isMonthLocked(month);
++    const locked = this.isMonthLocked(month, today);
++    const isBoss = await this.repository.isBossUser(actor.id);
 +
-+    if (locked) {
-+      if (!actor.isBoss) {
-+        throw new AppError('RULE_PERIOD_LOCKED', '当前周期已锁定');
-+      }
-+      if (confirm !== true || !reason || reason.trim().length === 0) {
-+        throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
-+          errors: [
-+            {
-+              field: confirm !== true ? 'confirm' : 'reason',
-+              message:
-+                confirm !== true
-+                  ? '已锁定月份需二次确认（confirm 为 true）'
-+                  : '已锁定月份需填写变更原因（reason）',
-+            },
-+          ],
-+        });
-+      }
++    if (locked && !isBoss) {
++      throw new AppError('RULE_PERIOD_LOCKED', '当前周期已锁定');
 +    }
 +
-+    const after = { day, kind, note };
++    if (locked && isBoss && (!input.confirm || !input.reason?.trim())) {
++      const errors: Array<{ path: string; message: string }> = [];
 +
-+    await this.db.tx(async (q) => {
-+      const before = await this.repository.findDay(day, q);
-+      if (before) {
-+        await this.repository.updateDay(day, kind, note, q);
-+      } else {
-+        await this.repository.upsertDay(day, kind, note, q);
++      if (!input.confirm) {
++        errors.push({
++          path: 'confirm',
++          message: '已锁定月份需要 confirm 二次确认',
++        });
 +      }
++
++      if (!input.reason?.trim()) {
++        errors.push({
++          path: 'reason',
++          message: '已锁定月份需要填写 reason 原因',
++        });
++      }
++
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', { errors });
++    }
++
++    return this.db.tx(async (q) => {
++      const before = await this.repository.findDay(day, q);
++      const updated = await this.repository.upsertDay(
++        day,
++        input.kind,
++        input.note ?? null,
++        q,
++      );
++
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'calendar.update',
 +          targetType: 'calendar_day',
 +          targetId: day,
-+          before: before ?? null,
-+          after,
-+          reason: reason ?? null,
++          before,
++          after: updated,
++          reason: input.reason ?? null,
 +          result: 'success',
 +        },
 +        q,
 +      );
-+    });
 +
-+    return after;
++      return updated;
++    });
 +  }
 +
-+  /** CSV 导入（整体事务）。 */
-+  async importCsv(fileBuffer: Buffer, actor: Actor): Promise<ImportResult> {
-+    const text = fileBuffer.toString('utf8');
-+    const lines = parseCsv(text);
++  async importCsv(
++    fileBuffer: Buffer,
++    actor: Actor,
++  ): Promise<{ imported: number }> {
++    const content = fileBuffer.toString('utf8').replace(/^\uFEFF/, '');
++    const lines = content.split(/\r?\n/);
 +
-+    if (lines.length === 0) {
-+      throw new AppError('VALIDATION_FAILED', 'CSV 文件为空');
++    if (lines.length === 0 || lines[0]?.trim() === '') {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: [{ line: 1, message: 'CSV 内容不能为空' }],
++      });
 +    }
 +
-+    const header = lines[0];
-+    if (
-+      header.length < 2 ||
-+      header[0]?.trim() !== 'day' ||
-+      header[1]?.trim() !== 'kind'
-+    ) {
-+      throw new AppError('VALIDATION_FAILED', 'CSV 表头应为 day,kind,note');
++    const header = this.parseCsvLine(lines[0] ?? '');
++    const dayIndex = header.indexOf('day');
++    const kindIndex = header.indexOf('kind');
++    const noteIndex = header.indexOf('note');
++
++    if (dayIndex < 0 || kindIndex < 0) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: [{ line: 1, message: 'CSV 表头必须包含 day 和 kind' }],
++      });
 +    }
 +
-+    const rows: CsvRow[] = [];
-+    const errors: CsvErrorRow[] = [];
++    const rows: CalendarDayInsert[] = [];
++    const errors: Array<{ line: number; message: string }> = [];
 +
 +    for (let i = 1; i < lines.length; i += 1) {
-+      const lineNumber = i + 1; // 数据行从第 2 行开始
-+      const fields = lines[i];
-+      const day = fields[0]?.trim() ?? '';
-+      const kindRaw = fields[1]?.trim() ?? '';
-+      const note = fields[2]?.trim() || null;
++      const raw = lines[i] ?? '';
++      if (raw.trim() === '') continue;
 +
-+      if (!isValidDateString(day)) {
-+        errors.push({ line: lineNumber, message: `日期格式非法：${day}` });
-+        continue;
-+      }
-+
-+      if (
-+        kindRaw !== 'work' &&
-+        kindRaw !== 'rest' &&
-+        kindRaw !== 'adjust_work'
-+      ) {
++      const fields = this.parseCsvLine(raw);
++      if (fields.length < 2) {
 +        errors.push({
-+          line: lineNumber,
-+          message: `kind 取值非法：${kindRaw}，应为 work/rest/adjust_work`,
++          line: i + 1,
++          message: 'CSV 字段数不足，至少需要 day,kind',
 +        });
 +        continue;
 +      }
 +
++      const day = (fields[dayIndex] ?? '').trim();
++      const kind = (fields[kindIndex] ?? '').trim();
++      const noteRaw = noteIndex >= 0 ? (fields[noteIndex] ?? '').trim() : '';
++
++      const dayValid = isValidDateString(day);
++      const kindValid = CALENDAR_KINDS.includes(kind as CalendarKind);
++
++      if (!dayValid) {
++        errors.push({
++          line: i + 1,
++          message: '日期格式无效，应为 YYYY-MM-DD 的有效日期',
++        });
++      }
++
++      if (!kindValid) {
++        errors.push({
++          line: i + 1,
++          message: 'kind 取值无效，允许 work/rest/adjust_work',
++        });
++      }
++
++      if (!dayValid || !kindValid) continue;
++
 +      rows.push({
-+        line: lineNumber,
 +        day,
-+        kind: kindRaw as CalendarKind,
-+        note,
++        kind: kind as CalendarKind,
++        note: noteRaw.length > 0 ? noteRaw : null,
 +      });
 +    }
 +
 +    if (errors.length > 0) {
-+      throw new AppError('VALIDATION_FAILED', 'CSV 导入校验失败', {
-+        errors,
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', { errors });
++    }
++
++    if (rows.length === 0) {
++      throw new AppError('VALIDATION_FAILED', '请求参数校验失败', {
++        errors: [{ line: 1, message: 'CSV 中没有可导入的数据行' }],
 +      });
 +    }
 +
-+    await this.db.tx(async (q) => {
-+      for (const row of rows) {
-+        await this.repository.upsertDay(row.day, row.kind, row.note, q);
-+      }
++    return this.db.tx(async (q) => {
++      await this.repository.insertDays(rows, q);
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'calendar.import',
 +          targetType: 'calendar',
-+          targetId: null,
++          targetId: 'calendar:import',
 +          after: { imported: rows.length },
 +          result: 'success',
 +        },
 +        q,
 +      );
++
++      return { imported: rows.length };
 +    });
-+
-+    return { imported: rows.length };
 +  }
 +
-+  /** 判断某月是否锁定：该月最后一天 < 当前日期。 */
-+  async isMonthLocked(month: string): Promise<boolean> {
-+    const [year, monthNum] = month.split('-').map(Number);
-+    const lastDay = monthDays(year, monthNum);
-+    const monthLastDay = `${month}-${String(lastDay).padStart(2, '0')}`;
-+
-+    const today = formatDateUtc(this.clock.now());
-+    return monthLastDay < today;
++  async getLockStatus(
++    month: string,
++  ): Promise<{ month: string; locked: boolean }> {
++    const today = this.formatClockDate(this.clock.now());
++    return { month, locked: this.isMonthLocked(month, today) };
 +  }
 +
-+  /** 查询锁定状态。 */
-+  async getLockStatus(month: string): Promise<LockStatus> {
-+    const locked = await this.isMonthLocked(month);
-+    return { month, locked };
-+  }
-+}
++  private buildDefaultDays(year: number): CalendarDayInsert[] {
++    const result: CalendarDayInsert[] = [];
 +
-+/** 计算下个月首日（YYYY-MM-DD）。 */
-+function nextMonth(month: string): string {
-+  const [year, monthNum] = month.split('-').map(Number);
-+  if (monthNum === 12) {
-+    return `${year + 1}-01-01`;
++    for (let month = 1; month <= 12; month += 1) {
++      const totalDays = daysInMonth(year, month);
++      const monthText = String(month).padStart(2, '0');
++
++      for (let day = 1; day <= totalDays; day += 1) {
++        const date = `${year}-${monthText}-${String(day).padStart(2, '0')}`;
++        const kind: CalendarKind = isWorkday(date, [], []) ? 'work' : 'rest';
++        result.push({ day: date, kind, note: null });
++      }
++    }
++
++    return result;
 +  }
-+  return `${year}-${String(monthNum + 1).padStart(2, '0')}-01`;
++
++  private isMonthLocked(month: string, today: string): boolean {
++    const year = Number(month.slice(0, 4));
++    const monthNumber = Number(month.slice(5, 7));
++    const lastDay = daysInMonth(year, monthNumber);
++    const lastMonthDay = `${year}-${String(monthNumber).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
++    return lastMonthDay < today;
++  }
++
++  private formatClockDate(now: Date): string {
++    const year = now.getFullYear();
++    const month = String(now.getMonth() + 1).padStart(2, '0');
++    const day = String(now.getDate()).padStart(2, '0');
++    return `${year}-${month}-${day}`;
++  }
++
++  private parseCsvLine(line: string): string[] {
++    const fields: string[] = [];
++    let current = '';
++    let quoted = false;
++
++    for (let i = 0; i < line.length; i += 1) {
++      const char = line[i];
++
++      if (quoted) {
++        if (char === '"') {
++          if (line[i + 1] === '"') {
++            current += '"';
++            i += 1;
++          } else {
++            quoted = false;
++          }
++        } else {
++          current += char;
++        }
++      } else if (char === '"') {
++        quoted = true;
++      } else if (char === ',') {
++        fields.push(current);
++        current = '';
++      } else {
++        current += char;
++      }
++    }
++
++    fields.push(current);
++    return fields;
++  }
 +}
 diff --git a/apps/api/test/calendar.spec.ts b/apps/api/test/calendar.spec.ts
 new file mode 100644
-index 0000000..295a0fa
+index 0000000..5331dfb
 --- /dev/null
 +++ b/apps/api/test/calendar.spec.ts
-@@ -0,0 +1,145 @@
-+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+@@ -0,0 +1,275 @@
++import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 +
-+import { Clock } from '../src/common/clock/clock';
++import { Clock } from '../src/common/clock';
++import { AppError } from '../src/common/errors/app-error';
++import { DbService } from '../src/db/db.service';
 +import { AuditService } from '../src/modules/audit/audit.service';
 +import { CalendarRepository } from '../src/modules/calendar/calendar.repository';
 +import { CalendarService } from '../src/modules/calendar/calendar.service';
-+import { DbService } from '../src/db/db.service';
 +import { createTestDatabase, type TestDatabase } from './helpers/test-db';
 +
-+let db: TestDatabase;
-+let dbService: DbService;
-+let repository: CalendarRepository;
-+let auditService: AuditService;
-+let service: CalendarService;
++const databaseUrl = (() => {
++  try {
++    return inject('TEST_DATABASE_URL');
++  } catch {
++    return process.env.TEST_DATABASE_URL;
++  }
++})();
 +
-+const BOSS_ACTOR = { id: 1, isBoss: true };
-+const NON_BOSS_ACTOR = { id: 2, isBoss: false };
++const hasDb = typeof databaseUrl === 'string' && databaseUrl.length > 0;
 +
-+beforeAll(async () => {
-+  db = await createTestDatabase();
-+  dbService = new DbService(db.pool as never);
-+  repository = new CalendarRepository(dbService);
-+  auditService = new AuditService(dbService);
-+  // 使用无时区偏移的固定时间，避免 UTC 格式化导致日期偏差
-+  const fixedClock = new Clock(() => new Date('2026-12-11T00:00:00Z'));
-+  service = new CalendarService(repository, auditService, fixedClock, dbService);
-+}, 120000);
++interface CalendarRow {
++  day: string;
++  kind: string;
++  note: string | null;
++}
 +
-+afterAll(async () => {
-+  await db?.drop();
-+}, 120000);
++interface CountRow {
++  count: number;
++}
 +
-+describe('calendar generate', () => {
-+  it('生成 2026 年默认日历，周六日休息', async () => {
-+    const result = await service.generateYear(2026, BOSS_ACTOR);
++describe.skipIf(!hasDb)('calendar', () => {
++  let db: TestDatabase;
++  let dbService: DbService;
++  let service: CalendarService;
++  let bossUser: { id: number };
++  let normalUser: { id: number };
 +
-+    expect(result.generated).toBe(365);
++  async function insertUser(username: string): Promise<number> {
++    const result = await dbService.query<{ id: number }>(
++      `INSERT INTO app_user (username, display_name, password_hash, token_version)
++       VALUES ($1, $2, $3, 1)
++       RETURNING id`,
++      [username, username, 'test-hash'],
++    );
++    const row = result.rows[0];
++    if (!row) throw new Error('插入测试用户失败');
++    return row.id;
++  }
 +
-+    const jan3 = await repository.findDay('2026-01-03');
-+    expect(jan3?.kind).toBe('rest');
++  beforeAll(async () => {
++    db = await createTestDatabase();
++    dbService = new DbService(db.pool);
++    const clock = new Clock(() => new Date('2026-12-11T12:00:00Z'));
++    const auditService = new AuditService(dbService);
++    const repository = new CalendarRepository(dbService);
++    service = new CalendarService(dbService, repository, auditService, clock);
 +
-+    const jan5 = await repository.findDay('2026-01-05');
-+    expect(jan5?.kind).toBe('work');
++    await dbService.query(
++      `INSERT INTO role (code, name, data_scope, is_immutable, is_active)
++       VALUES ('BOSS', '老板', 'all', true, true)
++       ON CONFLICT (code) DO NOTHING`,
++    );
++
++    const bossId = await insertUser('calendar_boss');
++    const normalId = await insertUser('calendar_normal');
++
++    const bossRole = await dbService.query<{ id: number }>(
++      `SELECT id FROM role WHERE code = 'BOSS'`,
++    );
++    const bossRoleId = bossRole.rows[0]?.id;
++    if (!bossRoleId) throw new Error('BOSS 角色创建失败');
++
++    await dbService.query(
++      `INSERT INTO user_role (user_id, role_id, is_primary)
++       VALUES ($1, $2, true)`,
++      [bossId, bossRoleId],
++    );
++
++    bossUser = { id: bossId };
++    normalUser = { id: normalId };
++  }, 120000);
++
++  afterAll(async () => {
++    await db?.drop();
++  }, 120000);
++
++  describe('calendar generate', () => {
++    it('生成 2026 年默认日历，周六日休息', async () => {
++      const result = await service.generateYear(2026, { id: bossUser.id });
++      expect(result.generated).toBe(365);
++
++      const rows = await dbService.query<CalendarRow>(
++        `SELECT day::text AS day, kind, note
++           FROM calendar_day
++          WHERE day IN ($1, $2)
++          ORDER BY day`,
++        ['2026-01-03', '2026-01-05'],
++      );
++
++      expect(rows.rows).toHaveLength(2);
++      expect(rows.rows[0]).toMatchObject({ day: '2026-01-03', kind: 'rest' });
++      expect(rows.rows[1]).toMatchObject({ day: '2026-01-05', kind: 'work' });
++
++      const count = await dbService.query<CountRow>(
++        `SELECT count(*)::int AS count FROM calendar_day`,
++      );
++      expect(count.rows[0]?.count).toBe(365);
++    });
++
++    it('已存在数据时返回 CONFLICT_DUPLICATE', async () => {
++      await expect(
++        service.generateYear(2026, { id: bossUser.id }),
++      ).rejects.toMatchObject({ code: 'CONFLICT_DUPLICATE' });
++    });
 +  });
 +
-+  it('已存在数据时返回 CONFLICT_DUPLICATE', async () => {
-+    await service.generateYear(2027, BOSS_ACTOR);
++  describe('calendar csv', () => {
++    it('导入合法 CSV 成功', async () => {
++      const csv =
++        'day,kind,note\n2026-12-25,rest,圣诞节\n2026-12-26,adjust_work,补班';
++      const result = await service.importCsv(Buffer.from(csv, 'utf8'), {
++        id: bossUser.id,
++      });
++      expect(result.imported).toBe(2);
 +
-+    await expect(service.generateYear(2027, BOSS_ACTOR)).rejects.toMatchObject({
-+      code: 'CONFLICT_DUPLICATE',
++      const rows = await dbService.query<CalendarRow>(
++        `SELECT day::text AS day, kind, note
++           FROM calendar_day
++          WHERE day IN ($1, $2)
++          ORDER BY day`,
++        ['2026-12-25', '2026-12-26'],
++      );
++
++      expect(rows.rows).toEqual([
++        { day: '2026-12-25', kind: 'rest', note: '圣诞节' },
++        { day: '2026-12-26', kind: 'adjust_work', note: '补班' },
++      ]);
++    });
++
++    it('导入含错误行返回行号', async () => {
++      const csv = 'day,kind,note\n2026-13-01,work,\n2026-12-32,rest,';
++
++      try {
++        await service.importCsv(Buffer.from(csv, 'utf8'), { id: bossUser.id });
++        throw new Error('应当抛出 VALIDATION_FAILED');
++      } catch (error) {
++        if (!(error instanceof AppError)) {
++          throw error;
++        }
++
++        expect(error.code).toBe('VALIDATION_FAILED');
++
++        const details = error.details as {
++          errors?: Array<{ line?: number; message: string }>;
++        };
++        expect(details.errors?.map((item) => item.line)).toEqual([2, 3]);
++      }
++    });
++
++    it('导入整体事务，错误时全部回滚', async () => {
++      const csv = 'day,kind,note\n2026-12-20,rest,合法行\n2026-12-32,rest,非法行';
++
++      await expect(
++        service.importCsv(Buffer.from(csv, 'utf8'), { id: bossUser.id }),
++      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++
++      const count = await dbService.query<CountRow>(
++        `SELECT count(*)::int AS count
++           FROM calendar_day
++          WHERE day = $1`,
++        ['2026-12-20'],
++      );
++      expect(count.rows[0]?.count).toBe(0);
++    });
++
++    it('仅表头 CSV 返回 VALIDATION_FAILED', async () => {
++      await expect(
++        service.importCsv(Buffer.from('day,kind,note', 'utf8'), {
++          id: bossUser.id,
++        }),
++      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++    });
++  });
++
++  describe('calendar lock', () => {
++    it('已锁定月份非 BOSS 编辑被拒', async () => {
++      await dbService.query(
++        `INSERT INTO calendar_day (day, kind)
++         VALUES ('2020-01-01', 'work')
++         ON CONFLICT (day) DO NOTHING`,
++      );
++
++      await expect(
++        service.updateDay(
++          '2020-01-15',
++          { id: normalUser.id },
++          {
++            kind: 'rest',
++            note: null,
++            confirm: false,
++            reason: null,
++          },
++        ),
++      ).rejects.toMatchObject({ code: 'RULE_PERIOD_LOCKED' });
++    });
++
++    it('已锁定月份 BOSS 编辑需二次确认', async () => {
++      await expect(
++        service.updateDay(
++          '2020-01-15',
++          { id: bossUser.id },
++          {
++            kind: 'rest',
++            note: null,
++            confirm: false,
++            reason: '历史原因',
++          },
++        ),
++      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++
++      const updated = await service.updateDay(
++        '2020-01-15',
++        { id: bossUser.id },
++        {
++          kind: 'rest',
++          note: null,
++          confirm: true,
++          reason: '历史原因修改',
++        },
++      );
++
++      expect(updated).toMatchObject({
++        day: '2020-01-15',
++        kind: 'rest',
++        note: null,
++      });
++    });
++
++    it('变更写审计', async () => {
++      const audit = await dbService.query<{
++        action: string;
++        target_id: string | null;
++      }>(
++        `SELECT action, target_id
++           FROM audit_log
++          WHERE action = 'calendar.update'
++            AND target_id = $1`,
++        ['2020-01-15'],
++      );
++
++      expect(audit.rows).toHaveLength(1);
++      expect(audit.rows[0]).toMatchObject({
++        action: 'calendar.update',
++        target_id: '2020-01-15',
++      });
++    });
++
++    it('上月锁定，当月未锁定', async () => {
++      await expect(service.getLockStatus('2026-11')).resolves.toEqual({
++        month: '2026-11',
++        locked: true,
++      });
++      await expect(service.getLockStatus('2026-12')).resolves.toEqual({
++        month: '2026-12',
++        locked: false,
++      });
 +    });
 +  });
 +});
 +
-+describe('calendar csv', () => {
-+  it('导入合法 CSV 成功', async () => {
-+    const csv =
-+      'day,kind,note\n2026-12-25,rest,圣诞节\n2026-12-26,adjust_work,补班';
-+    const result = await service.importCsv(Buffer.from(csv, 'utf8'), BOSS_ACTOR);
-+
-+    expect(result.imported).toBe(2);
-+
-+    const dec25 = await repository.findDay('2026-12-25');
-+    expect(dec25?.kind).toBe('rest');
-+    expect(dec25?.note).toBe('圣诞节');
-+
-+    const dec26 = await repository.findDay('2026-12-26');
-+    expect(dec26?.kind).toBe('adjust_work');
-+    expect(dec26?.note).toBe('补班');
-+  });
-+
-+  it('导入含错误行返回行号', async () => {
-+    const csv = 'day,kind,note\n2026-13-01,work,\n2026-12-32,rest,';
-+    await expect(
-+      service.importCsv(Buffer.from(csv, 'utf8'), BOSS_ACTOR),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+      details: {
-+        errors: [
-+          { line: 2, message: expect.stringContaining('日期格式非法') },
-+          { line: 3, message: expect.stringContaining('日期格式非法') },
-+        ],
-+      },
-+    });
-+  });
-+
-+  it('导入整体事务，错误时全部回滚', async () => {
-+    const csv = 'day,kind,note\n2026-11-30,work,合法行\n2026-13-01,work,非法行';
-+    await expect(
-+      service.importCsv(Buffer.from(csv, 'utf8'), BOSS_ACTOR),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+    });
-+
-+    const nov30 = await repository.findDay('2026-11-30');
-+    expect(nov30).toBeNull();
-+  });
-+});
-+
-+describe('calendar lock', () => {
-+  it('已锁定月份非 BOSS 编辑被拒', async () => {
-+    // 插入过去月份数据（2020-01-01）
-+    await repository.upsertDay('2020-01-01', 'work', null);
-+
-+    await expect(
-+      service.updateDay('2020-01-01', 'rest', null, NON_BOSS_ACTOR),
-+    ).rejects.toMatchObject({
-+      code: 'RULE_PERIOD_LOCKED',
-+    });
-+  });
-+
-+  it('已锁定月份 BOSS 编辑需二次确认', async () => {
-+    await expect(
-+      service.updateDay('2020-01-01', 'rest', null, BOSS_ACTOR),
-+    ).rejects.toMatchObject({
-+      code: 'VALIDATION_FAILED',
-+    });
-+
-+    const result = await service.updateDay(
-+      '2020-01-01',
-+      'rest',
-+      '补休',
-+      BOSS_ACTOR,
-+      true,
-+      'BOSS 修正历史数据',
-+    );
-+    expect(result.kind).toBe('rest');
-+  });
-+
-+  it('变更写审计', async () => {
-+    await service.updateDay(
-+      '2026-12-25',
-+      'work',
-+      '调休上班',
-+      BOSS_ACTOR,
-+      false,
-+      undefined,
-+    );
-+
-+    const auditResult = await db.pool.query<{ action: string }>(
-+      `SELECT action FROM audit_log WHERE action = 'calendar.update' ORDER BY id DESC LIMIT 1`,
-+    );
-+    expect(auditResult.rows[0]?.action).toBe('calendar.update');
++describe.runIf(!hasDb)('calendar（无数据库）', () => {
++  it('集成测试未运行：无可用 PG18', () => {
++    console.warn('集成测试未运行：无可用 PG18');
 +  });
 +});
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c594434..9211e48 100644
+index c594434..6977e72 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -231,6 +231,216 @@ paths:
+@@ -231,6 +231,268 @@ paths:
              application/json:
                schema:
                  $ref: "#/components/schemas/Error"
-+  /api/calendar/{month}:
++  /calendar/lock-status/{month}:
 +    get:
-+      summary: 查询某月日历日
-+      description: 返回该月全部日历日数组；若该月无数据，返回空 items。
++      tags:
++        - calendar
++      summary: 查询指定月份的日历锁定状态
 +      security:
 +        - cookieAuth: []
 +      parameters:
 +        - name: month
 +          in: path
 +          required: true
-+          description: 月份，格式 YYYY-MM。
++          description: 月份，格式 YYYY-MM
 +          schema:
 +            type: string
-+            pattern: ^\d{4}-\d{2}$
++            pattern: ^\d{4}-(0[1-9]|1[0-2])$
 +      responses:
 +        "200":
-+          description: 该月日历日列表。
++          description: 月份锁定状态
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - month
++                  - locked
++                properties:
++                  month:
++                    type: string
++                    example: 2026-01
++                  locked:
++                    type: boolean
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++  /calendar/{month}:
++    get:
++      tags:
++        - calendar
++      summary: 获取指定月份全部日历日
++      security:
++        - cookieAuth: []
++      parameters:
++        - name: month
++          in: path
++          required: true
++          description: 月份，格式 YYYY-MM
++          schema:
++            type: string
++            pattern: ^\d{4}-(0[1-9]|1[0-2])$
++      responses:
++        "200":
++          description: 日历日列表
 +          content:
 +            application/json:
 +              schema:
@@ -916,26 +1077,42 @@ index c594434..9211e48 100644
 +                  items:
 +                    type: array
 +                    items:
-+                      $ref: "#/components/schemas/CalendarDay"
++                      type: object
++                      required:
++                        - day
++                        - kind
++                      properties:
++                        day:
++                          type: string
++                          pattern: ^\d{4}-\d{2}-\d{2}$
++                        kind:
++                          type: string
++                          enum:
++                            - work
++                            - rest
++                            - adjust_work
++                        note:
++                          type:
++                            - string
++                            - "null"
 +                  page:
 +                    type: integer
-+                    minimum: 1
++                    example: 1
 +                  pageSize:
 +                    type: integer
-+                    minimum: 1
++                    example: 31
 +                  total:
 +                    type: integer
-+                    minimum: 0
++                    example: 31
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
 +          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+  /api/calendar/generate:
++  /calendar/generate:
 +    post:
-+      summary: 生成指定年份默认日历
-+      description: 为指定年份生成默认日历：周六、周日为 rest，周一至周五为 work。若该年已有任意日历数据，返回 409。
++      tags:
++        - calendar
++      summary: 为指定年份生成默认日历（周末休息）
 +      security:
 +        - cookieAuth: []
 +      requestBody:
@@ -950,10 +1127,10 @@ index c594434..9211e48 100644
 +                year:
 +                  type: integer
 +                  minimum: 2000
-+                  maximum: 2100
++                  maximum: 2200
 +      responses:
 +        "201":
-+          description: 生成成功，返回生成数量。
++          description: 生成成功
 +          content:
 +            application/json:
 +              schema:
@@ -963,7 +1140,6 @@ index c594434..9211e48 100644
 +                properties:
 +                  generated:
 +                    type: integer
-+                    minimum: 0
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -972,17 +1148,18 @@ index c594434..9211e48 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "409":
 +          $ref: "#/components/responses/Conflict"
-+  /api/calendar/{day}:
++  /calendar/{day}:
 +    put:
-+      summary: 单日编辑
-+      description: 编辑指定日期的日历类型。若该月已锁定且当前用户不是 BOSS，返回 422；若当前用户是 BOSS，需 confirm 为 true 且 reason 非空。
++      tags:
++        - calendar
++      summary: 编辑单日日历
 +      security:
 +        - cookieAuth: []
 +      parameters:
 +        - name: day
 +          in: path
 +          required: true
-+          description: 日期，格式 YYYY-MM-DD。
++          description: 日期，格式 YYYY-MM-DD
 +          schema:
 +            type: string
 +            pattern: ^\d{4}-\d{2}-\d{2}$
@@ -1002,20 +1179,39 @@ index c594434..9211e48 100644
 +                    - rest
 +                    - adjust_work
 +                note:
-+                  type: string
-+                  maxLength: 500
++                  type:
++                    - string
++                    - "null"
 +                confirm:
 +                  type: boolean
 +                reason:
-+                  type: string
-+                  maxLength: 500
++                  type:
++                    - string
++                    - "null"
 +      responses:
 +        "200":
-+          description: 更新后的日历日对象。
++          description: 更新后的日历日
 +          content:
 +            application/json:
 +              schema:
-+                $ref: "#/components/schemas/CalendarDay"
++                type: object
++                required:
++                  - day
++                  - kind
++                properties:
++                  day:
++                    type: string
++                    pattern: ^\d{4}-\d{2}-\d{2}$
++                  kind:
++                    type: string
++                    enum:
++                      - work
++                      - rest
++                      - adjust_work
++                  note:
++                    type:
++                      - string
++                      - "null"
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -1024,10 +1220,11 @@ index c594434..9211e48 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "422":
 +          $ref: "#/components/responses/UnprocessableEntity"
-+  /api/calendar/import:
++  /calendar/import:
 +    post:
-+      summary: CSV 导入日历
-+      description: 导入 CSV 文件（multipart/form-data，字段 file）。CSV 格式：首行表头 day,kind,note。整体事务，任一行错误则全部回滚。
++      tags:
++        - calendar
++      summary: 从 CSV 导入节假日与调休
 +      security:
 +        - cookieAuth: []
 +      requestBody:
@@ -1044,7 +1241,7 @@ index c594434..9211e48 100644
 +                  format: binary
 +      responses:
 +        "201":
-+          description: 导入成功，返回导入数量。
++          description: 导入成功
 +          content:
 +            application/json:
 +              schema:
@@ -1054,108 +1251,128 @@ index c594434..9211e48 100644
 +                properties:
 +                  imported:
 +                    type: integer
-+                    minimum: 0
 +        "400":
-+          $ref: "#/components/responses/BadRequest"
-+        "401":
-+          $ref: "#/components/responses/Unauthorized"
-+        "403":
-+          $ref: "#/components/responses/Forbidden"
-+  /api/calendar/lock-status/{month}:
-+    get:
-+      summary: 查询月份锁定状态
-+      description: 返回该月是否锁定。锁定规则：该月最后一天小于当前日期。
-+      security:
-+        - cookieAuth: []
-+      parameters:
-+        - name: month
-+          in: path
-+          required: true
-+          description: 月份，格式 YYYY-MM。
-+          schema:
-+            type: string
-+            pattern: ^\d{4}-\d{2}$
-+      responses:
-+        "200":
-+          description: 锁定状态。
++          description: CSV 校验失败，details 中包含错误行号
 +          content:
 +            application/json:
 +              schema:
-+                type: object
-+                required:
-+                  - month
-+                  - locked
-+                properties:
-+                  month:
-+                    type: string
-+                  locked:
-+                    type: boolean
-+        "400":
-+          $ref: "#/components/responses/BadRequest"
++                $ref: "#/components/schemas/Error"
 +        "401":
 +          $ref: "#/components/responses/Unauthorized"
 +        "403":
 +          $ref: "#/components/responses/Forbidden"
++        "413":
++          description: CSV 文件超过大小限制
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "415":
++          description: 不支持的文件类型
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
    /health:
      get:
        tags:
 diff --git a/docs/api/paths/calendar.yaml b/docs/api/paths/calendar.yaml
 new file mode 100644
-index 0000000..3baaff9
+index 0000000..8f800e3
 --- /dev/null
 +++ b/docs/api/paths/calendar.yaml
-@@ -0,0 +1,214 @@
-+/api/calendar/{month}:
+@@ -0,0 +1,234 @@
++/calendar/lock-status/{month}:
 +  get:
-+    summary: 查询某月日历日
-+    description: 返回该月全部日历日数组；若该月无数据，返回空 items。
++    tags:
++      - calendar
++    summary: 查询指定月份的日历锁定状态
 +    security:
 +      - cookieAuth: []
 +    parameters:
 +      - name: month
 +        in: path
 +        required: true
-+        description: 月份，格式 YYYY-MM。
++        description: 月份，格式 YYYY-MM
 +        schema:
 +          type: string
-+          pattern: '^\d{4}-\d{2}$'
++          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
 +    responses:
 +      '200':
-+        description: 该月日历日列表。
++        description: 月份锁定状态
 +        content:
 +          application/json:
 +            schema:
 +              type: object
-+              required:
-+                - items
-+                - page
-+                - pageSize
-+                - total
++              required: [month, locked]
 +              properties:
-+                items:
-+                  type: array
-+                  items:
-+                    $ref: '#/components/schemas/CalendarDay'
-+                page:
-+                  type: integer
-+                  minimum: 1
-+                pageSize:
-+                  type: integer
-+                  minimum: 1
-+                total:
-+                  type: integer
-+                  minimum: 0
++                month:
++                  type: string
++                  example: '2026-01'
++                locked:
++                  type: boolean
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
 +        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
 +
-+/api/calendar/generate:
++/calendar/{month}:
++  get:
++    tags:
++      - calendar
++    summary: 获取指定月份全部日历日
++    security:
++      - cookieAuth: []
++    parameters:
++      - name: month
++        in: path
++        required: true
++        description: 月份，格式 YYYY-MM
++        schema:
++          type: string
++          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
++    responses:
++      '200':
++        description: 日历日列表
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [items, page, pageSize, total]
++              properties:
++                items:
++                  type: array
++                  items:
++                    type: object
++                    required: [day, kind]
++                    properties:
++                      day:
++                        type: string
++                        pattern: '^\d{4}-\d{2}-\d{2}$'
++                      kind:
++                        type: string
++                        enum: [work, rest, adjust_work]
++                      note:
++                        type: [string, 'null']
++                page:
++                  type: integer
++                  example: 1
++                pageSize:
++                  type: integer
++                  example: 31
++                total:
++                  type: integer
++                  example: 31
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++
++/calendar/generate:
 +  post:
-+    summary: 生成指定年份默认日历
-+    description: 为指定年份生成默认日历：周六、周日为 rest，周一至周五为 work。若该年已有任意日历数据，返回 409。
++    tags:
++      - calendar
++    summary: 为指定年份生成默认日历（周末休息）
 +    security:
 +      - cookieAuth: []
 +    requestBody:
@@ -1164,26 +1381,23 @@ index 0000000..3baaff9
 +        application/json:
 +          schema:
 +            type: object
-+            required:
-+              - year
++            required: [year]
 +            properties:
 +              year:
 +                type: integer
 +                minimum: 2000
-+                maximum: 2100
++                maximum: 2200
 +    responses:
 +      '201':
-+        description: 生成成功，返回生成数量。
++        description: 生成成功
 +        content:
 +          application/json:
 +            schema:
 +              type: object
-+              required:
-+                - generated
++              required: [generated]
 +              properties:
 +                generated:
 +                  type: integer
-+                  minimum: 0
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -1193,17 +1407,18 @@ index 0000000..3baaff9
 +      '409':
 +        $ref: '#/components/responses/Conflict'
 +
-+/api/calendar/{day}:
++/calendar/{day}:
 +  put:
-+    summary: 单日编辑
-+    description: "编辑指定日期的日历类型。若该月已锁定且当前用户不是 BOSS，返回 422；若当前用户是 BOSS，需 confirm 为 true 且 reason 非空。"
++    tags:
++      - calendar
++    summary: 编辑单日日历
 +    security:
 +      - cookieAuth: []
 +    parameters:
 +      - name: day
 +        in: path
 +        required: true
-+        description: 日期，格式 YYYY-MM-DD。
++        description: 日期，格式 YYYY-MM-DD
 +        schema:
 +          type: string
 +          pattern: '^\d{4}-\d{2}-\d{2}$'
@@ -1213,30 +1428,34 @@ index 0000000..3baaff9
 +        application/json:
 +          schema:
 +            type: object
-+            required:
-+              - kind
++            required: [kind]
 +            properties:
 +              kind:
 +                type: string
-+                enum:
-+                  - work
-+                  - rest
-+                  - adjust_work
++                enum: [work, rest, adjust_work]
 +              note:
-+                type: string
-+                maxLength: 500
++                type: [string, 'null']
 +              confirm:
 +                type: boolean
 +              reason:
-+                type: string
-+                maxLength: 500
++                type: [string, 'null']
 +    responses:
 +      '200':
-+        description: 更新后的日历日对象。
++        description: 更新后的日历日
 +        content:
 +          application/json:
 +            schema:
-+              $ref: '#/components/schemas/CalendarDay'
++              type: object
++              required: [day, kind]
++              properties:
++                day:
++                  type: string
++                  pattern: '^\d{4}-\d{2}-\d{2}$'
++                kind:
++                  type: string
++                  enum: [work, rest, adjust_work]
++                note:
++                  type: [string, 'null']
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -1246,10 +1465,11 @@ index 0000000..3baaff9
 +      '422':
 +        $ref: '#/components/responses/UnprocessableEntity'
 +
-+/api/calendar/import:
++/calendar/import:
 +  post:
-+    summary: CSV 导入日历
-+    description: 导入 CSV 文件（multipart/form-data，字段 file）。CSV 格式：首行表头 day,kind,note。整体事务，任一行错误则全部回滚。
++    tags:
++      - calendar
++    summary: 从 CSV 导入节假日与调休
 +    security:
 +      - cookieAuth: []
 +    requestBody:
@@ -1258,64 +1478,331 @@ index 0000000..3baaff9
 +        multipart/form-data:
 +          schema:
 +            type: object
-+            required:
-+              - file
++            required: [file]
 +            properties:
 +              file:
 +                type: string
 +                format: binary
 +    responses:
 +      '201':
-+        description: 导入成功，返回导入数量。
++        description: 导入成功
 +        content:
 +          application/json:
 +            schema:
 +              type: object
-+              required:
-+                - imported
++              required: [imported]
 +              properties:
 +                imported:
 +                  type: integer
-+                  minimum: 0
 +      '400':
-+        $ref: '#/components/responses/BadRequest'
-+      '401':
-+        $ref: '#/components/responses/Unauthorized'
-+      '403':
-+        $ref: '#/components/responses/Forbidden'
-+
-+/api/calendar/lock-status/{month}:
-+  get:
-+    summary: 查询月份锁定状态
-+    description: 返回该月是否锁定。锁定规则：该月最后一天小于当前日期。
-+    security:
-+      - cookieAuth: []
-+    parameters:
-+      - name: month
-+        in: path
-+        required: true
-+        description: 月份，格式 YYYY-MM。
-+        schema:
-+          type: string
-+          pattern: '^\d{4}-\d{2}$'
-+    responses:
-+      '200':
-+        description: 锁定状态。
++        description: CSV 校验失败，details 中包含错误行号
 +        content:
 +          application/json:
 +            schema:
-+              type: object
-+              required:
-+                - month
-+                - locked
-+              properties:
-+                month:
-+                  type: string
-+                locked:
-+                  type: boolean
-+      '400':
-+        $ref: '#/components/responses/BadRequest'
++              $ref: '#/components/schemas/Error'
 +      '401':
 +        $ref: '#/components/responses/Unauthorized'
 +      '403':
 +        $ref: '#/components/responses/Forbidden'
++      '413':
++        description: CSV 文件超过大小限制
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '415':
++        description: 不支持的文件类型
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index eaacb4d..334ac99 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -85,6 +85,285 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/calendar/lock-status/{month}": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** 查询指定月份的日历锁定状态 */
++        get: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path: {
++                    /** @description 月份，格式 YYYY-MM */
++                    month: string;
++                };
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 月份锁定状态 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            /** @example 2026-01 */
++                            month: string;
++                            locked: boolean;
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++            };
++        };
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/calendar/{month}": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** 获取指定月份全部日历日 */
++        get: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path: {
++                    /** @description 月份，格式 YYYY-MM */
++                    month: string;
++                };
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 日历日列表 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            items: {
++                                day: string;
++                                /** @enum {string} */
++                                kind: "work" | "rest" | "adjust_work";
++                                note?: string | null;
++                            }[];
++                            /** @example 1 */
++                            page: number;
++                            /** @example 31 */
++                            pageSize: number;
++                            /** @example 31 */
++                            total: number;
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++            };
++        };
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/calendar/generate": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** 为指定年份生成默认日历（周末休息） */
++        post: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path?: never;
++                cookie?: never;
++            };
++            requestBody: {
++                content: {
++                    "application/json": {
++                        year: number;
++                    };
++                };
++            };
++            responses: {
++                /** @description 生成成功 */
++                201: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            generated: number;
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                409: components["responses"]["Conflict"];
++            };
++        };
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/calendar/{day}": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        /** 编辑单日日历 */
++        put: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path: {
++                    /** @description 日期，格式 YYYY-MM-DD */
++                    day: string;
++                };
++                cookie?: never;
++            };
++            requestBody: {
++                content: {
++                    "application/json": {
++                        /** @enum {string} */
++                        kind: "work" | "rest" | "adjust_work";
++                        note?: string | null;
++                        confirm?: boolean;
++                        reason?: string | null;
++                    };
++                };
++            };
++            responses: {
++                /** @description 更新后的日历日 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            day: string;
++                            /** @enum {string} */
++                            kind: "work" | "rest" | "adjust_work";
++                            note?: string | null;
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                422: components["responses"]["UnprocessableEntity"];
++            };
++        };
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/calendar/import": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** 从 CSV 导入节假日与调休 */
++        post: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path?: never;
++                cookie?: never;
++            };
++            requestBody: {
++                content: {
++                    "multipart/form-data": {
++                        /** Format: binary */
++                        file: string;
++                    };
++                };
++            };
++            responses: {
++                /** @description 导入成功 */
++                201: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            imported: number;
++                        };
++                    };
++                };
++                /** @description CSV 校验失败，details 中包含错误行号 */
++                400: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                /** @description CSV 文件超过大小限制 */
++                413: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++                /** @description 不支持的文件类型 */
++                415: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["Error"];
++                    };
++                };
++            };
++        };
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+     "/health": {
+         parameters: {
+             query?: never;
