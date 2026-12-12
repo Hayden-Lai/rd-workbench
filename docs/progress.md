@@ -201,4 +201,4 @@
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-15、TK-16、TK-17、TK-32、TK-33、TK-14a、TK-14b
 - DeepSeek 累计费用：$12.360
 
-**当前状态**（12-13 03:02，Asia/Shanghai）：done 44 / blocked 57；进程：run_retry.sh(pid 1243281)、run_passes.sh(pid 1642100)、milestone M2、任务 TK-45；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
+**当前状态**（12-13 03:13，Asia/Shanghai）：done 44 / blocked 57；进程：run_retry.sh(pid 1243281)、run_passes.sh(pid 1642100)、milestone M2、任务 TK-45；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
