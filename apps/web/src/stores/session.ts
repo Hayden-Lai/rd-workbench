@@ -1,6 +1,13 @@
 import type { RoleCode } from '@rdw/shared';
 import { defineStore } from 'pinia';
-import { get, post } from '../api/client';
+import {
+  getMe as getMeApi,
+  login as loginApi,
+  logout as logoutApi,
+  type LoginPayload,
+  type LoginResponse,
+  type MeResponse,
+} from '../api/auth';
 
 export interface SessionUser {
   id: number;
@@ -39,6 +46,28 @@ function parseScopes(value: unknown): Record<string, string> {
   return scopes;
 }
 
+function parseSessionUser(value: unknown): SessionUser {
+  if (!isRecord(value)) {
+    throw new Error('无效的用户响应');
+  }
+
+  const id = value.id;
+  const username = value.username;
+  const displayName = value.displayName;
+  const mustChangePassword = value.mustChangePassword;
+
+  if (
+    typeof id !== 'number' ||
+    typeof username !== 'string' ||
+    typeof displayName !== 'string' ||
+    typeof mustChangePassword !== 'boolean'
+  ) {
+    throw new Error('无效的用户字段');
+  }
+
+  return { id, username, displayName, mustChangePassword };
+}
+
 function parseMeResponse(value: unknown): {
   user: SessionUser;
   roles: RoleCode[];
@@ -49,23 +78,8 @@ function parseMeResponse(value: unknown): {
     throw new Error('无效的 /auth/me 响应');
   }
 
-  const rawUser = value.user;
-  const id = rawUser.id;
-  const username = rawUser.username;
-  const displayName = rawUser.displayName;
-  const mustChangePassword = rawUser.mustChangePassword;
-
-  if (
-    typeof id !== 'number' ||
-    typeof username !== 'string' ||
-    typeof displayName !== 'string' ||
-    typeof mustChangePassword !== 'boolean'
-  ) {
-    throw new Error('无效的 /auth/me 用户字段');
-  }
-
   return {
-    user: { id, username, displayName, mustChangePassword },
+    user: parseSessionUser(value.user),
     roles: Array.isArray(value.roles) ? value.roles.filter(isRoleCode) : [],
     permissions: parseStringArray(value.permissions),
     scopes: parseScopes(value.scopes),
@@ -87,7 +101,7 @@ export const useSessionStore = defineStore('session', {
     async fetchMe(): Promise<void> {
       this.loading = true;
       try {
-        const data = await get<unknown>('/auth/me');
+        const data: MeResponse = await getMeApi();
         const parsed = parseMeResponse(data);
         this.user = parsed.user;
         this.roles = parsed.roles;
@@ -103,16 +117,53 @@ export const useSessionStore = defineStore('session', {
         this.loading = false;
       }
     },
+    async login(payload: LoginPayload): Promise<void> {
+      this.loading = true;
+      try {
+        this.user = null;
+        this.roles = [];
+        this.permissions = [];
+        this.scopes = {};
+
+        const loginResponse: LoginResponse = await loginApi(payload);
+        this.user = parseSessionUser(loginResponse.user);
+
+        const meData: MeResponse = await getMeApi();
+        const parsed = parseMeResponse(meData);
+        this.user = parsed.user;
+        this.roles = parsed.roles;
+        this.permissions = parsed.permissions;
+        this.scopes = parsed.scopes;
+      } catch (error) {
+        this.user = null;
+        this.roles = [];
+        this.permissions = [];
+        this.scopes = {};
+        throw error;
+      } finally {
+        this.loading = false;
+      }
+
+      const { router } = await import('../router');
+      await router.push('/');
+    },
     async logout(): Promise<void> {
       try {
-        await post<void>('/auth/logout');
+        await logoutApi();
       } catch {
-        // 失败也清理本地状态，避免残留登录态。
+        // 即使服务端登出失败也清理本地状态，避免残留登录态。
       } finally {
         this.user = null;
         this.roles = [];
         this.permissions = [];
         this.scopes = {};
+      }
+
+      try {
+        const { router } = await import('../router');
+        await router.push('/login');
+      } catch {
+        // 路由跳转失败不抛出，避免本地清理后被误判为登出失败。
       }
     },
     hasPermission(code: string): boolean {

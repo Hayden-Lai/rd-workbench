@@ -1269,7 +1269,7 @@
   "key": "web_login",
   "title": "登录页 P-01（企微扫码区灰显「未启用」）",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31"
   ],
@@ -1307,9 +1307,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.1515
+  "costUSD": 0.0889
  },
  {
   "id": "TK-33",
