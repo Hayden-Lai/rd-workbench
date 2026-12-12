@@ -3666,7 +3666,7 @@
   "key": "mig_ai",
   "title": "迁移 0008：AI 服务商/模型/路由/运行记录",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-34"
   ],
@@ -3693,7 +3693,9 @@
    }
   ],
   "cut": "P0b",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0309
  },
  {
   "id": "TK-91",
