@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-30c | blocked | DeepSeek 自审 | 2 | 组件仍同时绑定 @change 和 @blur 导致合法输入 emit 两次，且非法输入回退后 DOM 未同步，测试 5 项失败。 | $0.0543 | — |
 | TK-23 | done | DeepSeek 自审 | 0 | TK-23 实时分数四层引擎实现符合总管第二次诊断后的规格，DoD 全部满足，四项检查与指定测试均通过，无 P0/P1 问题。 | $0.0582 | RealtimeInput.currentMonth 字段在实现中未被使用，但规格要求保留该字段；当前实现不依赖它，属于；computeTaskShare 中跨月任务在 acceptanceResult 为 fail 且 status 为 p |
 | TK-91 | blocked | DeepSeek 自审 | 2 | DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。 | $0.2807 | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
@@ -25,7 +26,6 @@
 | TK-37 | blocked | DeepSeek 自审 | 1 | 测试与构建失败的直接根因是 RbacModule 被改成空壳并导入 InitModule，导致全局 PermissionService 缺失，AuthGuard 无法解析；同时 diff 中混入了大量编译产物 .js 文件与手改的 open | $0.2134 | INSERT_AUDIT_LOG_SQL 未插入 created_at/updated_at，依赖表默认值；若 audi；seedDemo 中演示用户密码统一为 Demo@123，虽符合密码策略，但属于硬编码密码；若未来密码策略变化需同步修改 |
 | TK-33 | done | DeepSeek 自审 | 0 | 权限种子数据与任务卡权限码表逐条一致，五角色默认矩阵、BOSS 专属权限及幂等 SQL 均符合 DoD，测试覆盖充分且四项检查通过。 | $0.0480 | — |
 | TK-31 | blocked | DeepSeek 自审 | 1 | 所有源码文件被包裹在 ```ts/```vue 代码围栏中，导致 lint/typecheck/test/build 全部失败；需移除围栏并修复相关类型/导入问题。 | $0.1080 | 任务详情菜单项 path 为 '/tasks/:id'，但侧栏点击该路径会导航到字面量 '/tasks/:id' 而非具；通知角标使用硬编码 unreadCount = 0，且未从 useNotificationStore 获取；任务卡要求若 |
-| TK-30c | blocked | DeepSeek 自审 | 1 | 组件仍同时绑定 @change 与 @blur 导致合法输入 emit 两次，且非法输入回退后 DOM 未同步，测试 5 项失败。 | $0.0244 | label 的 for/id 使用 `half-step-${label}`，若 label 含空格或特殊字符会生成无效 |
 | TK-17 | done | DeepSeek 自审 | 0 | TK-17 审计日志模块实现完整：迁移文件、AuditService、单元测试与集成测试均符合 DoD，四项检查通过，无 P0/P1 问题。 | $0.0186 | 单元测试通过 `as never` 和 `as unknown as` 绕过类型检查来访问私有方法 redact，可读性；SENSITIVE_FIELDS 数组中的值已转为小写，但类型断言 `normalizedKey as (typeof  |
 | TK-16 | done | DeepSeek 自审 | 0 | TK-16 实现符合 DoD，三项验证测试全部通过，SQL 构造器参数化正确，自审禁止逻辑完整，路由守卫遍历测试覆盖了正反例。 | $0.0568 | buildScopeClause 的 default 分支返回 FALSE，但 Scope 类型已限定为五种字面量，de；findUnguardedRoutes 中 isPublic 的判断使用 `!== undefined`，若装饰器元数据 |
 | TK-30a | done | DeepSeek 自审 | 1 | DataTable 与 Pagination 组件实现完整，DoD 全部满足，测试覆盖列渲染、排序事件、空态、行点击及分页事件与边界，四项检查通过。 | $0.0342 | formatter 类型定义为 (row: Record<string, unknown>) => string，但任务；pageSizeOptions 默认值使用函数返回数组，符合 Vue 规范；但未校验传入的 pageSize 是否在 o |
