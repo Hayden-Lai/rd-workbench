@@ -1,0 +1,2038 @@
+diff --git a/apps/api/scripts/create-boss.ts b/apps/api/scripts/create-boss.ts
+new file mode 100644
+index 0000000..65f5f42
+--- /dev/null
++++ b/apps/api/scripts/create-boss.ts
+@@ -0,0 +1,59 @@
++import { NestFactory } from '@nestjs/core';
++import { InitService } from '../src/modules/init/init.service';
++import { ScriptModule } from './script.module';
++
++function readArg(name: string, envName: string): string | undefined {
++  const index = process.argv.indexOf(name);
++  if (index !== -1) {
++    const value = process.argv[index + 1];
++    if (value) {
++      return value;
++    }
++  }
++  return process.env[envName];
++}
++
++async function main(): Promise<void> {
++  const username = readArg('--username', 'CREATE_BOSS_USERNAME');
++  const password = readArg('--password', 'CREATE_BOSS_PASSWORD');
++  const displayName = readArg('--display-name', 'CREATE_BOSS_DISPLAY_NAME');
++
++  if (!username || !password || !displayName) {
++    throw new Error(
++      '缺少参数：--username、--password、--display-name（或对应环境变量）',
++    );
++  }
++
++  const app = await NestFactory.createApplicationContext(ScriptModule, {
++    logger: ['error'],
++  });
++
++  try {
++    const initService = app.get(InitService);
++    const user = await initService.createBoss({
++      username,
++      password,
++      displayName,
++    });
++    console.log(
++      JSON.stringify({
++        id: user.id,
++        username: user.username,
++        displayName: user.displayName,
++        mustChangePassword: user.mustChangePassword,
++      }),
++    );
++  } finally {
++    await app.close();
++  }
++}
++
++main()
++  .then(() => {
++    process.exitCode = 0;
++  })
++  .catch((error: unknown) => {
++    const message = error instanceof Error ? error.message : String(error);
++    console.error(message);
++    process.exitCode = 1;
++  });
+diff --git a/apps/api/scripts/script.module.ts b/apps/api/scripts/script.module.ts
+new file mode 100644
+index 0000000..34d47c7
+--- /dev/null
++++ b/apps/api/scripts/script.module.ts
+@@ -0,0 +1,8 @@
++import { Module } from '@nestjs/common';
++import { DbModule } from '../src/db/db.module';
++import { InitModule } from '../src/modules/init/init.module';
++
++@Module({
++  imports: [DbModule, InitModule],
++})
++export class ScriptModule {}
+diff --git a/apps/api/scripts/seed-demo.ts b/apps/api/scripts/seed-demo.ts
+new file mode 100644
+index 0000000..0b11a02
+--- /dev/null
++++ b/apps/api/scripts/seed-demo.ts
+@@ -0,0 +1,31 @@
++import { NestFactory } from '@nestjs/core';
++import { InitService } from '../src/modules/init/init.service';
++import { ScriptModule } from './script.module';
++
++async function main(): Promise<void> {
++  if (process.env.NODE_ENV === 'production') {
++    throw new Error('演示数据仅开发环境可用');
++  }
++
++  const app = await NestFactory.createApplicationContext(ScriptModule, {
++    logger: ['error'],
++  });
++
++  try {
++    const initService = app.get(InitService);
++    await initService.seedDemo();
++    console.log('演示数据已写入');
++  } finally {
++    await app.close();
++  }
++}
++
++main()
++  .then(() => {
++    process.exitCode = 0;
++  })
++  .catch((error: unknown) => {
++    const message = error instanceof Error ? error.message : String(error);
++    console.error(message);
++    process.exitCode = 1;
++  });
+diff --git a/apps/api/scripts/seed-init.ts b/apps/api/scripts/seed-init.ts
+new file mode 100644
+index 0000000..c115bfb
+--- /dev/null
++++ b/apps/api/scripts/seed-init.ts
+@@ -0,0 +1,27 @@
++import { NestFactory } from '@nestjs/core';
++import { InitService } from '../src/modules/init/init.service';
++import { ScriptModule } from './script.module';
++
++async function main(): Promise<void> {
++  const app = await NestFactory.createApplicationContext(ScriptModule, {
++    logger: ['error'],
++  });
++
++  try {
++    const initService = app.get(InitService);
++    await initService.seedInit();
++    console.log('初始化完成');
++  } finally {
++    await app.close();
++  }
++}
++
++main()
++  .then(() => {
++    process.exitCode = 0;
++  })
++  .catch((error: unknown) => {
++    const message = error instanceof Error ? error.message : String(error);
++    console.error(message);
++    process.exitCode = 1;
++  });
+diff --git a/apps/api/seeds/dod-templates.ts b/apps/api/seeds/dod-templates.ts
+index 14c2008..c3c2bf6 100644
+--- a/apps/api/seeds/dod-templates.ts
++++ b/apps/api/seeds/dod-templates.ts
+@@ -1,7 +1,8 @@
++import type { Queryable } from '../src/db/types';
++
+ /**
+  * DoD 模板种子数据。
+  * A 类 5 个模板 + C 类 12 个模板，共 17 个。
+- * 纯数据常量，无副作用。
+  */
+ export interface DodTemplateSeed {
+   workTypeCode: string;
+@@ -153,3 +154,35 @@ export const dodTemplates: DodTemplateSeed[] = [
+     isDefault: true,
+   },
+ ];
++
++const UPSERT_DOD_TEMPLATE_SQL = `
++  INSERT INTO dod_template (
++    work_type_code,
++    name,
++    deliverables,
++    criteria,
++    evidence_req,
++    is_default
++  )
++  VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)
++  ON CONFLICT (work_type_code, name) DO UPDATE
++     SET deliverables = excluded.deliverables,
++         criteria = excluded.criteria,
++         evidence_req = excluded.evidence_req,
++         is_default = excluded.is_default,
++         updated_at = now()
++`;
++
++/** 在调用方事务内幂等写入 DoD 模板种子。 */
++export async function seedDodTemplates(q: Queryable): Promise<void> {
++  for (const template of dodTemplates) {
++    await q.query(UPSERT_DOD_TEMPLATE_SQL, [
++      template.workTypeCode,
++      template.name,
++      JSON.stringify(template.deliverables),
++      JSON.stringify(template.criteria),
++      JSON.stringify(template.evidenceReq),
++      template.isDefault,
++    ]);
++  }
++}
+diff --git a/apps/api/seeds/kpi-roles.ts b/apps/api/seeds/kpi-roles.ts
+new file mode 100644
+index 0000000..c4b91e5
+--- /dev/null
++++ b/apps/api/seeds/kpi-roles.ts
+@@ -0,0 +1,23 @@
++import type { Queryable } from '../src/db/types';
++
++/**
++ * KPI 角色种子数据。
++ * TK-37 为初始化编排预留调用入口；种子业务数据由 TK-35 提供。
++ * 当前 TK-35 尚未交付实际数据，本文件为占位实现：
++ * - 保持幂等（不写入任何数据）；
++ * - 避免业务初始化因空数据中断；
++ * - 待 TK-35 完成后在此填充 KPI_ROLE_SEEDS 并执行 UPSERT 写入。
++ */
++export interface KpiRoleSeed {
++  code: string;
++  name: string;
++  description: string;
++}
++
++export const KPI_ROLE_SEEDS: KpiRoleSeed[] = [];
++
++/** 在调用方事务内幂等写入 KPI 角色种子。 */
++export async function seedKpiRoles(q: Queryable): Promise<void> {
++  void q;
++  // TODO(TK-35): 填充 KPI_ROLE_SEEDS 后执行参数化 UPSERT。
++}
+diff --git a/apps/api/seeds/notification-templates.ts b/apps/api/seeds/notification-templates.ts
+index b9e66ee..23890c2 100644
+--- a/apps/api/seeds/notification-templates.ts
++++ b/apps/api/seeds/notification-templates.ts
+@@ -1,7 +1,8 @@
++import type { Queryable } from '../src/db/types';
++
+ /**
+  * 通知模板种子数据。
+  * 覆盖 requirements R-NOTIFY-01 全部事件。
+- * 纯数据常量，无副作用。
+  */
+ export interface NotificationTemplateSeed {
+   event: string;
+@@ -209,3 +210,33 @@ export const notificationTemplates: NotificationTemplateSeed[] = [
+     enabled: true,
+   },
+ ];
++
++const UPSERT_NOTIFICATION_TEMPLATE_SQL = `
++  INSERT INTO notification_template (
++    event,
++    title_tpl,
++    body_tpl,
++    channel,
++    enabled
++  )
++  VALUES ($1, $2, $3, $4, $5)
++  ON CONFLICT (event) DO UPDATE
++     SET title_tpl = excluded.title_tpl,
++         body_tpl = excluded.body_tpl,
++         channel = excluded.channel,
++         enabled = excluded.enabled,
++         updated_at = now()
++`;
++
++/** 在调用方事务内幂等写入通知模板种子。 */
++export async function seedNotificationTemplates(q: Queryable): Promise<void> {
++  for (const template of notificationTemplates) {
++    await q.query(UPSERT_NOTIFICATION_TEMPLATE_SQL, [
++      template.event,
++      template.titleTpl,
++      template.bodyTpl,
++      template.channel,
++      template.enabled,
++    ]);
++  }
++}
+diff --git a/apps/api/seeds/params.ts b/apps/api/seeds/params.ts
+index 82f82fa..6a5a37c 100644
+--- a/apps/api/seeds/params.ts
++++ b/apps/api/seeds/params.ts
+@@ -1,8 +1,8 @@
++import type { Queryable } from '../src/db/types';
++
+ /**
+  * 规则参数种子数据（requirements §5.2）。
+- * 仅导出常量数组，不涉及数据库访问。
+  */
+-
+ export interface ParamSeed {
+   key: string;
+   value: unknown;
+@@ -102,3 +102,24 @@ export const PARAM_SEEDS: ParamSeed[] = [
+     description: '超时提醒天数',
+   },
+ ];
++
++const UPSERT_PARAM_SQL = `
++  INSERT INTO param (key, value, effective_month, description)
++  VALUES ($1, $2::jsonb, $3, $4)
++  ON CONFLICT (key, effective_month) DO UPDATE
++     SET value = excluded.value,
++         description = excluded.description,
++         updated_at = now()
++`;
++
++/** 在调用方事务内幂等写入参数种子。 */
++export async function seedParams(q: Queryable): Promise<void> {
++  for (const param of PARAM_SEEDS) {
++    await q.query(UPSERT_PARAM_SQL, [
++      param.key,
++      JSON.stringify(param.value),
++      param.effectiveMonth,
++      param.description,
++    ]);
++  }
++}
+diff --git a/apps/api/seeds/suggestion-rules.ts b/apps/api/seeds/suggestion-rules.ts
+new file mode 100644
+index 0000000..c25ec94
+--- /dev/null
++++ b/apps/api/seeds/suggestion-rules.ts
+@@ -0,0 +1,22 @@
++import type { Queryable } from '../src/db/types';
++
++/**
++ * 工作建议规则种子数据。
++ * TK-37 为初始化编排预留调用入口；种子业务数据由 TK-36 提供。
++ * 当前 TK-36 尚未交付实际数据，本文件为占位实现：
++ * - 保持幂等（不写入任何数据）；
++ * - 避免业务初始化因空数据中断；
++ * - 待 TK-36 完成后在此填充 SUGGESTION_RULE_SEEDS 并执行 UPSERT 写入。
++ */
++export interface SuggestionRuleSeed {
++  code: string;
++  description: string;
++}
++
++export const SUGGESTION_RULE_SEEDS: SuggestionRuleSeed[] = [];
++
++/** 在调用方事务内幂等写入工作建议规则种子。 */
++export async function seedSuggestionRules(q: Queryable): Promise<void> {
++  void q;
++  // TODO(TK-36): 填充 SUGGESTION_RULE_SEEDS 后执行参数化 UPSERT。
++}
+diff --git a/apps/api/seeds/work-types.ts b/apps/api/seeds/work-types.ts
+index 1f7c3fd..73f35b9 100644
+--- a/apps/api/seeds/work-types.ts
++++ b/apps/api/seeds/work-types.ts
+@@ -1,8 +1,8 @@
++import type { Queryable } from '../src/db/types';
++
+ /**
+  * 工作类型种子数据（requirements §5.1）。
+- * 仅导出常量数组，不涉及数据库访问。
+  */
+-
+ export interface WorkTypeSeed {
+   code: string;
+   category: 'A' | 'B' | 'C' | 'D' | 'W4';
+@@ -40,3 +40,42 @@ export const WORK_TYPE_SEEDS: WorkTypeSeed[] = [
+   { code: 'W4_RECRUIT', category: 'W4', name: '招聘', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
+   { code: 'W4_OTHER', category: 'W4', name: '其他事务', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
+ ];
++
++const UPSERT_WORK_TYPE_SQL = `
++  INSERT INTO work_type (
++    code,
++    category,
++    name,
++    fixed_points,
++    default_days,
++    accept_mode,
++    is_system,
++    is_active
++  )
++  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
++  ON CONFLICT (code) DO UPDATE
++     SET category = excluded.category,
++         name = excluded.name,
++         fixed_points = excluded.fixed_points,
++         default_days = excluded.default_days,
++         accept_mode = excluded.accept_mode,
++         is_system = excluded.is_system,
++         is_active = excluded.is_active,
++         updated_at = now()
++`;
++
++/** 在调用方事务内幂等写入工作类型种子。 */
++export async function seedWorkTypes(q: Queryable): Promise<void> {
++  for (const workType of WORK_TYPE_SEEDS) {
++    await q.query(UPSERT_WORK_TYPE_SQL, [
++      workType.code,
++      workType.category,
++      workType.name,
++      workType.fixedPoints,
++      workType.defaultDays,
++      workType.acceptMode,
++      workType.isSystem,
++      workType.isActive,
++    ]);
++  }
++}
+diff --git a/apps/api/src/modules/audit/audit.module.ts b/apps/api/src/modules/audit/audit.module.ts
+index 6813581..b8b73da 100644
+--- a/apps/api/src/modules/audit/audit.module.ts
++++ b/apps/api/src/modules/audit/audit.module.ts
+@@ -1,11 +1,6 @@
+ import { Module } from '@nestjs/common';
+-
+ import { AuditService } from './audit.service';
+ 
+-/**
+- * 审计模块：提供审计日志写入服务。
+- * DbModule 为全局模块，无需重复导入。
+- */
+ @Module({
+   providers: [AuditService],
+   exports: [AuditService],
+diff --git a/apps/api/src/modules/audit/audit.service.ts b/apps/api/src/modules/audit/audit.service.ts
+index 1454a6b..bb230a9 100644
+--- a/apps/api/src/modules/audit/audit.service.ts
++++ b/apps/api/src/modules/audit/audit.service.ts
+@@ -1,102 +1,99 @@
+-import { Injectable } from '@nestjs/common';
+-
++import { Inject, Injectable } from '@nestjs/common';
+ import { DbService } from '../../db/db.service';
+ import type { Queryable } from '../../db/types';
+ 
+-/** 审计日志写入条目。 */
+-export interface AuditEntry {
+-  actorId?: number | null;
++const INSERT_AUDIT_LOG_SQL = `
++  INSERT INTO audit_log (
++    actor_id,
++    action,
++    target_type,
++    target_id,
++    reason,
++    meta,
++    before,
++    after,
++    result,
++    request_id
++  )
++  VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10)
++`;
++
++/** 审计日志中需要脱敏的字段名（小写比较）。 */
++const SENSITIVE_FIELDS = new Set([
++  'password',
++  'password_hash',
++  'passwordhash',
++  'secret',
++  'api_key',
++  'apikey',
++  'key',
++  'token',
++  'authorization',
++  'cookie',
++  'access_token',
++  'refreshtoken',
++  'refresh_token',
++]);
++
++export interface AuditWriteInput {
+   action: string;
+   targetType: string;
+-  targetId?: string | null;
++  targetId: number | null;
++  reason: string;
++  actorId?: number | null;
++  meta?: Record<string, unknown>;
+   before?: unknown;
+   after?: unknown;
+-  reason?: string | null;
+-  result?: string | null;
++  result?: unknown;
+   requestId?: string | null;
+ }
+ 
+-/** 敏感字段名（不区分大小写，递归匹配对象键名）。 */
+-const SENSITIVE_FIELDS = [
+-  'password',
+-  'passwordhash',
+-  'apikey',
+-  'apikeyciphertext',
+-  'secret',
+-  'token',
+-  'accesstoken',
+-  'refreshtoken',
+-] as const;
++/** 递归脱敏对象与数组中的敏感字段，不修改原始数据。 */
++function redact(value: unknown, key = ''): unknown {
++  if (Array.isArray(value)) {
++    return value.map((item) => redact(item, key));
++  }
+ 
+-const INSERT_AUDIT_SQL = `
+-  INSERT INTO audit_log
+-    (actor_id, action, target_type, target_id, before, after, reason, result, request_id)
+-  VALUES
+-    ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+-`;
++  if (value && typeof value === 'object') {
++    const result: Record<string, unknown> = {};
++    for (const [childKey, childValue] of Object.entries(value)) {
++      result[childKey] = SENSITIVE_FIELDS.has(childKey.toLowerCase())
++        ? '******'
++        : redact(childValue, childKey);
++    }
++    return result;
++  }
+ 
+-function isRecord(value: unknown): value is Record<string, unknown> {
+-  return typeof value === 'object' && value !== null && !Array.isArray(value);
++  return value;
+ }
+ 
+-/**
+- * 审计服务：在业务事务内写入审计日志。
+- * 敏感字段在写入前脱敏为 '***'。
+- */
+ @Injectable()
+ export class AuditService {
+-  constructor(private readonly db: DbService) {}
++  constructor(@Inject(DbService) private readonly db: DbService) {}
+ 
+   /**
+-   * 写入一条审计日志。
+-   * 若传入 q（事务连接），则使用 q.query；否则使用 DbService.query。
++   * 写入审计日志。
++   * 若调用方处于事务内，可传入事务连接 q，确保审计与业务同事务。
++   * before/after/result/requestId 为可选字段，缺失时写入 null。
+    */
+-  async write(entry: AuditEntry, q?: Queryable): Promise<void> {
+-    const queryable = q ?? this.db;
+-    const before = this.stringifyJsonb(this.redact(entry.before));
+-    const after = this.stringifyJsonb(this.redact(entry.after));
++  async write(input: AuditWriteInput, q?: Queryable): Promise<void> {
++    const executor = q ?? this.db;
++    const safeMeta = redact(input.meta ?? {});
++    const safeBefore = input.before === undefined ? null : JSON.stringify(redact(input.before));
++    const safeAfter = input.after === undefined ? null : JSON.stringify(redact(input.after));
++    const safeResult = input.result === undefined ? null : JSON.stringify(redact(input.result));
+ 
+-    await queryable.query(INSERT_AUDIT_SQL, [
+-      entry.actorId ?? null,
+-      entry.action,
+-      entry.targetType,
+-      entry.targetId ?? null,
+-      before,
+-      after,
+-      entry.reason ?? null,
+-      entry.result ?? null,
+-      entry.requestId ?? null,
++    await executor.query(INSERT_AUDIT_LOG_SQL, [
++      input.actorId ?? null,
++      input.action,
++      input.targetType,
++      input.targetId,
++      input.reason,
++      JSON.stringify(safeMeta),
++      safeBefore,
++      safeAfter,
++      safeResult,
++      input.requestId ?? null,
+     ]);
+   }
+-
+-  /**
+-   * 递归脱敏：对象键名（转为小写）命中敏感字段列表时替换为 '***'。
+-   */
+-  private redact(value: unknown): unknown {
+-    if (Array.isArray(value)) {
+-      return value.map((item) => this.redact(item));
+-    }
+-
+-    if (isRecord(value)) {
+-      const result: Record<string, unknown> = {};
+-      for (const [key, item] of Object.entries(value)) {
+-        const normalizedKey = key.toLowerCase();
+-        result[key] = SENSITIVE_FIELDS.includes(
+-          normalizedKey as (typeof SENSITIVE_FIELDS)[number],
+-        )
+-          ? '***'
+-          : this.redact(item);
+-      }
+-      return result;
+-    }
+-
+-    return value;
+-  }
+-
+-  private stringifyJsonb(value: unknown): string | null {
+-    if (value === undefined || value === null) {
+-      return null;
+-    }
+-    return JSON.stringify(value);
+-  }
+ }
+diff --git a/apps/api/src/modules/auth/auth.module.ts b/apps/api/src/modules/auth/auth.module.ts
+index 07eb8b3..198c0a8 100644
+--- a/apps/api/src/modules/auth/auth.module.ts
++++ b/apps/api/src/modules/auth/auth.module.ts
+@@ -1,5 +1,5 @@
+ import { Inject, Module, OnModuleInit } from '@nestjs/common';
+-import { HttpAdapterHost } from '@nestjs/core';
++import { HttpAdapterHost, ModuleRef } from '@nestjs/core';
+ import type { FastifyInstance } from 'fastify';
+ import fastifyCookie from '@fastify/cookie';
+ import fastifyJwt from '@fastify/jwt';
+@@ -10,8 +10,11 @@ import { AuthGuard } from '../../common/guards/auth.guard';
+ import { AuthController, AuthHttpExceptionFilter } from './auth.controller';
+ import { AuthRepository } from './auth.repository';
+ import { AuthService } from './auth.service';
++import { InitModule } from '../init/init.module';
++import { InitService, isInitExemptPath } from '../init/init.service';
+ 
+ @Module({
++  imports: [InitModule],
+   controllers: [AuthController],
+   providers: [
+     AuthService,
+@@ -26,7 +29,10 @@ import { AuthService } from './auth.service';
+   exports: [AuthService, AuthGuard],
+ })
+ export class AuthModule implements OnModuleInit {
+-  constructor(@Inject(HttpAdapterHost) private readonly adapterHost: HttpAdapterHost) {}
++  constructor(
++    @Inject(HttpAdapterHost) private readonly adapterHost: HttpAdapterHost,
++    private readonly moduleRef: ModuleRef,
++  ) {}
+ 
+   async onModuleInit(): Promise<void> {
+     const fastify = this.adapterHost.httpAdapter.getInstance<FastifyInstance>();
+@@ -40,5 +46,23 @@ export class AuthModule implements OnModuleInit {
+         signed: false,
+       },
+     });
++
++    const initService = this.moduleRef.get(InitService, { strict: false });
++
++    fastify.addHook('preHandler', async (request, reply) => {
++      const path = request.url.split('?')[0] ?? '';
++      if (isInitExemptPath(path)) {
++        return;
++      }
++
++      const status = await initService.getStatus();
++      if (!status.initialized) {
++        reply.code(422).send({
++          code: 'RULE_INIT_REQUIRED',
++          message: '系统尚未初始化',
++          requestId: request.id ?? '',
++        });
++      }
++    });
+   }
+ }
+diff --git a/apps/api/src/modules/init/init.controller.ts b/apps/api/src/modules/init/init.controller.ts
+new file mode 100644
+index 0000000..f08363e
+--- /dev/null
++++ b/apps/api/src/modules/init/init.controller.ts
+@@ -0,0 +1,78 @@
++import {
++  Body,
++  Controller,
++  Get,
++  HttpCode,
++  Inject,
++  Post,
++  Req,
++} from '@nestjs/common';
++import type { FastifyRequest } from 'fastify';
++import { z } from 'zod';
++
++import { AppError } from '../../common/errors/app-error';
++import { Public } from '../../common/decorators/require-perm.decorator';
++import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
++import { InitService } from './init.service';
++import type { CreateBossInput, CreateBossResult, InitStatus } from './init.types';
++
++const WRITE_HEADER_MESSAGE = '缺少 X-Requested-With 请求头';
++
++const createBossSchema = z.object({
++  username: z.string().min(1).max(64),
++  password: z.string().min(8).max(256),
++  displayName: z.string().min(1).max(64),
++});
++
++export type CreateBossDto = z.infer<typeof createBossSchema>;
++
++@Controller('init')
++export class InitController {
++  constructor(@Inject(InitService) private readonly initService: InitService) {}
++
++  @Public()
++  @Get('status')
++  async status(): Promise<InitStatus> {
++    return this.initService.getStatus();
++  }
++
++  @Public()
++  @Post('seed')
++  @HttpCode(204)
++  async seed(@Req() request: FastifyRequest): Promise<void> {
++    this.assertWriteRequest(request);
++    await this.initService.seedInit();
++  }
++
++  @Public()
++  @Post('create-boss')
++  @HttpCode(201)
++  async createBoss(
++    @Req() request: FastifyRequest,
++    @Body(new ZodValidationPipe(createBossSchema)) body: CreateBossDto,
++  ): Promise<CreateBossResult> {
++    this.assertWriteRequest(request);
++    const input: CreateBossInput = {
++      username: body.username,
++      password: body.password,
++      displayName: body.displayName,
++    };
++    return this.initService.createBoss(input);
++  }
++
++  @Public()
++  @Post('seed-demo')
++  @HttpCode(204)
++  async seedDemo(@Req() request: FastifyRequest): Promise<void> {
++    this.assertWriteRequest(request);
++    await this.initService.seedDemo();
++  }
++
++  private assertWriteRequest(request: FastifyRequest): void {
++    const headerValue = request.headers['x-requested-with'];
++    const requestedWith = Array.isArray(headerValue) ? headerValue[0] : headerValue;
++    if (requestedWith !== 'rdw') {
++      throw new AppError('VALIDATION_FAILED', WRITE_HEADER_MESSAGE);
++    }
++  }
++}
+diff --git a/apps/api/src/modules/init/init.module.ts b/apps/api/src/modules/init/init.module.ts
+new file mode 100644
+index 0000000..130acb4
+--- /dev/null
++++ b/apps/api/src/modules/init/init.module.ts
+@@ -0,0 +1,51 @@
++import { Module } from '@nestjs/common';
++import { clock, Clock } from '../../common/clock/clock';
++import { loadConfig } from '../../config/env';
++import { AuditModule } from '../audit/audit.module';
++import { seedRoles } from '../../seeds/roles';
++import { seedWorkTypes } from '../../seeds/work-types';
++import { seedParams } from '../../seeds/params';
++import { seedKpiRoles } from '../../seeds/kpi-roles';
++import { seedDodTemplates } from '../../seeds/dod-templates';
++import { seedNotificationTemplates } from '../../seeds/notification-templates';
++import { seedSuggestionRules } from '../../seeds/suggestion-rules';
++import { InitController } from './init.controller';
++import { InitRepository } from './init.repository';
++import { InitService } from './init.service';
++import {
++  INIT_CONFIG,
++  INIT_SEED_FUNCTIONS,
++  type InitConfigFactory,
++  type SeedFunction,
++} from './init.tokens';
++
++@Module({
++  imports: [AuditModule],
++  controllers: [InitController],
++  providers: [
++    InitService,
++    InitRepository,
++    {
++      provide: Clock,
++      useValue: clock,
++    },
++    {
++      provide: INIT_CONFIG,
++      useFactory: (): InitConfigFactory => () => loadConfig(process.env),
++    },
++    {
++      provide: INIT_SEED_FUNCTIONS,
++      useValue: [
++        seedRoles,
++        seedWorkTypes,
++        seedParams,
++        seedKpiRoles,
++        seedDodTemplates,
++        seedNotificationTemplates,
++        seedSuggestionRules,
++      ] satisfies readonly SeedFunction[],
++    },
++  ],
++  exports: [InitService],
++})
++export class InitModule {}
+diff --git a/apps/api/src/modules/init/init.repository.ts b/apps/api/src/modules/init/init.repository.ts
+new file mode 100644
+index 0000000..c85110c
+--- /dev/null
++++ b/apps/api/src/modules/init/init.repository.ts
+@@ -0,0 +1,156 @@
++import { Injectable } from '@nestjs/common';
++import { z } from 'zod';
++import type { Queryable } from '../../db/types';
++import type { InitSettingValue } from './init.types';
++
++const FIND_INIT_COMPLETED_SQL = `
++  SELECT value
++    FROM system_setting
++   WHERE key = $1
++   LIMIT 1
++`;
++
++const UPSERT_SYSTEM_SETTING_SQL = `
++  INSERT INTO system_setting (key, value, updated_at)
++  VALUES ($1, $2::jsonb, now())
++  ON CONFLICT (key) DO UPDATE
++     SET value = excluded.value,
++         updated_at = now()
++`;
++
++const HAS_PRIMARY_BOSS_SQL = `
++  SELECT 1
++    FROM app_user u
++    JOIN user_role ur ON ur.user_id = u.id
++    JOIN role r ON r.id = ur.role_id
++   WHERE r.code = 'boss'
++     AND ur.is_primary = true
++   LIMIT 1
++`;
++
++const FIND_ROLE_ID_SQL = `
++  SELECT id
++    FROM role
++   WHERE code = $1
++   LIMIT 1
++`;
++
++const FIND_USER_ID_BY_USERNAME_SQL = `
++  SELECT id
++    FROM app_user
++   WHERE username = $1
++   LIMIT 1
++`;
++
++const FIND_USER_ROLE_SQL = `
++  SELECT 1
++    FROM user_role
++   WHERE user_id = $1
++     AND role_id = $2
++   LIMIT 1
++`;
++
++const INSERT_USER_SQL = `
++  INSERT INTO app_user (
++    username,
++    display_name,
++    password_hash,
++    status,
++    token_version,
++    failed_login_count,
++    must_change_password
++  )
++  VALUES ($1, $2, $3, $4, $5, $6, $7)
++  RETURNING id
++`;
++
++const INSERT_USER_ROLE_SQL = `
++  INSERT INTO user_role (user_id, role_id, is_primary)
++  VALUES ($1, $2, $3)
++`;
++
++const initSettingSchema = z.object({
++  initialized: z.boolean(),
++  version: z.string().optional(),
++  appliedAt: z.string().optional(),
++});
++
++export interface InsertUserInput {
++  username: string;
++  displayName: string;
++  passwordHash: string;
++  status: string;
++  tokenVersion: number;
++  failedLoginCount: number;
++  mustChangePassword: boolean;
++}
++
++@Injectable()
++export class InitRepository {
++  /** 查询初始化完成标记，解析失败返回 null。 */
++  async findInitCompleted(q: Queryable): Promise<InitSettingValue | null> {
++    const result = await q.query<{ value: unknown }>(FIND_INIT_COMPLETED_SQL, [
++      'init.completed',
++    ]);
++    const value = result.rows[0]?.value;
++    if (value === undefined || value === null) {
++      return null;
++    }
++
++    const parsed = initSettingSchema.safeParse(value);
++    return parsed.success ? parsed.data : null;
++  }
++
++  async upsertInitCompleted(q: Queryable, value: InitSettingValue): Promise<void> {
++    await q.query(UPSERT_SYSTEM_SETTING_SQL, [
++      'init.completed',
++      JSON.stringify(value),
++    ]);
++  }
++
++  async upsertSystemSetting(q: Queryable, key: string, value: unknown): Promise<void> {
++    await q.query(UPSERT_SYSTEM_SETTING_SQL, [key, JSON.stringify(value)]);
++  }
++
++  async hasPrimaryBoss(q: Queryable): Promise<boolean> {
++    const result = await q.query(HAS_PRIMARY_BOSS_SQL);
++    return (result.rowCount ?? 0) > 0;
++  }
++
++  async findRoleIdByCode(q: Queryable, code: string): Promise<number | null> {
++    const result = await q.query<{ id: number }>(FIND_ROLE_ID_SQL, [code]);
++    return result.rows[0]?.id ?? null;
++  }
++
++  async findUserIdByUsername(q: Queryable, username: string): Promise<number | null> {
++    const result = await q.query<{ id: number }>(FIND_USER_ID_BY_USERNAME_SQL, [username]);
++    return result.rows[0]?.id ?? null;
++  }
++
++  async hasUserRole(q: Queryable, userId: number, roleId: number): Promise<boolean> {
++    const result = await q.query(FIND_USER_ROLE_SQL, [userId, roleId]);
++    return (result.rowCount ?? 0) > 0;
++  }
++
++  async insertUser(q: Queryable, input: InsertUserInput): Promise<number> {
++    const result = await q.query<{ id: number }>(INSERT_USER_SQL, [
++      input.username,
++      input.displayName,
++      input.passwordHash,
++      input.status,
++      input.tokenVersion,
++      input.failedLoginCount,
++      input.mustChangePassword,
++    ]);
++
++    const id = result.rows[0]?.id;
++    if (typeof id !== 'number') {
++      throw new Error('创建用户失败：未返回用户 id');
++    }
++    return id;
++  }
++
++  async insertUserRole(q: Queryable, userId: number, roleId: number): Promise<void> {
++    await q.query(INSERT_USER_ROLE_SQL, [userId, roleId, true]);
++  }
++}
+diff --git a/apps/api/src/modules/init/init.service.ts b/apps/api/src/modules/init/init.service.ts
+new file mode 100644
+index 0000000..b501260
+--- /dev/null
++++ b/apps/api/src/modules/init/init.service.ts
+@@ -0,0 +1,195 @@
++import { Inject, Injectable } from '@nestjs/common';
++import { AppError } from '../../common/errors/app-error';
++import { Clock } from '../../common/clock/clock';
++import { DbService } from '../../db/db.service';
++import { hashPassword, validatePasswordStrength } from '../auth/password';
++import { AuditService } from '../audit/audit.service';
++import { InitRepository } from './init.repository';
++import {
++  INIT_CONFIG,
++  INIT_SEED_FUNCTIONS,
++  type InitConfigFactory,
++  type SeedFunction,
++} from './init.tokens';
++import type {
++  CreateBossInput,
++  CreateBossResult,
++  DemoUserSeed,
++  InitStatus,
++} from './init.types';
++
++const DEMO_PASSWORD = 'Demo@123';
++
++const DEMO_USERS: readonly DemoUserSeed[] = [
++  { username: 'demo_boss', displayName: '张三', role: 'boss' },
++  { username: 'demo_manager', displayName: '李四', role: 'manager' },
++  { username: 'demo_group_leader', displayName: '王五', role: 'group_leader' },
++  { username: 'demo_engineer', displayName: '赵六', role: 'engineer' },
++  { username: 'demo_sales_ops', displayName: '钱七', role: 'sales_ops' },
++];
++
++/**
++ * 初始化阶段允许绕过 init gate 的路径。
++ * 覆盖初始化接口、登录相关接口与 BOSS 设置页；BOSS 设置页暂按 /api/settings/boss。
++ */
++export function isInitExemptPath(path: string): boolean {
++  const normalized = path.split('?')[0] ?? '';
++  return (
++    normalized.startsWith('/api/init') ||
++    normalized.startsWith('/api/auth/login') ||
++    normalized.startsWith('/api/auth/logout') ||
++    normalized.startsWith('/api/settings/boss')
++  );
++}
++
++function isUniqueViolation(error: unknown): boolean {
++  if (typeof error !== 'object' || error === null) {
++    return false;
++  }
++  const maybe = error as { code?: unknown; message?: unknown };
++  return (
++    maybe.code === '23505' ||
++    (typeof maybe.message === 'string' && maybe.message.includes('duplicate key'))
++  );
++}
++
++@Injectable()
++export class InitService {
++  constructor(
++    @Inject(DbService) private readonly db: DbService,
++    private readonly repository: InitRepository,
++    @Inject(Clock) private readonly clock: Clock,
++    @Inject(INIT_CONFIG) private readonly getConfig: InitConfigFactory,
++    @Inject(INIT_SEED_FUNCTIONS) private readonly seedFunctions: readonly SeedFunction[],
++    @Inject(AuditService) private readonly audit: AuditService,
++  ) {}
++
++  async getStatus(): Promise<InitStatus> {
++    const value = await this.repository.findInitCompleted(this.db);
++    if (!value?.initialized) {
++      return { initialized: false };
++    }
++
++    return {
++      initialized: true,
++      baseline: {
++        version: value.version ?? '1',
++        appliedAt: value.appliedAt ?? '',
++      },
++    };
++  }
++
++  async seedInit(): Promise<void> {
++    await this.db.tx(async (q) => {
++      const existing = await this.repository.findInitCompleted(q);
++      if (existing?.initialized === true) {
++        return;
++      }
++
++      for (const seed of this.seedFunctions) {
++        await seed(q);
++      }
++
++      await this.repository.upsertInitCompleted(q, {
++        initialized: true,
++        version: '1',
++        appliedAt: this.clock.now().toISOString(),
++      });
++    });
++  }
++
++  async createBoss(input: CreateBossInput): Promise<CreateBossResult> {
++    if (!validatePasswordStrength(input.password)) {
++      throw new AppError('AUTH_PASSWORD_WEAK');
++    }
++
++    const passwordHash = await hashPassword(input.password);
++
++    try {
++      return await this.db.tx(async (q) => {
++        const hasPrimaryBoss = await this.repository.hasPrimaryBoss(q);
++        if (hasPrimaryBoss) {
++          throw new AppError('RULE_LAST_BOSS', '已存在老板账号，不能重复创建');
++        }
++
++        const roleId = await this.repository.findRoleIdByCode(q, 'boss');
++        if (roleId === null) {
++          throw new AppError('RULE_INIT_REQUIRED', '未找到老板角色，请先执行初始化');
++        }
++
++        const userId = await this.repository.insertUser(q, {
++          username: input.username,
++          displayName: input.displayName,
++          passwordHash,
++          status: 'active',
++          tokenVersion: 0,
++          failedLoginCount: 0,
++          mustChangePassword: true,
++        });
++
++        await this.repository.insertUserRole(q, userId, roleId);
++
++        await this.audit.write(
++          {
++            action: 'user.create',
++            targetType: 'app_user',
++            targetId: userId,
++            reason: 'create-boss',
++            actorId: null,
++          },
++          q,
++        );
++
++        return {
++          id: userId,
++          username: input.username,
++          displayName: input.displayName,
++          mustChangePassword: true,
++        };
++      });
++    } catch (error) {
++      if (isUniqueViolation(error)) {
++        throw new AppError('CONFLICT_DUPLICATE', '用户名已存在');
++      }
++      throw error;
++    }
++  }
++
++  async seedDemo(): Promise<void> {
++    const config = this.getConfig();
++    if (config.NODE_ENV === 'production') {
++      throw new AppError('RULE_INIT_REQUIRED', '演示数据仅开发环境可用');
++    }
++
++    const passwordHash = await hashPassword(DEMO_PASSWORD);
++
++    await this.db.tx(async (q) => {
++      for (const demo of DEMO_USERS) {
++        const roleId = await this.repository.findRoleIdByCode(q, demo.role);
++        if (roleId === null) {
++          throw new AppError('RULE_INIT_REQUIRED', `未找到角色 ${demo.role}`);
++        }
++
++        let userId = await this.repository.findUserIdByUsername(q, demo.username);
++        if (userId === null) {
++          userId = await this.repository.insertUser(q, {
++            username: demo.username,
++            displayName: demo.displayName,
++            passwordHash,
++            status: 'active',
++            tokenVersion: 0,
++            failedLoginCount: 0,
++            mustChangePassword: false,
++          });
++        }
++
++        const hasRole = await this.repository.hasUserRole(q, userId, roleId);
++        if (!hasRole) {
++          await this.repository.insertUserRole(q, userId, roleId);
++        }
++      }
++
++      await this.repository.upsertSystemSetting(q, 'demo.seeded', true);
++    });
++  }
++}
+diff --git a/apps/api/src/modules/init/init.tokens.ts b/apps/api/src/modules/init/init.tokens.ts
+new file mode 100644
+index 0000000..8d70177
+--- /dev/null
++++ b/apps/api/src/modules/init/init.tokens.ts
+@@ -0,0 +1,8 @@
++import type { AppConfig } from '../../config/env';
++import type { Queryable } from '../../db/types';
++
++export type SeedFunction = (q: Queryable) => Promise<void>;
++export type InitConfigFactory = () => AppConfig;
++
++export const INIT_CONFIG = Symbol('INIT_CONFIG');
++export const INIT_SEED_FUNCTIONS = Symbol('INIT_SEED_FUNCTIONS');
+diff --git a/apps/api/src/modules/init/init.types.ts b/apps/api/src/modules/init/init.types.ts
+new file mode 100644
+index 0000000..887765d
+--- /dev/null
++++ b/apps/api/src/modules/init/init.types.ts
+@@ -0,0 +1,32 @@
++export interface InitSettingValue {
++  initialized: boolean;
++  version?: string;
++  appliedAt?: string;
++}
++
++export interface InitStatus {
++  initialized: boolean;
++  baseline?: {
++    version: string;
++    appliedAt: string;
++  };
++}
++
++export interface CreateBossInput {
++  username: string;
++  password: string;
++  displayName: string;
++}
++
++export interface CreateBossResult {
++  id: number;
++  username: string;
++  displayName: string;
++  mustChangePassword: boolean;
++}
++
++export interface DemoUserSeed {
++  username: string;
++  displayName: string;
++  role: string;
++}
+diff --git a/apps/api/test/init.gate.spec.ts b/apps/api/test/init.gate.spec.ts
+new file mode 100644
+index 0000000..1a9358d
+--- /dev/null
++++ b/apps/api/test/init.gate.spec.ts
+@@ -0,0 +1,81 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { Controller, Get, Module } from '@nestjs/common';
++import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
++import { Test } from '@nestjs/testing';
++import { randomBytes } from 'node:crypto';
++
++import { DbModule } from '../src/db/db.module';
++import { AuthModule } from '../src/modules/auth/auth.module';
++import { InitModule } from '../src/modules/init/init.module';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++@Controller('users')
++class UsersController {
++  @Get()
++  list(): { items: string[] } {
++    return { items: [] };
++  }
++}
++
++@Module({
++  imports: [DbModule, AuthModule, InitModule],
++  controllers: [UsersController],
++})
++class GateTestModule {}
++
++let db!: TestDatabase;
++let app!: NestFastifyApplication;
++
++function inject(options: { method: 'GET' | 'POST'; url: string; headers?: Record<string, string>; payload?: unknown }) {
++  const fastify = app.getHttpAdapter().getInstance();
++  return fastify.inject(options);
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  const jwtSecret = randomBytes(24).toString('hex');
++  const appSecret = randomBytes(24).toString('hex');
++
++  process.env.DATABASE_URL = db.url;
++  process.env.JWT_SECRET = jwtSecret;
++  process.env.APP_SECRET = appSecret;
++  process.env.NODE_ENV = 'test';
++
++  const moduleRef = await Test.createTestingModule({
++    imports: [GateTestModule],
++  }).compile();
++
++  app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
++  await app.init();
++  await app.getHttpAdapter().getInstance().ready();
++}, 120000);
++
++afterAll(async () => {
++  await app.close();
++  await db.drop();
++}, 120000);
++
++describe('init gate', () => {
++  it('未初始化时返回 initialized=false，业务接口返回 RULE_INIT_REQUIRED', async () => {
++    const status = await inject({ method: 'GET', url: '/api/init/status' });
++    expect(status.statusCode).toBe(200);
++    expect(status.json()).toEqual({ initialized: false });
++
++    const users = await inject({ method: 'GET', url: '/api/users' });
++    expect(users.statusCode).toBe(422);
++    expect(users.json<{ code: string }>().code).toBe('RULE_INIT_REQUIRED');
++  });
++
++  it('初始化后业务接口正常', async () => {
++    const seed = await inject({
++      method: 'POST',
++      url: '/api/init/seed',
++      headers: { 'x-requested-with': 'rdw' },
++    });
++    expect(seed.statusCode).toBe(204);
++
++    const users = await inject({ method: 'GET', url: '/api/users' });
++    expect(users.statusCode).toBe(200);
++    expect(users.json()).toEqual({ items: [] });
++  });
++});
+diff --git a/apps/api/test/init.spec.ts b/apps/api/test/init.spec.ts
+new file mode 100644
+index 0000000..3e5f238
+--- /dev/null
++++ b/apps/api/test/init.spec.ts
+@@ -0,0 +1,163 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++
++import { createTestApp, type TestApp } from './helpers/test-app';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++let db!: TestDatabase;
++let app!: TestApp;
++
++function post(url: string, payload?: Record<string, unknown>): ReturnType<TestApp['inject']> {
++  return app.inject({
++    method: 'POST',
++    url,
++    headers: {
++      'x-requested-with': 'rdw',
++      'content-type': 'application/json',
++    },
++    payload,
++  });
++}
++
++async function countTable(name: 'system_setting' | 'app_user' | 'user_role' | 'role' | 'work_type' | 'param' | 'dod_template' | 'notification_template'): Promise<number> {
++  const result = await db.pool.query<{ count: number }>(
++    `SELECT count(*)::int AS count FROM ${name}`,
++  );
++  return result.rows[0]?.count ?? 0;
++}
++
++async function getInitCounts(): Promise<Record<string, number>> {
++  const names = [
++    'system_setting',
++    'app_user',
++    'user_role',
++    'role',
++    'work_type',
++    'param',
++    'dod_template',
++    'notification_template',
++  ] as const;
++
++  const counts: Record<string, number> = {};
++  for (const name of names) {
++    counts[name] = await countTable(name);
++  }
++  return counts;
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  app = await createTestApp({ databaseUrl: db.url });
++}, 120000);
++
++afterAll(async () => {
++  await app.close();
++  await db.drop();
++}, 120000);
++
++describe('init idempotent', () => {
++  it('重复执行 seedInit 不产生重复行', async () => {
++    const first = await post('/api/init/seed');
++    expect(first.statusCode).toBe(204);
++
++    const countsAfterFirst = await getInitCounts();
++
++    const second = await post('/api/init/seed');
++    expect(second.statusCode).toBe(204);
++
++    const countsAfterSecond = await getInitCounts();
++
++    expect(countsAfterSecond.system_setting).toBe(1);
++    expect(countsAfterSecond).toEqual(countsAfterFirst);
++  });
++});
++
++describe('create boss', () => {
++  it('创建首个 BOSS，再次创建抛出 RULE_LAST_BOSS', async () => {
++    await post('/api/init/seed');
++
++    const first = await post('/api/init/create-boss', {
++      username: 'boss',
++      password: 'Password123',
++      displayName: '老板',
++    });
++
++    expect(first.statusCode).toBe(201);
++    const firstBody = first.json<{
++      id: number;
++      username: string;
++      displayName: string;
++      mustChangePassword: boolean;
++    }>();
++    expect(firstBody).toMatchObject({
++      username: 'boss',
++      displayName: '老板',
++      mustChangePassword: true,
++    });
++
++    const userRow = await db.pool.query<{
++      display_name: string;
++      must_change_password: boolean;
++    }>(
++      `SELECT display_name, must_change_password
++         FROM app_user
++        WHERE username = $1`,
++      ['boss'],
++    );
++    expect(userRow.rows[0]).toEqual({
++      display_name: '老板',
++      must_change_password: true,
++    });
++
++    const roleRow = await db.pool.query<{ is_primary: boolean; code: string }>(
++      `SELECT ur.is_primary, r.code
++         FROM user_role ur
++         JOIN role r ON r.id = ur.role_id
++        WHERE ur.user_id = $1`,
++      [firstBody.id],
++    );
++    expect(roleRow.rows[0]).toEqual({
++      is_primary: true,
++      code: 'boss',
++    });
++
++    const second = await post('/api/init/create-boss', {
++      username: 'boss2',
++      password: 'Password123',
++      displayName: '老板二号',
++    });
++
++    expect(second.statusCode).toBe(422);
++    expect(second.json<{ code: string }>().code).toBe('RULE_LAST_BOSS');
++  });
++});
++
++describe('demo guard', () => {
++  it('生产环境拒绝 seedDemo，开发环境写入虚拟姓名演示用户', async () => {
++    await post('/api/init/seed');
++    const originalNodeEnv = process.env.NODE_ENV;
++
++    process.env.NODE_ENV = 'production';
++    const production = await post('/api/init/seed-demo');
++    expect(production.statusCode).toBe(422);
++    expect(production.json<{ code: string }>().code).toBe('RULE_INIT_REQUIRED');
++
++    process.env.NODE_ENV = 'development';
++    const development = await post('/api/init/seed-demo');
++    expect(development.statusCode).toBe(204);
++
++    const result = await db.pool.query<{ display_name: string }>(
++      `SELECT display_name
++         FROM app_user
++        WHERE username IN ('demo_boss', 'demo_manager', 'demo_group_leader', 'demo_engineer', 'demo_sales_ops')
++        ORDER BY username`,
++    );
++    const displayNames = result.rows.map((row) => row.display_name);
++    expect(displayNames).toEqual(['张三', '李四', '王五', '赵六', '钱七']);
++
++    if (originalNodeEnv === undefined) {
++      delete process.env.NODE_ENV;
++    } else {
++      process.env.NODE_ENV = originalNodeEnv;
++    }
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index c594434..0746b46 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -261,6 +261,171 @@ paths:
+                     enum:
+                       - up
+                       - down
++  /init/status:
++    get:
++      tags:
++        - 初始化
++      operationId: initStatus
++      summary: 查询系统初始化状态
++      security: []
++      responses:
++        "200":
++          description: 初始化状态。
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - initialized
++                properties:
++                  initialized:
++                    type: boolean
++                  baseline:
++                    type: object
++                    required:
++                      - version
++                      - appliedAt
++                    properties:
++                      version:
++                        type: string
++                      appliedAt:
++                        type: string
++                        format: date-time
++  /init/seed:
++    post:
++      tags:
++        - 初始化
++      operationId: initSeed
++      summary: 执行幂等初始化
++      description: |
++        初始化前无用户，允许免认证访问；写操作必须携带请求头 `X-Requested-With: rdw`。
++        重复执行不会产生重复种子数据。
++      security: []
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          description: 写操作防护头，固定值 rdw。
++          schema:
++            type: string
++            enum:
++              - rdw
++      responses:
++        "204":
++          description: 初始化完成或已初始化。
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "422":
++          description: 初始化过程中业务规则不满足（RULE_*）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /init/create-boss:
++    post:
++      tags:
++        - 初始化
++      operationId: initCreateBoss
++      summary: 创建首个 BOSS
++      description: |
++        初始化前无用户，允许免认证访问；密码首次登录强制修改。
++        已存在 BOSS 时返回 RULE_LAST_BOSS。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
++      security: []
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          description: 写操作防护头，固定值 rdw。
++          schema:
++            type: string
++            enum:
++              - rdw
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - username
++                - password
++                - displayName
++              properties:
++                username:
++                  type: string
++                  minLength: 1
++                  maxLength: 64
++                password:
++                  type: string
++                  format: password
++                  minLength: 8
++                  maxLength: 256
++                displayName:
++                  type: string
++                  minLength: 1
++                  maxLength: 64
++      responses:
++        "201":
++          description: 创建成功，返回用户信息（不含密码哈希）。
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - id
++                  - username
++                  - displayName
++                  - mustChangePassword
++                properties:
++                  id:
++                    type: integer
++                    format: int64
++                  username:
++                    type: string
++                  displayName:
++                    type: string
++                  mustChangePassword:
++                    type: boolean
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "422":
++          description: 已存在老板账号（RULE_LAST_BOSS）或系统未初始化（RULE_INIT_REQUIRED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++  /init/seed-demo:
++    post:
++      tags:
++        - 初始化
++      operationId: initSeedDemo
++      summary: 写入演示数据
++      description: |
++        仅开发环境可用；NODE_ENV=production 时返回 RULE_INIT_REQUIRED。
++        演示数据全部为虚拟姓名。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
++      security: []
++      parameters:
++        - name: X-Requested-With
++          in: header
++          required: true
++          description: 写操作防护头，固定值 rdw。
++          schema:
++            type: string
++            enum:
++              - rdw
++      responses:
++        "204":
++          description: 演示数据写入完成。
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "422":
++          description: 生产环境拒绝运行（RULE_INIT_REQUIRED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
+ components:
+   securitySchemes:
+     cookieAuth:
+diff --git a/docs/api/paths/init.yaml b/docs/api/paths/init.yaml
+new file mode 100644
+index 0000000..5697b7d
+--- /dev/null
++++ b/docs/api/paths/init.yaml
+@@ -0,0 +1,149 @@
++# 初始化接口：状态查询、种子初始化、创建首个 BOSS、写入演示数据。
++/init/status:
++  get:
++    tags: [初始化]
++    operationId: initStatus
++    summary: 查询系统初始化状态
++    security: []
++    responses:
++      '200':
++        description: 初始化状态。
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [initialized]
++              properties:
++                initialized:
++                  type: boolean
++                baseline:
++                  type: object
++                  required: [version, appliedAt]
++                  properties:
++                    version:
++                      type: string
++                    appliedAt:
++                      type: string
++                      format: date-time
++/init/seed:
++  post:
++    tags: [初始化]
++    operationId: initSeed
++    summary: 执行幂等初始化
++    description: |
++      初始化前无用户，允许免认证访问；写操作必须携带请求头 `X-Requested-With: rdw`。
++      重复执行不会产生重复种子数据。
++    security: []
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        description: 写操作防护头，固定值 rdw。
++        schema:
++          type: string
++          enum: [rdw]
++    responses:
++      '204':
++        description: 初始化完成或已初始化。
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '422':
++        description: 初始化过程中业务规则不满足（RULE_*）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++/init/create-boss:
++  post:
++    tags: [初始化]
++    operationId: initCreateBoss
++    summary: 创建首个 BOSS
++    description: |
++      初始化前无用户，允许免认证访问；密码首次登录强制修改。
++      已存在 BOSS 时返回 RULE_LAST_BOSS。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
++    security: []
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        description: 写操作防护头，固定值 rdw。
++        schema:
++          type: string
++          enum: [rdw]
++    requestBody:
++      required: true
++      content:
++        application/json:
++          schema:
++            type: object
++            required: [username, password, displayName]
++            properties:
++              username:
++                type: string
++                minLength: 1
++                maxLength: 64
++              password:
++                type: string
++                format: password
++                minLength: 8
++                maxLength: 256
++              displayName:
++                type: string
++                minLength: 1
++                maxLength: 64
++    responses:
++      '201':
++        description: 创建成功，返回用户信息（不含密码哈希）。
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [id, username, displayName, mustChangePassword]
++              properties:
++                id:
++                  type: integer
++                  format: int64
++                username:
++                  type: string
++                displayName:
++                  type: string
++                mustChangePassword:
++                  type: boolean
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '422':
++        description: 已存在老板账号（RULE_LAST_BOSS）或系统未初始化（RULE_INIT_REQUIRED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++/init/seed-demo:
++  post:
++    tags: [初始化]
++    operationId: initSeedDemo
++    summary: 写入演示数据
++    description: |
++      仅开发环境可用；NODE_ENV=production 时返回 RULE_INIT_REQUIRED。
++      演示数据全部为虚拟姓名。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
++    security: []
++    parameters:
++      - name: X-Requested-With
++        in: header
++        required: true
++        description: 写操作防护头，固定值 rdw。
++        schema:
++          type: string
++          enum: [rdw]
++    responses:
++      '204':
++        description: 演示数据写入完成。
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '422':
++        description: 生产环境拒绝运行（RULE_INIT_REQUIRED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index eaacb4d..20d46d1 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -102,6 +102,88 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/init/status": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** 查询系统初始化状态 */
++        get: operations["initStatus"];
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/init/seed": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 执行幂等初始化
++         * @description 初始化前无用户，允许免认证访问；写操作必须携带请求头 `X-Requested-With: rdw`。
++         *     重复执行不会产生重复种子数据。
++         */
++        post: operations["initSeed"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/init/create-boss": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 创建首个 BOSS
++         * @description 初始化前无用户，允许免认证访问；密码首次登录强制修改。
++         *     已存在 BOSS 时返回 RULE_LAST_BOSS。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
++         */
++        post: operations["initCreateBoss"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/init/seed-demo": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 写入演示数据
++         * @description 仅开发环境可用；NODE_ENV=production 时返回 RULE_INIT_REQUIRED。
++         *     演示数据全部为虚拟姓名。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
++         */
++        post: operations["initSeedDemo"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+ }
+ export type webhooks = Record<string, never>;
+ export interface components {
+@@ -424,4 +506,141 @@ export interface operations {
+             };
+         };
+     };
++    initStatus: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description 初始化状态。 */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": {
++                        initialized: boolean;
++                        baseline?: {
++                            version: string;
++                            /** Format: date-time */
++                            appliedAt: string;
++                        };
++                    };
++                };
++            };
++        };
++    };
++    initSeed: {
++        parameters: {
++            query?: never;
++            header: {
++                /** @description 写操作防护头，固定值 rdw。 */
++                "X-Requested-With": "rdw";
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description 初始化完成或已初始化。 */
++            204: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content?: never;
++            };
++            400: components["responses"]["BadRequest"];
++            /** @description 初始化过程中业务规则不满足（RULE_*）。 */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    initCreateBoss: {
++        parameters: {
++            query?: never;
++            header: {
++                /** @description 写操作防护头，固定值 rdw。 */
++                "X-Requested-With": "rdw";
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": {
++                    username: string;
++                    /** Format: password */
++                    password: string;
++                    displayName: string;
++                };
++            };
++        };
++        responses: {
++            /** @description 创建成功，返回用户信息（不含密码哈希）。 */
++            201: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": {
++                        /** Format: int64 */
++                        id: number;
++                        username: string;
++                        displayName: string;
++                        mustChangePassword: boolean;
++                    };
++                };
++            };
++            400: components["responses"]["BadRequest"];
++            /** @description 已存在老板账号（RULE_LAST_BOSS）或系统未初始化（RULE_INIT_REQUIRED）。 */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    initSeedDemo: {
++        parameters: {
++            query?: never;
++            header: {
++                /** @description 写操作防护头，固定值 rdw。 */
++                "X-Requested-With": "rdw";
++            };
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description 演示数据写入完成。 */
++            204: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content?: never;
++            };
++            400: components["responses"]["BadRequest"];
++            /** @description 生产环境拒绝运行（RULE_INIT_REQUIRED）。 */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+ }
