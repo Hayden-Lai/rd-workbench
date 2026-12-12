@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-91 | blocked | DeepSeek 自审 | 3 | 核心功能（Key 只写不读、SSRF 防护、测试连接、预置条目）已实现且测试通过，但存在一个 P0 级 SSRF 绕过漏洞（allowInsecure 选项可被生产代码利用）和一个 P1 级契约不一致（错误码与 HTTP 状态码不匹配），需 | $0.3489 | createProvider 中 enabled 字段未校验：若创建时 enabled=true 且 apiKey 为空；parseId 函数在 controller 中定义，但其他 controller 可能也需要类似的 id 解析逻辑。建；testConnection 中 validateBaseUrl 被再次调用，但 provider.base_url 在 |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
 | TK-72 | done | DeepSeek 自审 | 0 | 迁移与 schema 测试符合 DoD，四项检查全绿，未发现 P0/P1 问题。 | $0.0393 | 测试文件自行实现了 schema 创建/迁移逻辑，未复用任务卡提到的 createTestApp/resetDb 夹具。 |
 | TK-56 | blocked | DeepSeek 自审 | 1 | 核心功能与测试通过，但存在两处 P0：docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts 被手写修改（违反任务卡与流水线说明），且迁移文件 0006 未在允许写入范围内。 | $0.1849 | findTemplateByEvent 中 channel 字段为 string，未做白名单校验；若数据库中存在非法 c |

@@ -3743,7 +3743,9 @@
    }
   ],
   "cut": "P0b",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.3489
  },
  {
   "id": "TK-92",
