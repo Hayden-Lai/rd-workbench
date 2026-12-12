@@ -2245,7 +2245,7 @@
   "key": "mig_settle",
   "title": "迁移 0006：结算与申诉表",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-40"
   ],
@@ -2272,7 +2272,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0238
  },
  {
   "id": "TK-54",
