@@ -1314,7 +1314,7 @@
   "key": "seed_roles",
   "title": "种子 A：权限目录与五角色默认矩阵",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-12",
    "TK-17"
@@ -1348,9 +1348,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.1152
+  "costUSD": 0.048
  },
  {
   "id": "TK-34",
