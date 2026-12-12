@@ -19,7 +19,7 @@ function emitDts(project) {
   }
   return out;
 }
-const all = { ...emitDts('packages/shared'), ...emitDts('apps/api') };
+const all = { ...emitDts('packages/shared'), ...emitDts('apps/api'), ...emitDts('apps/web') };
 const keys = Object.keys(all).sort();
 // shared：只输出 index.ts 实际再导出（可达）的文件；其余列为「未导出」，避免写手 import 不存在的符号
 const idxSrc = fs.readFileSync(path.join(root, 'packages/shared/src/index.ts'), 'utf8');

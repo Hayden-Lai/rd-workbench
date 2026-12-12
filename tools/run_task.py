@@ -125,14 +125,13 @@ def ctx_block(paths):
 _DTS = {}
 
 
-def dts_digest():
+def dts_digest(prefix="apps/api/src/"):
     """现有 apps/api/src 与 packages/shared/src 的 .d.ts 签名摘要（导出的类/函数/类型，无函数体）。写手靠它写出能通过 typecheck 的 import 与调用。"""
-    if "t" not in _DTS:
-        code, out = sh("node tools/dts_digest.mjs apps/api/src/", 300)
-        _DTS["t"] = out if code == 0 and out.strip() else ""
-        if len(_DTS["t"]) > 90000:
-            _DTS["t"] = _DTS["t"][:90000] + "\n…（签名清单截断）"
-    return _DTS["t"]
+    if prefix not in _DTS:
+        code, out = sh("node tools/dts_digest.mjs " + prefix, 300)
+        t = out if code == 0 and out.strip() else ""
+        _DTS[prefix] = t[:90000] + ("\n…（签名清单截断）" if len(t) > 90000 else "")
+    return _DTS[prefix]
 
 
 GEN_DEFAULT = ["docs/api/openapi.yaml", "packages/shared/src/api-types.gen.ts", "pnpm-lock.yaml"]
@@ -199,7 +198,7 @@ def task_prompt(spec, feedback, current):
          "## 验收标准（DoD）\n" + dod + "\n通用：pnpm lint/typecheck/test/build 全绿；无 any/@ts-ignore；无密钥；SQL 参数化；写入范围外零改动。",
          "## 允许写入范围\n" + "\n".join("- " + p for p in spec["allowed"]),
          "## 具体要求\n" + spec.get("instructions", "")]
-    dg = dts_digest()
+    dg = dts_digest("apps/web/src/" if any(a.startswith("apps/web") for a in spec["allowed"]) else "apps/api/src/")
     if dg:
         s.append("## 现有代码签名清单（.d.ts，只读；类名、方法签名、导出名以此为准，不要凭记忆写）\n```ts\n" + dg + "\n```")
     if spec.get("context"):
