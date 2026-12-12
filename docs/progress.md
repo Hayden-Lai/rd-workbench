@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-45 | blocked | DeepSeek 自审 | 3 | DoD 核心功能基本实现且测试通过，但存在多个 P1 缺陷：任务编号生成在并发下可能重复、跨月预分校验与任务卡要求不符、权限校验存在越权风险、契约与实现不一致。 | $0.4184 | UpdateTaskDtoSchema 中 owner_id 字段被定义为可选，但实现中在 update 方法中检查 d；create 方法中，对于非跨月任务（is_cross_month=false），month_allocs 被忽略（即使 |
 | TK-43 | done | DeepSeek 自审 | 2 | TK-43 实现符合 DoD，路径冲突、BOSS 判定、批量插入、时区比较、multipart 注册等历史根因均已修复；四项检查与 calendar 专项测试、redocly、contract-routes 全部通过。 | $0.2062 | generateYear 的并发检查与插入不在同一事务内：countByYear 在事务外执行，两个并发请求可能同时通过；isMonthLocked 依赖该月已有日历数据（findMaxDay 为空时返回 false），若某月完全无数据则不会；import 接口未显式限制文件大小/类型（multipart 注册时限制了 5MB 和 1 个文件，但未校验 MIME |
 | TK-42 | done | DeepSeek 自审 | 1 | TK-42 实现符合 DoD 与总管最新诊断要求，系统类型不可编辑/删除、自定义类型引用检查、快照测试通过原生 SQL 插入 task 行验证，四项检查及契约检查均通过。 | $0.2138 | WORK_TYPE_COLUMNS 中 description 硬编码为 NULL::text，未从 work_type；UpdateWorkTypeDto 包含 code 字段，但系统类型已禁止修改 code，自定义类型修改 code 时若 |
 | TK-41 | blocked | DeepSeek 自审 | 2 | 实现基本符合 DoD，但存在测试与实现不一致（默认值断言）、审计 before 快照语义偏差、以及若干契约/健壮性问题，需修复后合入。 | $0.2619 | ParamsObjectSchema 使用 .catchall(z.unknown()) 允许未知键，但 OpenAPI；测试中直接使用 new Date() 计算当前月，与业务代码禁止 new Date() 的规则不一致（测试代码可豁免，但 |
