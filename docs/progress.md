@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-56 | done | DeepSeek 自审 | 1 | TK-56 通知模块实现符合 DoD，四项检查与额外检查全绿，迁移、契约、测试均满足要求，无 P0/P1 问题。 | $0.1572 | resolveTemplate 中 channel 字段从数据库读取时仅支持 'wecom' 或 'in_app' 单值；findRecentByEvent 使用 created_at >= $3 - interval '24 hours'，；RequestWithUser 类型定义在 controller 内，若其他 controller 需要复用可提取到 c |
 | TK-48 | blocked | DeepSeek 自审 | 2 | typecheck/build 因 files.controller.ts:112 的 unknown 类型赋值失败，且 TASK_WRITE_PERMISSION_CODES 仍使用不存在的权限码 task.create，违反最新诊断要求 | $0.3115 | assertTaskAccess 对每个 scope 执行一次 SQL 查询，多 scope 用户可能产生多次查询，性能 |
 | TK-45 | blocked | DeepSeek 自审 | 2 | 核心 DoD 基本满足，但存在数据范围越权（group/team 范围未包含自身）、任务编号并发控制不可靠（count+1 在 advisory lock 下仍可能重复）、以及若干契约/校验不一致问题，需修复后合入。 | $0.3504 | TASK_SCOPE_COLUMNS 中 groupCol 和 teamCol 都映射到 owner_id，但 buil；create 方法中 periodId 查询使用 dto.start_date.slice(0, 7) 获取月份，但未校；测试 'task no unique' 仅创建 20 个并发任务，未覆盖任务卡要求的 100 个并发场景，且未验证序号递 |
 | TK-43 | done | DeepSeek 自审 | 2 | TK-43 实现符合 DoD，路径冲突、BOSS 判定、批量插入、时区比较、multipart 注册等历史根因均已修复；四项检查与 calendar 专项测试、redocly、contract-routes 全部通过。 | $0.2062 | generateYear 的并发检查与插入不在同一事务内：countByYear 在事务外执行，两个并发请求可能同时通过；isMonthLocked 依赖该月已有日历数据（findMaxDay 为空时返回 false），若某月完全无数据则不会；import 接口未显式限制文件大小/类型（multipart 注册时限制了 5MB 和 1 个文件，但未校验 MIME |
@@ -24,7 +25,6 @@
 | TK-91 | blocked | DeepSeek 自审 | 2 | DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。 | $0.2807 | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
 | TK-72 | done | DeepSeek 自审 | 0 | 迁移与 schema 测试符合 DoD，四项检查全绿，未发现 P0/P1 问题。 | $0.0393 | 测试文件自行实现了 schema 创建/迁移逻辑，未复用任务卡提到的 createTestApp/resetDb 夹具。 |
-| TK-56 | blocked | DeepSeek 自审 | 1 | 核心功能与测试通过，但存在两处 P0：docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts 被手写修改（违反任务卡与流水线说明），且迁移文件 0006 未在允许写入范围内。 | $0.1849 | findTemplateByEvent 中 channel 字段为 string，未做白名单校验；若数据库中存在非法 c |
 | TK-53 | done | DeepSeek 自审 | 0 | 迁移 0006 与测试符合 DoD，四项检查全绿，SQL 参数化、触发器不可变保护、索引与约束均按任务卡实现，无超范围改动。 | $0.0238 | 触发器函数中 batch 不存在时允许操作（防御性），但 settlement_row.batch_id 有外键约束 O；测试中 insertPeriod 使用 status='active'，但 period 表 CHECK 约束未在任务卡 |
 | TK-40 | done | DeepSeek 自审 | 0 | 迁移 0005 的 DDL、schema 测试与 data-model 文档均符合任务卡 DoD，四项检查与专项测试通过，未发现 P0/P1 问题。 | $0.0350 | 测试文件直接 import 并调用 scripts/migrate 的 runMigrations，而非使用任务卡提到的；task_month_alloc 表未显式声明 created_at/updated_at，与任务卡中“所有表均含 cr |
 | TK-33 | done | DeepSeek 自审 | 0 | 权限种子数据与任务卡权限码表逐条一致，五角色默认矩阵、BOSS 专属权限及幂等 SQL 均符合 DoD，测试覆盖充分且四项检查通过。 | $0.0480 | — |

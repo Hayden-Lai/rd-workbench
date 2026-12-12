@@ -2374,7 +2374,7 @@
   "key": "notify",
   "title": "通知服务：站内通知、渠道接口、企微占位、模板渲染",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-40",
    "TK-36",
@@ -2411,7 +2411,7 @@
   "cut": "",
   "reworkCount": 1,
   "review": "deepseek-self",
-  "costUSD": 0.1849
+  "costUSD": 0.1572
  },
  {
   "id": "TK-57",

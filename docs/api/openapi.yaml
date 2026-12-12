@@ -496,6 +496,134 @@ paths:
                     enum:
                       - up
                       - down
+  /notifications:
+    get:
+      summary: 当前用户站内通知列表
+      description: 返回当前用户可见的通知分页列表，仅本人可见。
+      operationId: listNotifications
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 成功返回通知分页列表。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                  - pageSize
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - event
+                        - title
+                        - body
+                        - link
+                        - readAt
+                        - createdAt
+                      properties:
+                        id:
+                          type: integer
+                        event:
+                          type: string
+                        title:
+                          type: string
+                        body:
+                          type: string
+                        link:
+                          type:
+                            - string
+                            - "null"
+                        readAt:
+                          type:
+                            - string
+                            - "null"
+                          format: date-time
+                        createdAt:
+                          type: string
+                          format: date-time
+                  page:
+                    type: integer
+                    minimum: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                  total:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /notifications/{id}/read:
+    post:
+      summary: 标记单条通知已读
+      description: 仅能标记当前用户自己的通知；通知不属于本人时返回 404。
+      operationId: markNotificationRead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 通知 id。
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "204":
+          description: 标记成功，无响应体。
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /notifications/read-all:
+    post:
+      summary: 全部标记已读
+      description: 将当前用户所有未读通知标记为已读。
+      operationId: markAllNotificationsRead
+      responses:
+        "204":
+          description: 标记成功，无响应体。
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /notifications/unread-count:
+    get:
+      summary: 当前用户未读通知数
+      description: 返回当前用户未读站内通知数量。
+      operationId: getUnreadNotificationCount
+      responses:
+        "200":
+          description: 成功返回未读数量。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - count
+                properties:
+                  count:
+                    type: integer
+                    minimum: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /work-types:
     get:
       operationId: listWorkTypes
