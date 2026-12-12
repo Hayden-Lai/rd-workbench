@@ -130,3 +130,24 @@
   - TK-71：SKIP 依赖未完成：TK-31,TK-60
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：无
 - DeepSeek 累计费用：$9.002
+
+
+## 流水线诊断与改动记录（诊断助手，12/12 23:00–）
+
+### 系统性原因（已修，提交 704e8e8、9e54380）
+1. **检查命令用了 `pnpm -s`**：`-s`（silent）会吞掉 `pnpm -r` 子任务的 tsc / vue-tsc 报错，exit 2 但输出为空。写手、审核员、诊断三方从未看到过真实的 typecheck/build 报错，只能凭猜（报告里满是「可能」）。→ 去掉 `-s`；失败检查的输出写进 docs/reviews/TK-xx.md。
+2. **IncompleteRead 未捕获**：`http.client.IncompleteRead` 不是 URLError，直接冒泡，把写手/审核调用判成失败（TK-41、TK-42 的诊断里都出现过）。→ ds_client 捕获 HTTPException/OSError/ValueError，重试 5 次。
+3. **写手看不到现有签名**：prompt 只有部分源文件，没有真实导出。→ 新增 tools/dts_digest.mjs（TS 编译器 API 生成 .d.ts 签名清单：apps/api/src 全部 + @rdw/shared 入口实际导出的文件，并列出「存在但未从入口导出」的 shared 文件），自动塞进每次写手 prompt 与诊断 prompt。
+4. **文件范围没讲清**：→ prompt 加「文件范围」表（可写 / 流水线生成物不要输出 / 其余只读），允许范围内已存在的文件自动放到上下文最前，shared/src/index.ts 与 app.module.ts 总是带上。
+5. **NEEDS_CONTEXT 被当成「无文件块」**：→ 自动把点名且存在的文件加入上下文，同一轮重试（不算返工）；不存在的路径明确告知「待新建」。缺 `<<<END>>>` 的末尾文件块兜底解析。
+6. **审核员把流水线生成物当成「手改违规」**（TK-43/48/56 都因此被打回，其实四项检查全绿）：→ openapi.yaml、api-types.gen.ts 不再进审核 diff，并在审核 prompt 里说明。
+7. **失败任务装的依赖污染 node_modules**（TK-48 装了 @fastify/multipart，package.json 已还原但 node_modules 还在）：→ 失败还原 package.json 后执行 `pnpm install --frozen-lockfile --prefer-offline`。
+8. escalate：每任务最多诊断 3 次（原来 1 次）；诊断后给 3 次编写（原来 2 次）；诊断 prompt 带真实签名清单与失败检查输出。system.md 补充踩坑规则（路径参数冲突、测试隔离/动态月份、Clock、typecheck 自查）。
+
+### 人工诊断（写入规格 instructions 末尾，commit 4180cfa）
+- **TK-43**：①@rdw/shared 入口未导出 calendar（TS2305 isWorkday）→ 允许在 shared/src/index.ts 末尾追加一行导出；②规格自带的 GET /calendar/{month} 与 PUT /calendar/{day} 仅参数名不同，redocly no-identical-paths，改为 /calendar/months/{month}、/calendar/days/{day}；③CSV 上传需 @fastify/multipart，在模块 OnModuleInit 注册，控制器直接用 FastifyRequest（自定义 extends 会 TS2430）；④Clock 注入方式。已在本地副本验证：修 ①② 后 typecheck 只剩 ③。
+- **TK-42**：上次诊断要求改 tasks 模块是错的（TK-45 才创建），已移出范围；D2 快照测试改为直接 SQL 插 task 行验证。
+- **TK-41**：自建 Clock、audit target_id 类型、before 快照含默认值、测试硬编码月份、month 未校验 01–12。
+- **TK-48**：四项检查全绿，仅剩真实问题：上传缺 X-Requested-With 校验、缺写权限校验、错误泄露路径、落盘失败清理。
+- **TK-56**：四项检查全绿；迁移编号与已有 0006_settlement.sql 冲突，改 0007；仅 wecom 渠道时仍须写站内通知。
+- M1 的 TK-23/30c/31/37/39：规格已有诊断，先用修好的流水线重跑；仍失败则由自动诊断（现在看得到真实报错）再诊断。
