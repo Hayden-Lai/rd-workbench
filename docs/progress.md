@@ -188,7 +188,6 @@
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-90
 - DeepSeek 累计费用：$9.942
 
-**当前状态**（12-13 02:01，Asia/Shanghai）：done 42 / blocked 59；进程：run_retry.sh(pid 1243281)、milestone M1、run_passes.sh(pid 1642100)、任务 TK-39；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
 
 ## M1 批量运行小结（12-13 02:09 北京时间）
 
@@ -200,3 +199,5 @@
   - TK-30c：BLOCK rw2 $0.097 HalfStepInput.vue 模板仍同时绑定 @change 和 @blur 提交，导致合法输入 emit 两次、非法输入错误提示被第二次 commit 清空，6 个测试失败
 - 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-15、TK-16、TK-17、TK-32、TK-33、TK-14a、TK-14b
 - DeepSeek 累计费用：$12.360
+
+**当前状态**（12-13 02:19，Asia/Shanghai）：done 42 / blocked 59；进程：run_retry.sh(pid 1243281)、run_passes.sh(pid 1642100)、milestone M2、任务 TK-41；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
