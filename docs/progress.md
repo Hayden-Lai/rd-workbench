@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-42 | blocked | DeepSeek 自审 | 0 |  | $0.0000 | — |
+| TK-42 | blocked | DeepSeek 自审 | 1 |  | $0.0389 | — |
 | TK-41 | blocked | DeepSeek 自审 | 1 | 核心 DoD 基本实现且测试通过，但存在 typecheck/build 失败、违反 Clock 规则、审计事务与规格不符、测试数据污染等 P0/P1 问题，需修复后重新审查。 | $0.2020 | DEFAULT_PARAMS 硬编码在 service 中，与 seeds/params.ts 的默认值重复定义，存在不；INSERT_AUDIT_SQL 中 request_id 参数传 null，但审计日志通常应记录 requestId  |
 | TK-40 | done | DeepSeek 自审 | 0 | 迁移 0005 的 DDL、schema 测试与 data-model 文档均符合任务卡 DoD，四项检查与专项测试通过，未发现 P0/P1 问题。 | $0.0350 | 测试文件直接 import 并调用 scripts/migrate 的 runMigrations，而非使用任务卡提到的；task_month_alloc 表未显式声明 created_at/updated_at，与任务卡中“所有表均含 cr |
 | TK-39 | blocked | DeepSeek 自审 | 1 | 核心 DoD 与诊断修复基本落实，但存在测试失败根因未解决、契约与实现不一致、以及若干业务规则缺陷，需修复后再审。 | $0.2452 | controller 中手动解析 zod 并抛 VALIDATION_FAILED，未使用 NestJS 的 Valid；ALL_PERMISSION_CODES 硬编码了权限 code 列表，若 seeds/permissions.ts 变 |
