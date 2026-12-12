@@ -1,109 +1,88 @@
 diff --git a/apps/api/scripts/create-boss.ts b/apps/api/scripts/create-boss.ts
 new file mode 100644
-index 0000000..762d134
+index 0000000..f0805a6
 --- /dev/null
 +++ b/apps/api/scripts/create-boss.ts
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,67 @@
++import 'reflect-metadata';
++
 +import pg from 'pg';
 +
 +import { clock } from '../src/common/clock/clock';
++import { loadConfig } from '../src/config/env';
 +import { DbService } from '../src/db/db.service';
 +import { registerTypeParsers } from '../src/db/type-parsers';
 +import { AuditService } from '../src/modules/audit/audit.service';
 +import { InitRepository } from '../src/modules/init/init.repository';
 +import { InitService } from '../src/modules/init/init.service';
 +
-+interface BossOptions {
-+  username?: string;
-+  password?: string;
-+  displayName?: string;
-+}
-+
-+function parseArgs(argv: string[]): BossOptions {
-+  const options: BossOptions = {
-+    username: process.env.CREATE_BOSS_USERNAME,
-+    password: process.env.CREATE_BOSS_PASSWORD,
-+    displayName: process.env.CREATE_BOSS_DISPLAY_NAME,
-+  };
-+
++function parseArgs(argv: string[]): {
++  username: string;
++  password: string;
++  displayName: string;
++} {
++  const values = new Map<string, string>();
 +  for (let index = 0; index < argv.length; index += 1) {
 +    const arg = argv[index];
-+    if (arg === '--username') {
++    if (arg === '--username' || arg === '--password' || arg === '--display-name') {
 +      const value = argv[index + 1];
-+      if (value) {
-+        options.username = value;
-+        index += 1;
++      if (!value) {
++        throw new Error(`缺少参数值：${arg}`);
 +      }
-+    } else if (arg === '--password') {
-+      const value = argv[index + 1];
-+      if (value) {
-+        options.password = value;
-+        index += 1;
-+      }
-+    } else if (arg === '--display-name') {
-+      const value = argv[index + 1];
-+      if (value) {
-+        options.displayName = value;
-+        index += 1;
-+      }
++      values.set(arg, value);
++      index += 1;
 +    }
 +  }
 +
-+  return options;
++  const username = values.get('--username');
++  const password = values.get('--password');
++  const displayName = values.get('--display-name');
++  if (!username || !password || !displayName) {
++    throw new Error('缺少参数：--username、--password、--display-name 均为必填');
++  }
++
++  return { username, password, displayName };
 +}
 +
 +async function main(): Promise<void> {
-+  const databaseUrl = process.env.DATABASE_URL;
-+  if (!databaseUrl) {
-+    throw new Error('缺少环境变量 DATABASE_URL');
-+  }
-+
-+  const options = parseArgs(process.argv.slice(2));
-+  if (!options.username || !options.password || !options.displayName) {
-+    throw new Error('缺少参数：--username、--password、--display-name（或对应环境变量）');
-+  }
++  const config = loadConfig(process.env);
++  const args = parseArgs(process.argv.slice(2));
 +
 +  registerTypeParsers();
-+  const pool = new pg.Pool({ connectionString: databaseUrl });
++  const pool = new pg.Pool({ connectionString: config.DATABASE_URL });
 +  try {
 +    const db = new DbService(pool);
-+    const service = new InitService(
-+      new InitRepository(db),
-+      db,
-+      clock,
-+      new AuditService(db),
++    const initRepository = new InitRepository(db);
++    const auditService = new AuditService(db);
++    const initService = new InitService(db, initRepository, auditService, clock);
++
++    const user = await initService.createBoss(
++      args.username,
++      args.password,
++      args.displayName,
 +    );
-+
-+    const status = await service.getStatus();
-+    if (!status.initialized) {
-+      throw new Error('系统尚未初始化，请先执行 seed-init');
-+    }
-+
-+    const user = await service.createBoss(
-+      options.username,
-+      options.password,
-+      options.displayName,
-+    );
-+
-+    console.log(`BOSS 创建成功：${user.username}（${user.displayName}）`);
++    console.log(JSON.stringify(user));
 +  } finally {
 +    await pool.end();
 +  }
 +}
 +
 +void main().catch((error: unknown) => {
-+  console.error(error instanceof Error ? error.message : String(error));
++  console.error(error instanceof Error ? error.message : error);
 +  process.exitCode = 1;
 +});
 diff --git a/apps/api/scripts/seed-demo.ts b/apps/api/scripts/seed-demo.ts
 new file mode 100644
-index 0000000..9077587
+index 0000000..ddb730f
 --- /dev/null
 +++ b/apps/api/scripts/seed-demo.ts
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,38 @@
++import 'reflect-metadata';
++
 +import pg from 'pg';
 +
 +import { clock } from '../src/common/clock/clock';
++import { loadConfig } from '../src/config/env';
 +import { DbService } from '../src/db/db.service';
 +import { registerTypeParsers } from '../src/db/type-parsers';
 +import { AuditService } from '../src/modules/audit/audit.service';
@@ -111,47 +90,43 @@ index 0000000..9077587
 +import { InitService } from '../src/modules/init/init.service';
 +
 +async function main(): Promise<void> {
-+  const databaseUrl = process.env.DATABASE_URL;
-+  if (!databaseUrl) {
-+    throw new Error('缺少环境变量 DATABASE_URL');
++  if (process.env.NODE_ENV === 'production') {
++    throw new Error('演示数据仅开发环境可用');
 +  }
 +
++  const config = loadConfig(process.env);
++
 +  registerTypeParsers();
-+  const pool = new pg.Pool({ connectionString: databaseUrl });
++  const pool = new pg.Pool({ connectionString: config.DATABASE_URL });
 +  try {
 +    const db = new DbService(pool);
-+    const service = new InitService(
-+      new InitRepository(db),
-+      db,
-+      clock,
-+      new AuditService(db),
-+    );
++    const initRepository = new InitRepository(db);
++    const auditService = new AuditService(db);
++    const initService = new InitService(db, initRepository, auditService, clock);
 +
-+    await service.seedDemo();
-+    console.log('演示数据创建完成');
++    await initService.seedDemo();
++    console.log('演示数据写入完成');
 +  } finally {
 +    await pool.end();
 +  }
 +}
 +
-+if (process.env.NODE_ENV === 'production') {
-+  console.error('演示数据仅开发环境可用');
++void main().catch((error: unknown) => {
++  console.error(error instanceof Error ? error.message : error);
 +  process.exitCode = 1;
-+} else {
-+  void main().catch((error: unknown) => {
-+    console.error(error instanceof Error ? error.message : String(error));
-+    process.exitCode = 1;
-+  });
-+}
++});
 diff --git a/apps/api/scripts/seed-init.ts b/apps/api/scripts/seed-init.ts
 new file mode 100644
-index 0000000..0899493
+index 0000000..f02d956
 --- /dev/null
 +++ b/apps/api/scripts/seed-init.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,34 @@
++import 'reflect-metadata';
++
 +import pg from 'pg';
 +
 +import { clock } from '../src/common/clock/clock';
++import { loadConfig } from '../src/config/env';
 +import { DbService } from '../src/db/db.service';
 +import { registerTypeParsers } from '../src/db/type-parsers';
 +import { AuditService } from '../src/modules/audit/audit.service';
@@ -159,23 +134,17 @@ index 0000000..0899493
 +import { InitService } from '../src/modules/init/init.service';
 +
 +async function main(): Promise<void> {
-+  const databaseUrl = process.env.DATABASE_URL;
-+  if (!databaseUrl) {
-+    throw new Error('缺少环境变量 DATABASE_URL');
-+  }
++  const config = loadConfig(process.env);
 +
 +  registerTypeParsers();
-+  const pool = new pg.Pool({ connectionString: databaseUrl });
++  const pool = new pg.Pool({ connectionString: config.DATABASE_URL });
 +  try {
 +    const db = new DbService(pool);
-+    const service = new InitService(
-+      new InitRepository(db),
-+      db,
-+      clock,
-+      new AuditService(db),
-+    );
++    const initRepository = new InitRepository(db);
++    const auditService = new AuditService(db);
++    const initService = new InitService(db, initRepository, auditService, clock);
 +
-+    await service.seedInit();
++    await initService.seedInit();
 +    console.log('初始化完成');
 +  } finally {
 +    await pool.end();
@@ -183,1775 +152,202 @@ index 0000000..0899493
 +}
 +
 +void main().catch((error: unknown) => {
-+  console.error(error instanceof Error ? error.message : String(error));
++  console.error(error instanceof Error ? error.message : error);
 +  process.exitCode = 1;
 +});
-diff --git a/apps/api/seeds/dod-templates.js b/apps/api/seeds/dod-templates.js
+diff --git a/apps/api/src/modules/init/init-endpoint.guard.ts b/apps/api/src/modules/init/init-endpoint.guard.ts
 new file mode 100644
-index 0000000..eae16df
+index 0000000..c776f84
 --- /dev/null
-+++ b/apps/api/seeds/dod-templates.js
-@@ -0,0 +1,106 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.dodTemplates = void 0;
-+exports.seedDodTemplates = seedDodTemplates;
-+exports.dodTemplates = [
-+    // ===== A 类：研发任务 =====
-+    {
-+        workTypeCode: 'A_L',
-+        name: '大型项目 DoD',
-+        deliverables: ['需求规格说明书', '总体设计方案', '详细设计文档', '可运行系统', '测试报告', '上线部署记录'],
-+        criteria: ['需求覆盖率≥95%', '核心功能测试用例通过率 100%', '缺陷遗留数≤2 个且无严重缺陷', '代码评审通过'],
-+        evidenceReq: ['需求规格说明书链接', '设计文档链接', '测试报告链接', '代码评审记录', '上线截图'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'A_M',
-+        name: '中型项目 DoD',
-+        deliverables: ['需求说明', '设计方案', '可运行系统', '测试报告'],
-+        criteria: ['需求覆盖率≥90%', '核心功能测试用例通过率 100%', '缺陷遗留数≤3 个且无严重缺陷'],
-+        evidenceReq: ['需求说明链接', '设计文档链接', '测试报告链接', '演示截图'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'A_S',
-+        name: '小型项目 DoD',
-+        deliverables: ['需求说明', '可运行系统', '自测记录'],
-+        criteria: ['需求覆盖率≥85%', '核心功能测试用例通过率 100%', '缺陷遗留数≤5 个且无严重缺陷'],
-+        evidenceReq: ['需求说明链接', '自测记录链接', '演示截图'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'A_D',
-+        name: '缺陷修复 DoD',
-+        deliverables: ['缺陷修复记录', '回归测试记录', '修复说明'],
-+        criteria: ['缺陷修复完成率 100%', '无严重缺陷遗留', '回归测试通过'],
-+        evidenceReq: ['缺陷修复记录链接', '回归测试记录链接', '修复说明链接'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'A_I',
-+        name: '内部改进任务 DoD',
-+        deliverables: ['改进方案', '实施记录', '效果评估报告'],
-+        criteria: ['改进目标达成率≥80%', '效果评估报告字数≥800', '改进前后对比数据完整'],
-+        evidenceReq: ['改进方案链接', '实施记录截图', '效果评估报告链接'],
-+        isDefault: true,
-+    },
-+    // ===== C 类：非研发任务 =====
-+    {
-+        workTypeCode: 'C_LONG',
-+        name: '长文档 DoD',
-+        deliverables: ['长文档正文', '文档目录', '评审记录'],
-+        criteria: ['文档字数≥2000', '结构完整含目录与示例', '通过文档评审'],
-+        evidenceReq: ['文档链接', '评审记录截图'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'C_SHORT',
-+        name: '短文档 DoD',
-+        deliverables: ['短文档正文'],
-+        criteria: ['文档字数≥800', '内容清晰无错别字', '已发布或归档'],
-+        evidenceReq: ['文档链接', '发布或归档截图'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'C_VIDEO',
-+        name: '视频内容 DoD',
-+        deliverables: ['视频成片', '发布链接'],
-+        criteria: ['视频时长≥3 分钟', '已公开发布', '内容符合规范'],
-+        evidenceReq: ['视频链接', '发布截图'],
-+        isDefault: true,
-+    },
-+    {
-+        workTypeCode: 'C_OTHER',
-+        name: '其他内容 DoD',
-+        deliverables: ['任务成果说明', '完成证明'],
-+        criteria: ['成果说明字数≥500', '完成证明真实有效'],
-+        evidenceReq: ['成果说明链接', '完成证明截图'],
-+        isDefault: true,
-+    },
-+];
-+const UPSERT_DOD_TEMPLATE_SQL = `
-+  INSERT INTO dod_template
-+    (work_type_code, name, deliverables, criteria, evidence_req, is_default)
-+  VALUES
-+    ($1, $2, $3, $4, $5, $6)
-+  ON CONFLICT (work_type_code) DO UPDATE SET
-+    name = excluded.name,
-+    deliverables = excluded.deliverables,
-+    criteria = excluded.criteria,
-+    evidence_req = excluded.evidence_req,
-+    is_default = excluded.is_default,
-+    updated_at = now()
-+`;
-+/** 在调用方事务内幂等写入 DoD 模板种子。 */
-+async function seedDodTemplates(q) {
-+    for (const template of exports.dodTemplates) {
-+        await q.query(UPSERT_DOD_TEMPLATE_SQL, [
-+            template.workTypeCode,
-+            template.name,
-+            JSON.stringify(template.deliverables),
-+            JSON.stringify(template.criteria),
-+            JSON.stringify(template.evidenceReq),
-+            template.isDefault,
-+        ]);
-+    }
++++ b/apps/api/src/modules/init/init-endpoint.guard.ts
+@@ -0,0 +1,73 @@
++import '@fastify/jwt';
++
++import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
++import type { FastifyRequest } from 'fastify';
++
++import { AppError } from '../../common/errors/app-error';
++import { AuthService } from '../auth/auth.service';
++import type { TokenPayload } from '../auth/auth.types';
++import { PermissionService } from '../rbac/permission.service';
++import { InitRepository } from './init.repository';
++
++const STATUS_PATH = '/api/init/status';
++const SEED_PATH = '/api/init/seed';
++const CREATE_BOSS_PATH = '/api/init/create-boss';
++
++function normalizePath(url: string): string {
++  const path = url.split('?')[0] ?? '';
++  return path.length > 1 ? path.replace(/\/+$/, '') : path;
 +}
-diff --git a/apps/api/seeds/dod-templates.ts b/apps/api/seeds/dod-templates.ts
-index 14c2008..4160cd1 100644
---- a/apps/api/seeds/dod-templates.ts
-+++ b/apps/api/seeds/dod-templates.ts
-@@ -1,7 +1,9 @@
-+import type { Queryable } from '../src/db/types';
 +
- /**
-  * DoD 模板种子数据。
-- * A 类 5 个模板 + C 类 12 个模板，共 17 个。
-- * 纯数据常量，无副作用。
-+ * A 类 5 个模板 + C 类 4 个模板，共 9 个。
-+ * workTypeCode 与 work-types.ts 中的 code 完全对齐，避免外键/业务映射不一致。
-  */
- export interface DodTemplateSeed {
-   workTypeCode: string;
-@@ -16,7 +18,7 @@ export const dodTemplates: DodTemplateSeed[] = [
-   // ===== A 类：研发任务 =====
-   {
-     workTypeCode: 'A_L',
--    name: '大型研发任务 DoD',
-+    name: '大型项目 DoD',
-     deliverables: ['需求规格说明书', '总体设计方案', '详细设计文档', '可运行系统', '测试报告', '上线部署记录'],
-     criteria: ['需求覆盖率≥95%', '核心功能测试用例通过率 100%', '缺陷遗留数≤2 个且无严重缺陷', '代码评审通过'],
-     evidenceReq: ['需求规格说明书链接', '设计文档链接', '测试报告链接', '代码评审记录', '上线截图'],
-@@ -24,7 +26,7 @@ export const dodTemplates: DodTemplateSeed[] = [
-   },
-   {
-     workTypeCode: 'A_M',
--    name: '中型研发任务 DoD',
-+    name: '中型项目 DoD',
-     deliverables: ['需求说明', '设计方案', '可运行系统', '测试报告'],
-     criteria: ['需求覆盖率≥90%', '核心功能测试用例通过率 100%', '缺陷遗留数≤3 个且无严重缺陷'],
-     evidenceReq: ['需求说明链接', '设计文档链接', '测试报告链接', '演示截图'],
-@@ -32,18 +34,18 @@ export const dodTemplates: DodTemplateSeed[] = [
-   },
-   {
-     workTypeCode: 'A_S',
--    name: '小型研发任务 DoD',
-+    name: '小型项目 DoD',
-     deliverables: ['需求说明', '可运行系统', '自测记录'],
-     criteria: ['需求覆盖率≥85%', '核心功能测试用例通过率 100%', '缺陷遗留数≤5 个且无严重缺陷'],
-     evidenceReq: ['需求说明链接', '自测记录链接', '演示截图'],
-     isDefault: true,
-   },
-   {
--    workTypeCode: 'A_R',
--    name: '研发支持任务 DoD',
--    deliverables: ['支持记录', '问题解决报告', '知识沉淀文档'],
--    criteria: ['支持工单解决率≥90%', '问题响应时长≤4 小时', '知识沉淀文档字数≥500'],
--    evidenceReq: ['支持记录截图', '问题解决报告链接', '知识沉淀文档链接'],
-+    workTypeCode: 'A_D',
-+    name: '缺陷修复 DoD',
-+    deliverables: ['缺陷修复记录', '回归测试记录', '修复说明'],
-+    criteria: ['缺陷修复完成率 100%', '无严重缺陷遗留', '回归测试通过'],
-+    evidenceReq: ['缺陷修复记录链接', '回归测试记录链接', '修复说明链接'],
-     isDefault: true,
-   },
-   {
-@@ -57,99 +59,63 @@ export const dodTemplates: DodTemplateSeed[] = [
- 
-   // ===== C 类：非研发任务 =====
-   {
--    workTypeCode: 'C_DOC',
--    name: '技术文档 DoD',
--    deliverables: ['技术文档'],
-+    workTypeCode: 'C_LONG',
-+    name: '长文档 DoD',
-+    deliverables: ['长文档正文', '文档目录', '评审记录'],
-     criteria: ['文档字数≥2000', '结构完整含目录与示例', '通过文档评审'],
-     evidenceReq: ['文档链接', '评审记录截图'],
-     isDefault: true,
-   },
-   {
--    workTypeCode: 'C_TRAIN',
--    name: '培训分享 DoD',
--    deliverables: ['培训课件', '培训签到表', '培训反馈汇总'],
--    criteria: ['培训时长≥1 小时', '参训人数≥5 人', '培训反馈平均分≥4 分（满分 5 分）'],
--    evidenceReq: ['课件链接', '签到表截图', '反馈汇总截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_TOOL',
--    name: '工具开发 DoD',
--    deliverables: ['工具源码', '使用说明', '演示记录'],
--    criteria: ['工具功能完整可用', '使用说明字数≥500', '至少 1 人实际使用并反馈'],
--    evidenceReq: ['源码链接', '使用说明链接', '演示截图或录屏'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_PROCESS',
--    name: '流程优化 DoD',
--    deliverables: ['流程现状分析', '优化方案', '落地执行记录'],
--    criteria: ['优化方案包含至少 3 项改进点', '流程效率提升≥10% 或周期缩短≥1 天', '方案已落地执行'],
--    evidenceReq: ['现状分析链接', '优化方案链接', '执行记录截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_KNOWLEDGE',
--    name: '知识沉淀 DoD',
--    deliverables: ['知识文档'],
--    criteria: ['文档字数≥1500', '内容原创且结构清晰', '通过知识库审核'],
--    evidenceReq: ['文档链接', '审核通过截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_PATENT',
--    name: '专利 DoD',
--    deliverables: ['专利交底书', '受理通知书或申请回执'],
--    criteria: ['交底书字数≥3000', '已提交专利局并取得受理号'],
--    evidenceReq: ['交底书链接', '受理通知书截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_PAPER',
--    name: '论文 DoD',
--    deliverables: ['论文稿件', '投稿或录用证明'],
--    criteria: ['论文字数≥4000', '已投稿或录用'],
--    evidenceReq: ['论文链接', '投稿回执或录用通知截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_STANDARD',
--    name: '标准制定 DoD',
--    deliverables: ['标准草案', '评审记录', '发布或立项证明'],
--    criteria: ['标准草案字数≥2000', '通过内部评审', '已立项或发布'],
--    evidenceReq: ['草案链接', '评审记录截图', '立项或发布证明截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_OPENSOURCE',
--    name: '开源贡献 DoD',
--    deliverables: ['贡献代码或文档', '合并记录'],
--    criteria: ['PR 或补丁已被合并', '贡献内容行数≥50 行或文档字数≥500'],
--    evidenceReq: ['PR 链接', '合并记录截图'],
--    isDefault: true,
--  },
--  {
--    workTypeCode: 'C_COMMUNITY',
--    name: '社区互动 DoD',
--    deliverables: ['互动记录', '问题解答汇总'],
--    criteria: ['有效互动次数≥5 次', '解答问题数≥3 个'],
--    evidenceReq: ['互动记录截图', '解答汇总链接'],
-+    workTypeCode: 'C_SHORT',
-+    name: '短文档 DoD',
-+    deliverables: ['短文档正文'],
-+    criteria: ['文档字数≥800', '内容清晰无错别字', '已发布或归档'],
-+    evidenceReq: ['文档链接', '发布或归档截图'],
-     isDefault: true,
-   },
-   {
--    workTypeCode: 'C_CONTENT',
--    name: '内容创作 DoD',
--    deliverables: ['原创内容'],
--    criteria: ['内容字数≥1000 或视频时长≥3 分钟', '已公开发布', '阅读量或播放量≥100'],
--    evidenceReq: ['内容链接', '发布截图', '数据统计截图'],
-+    workTypeCode: 'C_VIDEO',
-+    name: '视频内容 DoD',
-+    deliverables: ['视频成片', '发布链接'],
-+    criteria: ['视频时长≥3 分钟', '已公开发布', '内容符合规范'],
-+    evidenceReq: ['视频链接', '发布截图'],
-     isDefault: true,
-   },
-   {
-     workTypeCode: 'C_OTHER',
--    name: '其他任务 DoD',
-+    name: '其他内容 DoD',
-     deliverables: ['任务成果说明', '完成证明'],
-     criteria: ['成果说明字数≥500', '完成证明真实有效'],
-     evidenceReq: ['成果说明链接', '完成证明截图'],
-     isDefault: true,
-   },
- ];
++/**
++ * 初始化接口专用守卫。
++ * 这些路由同时标注 @Public 跳过全局 AuthGuard，由本守卫按初始化状态决定是否要求认证：
++ * - status 始终公开。
++ * - seed/create-boss 在系统未初始化时公开，用于引导初始化；
++ *   已初始化后要求登录且当前用户具备 config.admin 权限。
++ * - seed-demo 始终要求登录且具备 config.admin 权限；是否生产环境由 service 校验。
++ */
++@Injectable()
++export class InitEndpointGuard implements CanActivate {
++  constructor(
++    @Inject(InitRepository) private readonly initRepository: InitRepository,
++    @Inject(AuthService) private readonly authService: AuthService,
++    @Inject(PermissionService) private readonly permissionService: PermissionService,
++  ) {}
 +
-+const UPSERT_DOD_TEMPLATE_SQL = `
-+  INSERT INTO dod_template
-+    (work_type_code, name, deliverables, criteria, evidence_req, is_default)
-+  VALUES
-+    ($1, $2, $3, $4, $5, $6)
-+  ON CONFLICT (work_type_code) DO UPDATE SET
-+    name = excluded.name,
-+    deliverables = excluded.deliverables,
-+    criteria = excluded.criteria,
-+    evidence_req = excluded.evidence_req,
-+    is_default = excluded.is_default,
-+    updated_at = now()
-+`;
++  async canActivate(context: ExecutionContext): Promise<boolean> {
++    const request = context.switchToHttp().getRequest<FastifyRequest>();
++    const path = normalizePath(request.url);
 +
-+/** 在调用方事务内幂等写入 DoD 模板种子。 */
-+export async function seedDodTemplates(q: Queryable): Promise<void> {
-+  for (const template of dodTemplates) {
-+    await q.query(UPSERT_DOD_TEMPLATE_SQL, [
-+      template.workTypeCode,
-+      template.name,
-+      JSON.stringify(template.deliverables),
-+      JSON.stringify(template.criteria),
-+      JSON.stringify(template.evidenceReq),
-+      template.isDefault,
-+    ]);
++    if (path === STATUS_PATH) {
++      return true;
++    }
++
++    const initialized = await this.initRepository.isInitialized();
++
++    if (!initialized && (path === SEED_PATH || path === CREATE_BOSS_PATH)) {
++      return true;
++    }
++
++    const user = await this.authenticate(request);
++    const effective = await this.permissionService.getEffectivePermissions(user.id);
++
++    if (!effective.permissions.includes('config.admin')) {
++      throw new AppError('PERM_FORBIDDEN', '需要 config.admin 权限');
++    }
++
++    return true;
++  }
++
++  private async authenticate(request: FastifyRequest): Promise<{ id: number }> {
++    try {
++      const payload = await request.jwtVerify<TokenPayload>();
++      const user = await this.authService.verifyPayload(payload);
++      return { id: user.id };
++    } catch (error) {
++      if (error instanceof AppError) {
++        throw error;
++      }
++      throw new AppError('AUTH_UNAUTHENTICATED', '未登录或会话已失效');
++    }
 +  }
 +}
-diff --git a/apps/api/seeds/kpi-roles.js b/apps/api/seeds/kpi-roles.js
+diff --git a/apps/api/src/modules/init/init-gate.middleware.ts b/apps/api/src/modules/init/init-gate.middleware.ts
 new file mode 100644
-index 0000000..1b0d3dc
+index 0000000..5eb1522
 --- /dev/null
-+++ b/apps/api/seeds/kpi-roles.js
-@@ -0,0 +1,12 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.seedKpiRoles = seedKpiRoles;
-+/**
-+ * KPI 角色配置种子占位。
-+ * TK-35 未交付，当前保持幂等空实现，不写入 kpi_role 表。
-+ * 待 TK-35 交付后，在此填充配置并执行 UPSERT。
-+ */
-+async function seedKpiRoles(_q) {
-+    void _q;
-+    // 空占位：无数据写入，保持初始化幂等。
-+}
-diff --git a/apps/api/seeds/kpi-roles.ts b/apps/api/seeds/kpi-roles.ts
-new file mode 100644
-index 0000000..4d6bff0
---- /dev/null
-+++ b/apps/api/seeds/kpi-roles.ts
-@@ -0,0 +1,11 @@
-+import type { Queryable } from '../src/db/types';
++++ b/apps/api/src/modules/init/init-gate.middleware.ts
+@@ -0,0 +1,53 @@
++import { Inject, Injectable, NestMiddleware } from '@nestjs/common';
++import { ERROR_HTTP_STATUS, ERROR_MESSAGES_ZH } from '@rdw/shared';
++import type { FastifyReply, FastifyRequest } from 'fastify';
 +
-+/**
-+ * KPI 角色配置种子占位。
-+ * TK-35 未交付，当前保持幂等空实现，不写入 kpi_role 表。
-+ * 待 TK-35 交付后，在此填充配置并执行 UPSERT。
-+ */
-+export async function seedKpiRoles(_q: Queryable): Promise<void> {
-+  void _q;
-+  // 空占位：无数据写入，保持初始化幂等。
++import { InitRepository } from './init.repository';
++
++const INIT_PATHS = new Set([
++  '/api/init',
++  '/api/init/status',
++  '/api/init/seed',
++  '/api/init/create-boss',
++  '/api/init/seed-demo',
++]);
++
++function normalizePath(url: string): string {
++  const path = url.split('?')[0] ?? '';
++  return path.length > 1 ? path.replace(/\/+$/, '') : path;
 +}
-diff --git a/apps/api/seeds/notification-templates.js b/apps/api/seeds/notification-templates.js
-new file mode 100644
-index 0000000..d9ac9f8
---- /dev/null
-+++ b/apps/api/seeds/notification-templates.js
-@@ -0,0 +1,224 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.notificationTemplates = void 0;
-+exports.seedNotificationTemplates = seedNotificationTemplates;
-+exports.notificationTemplates = [
-+    {
-+        event: 'plan.confirm_remind',
-+        titleTpl: '计划待确认提醒',
-+        bodyTpl: '{{month}} 月度计划尚未确认，请于 {{deadline}} 前完成确认。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'plan.lock_timeout',
-+        titleTpl: '计划锁定超时',
-+        bodyTpl: '{{month}} 月度计划已超过锁定时间，系统已自动锁定，请知悉。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'plan.objection',
-+        titleTpl: '计划异议通知',
-+        bodyTpl: '{{month}} 月度计划收到异议：{{reason}}，请及时处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'task.assigned',
-+        titleTpl: '新任务分配',
-+        bodyTpl: '您有新任务「{{taskTitle}}」，截止日期 {{dueDate}}，请及时查看。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'task.due_soon',
-+        titleTpl: '任务即将到期',
-+        bodyTpl: '任务「{{taskTitle}}」将于 {{dueDate}} 到期，请合理安排进度。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'task.overdue',
-+        titleTpl: '任务已逾期',
-+        bodyTpl: '任务「{{taskTitle}}」已于 {{dueDate}} 逾期，请尽快处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'task.blocked',
-+        titleTpl: '任务被阻塞',
-+        bodyTpl: '任务「{{taskTitle}}」被标记为阻塞，阻塞原因：{{reason}}。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'evidence.deadline_3d',
-+        titleTpl: '证据提交截止提醒',
-+        bodyTpl: '任务「{{taskTitle}}」的证据提交截止时间为 {{deadline}}，剩余 3 天。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'evidence.deadline_1d',
-+        titleTpl: '证据提交紧急提醒',
-+        bodyTpl: '任务「{{taskTitle}}」的证据提交截止时间为 {{deadline}}，仅剩 1 天，请尽快提交。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'evidence.submitted',
-+        titleTpl: '证据已提交',
-+        bodyTpl: '任务「{{taskTitle}}」的证据已提交，等待验收。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'acceptance.pending',
-+        titleTpl: '待验收提醒',
-+        bodyTpl: '任务「{{taskTitle}}」已提交验收，请及时处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'acceptance.passed',
-+        titleTpl: '验收通过',
-+        bodyTpl: '任务「{{taskTitle}}」验收通过，恭喜！',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'acceptance.rejected',
-+        titleTpl: '验收驳回',
-+        bodyTpl: '任务「{{taskTitle}}」验收被驳回，原因：{{reason}}，请修改后重新提交。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'acceptance.auto_pass',
-+        titleTpl: '验收自动通过',
-+        bodyTpl: '任务「{{taskTitle}}」超过验收时限，已自动通过验收。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'cycle_change.requested',
-+        titleTpl: '周期变更申请',
-+        bodyTpl: '任务「{{taskTitle}}」提交了周期变更申请，请审批。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'cycle_change.approved',
-+        titleTpl: '周期变更已批准',
-+        bodyTpl: '任务「{{taskTitle}}」的周期变更申请已批准。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'cycle_change.rejected',
-+        titleTpl: '周期变更被驳回',
-+        bodyTpl: '任务「{{taskTitle}}」的周期变更申请被驳回，原因：{{reason}}。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'cycle_change.timeout',
-+        titleTpl: '周期变更审批超时',
-+        bodyTpl: '任务「{{taskTitle}}」的周期变更申请超过审批时限，已自动处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'settlement.published',
-+        titleTpl: '结算已发布',
-+        bodyTpl: '{{month}} 月度结算已发布，请查看积分明细。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'settlement.overdue',
-+        titleTpl: '结算逾期提醒',
-+        bodyTpl: '{{month}} 月度结算尚未完成，已逾期，请尽快处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'appeal.submitted',
-+        titleTpl: '申诉已提交',
-+        bodyTpl: '{{month}} 月度结算申诉已提交，请等待处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'appeal.resolved',
-+        titleTpl: '申诉已处理',
-+        bodyTpl: '您的 {{month}} 月度结算申诉已处理，结果：{{result}}。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'support.confirm_remind',
-+        titleTpl: '支持确认提醒',
-+        bodyTpl: '支持任务「{{taskTitle}}」待确认，请及时处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'content.review_remind',
-+        titleTpl: '内容审核提醒',
-+        bodyTpl: '内容「{{contentTitle}}」待审核，请及时处理。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'content.claim',
-+        titleTpl: '内容认领通知',
-+        bodyTpl: '内容「{{contentTitle}}」已被 {{userName}} 认领。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'suggestion.daily',
-+        titleTpl: '每日建议',
-+        bodyTpl: '今日建议：{{suggestion}}',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'digest.weekly',
-+        titleTpl: '每周摘要',
-+        bodyTpl: '本周摘要：{{digest}}',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+    {
-+        event: 'cd.reminder',
-+        titleTpl: '周期变更提醒',
-+        bodyTpl: '任务「{{taskTitle}}」存在待处理的周期变更，请关注。',
-+        channel: 'in_app',
-+        enabled: true,
-+    },
-+];
-+const UPSERT_NOTIFICATION_TEMPLATE_SQL = `
-+  INSERT INTO notification_template (event, title_tpl, body_tpl, channel, enabled)
-+  VALUES ($1, $2, $3, $4, $5)
-+  ON CONFLICT (event) DO UPDATE SET
-+    title_tpl = excluded.title_tpl,
-+    body_tpl = excluded.body_tpl,
-+    channel = excluded.channel,
-+    enabled = excluded.enabled,
-+    updated_at = now()
-+`;
-+/** 在调用方事务内幂等写入通知模板种子。 */
-+async function seedNotificationTemplates(q) {
-+    for (const template of exports.notificationTemplates) {
-+        await q.query(UPSERT_NOTIFICATION_TEMPLATE_SQL, [
-+            template.event,
-+            template.titleTpl,
-+            template.bodyTpl,
-+            template.channel,
-+            template.enabled,
-+        ]);
++
++function isInitExemptPath(url: string): boolean {
++  return INIT_PATHS.has(normalizePath(url));
++}
++
++@Injectable()
++export class InitGateMiddleware implements NestMiddleware {
++  constructor(
++    @Inject(InitRepository) private readonly initRepository: InitRepository,
++  ) {}
++
++  async use(
++    request: FastifyRequest,
++    reply: FastifyReply,
++    next: () => void,
++  ): Promise<void> {
++    if (isInitExemptPath(request.url)) {
++      next();
++      return;
 +    }
-+}
-diff --git a/apps/api/seeds/notification-templates.ts b/apps/api/seeds/notification-templates.ts
-index b9e66ee..c2f7afa 100644
---- a/apps/api/seeds/notification-templates.ts
-+++ b/apps/api/seeds/notification-templates.ts
-@@ -1,3 +1,5 @@
-+import type { Queryable } from '../src/db/types';
 +
- /**
-  * 通知模板种子数据。
-  * 覆盖 requirements R-NOTIFY-01 全部事件。
-@@ -209,3 +211,27 @@ export const notificationTemplates: NotificationTemplateSeed[] = [
-     enabled: true,
-   },
- ];
-+
-+const UPSERT_NOTIFICATION_TEMPLATE_SQL = `
-+  INSERT INTO notification_template (event, title_tpl, body_tpl, channel, enabled)
-+  VALUES ($1, $2, $3, $4, $5)
-+  ON CONFLICT (event) DO UPDATE SET
-+    title_tpl = excluded.title_tpl,
-+    body_tpl = excluded.body_tpl,
-+    channel = excluded.channel,
-+    enabled = excluded.enabled,
-+    updated_at = now()
-+`;
-+
-+/** 在调用方事务内幂等写入通知模板种子。 */
-+export async function seedNotificationTemplates(q: Queryable): Promise<void> {
-+  for (const template of notificationTemplates) {
-+    await q.query(UPSERT_NOTIFICATION_TEMPLATE_SQL, [
-+      template.event,
-+      template.titleTpl,
-+      template.bodyTpl,
-+      template.channel,
-+      template.enabled,
-+    ]);
-+  }
-+}
-diff --git a/apps/api/seeds/params.js b/apps/api/seeds/params.js
-new file mode 100644
-index 0000000..4209e94
---- /dev/null
-+++ b/apps/api/seeds/params.js
-@@ -0,0 +1,116 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.PARAM_SEEDS = void 0;
-+exports.seedParams = seedParams;
-+exports.PARAM_SEEDS = [
-+    {
-+        key: 'a_target',
-+        value: { engineer: 45, lead: 40, manager: 40, boss: 30 },
-+        effectiveMonth: '2026-12',
-+        description: 'A 类工作目标分（按角色）',
-+    },
-+    {
-+        key: 'b_target',
-+        value: { normal: 15, low_support: 5 },
-+        effectiveMonth: '2026-12',
-+        description: 'B 类工作目标分（普通/低支持）',
-+    },
-+    {
-+        key: 'c_target',
-+        value: { normal: 5, low_support: 4 },
-+        effectiveMonth: '2026-12',
-+        description: 'C 类工作目标分（普通/低支持）',
-+    },
-+    {
-+        key: 'd_target',
-+        value: 3,
-+        effectiveMonth: '2026-12',
-+        description: 'D 类工作目标分',
-+    },
-+    {
-+        key: 'sample_rate',
-+        value: 0.2,
-+        effectiveMonth: '2026-12',
-+        description: '抽检比例（20%）',
-+    },
-+    {
-+        key: 'cross_month_cap',
-+        value: 0.8,
-+        effectiveMonth: '2026-12',
-+        description: '跨月预分上限（80%）',
-+    },
-+    {
-+        key: 'buffer_rate',
-+        value: 0.1,
-+        effectiveMonth: '2026-12',
-+        description: '缓冲比例（10%）',
-+    },
-+    {
-+        key: 'cycle_change_max_count',
-+        value: 3,
-+        effectiveMonth: '2026-12',
-+        description: '周期变更最多次数',
-+    },
-+    {
-+        key: 'cycle_change_min_reason_chars',
-+        value: 20,
-+        effectiveMonth: '2026-12',
-+        description: '周期变更原因最少字数',
-+    },
-+    {
-+        key: 'cycle_change_max_extend_days',
-+        value: 5,
-+        effectiveMonth: '2026-12',
-+        description: '周期变更最多顺延工作日数',
-+    },
-+    {
-+        key: 'evidence_deadline_days',
-+        value: 3,
-+        effectiveMonth: '2026-12',
-+        description: '证据截止：锁定日后第 3 个工作日',
-+    },
-+    {
-+        key: 'acceptance_window_days',
-+        value: 5,
-+        effectiveMonth: '2026-12',
-+        description: '验收窗口：证据截止后 5 个工作日',
-+    },
-+    {
-+        key: 'settlement_publish_day',
-+        value: 5,
-+        effectiveMonth: '2026-12',
-+        description: '结算发布：次月第 5 个工作日',
-+    },
-+    {
-+        key: 'appeal_window_days',
-+        value: 3,
-+        effectiveMonth: '2026-12',
-+        description: '申诉窗口：发布后 3 个工作日',
-+    },
-+    {
-+        key: 'overdue_reminder_days',
-+        value: { evidence: [3, 1], cycle_change: 2, settlement: 5 },
-+        effectiveMonth: '2026-12',
-+        description: '超时提醒天数',
-+    },
-+];
-+const UPSERT_PARAM_SQL = `
-+  INSERT INTO param (key, value, effective_month, description)
-+  VALUES ($1, $2, $3, $4)
-+  ON CONFLICT (key) DO UPDATE SET
-+    value = excluded.value,
-+    effective_month = excluded.effective_month,
-+    description = excluded.description,
-+    updated_at = now()
-+`;
-+/** 在调用方事务内幂等写入默认规则参数。 */
-+async function seedParams(q) {
-+    for (const param of exports.PARAM_SEEDS) {
-+        await q.query(UPSERT_PARAM_SQL, [
-+            param.key,
-+            JSON.stringify(param.value),
-+            param.effectiveMonth,
-+            param.description,
-+        ]);
++    const initialized = await this.initRepository.isInitialized();
++    if (!initialized) {
++      const code = 'RULE_INIT_REQUIRED' as const;
++      reply.status(ERROR_HTTP_STATUS[code]).send({
++        code,
++        message: ERROR_MESSAGES_ZH[code],
++        requestId: request.id ?? '',
++      });
++      return;
 +    }
-+}
-diff --git a/apps/api/seeds/params.ts b/apps/api/seeds/params.ts
-index 82f82fa..4010096 100644
---- a/apps/api/seeds/params.ts
-+++ b/apps/api/seeds/params.ts
-@@ -1,3 +1,5 @@
-+import type { Queryable } from '../src/db/types';
 +
- /**
-  * 规则参数种子数据（requirements §5.2）。
-  * 仅导出常量数组，不涉及数据库访问。
-@@ -102,3 +104,25 @@ export const PARAM_SEEDS: ParamSeed[] = [
-     description: '超时提醒天数',
-   },
- ];
-+
-+const UPSERT_PARAM_SQL = `
-+  INSERT INTO param (key, value, effective_month, description)
-+  VALUES ($1, $2, $3, $4)
-+  ON CONFLICT (key) DO UPDATE SET
-+    value = excluded.value,
-+    effective_month = excluded.effective_month,
-+    description = excluded.description,
-+    updated_at = now()
-+`;
-+
-+/** 在调用方事务内幂等写入默认规则参数。 */
-+export async function seedParams(q: Queryable): Promise<void> {
-+  for (const param of PARAM_SEEDS) {
-+    await q.query(UPSERT_PARAM_SQL, [
-+      param.key,
-+      JSON.stringify(param.value),
-+      param.effectiveMonth,
-+      param.description,
-+    ]);
-+  }
-+}
-diff --git a/apps/api/seeds/permissions.js b/apps/api/seeds/permissions.js
-new file mode 100644
-index 0000000..58bc4f2
---- /dev/null
-+++ b/apps/api/seeds/permissions.js
-@@ -0,0 +1,646 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.NON_GRANTABLE_PERSONALLY = exports.PERMISSION_CODES = exports.PERMISSION_SEEDS = void 0;
-+/** 权限种子数据（与 plan.md §7.x 权限码表逐条一致，共 63 条）。 */
-+exports.PERMISSION_SEEDS = [
-+    {
-+        code: 'workbench.view',
-+        name: '工作台',
-+        menuKey: 'workbench',
-+        actionKey: 'view',
-+        manualCode: 'workbench.view',
-+        groupName: '工作与计划',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'mywork.view',
-+        name: '我的计划与任务',
-+        menuKey: 'mywork',
-+        actionKey: 'view',
-+        manualCode: 'mywork.view',
-+        groupName: '工作与计划',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'suggestions.view',
-+        name: '工作建议',
-+        menuKey: 'suggestions',
-+        actionKey: 'view',
-+        manualCode: 'suggestions.view',
-+        groupName: '工作与计划',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'task.create',
-+        name: '新建任务',
-+        menuKey: 'new-task',
-+        actionKey: 'create',
-+        manualCode: 'task.create',
-+        groupName: '工作与计划',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'team_plan.view',
-+        name: '组内/团队计划与任务',
-+        menuKey: 'team-plan',
-+        actionKey: 'view',
-+        manualCode: 'team_plan.view',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'plan.lock',
-+        name: '编制/锁定月度计划',
-+        menuKey: 'team-plan',
-+        actionKey: 'lock',
-+        manualCode: 'plan.lock',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'team.manage',
-+        name: '团队管理',
-+        menuKey: 'team-admin',
-+        actionKey: 'view',
-+        manualCode: 'team.manage',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'cycle.approve',
-+        name: '审批周期变更',
-+        menuKey: 'team-plan',
-+        actionKey: 'cycle-approve',
-+        manualCode: 'cycle.approve',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'cycle.adjust',
-+        name: '直接调整任务周期',
-+        menuKey: 'team-plan',
-+        actionKey: 'cycle-adjust',
-+        manualCode: 'cycle.adjust',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'acceptance.review',
-+        name: '验收/抽查',
-+        menuKey: 'acceptance',
-+        actionKey: 'review',
-+        manualCode: 'acceptance.review',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'settlement.view',
-+        name: '结算中心',
-+        menuKey: 'settlement',
-+        actionKey: 'view',
-+        manualCode: 'settlement.view',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'settlement.publish',
-+        name: '发布结算',
-+        menuKey: 'settlement',
-+        actionKey: 'publish',
-+        manualCode: 'settlement.publish',
-+        groupName: '团队运营',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'settlement.unlock',
-+        name: '解锁结算',
-+        menuKey: 'settlement',
-+        actionKey: 'unlock',
-+        manualCode: 'settlement.unlock',
-+        groupName: '团队运营',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'anomaly.view',
-+        name: '异常看板',
-+        menuKey: 'anomalies',
-+        actionKey: 'view',
-+        manualCode: 'anomaly.view',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'anomaly.record',
-+        name: '记录异常',
-+        menuKey: 'anomalies',
-+        actionKey: 'record',
-+        manualCode: 'anomaly.record',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'appeal.view',
-+        name: '申诉与调分（入口）',
-+        menuKey: 'appeals',
-+        actionKey: 'view',
-+        manualCode: 'appeal.view',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'appeal.handle',
-+        name: '处理申诉',
-+        menuKey: 'appeals',
-+        actionKey: 'appeal-handle',
-+        manualCode: 'appeal.handle',
-+        groupName: '团队运营',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'project.view',
-+        name: '项目',
-+        menuKey: 'projects',
-+        actionKey: 'view',
-+        manualCode: 'project.view',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'project.create',
-+        name: '新建项目',
-+        menuKey: 'projects',
-+        actionKey: 'project-create',
-+        manualCode: 'project.create',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'project.edit',
-+        name: '编辑项目',
-+        menuKey: 'projects',
-+        actionKey: 'project-edit',
-+        manualCode: 'project.edit',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'project.delete',
-+        name: '删除项目（软删）',
-+        menuKey: 'projects',
-+        actionKey: 'project-delete',
-+        manualCode: 'project.delete',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'project.review',
-+        name: '项目评审',
-+        menuKey: 'projects',
-+        actionKey: 'project-review',
-+        manualCode: 'project.review',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'project.task',
-+        name: '项目内任务',
-+        menuKey: 'projects',
-+        actionKey: 'project-task',
-+        manualCode: 'project.task',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'project.member',
-+        name: '项目成员',
-+        menuKey: 'projects',
-+        actionKey: 'project-member',
-+        manualCode: 'project.member',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'project.milestone',
-+        name: '项目里程碑',
-+        menuKey: 'projects',
-+        actionKey: 'project-milestone',
-+        manualCode: 'project.milestone',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'project.risk',
-+        name: '项目风险',
-+        menuKey: 'projects',
-+        actionKey: 'project-risk',
-+        manualCode: 'project.risk',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'project.archive',
-+        name: '项目归档',
-+        menuKey: 'projects',
-+        actionKey: 'project-archive',
-+        manualCode: 'project.archive',
-+        groupName: '项目管理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'content.pool.view',
-+        name: '内容团队池',
-+        menuKey: 'content-pool',
-+        actionKey: 'view',
-+        manualCode: 'content.pool.view',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'community.view',
-+        name: '我的社区',
-+        menuKey: 'community',
-+        actionKey: 'view',
-+        manualCode: 'community.view',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'support.view',
-+        name: '支持中心/我提交的支持单',
-+        menuKey: 'support',
-+        actionKey: 'view',
-+        manualCode: 'support.view',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'support.create',
-+        name: '提交支持单',
-+        menuKey: 'support',
-+        actionKey: 'support-create',
-+        manualCode: 'support.create',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'support.delete',
-+        name: '删除支持单',
-+        menuKey: 'support',
-+        actionKey: 'support-delete',
-+        manualCode: 'support.delete',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'support.evaluate',
-+        name: '支持单评估',
-+        menuKey: 'support',
-+        actionKey: 'support-evaluate',
-+        manualCode: 'support.evaluate',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'support.review',
-+        name: '支持单审核',
-+        menuKey: 'support',
-+        actionKey: 'support-review',
-+        manualCode: 'support.review',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'support.assign',
-+        name: '支持单指派',
-+        menuKey: 'support',
-+        actionKey: 'support-assign',
-+        manualCode: 'support.assign',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'support.claim',
-+        name: '支持单认领',
-+        menuKey: 'support',
-+        actionKey: 'support-claim',
-+        manualCode: 'support.claim',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'content.request.view',
-+        name: '内容需求',
-+        menuKey: 'content-demand',
-+        actionKey: 'view',
-+        manualCode: 'content.request.view',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'content.request.create',
-+        name: '提交内容需求',
-+        menuKey: 'content-demand',
-+        actionKey: 'content-demand-create',
-+        manualCode: 'content.request.create',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'content.request.delete',
-+        name: '删除内容需求',
-+        menuKey: 'content-demand',
-+        actionKey: 'content-demand-delete',
-+        manualCode: 'content.request.delete',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'content.request.review',
-+        name: '内容需求评估',
-+        menuKey: 'content-demand',
-+        actionKey: 'content-demand-evaluate',
-+        manualCode: 'content.request.review',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'content.request.approve',
-+        name: '内容需求审核',
-+        menuKey: 'content-demand',
-+        actionKey: 'content-demand-review',
-+        manualCode: 'content.request.approve',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'content.request.assign',
-+        name: '内容需求指派',
-+        menuKey: 'content-demand',
-+        actionKey: 'content-demand-assign',
-+        manualCode: 'content.request.assign',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'content.request.claim',
-+        name: '内容需求认领',
-+        menuKey: 'content-demand',
-+        actionKey: 'content-demand-claim',
-+        manualCode: 'content.request.claim',
-+        groupName: '内容与支持',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'overview.view',
-+        name: '经营总览',
-+        menuKey: 'overview',
-+        actionKey: 'view',
-+        manualCode: 'overview.view',
-+        groupName: '经营与治理',
-+        sensitive: false,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'report.view',
-+        name: '报表',
-+        menuKey: 'reports',
-+        actionKey: 'view',
-+        manualCode: 'report.view',
-+        groupName: '经营与治理',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'settings.view',
-+        name: '系统设置',
-+        menuKey: 'settings',
-+        actionKey: 'view',
-+        manualCode: 'settings.view',
-+        groupName: '经营与治理',
-+        sensitive: false,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'config.admin',
-+        name: '规则/参数/工作类型配置',
-+        menuKey: 'settings',
-+        actionKey: 'config-admin',
-+        manualCode: 'config.admin',
-+        groupName: '经营与治理',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'user.manage',
-+        name: '用户管理',
-+        menuKey: 'settings',
-+        actionKey: 'user-manage',
-+        manualCode: 'user.manage',
-+        groupName: '经营与治理',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'points.view',
-+        name: '我的积分与结算',
-+        menuKey: 'points',
-+        actionKey: 'view',
-+        manualCode: 'points.view',
-+        groupName: '个人',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'notification.view',
-+        name: '消息中心',
-+        menuKey: 'notification-center',
-+        actionKey: 'view',
-+        manualCode: 'notification.view',
-+        groupName: '个人',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'profile.view',
-+        name: '个人中心',
-+        menuKey: 'profile',
-+        actionKey: 'view',
-+        manualCode: 'profile.view',
-+        groupName: '个人',
-+        sensitive: false,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'score.self',
-+        name: '个人分数明细（仅本人）',
-+        menuKey: 'field',
-+        actionKey: 'score.self',
-+        manualCode: 'score.self',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'score.team',
-+        name: '团队分数汇总',
-+        menuKey: 'field',
-+        actionKey: 'score.team',
-+        manualCode: 'score.team',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'group_leader', 'manager'],
-+    },
-+    {
-+        code: 'score.view.group',
-+        name: '查看本组个人分数',
-+        menuKey: 'field',
-+        actionKey: 'score.view.group',
-+        manualCode: 'score.view.group',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'group_leader'],
-+    },
-+    {
-+        code: 'score.view.team',
-+        name: '查看团队个人分数',
-+        menuKey: 'field',
-+        actionKey: 'score.view.team',
-+        manualCode: 'score.view.team',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'score.view.all',
-+        name: '查看全部个人分数',
-+        menuKey: 'field',
-+        actionKey: 'score.view.all',
-+        manualCode: 'score.view.all',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'score.adjust',
-+        name: '调分',
-+        menuKey: 'field',
-+        actionKey: 'score.adjust',
-+        manualCode: 'score.adjust',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'export.personal',
-+        name: '导出个人数据',
-+        menuKey: 'field',
-+        actionKey: 'export.personal',
-+        manualCode: 'export.personal',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
-+    },
-+    {
-+        code: 'export.team',
-+        name: '导出团队数据',
-+        menuKey: 'field',
-+        actionKey: 'export.team',
-+        manualCode: 'export.team',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss', 'manager'],
-+    },
-+    {
-+        code: 'audit.view',
-+        name: '查看审计日志',
-+        menuKey: 'field',
-+        actionKey: 'audit.view',
-+        manualCode: 'audit.view',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'role.manage',
-+        name: '角色与权限管理',
-+        menuKey: 'field',
-+        actionKey: 'role.manage',
-+        manualCode: 'role.manage',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'backup.restore',
-+        name: '备份恢复',
-+        menuKey: 'field',
-+        actionKey: 'backup.restore',
-+        manualCode: 'backup.restore',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+    {
-+        code: 'settings.ai',
-+        name: 'AI 设置',
-+        menuKey: 'field',
-+        actionKey: 'settings.ai',
-+        manualCode: 'settings.ai',
-+        groupName: '字段权限',
-+        sensitive: true,
-+        defaultRoles: ['boss'],
-+    },
-+];
-+/** 全部权限 code（按种子顺序）。 */
-+exports.PERMISSION_CODES = exports.PERMISSION_SEEDS.map((seed) => seed.code);
-+/** 不可个人授予的权限。 */
-+exports.NON_GRANTABLE_PERSONALLY = [
-+    'role.manage',
-+    'config.admin',
-+    'score.view.group',
-+    'score.view.team',
-+    'score.view.all',
-+];
-diff --git a/apps/api/seeds/roles.js b/apps/api/seeds/roles.js
-new file mode 100644
-index 0000000..893731b
---- /dev/null
-+++ b/apps/api/seeds/roles.js
-@@ -0,0 +1,158 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.DEFAULT_ROLE_MATRIX = exports.ROLE_SEEDS = void 0;
-+exports.seedRoles = seedRoles;
-+exports.assertRoleCodesMatchShared = assertRoleCodesMatchShared;
-+exports.assertBossHasAllPermissions = assertBossHasAllPermissions;
-+const shared_1 = require("@rdw/shared");
-+const permissions_1 = require("./permissions");
-+/** 由权限种子推导每个角色默认拥有的权限 code。 */
-+function permissionCodesForRole(role) {
-+    return permissions_1.PERMISSION_SEEDS.filter((seed) => seed.defaultRoles.includes(role)).map((seed) => seed.code);
-+}
-+/** 由权限种子推导每个角色默认拥有的菜单 key（去重，不含 field）。 */
-+function menuKeysForRole(role) {
-+    const menuKeys = new Set();
-+    for (const seed of permissions_1.PERMISSION_SEEDS) {
-+        if (seed.defaultRoles.includes(role) && seed.menuKey !== 'field') {
-+            menuKeys.add(seed.menuKey);
-+        }
-+    }
-+    return [...menuKeys];
-+}
-+/** 五个默认角色种子。 */
-+exports.ROLE_SEEDS = [
-+    {
-+        code: 'boss',
-+        name: 'BOSS',
-+        description: '公司负责人，拥有全部权限与全部数据范围',
-+        dataScope: 'all',
-+        isDefault: true,
-+        isImmutable: true,
-+        isActive: true,
-+        permissionCodes: permissionCodesForRole('boss'),
-+    },
-+    {
-+        code: 'manager',
-+        name: '研发经理',
-+        description: '研发经理，负责团队计划、验收、结算与项目管理',
-+        dataScope: 'team',
-+        isDefault: true,
-+        isImmutable: false,
-+        isActive: true,
-+        permissionCodes: permissionCodesForRole('manager'),
-+    },
-+    {
-+        code: 'group_leader',
-+        name: '研发组长',
-+        description: '研发组长，负责本组计划、验收与团队管理',
-+        dataScope: 'group',
-+        isDefault: true,
-+        isImmutable: false,
-+        isActive: true,
-+        permissionCodes: permissionCodesForRole('group_leader'),
-+    },
-+    {
-+        code: 'engineer',
-+        name: '工程师',
-+        description: '工程师，负责本人任务与积分',
-+        dataScope: 'self',
-+        isDefault: true,
-+        isImmutable: false,
-+        isActive: true,
-+        permissionCodes: permissionCodesForRole('engineer'),
-+    },
-+    {
-+        code: 'sales_ops',
-+        name: '销售',
-+        description: '销售，负责客户支持单与内容需求',
-+        dataScope: 'related',
-+        isDefault: true,
-+        isImmutable: false,
-+        isActive: true,
-+        permissionCodes: permissionCodesForRole('sales_ops'),
-+    },
-+];
-+/** 默认角色菜单矩阵：每个角色拥有的 menuKey 去重集合（不含 field）。 */
-+exports.DEFAULT_ROLE_MATRIX = {
-+    boss: menuKeysForRole('boss'),
-+    manager: menuKeysForRole('manager'),
-+    group_leader: menuKeysForRole('group_leader'),
-+    engineer: menuKeysForRole('engineer'),
-+    sales_ops: menuKeysForRole('sales_ops'),
-+};
-+const UPSERT_PERMISSION_SQL = `
-+  INSERT INTO permission (code, menu_key, action_key, manual_code, group_name, sensitive)
-+  VALUES ($1, $2, $3, $4, $5, $6)
-+  ON CONFLICT (code) DO UPDATE SET
-+    menu_key = excluded.menu_key,
-+    action_key = excluded.action_key,
-+    manual_code = excluded.manual_code,
-+    group_name = excluded.group_name,
-+    sensitive = excluded.sensitive,
-+    updated_at = now()
-+`;
-+const INSERT_ROLE_SQL = `
-+  INSERT INTO role (code, name, description, data_scope, is_default, is_immutable, is_active)
-+  VALUES ($1, $2, $3, $4, $5, $6, $7)
-+  ON CONFLICT (code) DO NOTHING
-+`;
-+const INSERT_ROLE_PERMISSION_SQL = `
-+  INSERT INTO role_permission (role_id, permission_id)
-+  SELECT r.id, p.id
-+    FROM role r, permission p
-+   WHERE r.code = $1
-+     AND p.code = ANY($2::text[])
-+  ON CONFLICT DO NOTHING
-+`;
-+/**
-+ * 在调用方事务内幂等写入权限与角色种子。
-+ * 全部 SQL 参数化。
-+ */
-+async function seedRoles(q) {
-+    for (const permission of permissions_1.PERMISSION_SEEDS) {
-+        await q.query(UPSERT_PERMISSION_SQL, [
-+            permission.code,
-+            permission.menuKey,
-+            permission.actionKey,
-+            permission.manualCode,
-+            permission.groupName,
-+            permission.sensitive,
-+        ]);
-+    }
-+    for (const role of exports.ROLE_SEEDS) {
-+        await q.query(INSERT_ROLE_SQL, [
-+            role.code,
-+            role.name,
-+            role.description,
-+            role.dataScope,
-+            role.isDefault,
-+            role.isImmutable,
-+            role.isActive,
-+        ]);
-+    }
-+    for (const role of exports.ROLE_SEEDS) {
-+        await q.query(INSERT_ROLE_PERMISSION_SQL, [role.code, [...role.permissionCodes]]);
-+    }
-+}
-+/** 校验 ROLE_SEEDS 的 code 与 shared ROLE_CODES 完全一致（运行时保护）。 */
-+function assertRoleCodesMatchShared() {
-+    const seedCodes = exports.ROLE_SEEDS.map((role) => role.code).sort();
-+    const sharedCodes = [...shared_1.ROLE_CODES].sort();
-+    if (seedCodes.length !== sharedCodes.length || seedCodes.some((code, index) => code !== sharedCodes[index])) {
-+        throw new Error('角色种子 code 与 shared ROLE_CODES 不一致');
-+    }
-+}
-+/** 校验 boss 拥有全部权限（运行时保护）。 */
-+function assertBossHasAllPermissions() {
-+    const boss = exports.ROLE_SEEDS.find((role) => role.code === 'boss');
-+    if (!boss) {
-+        throw new Error('缺少 boss 角色种子');
-+    }
-+    const bossCodes = new Set(boss.permissionCodes);
-+    for (const code of permissions_1.PERMISSION_CODES) {
-+        if (!bossCodes.has(code)) {
-+            throw new Error(`boss 缺少权限 ${code}`);
-+        }
-+    }
-+}
-diff --git a/apps/api/seeds/suggestion-rules.js b/apps/api/seeds/suggestion-rules.js
-new file mode 100644
-index 0000000..2f79f1f
---- /dev/null
-+++ b/apps/api/seeds/suggestion-rules.js
-@@ -0,0 +1,12 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.seedSuggestionRules = seedSuggestionRules;
-+/**
-+ * 建议规则种子占位。
-+ * TK-36 未交付，当前保持幂等空实现，不写入 suggestion_rule 表。
-+ * 待 TK-36 交付后，在此填充规则并执行 UPSERT。
-+ */
-+async function seedSuggestionRules(_q) {
-+    void _q;
-+    // 空占位：无数据写入，保持初始化幂等。
-+}
-diff --git a/apps/api/seeds/suggestion-rules.ts b/apps/api/seeds/suggestion-rules.ts
-new file mode 100644
-index 0000000..d4beab3
---- /dev/null
-+++ b/apps/api/seeds/suggestion-rules.ts
-@@ -0,0 +1,11 @@
-+import type { Queryable } from '../src/db/types';
-+
-+/**
-+ * 建议规则种子占位。
-+ * TK-36 未交付，当前保持幂等空实现，不写入 suggestion_rule 表。
-+ * 待 TK-36 交付后，在此填充规则并执行 UPSERT。
-+ */
-+export async function seedSuggestionRules(_q: Queryable): Promise<void> {
-+  void _q;
-+  // 空占位：无数据写入，保持初始化幂等。
-+}
-diff --git a/apps/api/seeds/work-types.js b/apps/api/seeds/work-types.js
-new file mode 100644
-index 0000000..ee8e9f5
---- /dev/null
-+++ b/apps/api/seeds/work-types.js
-@@ -0,0 +1,60 @@
-+"use strict";
-+Object.defineProperty(exports, "__esModule", { value: true });
-+exports.WORK_TYPE_SEEDS = void 0;
-+exports.seedWorkTypes = seedWorkTypes;
-+exports.WORK_TYPE_SEEDS = [
-+    // A 类：项目与研发
-+    { code: 'A_L', category: 'A', name: '大型项目', fixedPoints: 20, defaultDays: 5, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'A_M', category: 'A', name: '中型项目', fixedPoints: 13, defaultDays: 3, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'A_S', category: 'A', name: '小型项目', fixedPoints: 7, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'A_D', category: 'A', name: '缺陷修复', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
-+    { code: 'A_I', category: 'A', name: '改进', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
-+    // B 类：支持
-+    { code: 'B_S1', category: 'B', name: '支持单 S1', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'B_S2', category: 'B', name: '支持单 S2', fixedPoints: 7, defaultDays: 1, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'B_S2L', category: 'B', name: '支持单 S2L', fixedPoints: 13, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'B_PROJ', category: 'B', name: '项目支持', fixedPoints: 20, defaultDays: 5, acceptMode: 'full', isSystem: true, isActive: true },
-+    // C 类：内容
-+    { code: 'C_LONG', category: 'C', name: '长文档', fixedPoints: 8, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'C_SHORT', category: 'C', name: '短文档', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
-+    { code: 'C_VIDEO', category: 'C', name: '视频', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
-+    { code: 'C_OTHER', category: 'C', name: '其他内容', fixedPoints: 4, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
-+    // D 类：社区
-+    { code: 'D_COMMUNITY', category: 'D', name: '社区互动', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'sample', isSystem: true, isActive: true },
-+    // W4 类：事务
-+    { code: 'W4_MEETING', category: 'W4', name: '会议', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'W4_TRAINING', category: 'W4', name: '培训', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'W4_SUPPORT', category: 'W4', name: '内部支持', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'W4_RECRUIT', category: 'W4', name: '招聘', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-+    { code: 'W4_OTHER', category: 'W4', name: '其他事务', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-+];
-+const UPSERT_WORK_TYPE_SQL = `
-+  INSERT INTO work_type
-+    (code, category, name, fixed_points, default_days, accept_mode, is_system, is_active)
-+  VALUES
-+    ($1, $2, $3, $4, $5, $6, $7, $8)
-+  ON CONFLICT (code) DO UPDATE SET
-+    category = excluded.category,
-+    name = excluded.name,
-+    fixed_points = excluded.fixed_points,
-+    default_days = excluded.default_days,
-+    accept_mode = excluded.accept_mode,
-+    is_system = excluded.is_system,
-+    is_active = excluded.is_active,
-+    updated_at = now()
-+`;
-+/** 在调用方事务内幂等写入工作类型种子。 */
-+async function seedWorkTypes(q) {
-+    for (const workType of exports.WORK_TYPE_SEEDS) {
-+        await q.query(UPSERT_WORK_TYPE_SQL, [
-+            workType.code,
-+            workType.category,
-+            workType.name,
-+            workType.fixedPoints,
-+            workType.defaultDays,
-+            workType.acceptMode,
-+            workType.isSystem,
-+            workType.isActive,
-+        ]);
-+    }
-+}
-diff --git a/apps/api/seeds/work-types.ts b/apps/api/seeds/work-types.ts
-index 1f7c3fd..58af1e8 100644
---- a/apps/api/seeds/work-types.ts
-+++ b/apps/api/seeds/work-types.ts
-@@ -1,3 +1,5 @@
-+import type { Queryable } from '../src/db/types';
-+
- /**
-  * 工作类型种子数据（requirements §5.1）。
-  * 仅导出常量数组，不涉及数据库访问。
-@@ -40,3 +42,35 @@ export const WORK_TYPE_SEEDS: WorkTypeSeed[] = [
-   { code: 'W4_RECRUIT', category: 'W4', name: '招聘', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
-   { code: 'W4_OTHER', category: 'W4', name: '其他事务', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
- ];
-+
-+const UPSERT_WORK_TYPE_SQL = `
-+  INSERT INTO work_type
-+    (code, category, name, fixed_points, default_days, accept_mode, is_system, is_active)
-+  VALUES
-+    ($1, $2, $3, $4, $5, $6, $7, $8)
-+  ON CONFLICT (code) DO UPDATE SET
-+    category = excluded.category,
-+    name = excluded.name,
-+    fixed_points = excluded.fixed_points,
-+    default_days = excluded.default_days,
-+    accept_mode = excluded.accept_mode,
-+    is_system = excluded.is_system,
-+    is_active = excluded.is_active,
-+    updated_at = now()
-+`;
-+
-+/** 在调用方事务内幂等写入工作类型种子。 */
-+export async function seedWorkTypes(q: Queryable): Promise<void> {
-+  for (const workType of WORK_TYPE_SEEDS) {
-+    await q.query(UPSERT_WORK_TYPE_SQL, [
-+      workType.code,
-+      workType.category,
-+      workType.name,
-+      workType.fixedPoints,
-+      workType.defaultDays,
-+      workType.acceptMode,
-+      workType.isSystem,
-+      workType.isActive,
-+    ]);
++    next();
 +  }
 +}
 diff --git a/apps/api/src/modules/init/init.controller.ts b/apps/api/src/modules/init/init.controller.ts
 new file mode 100644
-index 0000000..9951c5c
+index 0000000..7fc244d
 --- /dev/null
 +++ b/apps/api/src/modules/init/init.controller.ts
-@@ -0,0 +1,57 @@
-+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+@@ -0,0 +1,85 @@
++import {
++  Body,
++  Controller,
++  Get,
++  HttpCode,
++  Post,
++  Req,
++  UseGuards,
++} from '@nestjs/common';
 +import type { FastifyRequest } from 'fastify';
++import { z } from 'zod';
 +
 +import { Public } from '../../common/decorators/require-perm.decorator';
 +import { AppError } from '../../common/errors/app-error';
 +import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-+import { CreateBossDtoSchema, type CreateBossDto } from './init.dto';
-+import { InitService, type CreatedBoss, type InitStatus } from './init.service';
++import { InitEndpointGuard } from './init-endpoint.guard';
++import { InitService, type CreatedBoss } from './init.service';
 +
 +const WRITE_HEADER_MESSAGE = '缺少 X-Requested-With 请求头';
 +
-+/** 初始化接口；系统初始化前无法依赖登录态，因此写操作在本控制器内校验防护头。 */
++const CreateBossDtoSchema = z.object({
++  username: z.string().min(1).max(64),
++  password: z
++    .string()
++    .min(8)
++    .max(256)
++    .regex(/[A-Za-z]/, '密码必须包含字母')
++    .regex(/\d/, '密码必须包含数字'),
++  displayName: z.string().min(1).max(64),
++});
++
++type CreateBossDto = z.infer<typeof CreateBossDtoSchema>;
++
 +@Controller('init')
 +export class InitController {
 +  constructor(private readonly initService: InitService) {}
 +
 +  @Public()
++  @UseGuards(InitEndpointGuard)
 +  @Get('status')
-+  async status(): Promise<InitStatus> {
++  async status(): Promise<{
++    initialized: boolean;
++    baseline?: { version: string; appliedAt: string };
++  }> {
 +    return this.initService.getStatus();
 +  }
 +
 +  @Public()
++  @UseGuards(InitEndpointGuard)
 +  @Post('seed')
 +  @HttpCode(204)
 +  async seed(@Req() request: FastifyRequest): Promise<void> {
@@ -1960,6 +356,7 @@ index 0000000..9951c5c
 +  }
 +
 +  @Public()
++  @UseGuards(InitEndpointGuard)
 +  @Post('create-boss')
 +  @HttpCode(201)
 +  async createBoss(
@@ -1971,6 +368,7 @@ index 0000000..9951c5c
 +  }
 +
 +  @Public()
++  @UseGuards(InitEndpointGuard)
 +  @Post('seed-demo')
 +  @HttpCode(204)
 +  async seedDemo(@Req() request: FastifyRequest): Promise<void> {
@@ -1986,258 +384,323 @@ index 0000000..9951c5c
 +    }
 +  }
 +}
-diff --git a/apps/api/src/modules/init/init.dto.ts b/apps/api/src/modules/init/init.dto.ts
-new file mode 100644
-index 0000000..8159c69
---- /dev/null
-+++ b/apps/api/src/modules/init/init.dto.ts
-@@ -0,0 +1,9 @@
-+import { z } from 'zod';
-+
-+export const CreateBossDtoSchema = z.object({
-+  username: z.string().min(1).max(64),
-+  password: z.string().min(8).max(256),
-+  displayName: z.string().min(1).max(64),
-+});
-+
-+export type CreateBossDto = z.infer<typeof CreateBossDtoSchema>;
 diff --git a/apps/api/src/modules/init/init.module.ts b/apps/api/src/modules/init/init.module.ts
 new file mode 100644
-index 0000000..ede185d
+index 0000000..ff0cae9
 --- /dev/null
 +++ b/apps/api/src/modules/init/init.module.ts
-@@ -0,0 +1,16 @@
-+import { Module } from '@nestjs/common';
+@@ -0,0 +1,29 @@
++import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 +
 +import { Clock, clock } from '../../common/clock/clock';
 +import { DbModule } from '../../db/db.module';
 +import { AuditModule } from '../audit/audit.module';
++import { AuthModule } from '../auth/auth.module';
 +import { InitController } from './init.controller';
++import { InitEndpointGuard } from './init-endpoint.guard';
++import { InitGateMiddleware } from './init-gate.middleware';
 +import { InitRepository } from './init.repository';
 +import { InitService } from './init.service';
 +
 +@Module({
-+  imports: [DbModule, AuditModule],
++  imports: [DbModule, AuditModule, AuthModule],
 +  controllers: [InitController],
-+  providers: [InitService, InitRepository, { provide: Clock, useValue: clock }],
-+  exports: [InitService],
++  providers: [
++    InitService,
++    InitRepository,
++    InitGateMiddleware,
++    InitEndpointGuard,
++    { provide: Clock, useValue: clock },
++  ],
++  exports: [InitService, InitRepository],
 +})
-+export class InitModule {}
++export class InitModule implements NestModule {
++  configure(consumer: MiddlewareConsumer): void {
++    consumer.apply(InitGateMiddleware).forRoutes('*');
++  }
++}
 diff --git a/apps/api/src/modules/init/init.repository.ts b/apps/api/src/modules/init/init.repository.ts
 new file mode 100644
-index 0000000..13dbf24
+index 0000000..39fc51a
 --- /dev/null
 +++ b/apps/api/src/modules/init/init.repository.ts
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,261 @@
 +import { Inject, Injectable } from '@nestjs/common';
 +import { z } from 'zod';
 +
++import { AppError } from '../../common/errors/app-error';
 +import { DbService } from '../../db/db.service';
 +import type { Queryable } from '../../db/types';
 +
 +const INIT_COMPLETED_KEY = 'init.completed';
 +const DEMO_SEEDED_KEY = 'demo.seeded';
 +
-+const SELECT_SETTING_SQL = `
++const initCompletedSchema = z.object({
++  initialized: z.boolean(),
++  version: z.string(),
++  appliedAt: z.string(),
++});
++
++export interface InitCompleted {
++  initialized: boolean;
++  version: string;
++  appliedAt: string;
++}
++
++export interface InsertUserInput {
++  username: string;
++  displayName: string;
++  passwordHash: string;
++  mustChangePassword: boolean;
++}
++
++export interface InsertUserRoleInput {
++  userId: number;
++  roleId: number;
++  isPrimary: boolean;
++}
++
++const FIND_INIT_COMPLETED_SQL = `
 +  SELECT value
 +    FROM system_setting
 +   WHERE key = $1
 +   LIMIT 1
 +`;
 +
-+const UPSERT_SETTING_SQL = `
-+  INSERT INTO system_setting (key, value)
-+  VALUES ($1, $2)
++const INSERT_INIT_COMPLETED_SQL = `
++  INSERT INTO system_setting (key, value, created_at, updated_at)
++  VALUES ($1, $2::jsonb, $3, $4)
 +  ON CONFLICT (key) DO UPDATE SET
-+    value = excluded.value,
-+    updated_at = now()
++    value = EXCLUDED.value,
++    updated_at = EXCLUDED.updated_at
 +`;
 +
-+const SELECT_ROLE_IDS_SQL = `
-+  SELECT id, code
-+    FROM role
-+   WHERE code = ANY($1::text[])
++const FIND_DEMO_SEEDED_SQL = `
++  SELECT value
++    FROM system_setting
++   WHERE key = $1
++   LIMIT 1
 +`;
 +
-+const SELECT_PRIMARY_BOSS_SQL = `
-+  SELECT 1 AS present
-+    FROM user_role ur
++const RECORD_DEMO_SEEDED_SQL = `
++  INSERT INTO system_setting (key, value, created_at, updated_at)
++  VALUES ($1, 'true'::jsonb, $2, $2)
++  ON CONFLICT (key) DO UPDATE SET
++    value = 'true'::jsonb,
++    updated_at = $2
++`;
++
++const HAS_PRIMARY_BOSS_SQL = `
++  SELECT 1
++    FROM app_user au
++    JOIN user_role ur ON ur.user_id = au.id
 +    JOIN role r ON r.id = ur.role_id
 +   WHERE r.code = 'boss'
 +     AND ur.is_primary = true
 +   LIMIT 1
 +`;
 +
++const FIND_ROLE_ID_SQL = `
++  SELECT id
++    FROM role
++   WHERE code = $1
++   LIMIT 1
++`;
++
 +const INSERT_USER_SQL = `
-+  INSERT INTO app_user
-+    (username, display_name, password_hash, status, token_version, failed_login_count, must_change_password)
-+  VALUES
-+    ($1, $2, $3, $4, $5, $6, $7)
++  INSERT INTO app_user (
++    username,
++    display_name,
++    password_hash,
++    status,
++    must_change_password,
++    token_version,
++    failed_login_count,
++    locked_until,
++    created_at,
++    updated_at
++  )
++  VALUES ($1, $2, $3, 'active', $4, 0, 0, NULL, $5, $5)
++  ON CONFLICT (username) DO NOTHING
++  RETURNING id
++`;
++
++const UPSERT_DEMO_USER_SQL = `
++  INSERT INTO app_user (
++    username,
++    display_name,
++    password_hash,
++    status,
++    must_change_password,
++    token_version,
++    failed_login_count,
++    locked_until,
++    created_at,
++    updated_at
++  )
++  VALUES ($1, $2, $3, 'active', $4, 0, 0, NULL, $5, $5)
++  ON CONFLICT (username) DO UPDATE SET
++    display_name = EXCLUDED.display_name,
++    password_hash = EXCLUDED.password_hash,
++    status = 'active',
++    must_change_password = EXCLUDED.must_change_password,
++    updated_at = EXCLUDED.updated_at
 +  RETURNING id
 +`;
 +
 +const INSERT_USER_ROLE_SQL = `
-+  INSERT INTO user_role (user_id, role_id, is_primary)
-+  VALUES ($1, $2, $3)
++  INSERT INTO user_role (user_id, role_id, is_primary, created_at, updated_at)
++  VALUES ($1, $2, $3, $4, $4)
++  ON CONFLICT DO NOTHING
 +`;
 +
-+export interface InitCompleted {
-+  initialized: boolean;
-+  version?: string;
-+  appliedAt?: string;
-+}
-+
-+export interface DemoSeedState {
-+  seeded: boolean;
-+  appliedAt?: string;
-+}
-+
-+export interface CreateUserInput {
-+  username: string;
-+  displayName: string;
-+  passwordHash: string;
-+  status: string;
-+  tokenVersion: number;
-+  failedLoginCount: number;
-+  mustChangePassword: boolean;
-+}
-+
-+const InitCompletedSchema = z.object({
-+  initialized: z.boolean(),
-+  version: z.string().optional(),
-+  appliedAt: z.string().optional(),
-+});
-+
-+const DemoSeedStateSchema = z.object({
-+  seeded: z.boolean(),
-+  appliedAt: z.string().optional(),
-+});
-+
-+function parseStoredJson(value: unknown): unknown {
-+  if (typeof value === 'string') {
-+    try {
-+      return JSON.parse(value);
-+    } catch {
-+      return null;
-+    }
++function parseJsonValue(value: unknown): unknown {
++  if (typeof value !== 'string') {
++    return value;
 +  }
-+  return value;
++
++  try {
++    return JSON.parse(value);
++  } catch {
++    return undefined;
++  }
 +}
 +
-+/** 初始化仓储：负责 system_setting、初始化用户与角色绑定等数据访问。 */
 +@Injectable()
 +export class InitRepository {
 +  constructor(@Inject(DbService) private readonly db: DbService) {}
 +
-+  async findInitCompleted(q: Queryable): Promise<InitCompleted | null> {
-+    const value = await this.findSetting(q, INIT_COMPLETED_KEY);
-+    if (value === null) {
++  async findInitCompleted(q: Queryable = this.db): Promise<InitCompleted | null> {
++    const result = await q.query<{ value: unknown }>(FIND_INIT_COMPLETED_SQL, [
++      INIT_COMPLETED_KEY,
++    ]);
++    const row = result.rows[0];
++    if (!row) {
 +      return null;
 +    }
 +
-+    const parsed = InitCompletedSchema.safeParse(value);
++    const parsed = initCompletedSchema.safeParse(parseJsonValue(row.value));
 +    return parsed.success ? parsed.data : null;
 +  }
 +
-+  async upsertInitCompleted(q: Queryable, value: InitCompleted): Promise<void> {
-+    await this.upsertSetting(q, INIT_COMPLETED_KEY, value);
++  async isInitialized(q: Queryable = this.db): Promise<boolean> {
++    const completed = await this.findInitCompleted(q);
++    return completed?.initialized ?? false;
 +  }
 +
-+  async isDemoSeeded(q: Queryable): Promise<boolean> {
-+    const value = await this.findSetting(q, DEMO_SEEDED_KEY);
-+    if (value === null) {
++  async insertInitCompleted(q: Queryable, now: Date): Promise<void> {
++    const value = JSON.stringify({
++      initialized: true,
++      version: '1',
++      appliedAt: now.toISOString(),
++    });
++
++    await q.query(INSERT_INIT_COMPLETED_SQL, [INIT_COMPLETED_KEY, value, now, now]);
++  }
++
++  async findDemoSeeded(q: Queryable = this.db): Promise<boolean> {
++    const result = await q.query<{ value: unknown }>(FIND_DEMO_SEEDED_SQL, [
++      DEMO_SEEDED_KEY,
++    ]);
++    const row = result.rows[0];
++    if (!row) {
 +      return false;
 +    }
 +
-+    const parsed = DemoSeedStateSchema.safeParse(value);
-+    return parsed.success && parsed.data.seeded === true;
-+  }
-+
-+  async markDemoSeeded(q: Queryable, value: DemoSeedState): Promise<void> {
-+    await this.upsertSetting(q, DEMO_SEEDED_KEY, value);
-+  }
-+
-+  async findRoleIdsByCodes(
-+    q: Queryable,
-+    codes: readonly string[],
-+  ): Promise<Map<string, number>> {
-+    const result = await q.query<{ id: number; code: string }>(SELECT_ROLE_IDS_SQL, [
-+      [...codes],
-+    ]);
-+
-+    const roleIds = new Map<string, number>();
-+    for (const row of result.rows) {
-+      roleIds.set(row.code, row.id);
++    const value = parseJsonValue(row.value);
++    if (typeof value === 'boolean') {
++      return value;
 +    }
-+    return roleIds;
++
++    if (typeof value === 'object' && value !== null && 'seeded' in value) {
++      return (value as { seeded: boolean }).seeded === true;
++    }
++
++    return false;
++  }
++
++  async recordDemoSeeded(q: Queryable, now: Date): Promise<void> {
++    await q.query(RECORD_DEMO_SEEDED_SQL, [DEMO_SEEDED_KEY, now]);
 +  }
 +
 +  async hasPrimaryBoss(q: Queryable): Promise<boolean> {
-+    const result = await q.query<{ present: number }>(SELECT_PRIMARY_BOSS_SQL);
-+    return (result.rows[0]?.present ?? 0) === 1;
++    const result = await q.query(HAS_PRIMARY_BOSS_SQL);
++    return result.rows.length > 0;
 +  }
 +
-+  async createUser(q: Queryable, input: CreateUserInput): Promise<number> {
++  async findRoleId(q: Queryable, code: string): Promise<number | null> {
++    const result = await q.query<{ id: number }>(FIND_ROLE_ID_SQL, [code]);
++    return result.rows[0]?.id ?? null;
++  }
++
++  async insertUser(
++    q: Queryable,
++    input: InsertUserInput,
++    now: Date,
++  ): Promise<number> {
 +    const result = await q.query<{ id: number }>(INSERT_USER_SQL, [
 +      input.username,
 +      input.displayName,
 +      input.passwordHash,
-+      input.status,
-+      input.tokenVersion,
-+      input.failedLoginCount,
 +      input.mustChangePassword,
++      now,
 +    ]);
 +
 +    const id = result.rows[0]?.id;
 +    if (typeof id !== 'number') {
-+      throw new Error('创建用户失败');
++      throw new AppError('CONFLICT_DUPLICATE', '用户名已存在');
++    }
++    return id;
++  }
++
++  async upsertDemoUser(
++    q: Queryable,
++    input: InsertUserInput,
++    now: Date,
++  ): Promise<number> {
++    const result = await q.query<{ id: number }>(UPSERT_DEMO_USER_SQL, [
++      input.username,
++      input.displayName,
++      input.passwordHash,
++      input.mustChangePassword,
++      now,
++    ]);
++
++    const id = result.rows[0]?.id;
++    if (typeof id !== 'number') {
++      throw new AppError('INTERNAL_ERROR', '创建演示用户失败');
 +    }
 +    return id;
 +  }
 +
 +  async insertUserRole(
 +    q: Queryable,
-+    userId: number,
-+    roleId: number,
-+    isPrimary: boolean,
++    input: InsertUserRoleInput,
++    now: Date,
 +  ): Promise<void> {
-+    await q.query(INSERT_USER_ROLE_SQL, [userId, roleId, isPrimary]);
-+  }
-+
-+  private async findSetting(q: Queryable, key: string): Promise<unknown | null> {
-+    const result = await q.query<{ value: unknown }>(SELECT_SETTING_SQL, [key]);
-+    const row = result.rows[0];
-+    if (!row) {
-+      return null;
-+    }
-+    return parseStoredJson(row.value);
-+  }
-+
-+  private async upsertSetting(
-+    q: Queryable,
-+    key: string,
-+    value: unknown,
-+  ): Promise<void> {
-+    await q.query(UPSERT_SETTING_SQL, [key, JSON.stringify(value)]);
++    await q.query(INSERT_USER_ROLE_SQL, [
++      input.userId,
++      input.roleId,
++      input.isPrimary,
++      now,
++    ]);
 +  }
 +}
 diff --git a/apps/api/src/modules/init/init.service.ts b/apps/api/src/modules/init/init.service.ts
 new file mode 100644
-index 0000000..4f5963a
+index 0000000..ecf7832
 --- /dev/null
 +++ b/apps/api/src/modules/init/init.service.ts
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,196 @@
 +import { Inject, Injectable } from '@nestjs/common';
 +
 +import { AppError } from '../../common/errors/app-error';
 +import { Clock } from '../../common/clock/clock';
 +import { DbService } from '../../db/db.service';
 +import { AuditService } from '../audit/audit.service';
-+import { hashPassword } from '../auth/password';
++import { hashPassword, validatePasswordStrength } from '../auth/password';
 +import { InitRepository } from './init.repository';
 +import {
-+  assertBossHasAllPermissions,
-+  assertRoleCodesMatchShared,
 +  seedDodTemplates,
 +  seedKpiRoles,
 +  seedNotificationTemplates,
@@ -2245,17 +708,24 @@ index 0000000..4f5963a
 +  seedRoles,
 +  seedSuggestionRules,
 +  seedWorkTypes,
-+} from './seed-data';
++} from './seeds/seed-data';
 +
 +const DEMO_PASSWORD = 'Demo@123';
 +
-+export interface InitStatus {
-+  initialized: boolean;
-+  baseline?: {
-+    version: string;
-+    appliedAt: string;
-+  };
++interface DemoUserSpec {
++  username: string;
++  displayName: string;
++  roleCode: 'boss' | 'manager' | 'group_leader' | 'engineer' | 'sales_ops';
++  isPrimary: boolean;
 +}
++
++const DEMO_USERS: readonly DemoUserSpec[] = [
++  { username: 'demo_boss', displayName: '张三', roleCode: 'boss', isPrimary: false },
++  { username: 'demo_manager', displayName: '李四', roleCode: 'manager', isPrimary: false },
++  { username: 'demo_group_leader', displayName: '王五', roleCode: 'group_leader', isPrimary: false },
++  { username: 'demo_engineer', displayName: '赵六', roleCode: 'engineer', isPrimary: false },
++  { username: 'demo_sales', displayName: '钱七', roleCode: 'sales_ops', isPrimary: false },
++];
 +
 +export interface CreatedBoss {
 +  id: number;
@@ -2264,113 +734,103 @@ index 0000000..4f5963a
 +  mustChangePassword: boolean;
 +}
 +
-+interface DemoUserSeed {
-+  username: string;
-+  displayName: string;
-+  roleCode: string;
-+}
-+
-+const DEMO_USERS: readonly DemoUserSeed[] = [
-+  { username: 'demo_boss', displayName: '张三', roleCode: 'boss' },
-+  { username: 'demo_manager', displayName: '李四', roleCode: 'manager' },
-+  { username: 'demo_group_leader', displayName: '王五', roleCode: 'group_leader' },
-+  { username: 'demo_engineer', displayName: '赵六', roleCode: 'engineer' },
-+  { username: 'demo_sales_ops', displayName: '钱七', roleCode: 'sales_ops' },
-+];
-+
-+/** 初始化服务：初始化数据、创建首位 BOSS 与开发环境演示数据。 */
 +@Injectable()
 +export class InitService {
 +  constructor(
-+    @Inject(InitRepository) private readonly initRepository: InitRepository,
 +    @Inject(DbService) private readonly db: DbService,
++    @Inject(InitRepository) private readonly initRepository: InitRepository,
++    @Inject(AuditService) private readonly auditService: AuditService,
 +    @Inject(Clock) private readonly clock: Clock,
-+    @Inject(AuditService) private readonly audit: AuditService,
 +  ) {}
 +
-+  async getStatus(): Promise<InitStatus> {
-+    const completed = await this.initRepository.findInitCompleted(this.db);
++  async getStatus(): Promise<{
++    initialized: boolean;
++    baseline?: { version: string; appliedAt: string };
++  }> {
++    const completed = await this.initRepository.findInitCompleted();
 +    if (!completed?.initialized) {
 +      return { initialized: false };
 +    }
 +
 +    return {
 +      initialized: true,
-+      baseline: {
-+        version: completed.version ?? '1',
-+        appliedAt: completed.appliedAt ?? '',
-+      },
++      baseline: { version: completed.version, appliedAt: completed.appliedAt },
 +    };
 +  }
 +
-+  /** 幂等执行初始化；所有种子写入在同一事务内提交或回滚。 */
 +  async seedInit(): Promise<void> {
++    const now = this.clock.now();
++
 +    await this.db.tx(async (q) => {
 +      const completed = await this.initRepository.findInitCompleted(q);
 +      if (completed?.initialized) {
 +        return;
 +      }
 +
-+      assertRoleCodesMatchShared();
-+      assertBossHasAllPermissions();
-+
 +      await seedRoles(q);
 +      await seedWorkTypes(q);
 +      await seedParams(q);
-+      await seedKpiRoles(q);
++      await seedKpiRoles();
 +      await seedDodTemplates(q);
 +      await seedNotificationTemplates(q);
-+      await seedSuggestionRules(q);
++      await seedSuggestionRules();
 +
-+      await this.initRepository.upsertInitCompleted(q, {
-+        initialized: true,
-+        version: '1',
-+        appliedAt: this.clock.now().toISOString(),
-+      });
++      await this.initRepository.insertInitCompleted(q, now);
 +    });
 +  }
 +
-+  /** 创建首位 BOSS；系统未初始化或已存在首位 BOSS 时拒绝。 */
 +  async createBoss(
 +    username: string,
 +    password: string,
 +    displayName: string,
 +  ): Promise<CreatedBoss> {
-+    const status = await this.getStatus();
-+    if (!status.initialized) {
-+      throw new AppError('RULE_INIT_REQUIRED', '系统尚未初始化，请先执行初始化');
++    if (!validatePasswordStrength(password)) {
++      throw new AppError('VALIDATION_FAILED', '密码至少 8 位且包含字母和数字');
 +    }
 +
-+    const passwordHash = await hashPassword(password);
++    const now = this.clock.now();
 +
 +    return this.db.tx(async (q) => {
-+      const roleIds = await this.initRepository.findRoleIdsByCodes(q, ['boss']);
-+      const bossRoleId = roleIds.get('boss');
-+      if (bossRoleId === undefined) {
-+        throw new AppError('RULE_INIT_REQUIRED', '缺少 BOSS 角色，请先执行初始化');
++      const completed = await this.initRepository.findInitCompleted(q);
++      if (!completed?.initialized) {
++        throw new AppError('RULE_INIT_REQUIRED', '系统尚未初始化');
 +      }
 +
-+      if (await this.initRepository.hasPrimaryBoss(q)) {
-+        throw new AppError('RULE_LAST_BOSS', '已存在首位 BOSS，不能重复创建');
++      const hasBoss = await this.initRepository.hasPrimaryBoss(q);
++      if (hasBoss) {
++        throw new AppError('RULE_LAST_BOSS', '已存在老板用户，不能重复创建初始 BOSS');
 +      }
 +
-+      const userId = await this.initRepository.createUser(q, {
-+        username,
-+        displayName,
-+        passwordHash,
-+        status: 'active',
-+        tokenVersion: 0,
-+        failedLoginCount: 0,
-+        mustChangePassword: true,
-+      });
++      const roleId = await this.initRepository.findRoleId(q, 'boss');
++      if (roleId === null) {
++        throw new AppError('INTERNAL_ERROR', '初始化数据不完整：缺少 boss 角色');
++      }
 +
-+      await this.initRepository.insertUserRole(q, userId, bossRoleId, true);
-+      await this.audit.write(
++      const passwordHash = await hashPassword(password);
++      const userId = await this.initRepository.insertUser(
++        q,
++        {
++          username,
++          displayName,
++          passwordHash,
++          mustChangePassword: true,
++        },
++        now,
++      );
++
++      await this.initRepository.insertUserRole(
++        q,
++        { userId, roleId, isPrimary: true },
++        now,
++      );
++
++      await this.auditService.write(
 +        {
 +          action: 'user.create',
 +          targetType: 'app_user',
 +          targetId: String(userId),
 +          reason: 'create-boss',
++          after: { username, displayName, mustChangePassword: true },
 +        },
 +        q,
 +      );
@@ -2384,451 +844,1436 @@ index 0000000..4f5963a
 +    });
 +  }
 +
-+  /** 创建开发环境演示数据；生产环境直接拒绝。 */
 +  async seedDemo(): Promise<void> {
 +    if (process.env.NODE_ENV === 'production') {
 +      throw new AppError('RULE_INIT_REQUIRED', '演示数据仅开发环境可用');
 +    }
 +
 +    await this.seedInit();
++
++    const now = this.clock.now();
 +    const passwordHash = await hashPassword(DEMO_PASSWORD);
 +
 +    await this.db.tx(async (q) => {
-+      if (await this.initRepository.isDemoSeeded(q)) {
++      const seeded = await this.initRepository.findDemoSeeded(q);
++      if (seeded) {
 +        return;
 +      }
 +
-+      const requiredRoles = ['boss', 'manager', 'group_leader', 'engineer', 'sales_ops'] as const;
-+      const roleIds = await this.initRepository.findRoleIdsByCodes(q, requiredRoles);
-+
-+      for (const demo of DEMO_USERS) {
-+        const roleId = roleIds.get(demo.roleCode);
-+        if (roleId === undefined) {
-+          throw new AppError('RULE_INIT_REQUIRED', '缺少演示角色，请先执行初始化');
++      for (const spec of DEMO_USERS) {
++        const roleId = await this.initRepository.findRoleId(q, spec.roleCode);
++        if (roleId === null) {
++          throw new AppError('INTERNAL_ERROR', `初始化数据不完整：缺少角色 ${spec.roleCode}`);
 +        }
 +
-+        const userId = await this.initRepository.createUser(q, {
-+          username: demo.username,
-+          displayName: demo.displayName,
-+          passwordHash,
-+          status: 'active',
-+          tokenVersion: 0,
-+          failedLoginCount: 0,
-+          mustChangePassword: false,
-+        });
++        const userId = await this.initRepository.upsertDemoUser(
++          q,
++          {
++            username: spec.username,
++            displayName: spec.displayName,
++            passwordHash,
++            mustChangePassword: false,
++          },
++          now,
++        );
 +
-+        // demo_boss 也标记为主角色，确保 createBoss 的「已存在首位 BOSS」检查对演示数据同样有效。
-+        const isPrimary = demo.roleCode === 'boss';
-+        await this.initRepository.insertUserRole(q, userId, roleId, isPrimary);
++        await this.initRepository.insertUserRole(
++          q,
++          { userId, roleId, isPrimary: spec.isPrimary },
++          now,
++        );
 +      }
 +
-+      await this.initRepository.markDemoSeeded(q, {
-+        seeded: true,
-+        appliedAt: this.clock.now().toISOString(),
-+      });
++      await this.initRepository.recordDemoSeeded(q, now);
 +    });
 +  }
 +}
-diff --git a/apps/api/src/modules/init/seed-data.ts b/apps/api/src/modules/init/seed-data.ts
+diff --git a/apps/api/src/modules/init/seeds/seed-data.ts b/apps/api/src/modules/init/seeds/seed-data.ts
 new file mode 100644
-index 0000000..44ea949
+index 0000000..3c98a60
 --- /dev/null
-+++ b/apps/api/src/modules/init/seed-data.ts
-@@ -0,0 +1,16 @@
-+/**
-+ * 初始化种子聚合入口。
-+ * 统一从 apps/api/seeds/* 导入，避免在模块内重复维护种子常量，
-+ * 保证实际写入数据库的数据与 TK-33/TK-35/TK-36 交付的种子文件一致。
-+ */
-+export {
-+  assertBossHasAllPermissions,
-+  assertRoleCodesMatchShared,
-+  seedRoles,
-+} from '../../../seeds/roles';
-+export { seedDodTemplates } from '../../../seeds/dod-templates';
-+export { seedKpiRoles } from '../../../seeds/kpi-roles';
-+export { seedNotificationTemplates } from '../../../seeds/notification-templates';
-+export { seedParams } from '../../../seeds/params';
-+export { seedSuggestionRules } from '../../../seeds/suggestion-rules';
-+export { seedWorkTypes } from '../../../seeds/work-types';
-diff --git a/apps/api/src/modules/rbac/init-gate.middleware.ts b/apps/api/src/modules/rbac/init-gate.middleware.ts
-new file mode 100644
-index 0000000..f56fd84
---- /dev/null
-+++ b/apps/api/src/modules/rbac/init-gate.middleware.ts
-@@ -0,0 +1,53 @@
-+import { Inject, Injectable, NestMiddleware } from '@nestjs/common';
-+import type { FastifyReply, FastifyRequest } from 'fastify';
++++ b/apps/api/src/modules/init/seeds/seed-data.ts
+@@ -0,0 +1,1138 @@
++import type { DataScope, RoleCode } from '@rdw/shared';
 +
-+import { AppError } from '../../common/errors/app-error';
-+import { InitStatusRepository } from './init-status.repository';
++import type { Queryable } from '../../../db/types';
 +
-+/**
-+ * 一个请求内只允许这些精确路径通过初始化门禁。
-+ * 仅豁免初始化接口本身；未初始化时其他业务接口一律返回 RULE_INIT_REQUIRED。
-+ */
-+const INIT_GATE_EXEMPT_PATHS = new Set([
-+  '/api/init/status',
-+  '/api/init/seed',
-+  '/api/init/create-boss',
-+  '/api/init/seed-demo',
-+]);
++// ---------- 权限与角色（TK-33） ----------
 +
-+function isExemptPath(path: string): boolean {
-+  // BOSS 设置页的具体路由待契约/前端确认后再补充精确路径。
-+  return INIT_GATE_EXEMPT_PATHS.has(path);
++interface PermissionSeed {
++  code: string;
++  name: string;
++  menuKey: string;
++  actionKey: string;
++  manualCode: string;
++  groupName: string;
++  sensitive: boolean;
++  defaultRoles: readonly RoleCode[];
 +}
 +
-+/**
-+ * 初始化门禁中间件：系统未初始化时，除初始化接口外，
-+ * 一律返回 RULE_INIT_REQUIRED。
-+ */
-+@Injectable()
-+export class InitGateMiddleware implements NestMiddleware {
-+  constructor(
-+    @Inject(InitStatusRepository) private readonly initStatusRepository: InitStatusRepository,
-+  ) {}
++const PERMISSION_SEEDS: readonly PermissionSeed[] = [
++  {
++    code: 'workbench.view',
++    name: '工作台',
++    menuKey: 'workbench',
++    actionKey: 'view',
++    manualCode: 'workbench.view',
++    groupName: '工作与计划',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'mywork.view',
++    name: '我的计划与任务',
++    menuKey: 'mywork',
++    actionKey: 'view',
++    manualCode: 'mywork.view',
++    groupName: '工作与计划',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'suggestions.view',
++    name: '工作建议',
++    menuKey: 'suggestions',
++    actionKey: 'view',
++    manualCode: 'suggestions.view',
++    groupName: '工作与计划',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'task.create',
++    name: '新建任务',
++    menuKey: 'new-task',
++    actionKey: 'create',
++    manualCode: 'task.create',
++    groupName: '工作与计划',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'team_plan.view',
++    name: '组内/团队计划与任务',
++    menuKey: 'team-plan',
++    actionKey: 'view',
++    manualCode: 'team_plan.view',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'plan.lock',
++    name: '编制/锁定月度计划',
++    menuKey: 'team-plan',
++    actionKey: 'lock',
++    manualCode: 'plan.lock',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'team.manage',
++    name: '团队管理',
++    menuKey: 'team-admin',
++    actionKey: 'view',
++    manualCode: 'team.manage',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'cycle.approve',
++    name: '审批周期变更',
++    menuKey: 'team-plan',
++    actionKey: 'cycle-approve',
++    manualCode: 'cycle.approve',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'cycle.adjust',
++    name: '直接调整任务周期',
++    menuKey: 'team-plan',
++    actionKey: 'cycle-adjust',
++    manualCode: 'cycle.adjust',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'acceptance.review',
++    name: '验收/抽查',
++    menuKey: 'acceptance',
++    actionKey: 'review',
++    manualCode: 'acceptance.review',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'settlement.view',
++    name: '结算中心',
++    menuKey: 'settlement',
++    actionKey: 'view',
++    manualCode: 'settlement.view',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'settlement.publish',
++    name: '发布结算',
++    menuKey: 'settlement',
++    actionKey: 'publish',
++    manualCode: 'settlement.publish',
++    groupName: '团队运营',
++    sensitive: true,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'settlement.unlock',
++    name: '解锁结算',
++    menuKey: 'settlement',
++    actionKey: 'unlock',
++    manualCode: 'settlement.unlock',
++    groupName: '团队运营',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'anomaly.view',
++    name: '异常看板',
++    menuKey: 'anomalies',
++    actionKey: 'view',
++    manualCode: 'anomaly.view',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'anomaly.record',
++    name: '记录异常',
++    menuKey: 'anomalies',
++    actionKey: 'record',
++    manualCode: 'anomaly.record',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'appeal.view',
++    name: '申诉与调分（入口）',
++    menuKey: 'appeals',
++    actionKey: 'view',
++    manualCode: 'appeal.view',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'appeal.handle',
++    name: '处理申诉',
++    menuKey: 'appeals',
++    actionKey: 'appeal-handle',
++    manualCode: 'appeal.handle',
++    groupName: '团队运营',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'project.view',
++    name: '项目',
++    menuKey: 'projects',
++    actionKey: 'view',
++    manualCode: 'project.view',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'project.create',
++    name: '新建项目',
++    menuKey: 'projects',
++    actionKey: 'project-create',
++    manualCode: 'project.create',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'project.edit',
++    name: '编辑项目',
++    menuKey: 'projects',
++    actionKey: 'project-edit',
++    manualCode: 'project.edit',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'project.delete',
++    name: '删除项目（软删）',
++    menuKey: 'projects',
++    actionKey: 'project-delete',
++    manualCode: 'project.delete',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'project.review',
++    name: '项目评审',
++    menuKey: 'projects',
++    actionKey: 'project-review',
++    manualCode: 'project.review',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'project.task',
++    name: '项目内任务',
++    menuKey: 'projects',
++    actionKey: 'project-task',
++    manualCode: 'project.task',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'project.member',
++    name: '项目成员',
++    menuKey: 'projects',
++    actionKey: 'project-member',
++    manualCode: 'project.member',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'project.milestone',
++    name: '项目里程碑',
++    menuKey: 'projects',
++    actionKey: 'project-milestone',
++    manualCode: 'project.milestone',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'project.risk',
++    name: '项目风险',
++    menuKey: 'projects',
++    actionKey: 'project-risk',
++    manualCode: 'project.risk',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'project.archive',
++    name: '项目归档',
++    menuKey: 'projects',
++    actionKey: 'project-archive',
++    manualCode: 'project.archive',
++    groupName: '项目管理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'content.pool.view',
++    name: '内容团队池',
++    menuKey: 'content-pool',
++    actionKey: 'view',
++    manualCode: 'content.pool.view',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'community.view',
++    name: '我的社区',
++    menuKey: 'community',
++    actionKey: 'view',
++    manualCode: 'community.view',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'support.view',
++    name: '支持中心/我提交的支持单',
++    menuKey: 'support',
++    actionKey: 'view',
++    manualCode: 'support.view',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'support.create',
++    name: '提交支持单',
++    menuKey: 'support',
++    actionKey: 'support-create',
++    manualCode: 'support.create',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'support.delete',
++    name: '删除支持单',
++    menuKey: 'support',
++    actionKey: 'support-delete',
++    manualCode: 'support.delete',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'support.evaluate',
++    name: '支持单评估',
++    menuKey: 'support',
++    actionKey: 'support-evaluate',
++    manualCode: 'support.evaluate',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'support.review',
++    name: '支持单审核',
++    menuKey: 'support',
++    actionKey: 'support-review',
++    manualCode: 'support.review',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'support.assign',
++    name: '支持单指派',
++    menuKey: 'support',
++    actionKey: 'support-assign',
++    manualCode: 'support.assign',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'support.claim',
++    name: '支持单认领',
++    menuKey: 'support',
++    actionKey: 'support-claim',
++    manualCode: 'support.claim',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'content.request.view',
++    name: '内容需求',
++    menuKey: 'content-demand',
++    actionKey: 'view',
++    manualCode: 'content.request.view',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'content.request.create',
++    name: '提交内容需求',
++    menuKey: 'content-demand',
++    actionKey: 'content-demand-create',
++    manualCode: 'content.request.create',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'content.request.delete',
++    name: '删除内容需求',
++    menuKey: 'content-demand',
++    actionKey: 'content-demand-delete',
++    manualCode: 'content.request.delete',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'content.request.review',
++    name: '内容需求评估',
++    menuKey: 'content-demand',
++    actionKey: 'content-demand-evaluate',
++    manualCode: 'content.request.review',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'content.request.approve',
++    name: '内容需求审核',
++    menuKey: 'content-demand',
++    actionKey: 'content-demand-review',
++    manualCode: 'content.request.approve',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'content.request.assign',
++    name: '内容需求指派',
++    menuKey: 'content-demand',
++    actionKey: 'content-demand-assign',
++    manualCode: 'content.request.assign',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'content.request.claim',
++    name: '内容需求认领',
++    menuKey: 'content-demand',
++    actionKey: 'content-demand-claim',
++    manualCode: 'content.request.claim',
++    groupName: '内容与支持',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'overview.view',
++    name: '经营总览',
++    menuKey: 'overview',
++    actionKey: 'view',
++    manualCode: 'overview.view',
++    groupName: '经营与治理',
++    sensitive: false,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'report.view',
++    name: '报表',
++    menuKey: 'reports',
++    actionKey: 'view',
++    manualCode: 'report.view',
++    groupName: '经营与治理',
++    sensitive: false,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'settings.view',
++    name: '系统设置',
++    menuKey: 'settings',
++    actionKey: 'view',
++    manualCode: 'settings.view',
++    groupName: '经营与治理',
++    sensitive: false,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'config.admin',
++    name: '规则/参数/工作类型配置',
++    menuKey: 'settings',
++    actionKey: 'config-admin',
++    manualCode: 'config.admin',
++    groupName: '经营与治理',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'user.manage',
++    name: '用户管理',
++    menuKey: 'settings',
++    actionKey: 'user-manage',
++    manualCode: 'user.manage',
++    groupName: '经营与治理',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'points.view',
++    name: '我的积分与结算',
++    menuKey: 'points',
++    actionKey: 'view',
++    manualCode: 'points.view',
++    groupName: '个人',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'notification.view',
++    name: '消息中心',
++    menuKey: 'notification-center',
++    actionKey: 'view',
++    manualCode: 'notification.view',
++    groupName: '个人',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'profile.view',
++    name: '个人中心',
++    menuKey: 'profile',
++    actionKey: 'view',
++    manualCode: 'profile.view',
++    groupName: '个人',
++    sensitive: false,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'score.self',
++    name: '个人分数明细（仅本人）',
++    menuKey: 'field',
++    actionKey: 'score.self',
++    manualCode: 'score.self',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager'],
++  },
++  {
++    code: 'score.team',
++    name: '团队分数汇总',
++    menuKey: 'field',
++    actionKey: 'score.team',
++    manualCode: 'score.team',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'group_leader', 'manager'],
++  },
++  {
++    code: 'score.view.group',
++    name: '查看本组个人分数',
++    menuKey: 'field',
++    actionKey: 'score.view.group',
++    manualCode: 'score.view.group',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'group_leader'],
++  },
++  {
++    code: 'score.view.team',
++    name: '查看团队个人分数',
++    menuKey: 'field',
++    actionKey: 'score.view.team',
++    manualCode: 'score.view.team',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'score.view.all',
++    name: '查看全部个人分数',
++    menuKey: 'field',
++    actionKey: 'score.view.all',
++    manualCode: 'score.view.all',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'score.adjust',
++    name: '调分',
++    menuKey: 'field',
++    actionKey: 'score.adjust',
++    manualCode: 'score.adjust',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'export.personal',
++    name: '导出个人数据',
++    menuKey: 'field',
++    actionKey: 'export.personal',
++    manualCode: 'export.personal',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'engineer', 'group_leader', 'manager', 'sales_ops'],
++  },
++  {
++    code: 'export.team',
++    name: '导出团队数据',
++    menuKey: 'field',
++    actionKey: 'export.team',
++    manualCode: 'export.team',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss', 'manager'],
++  },
++  {
++    code: 'audit.view',
++    name: '查看审计日志',
++    menuKey: 'field',
++    actionKey: 'audit.view',
++    manualCode: 'audit.view',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'role.manage',
++    name: '角色与权限管理',
++    menuKey: 'field',
++    actionKey: 'role.manage',
++    manualCode: 'role.manage',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'backup.restore',
++    name: '备份恢复',
++    menuKey: 'field',
++    actionKey: 'backup.restore',
++    manualCode: 'backup.restore',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++  {
++    code: 'settings.ai',
++    name: 'AI 设置',
++    menuKey: 'field',
++    actionKey: 'settings.ai',
++    manualCode: 'settings.ai',
++    groupName: '字段权限',
++    sensitive: true,
++    defaultRoles: ['boss'],
++  },
++];
 +
-+  async use(request: FastifyRequest, _reply: FastifyReply, next: () => void): Promise<void> {
-+    const path = request.url.split('?')[0] ?? '/';
-+
-+    if (!path.startsWith('/api/')) {
-+      next();
-+      return;
-+    }
-+
-+    if (isExemptPath(path)) {
-+      next();
-+      return;
-+    }
-+
-+    const initialized = await this.initStatusRepository.isInitialized();
-+    if (!initialized) {
-+      throw new AppError('RULE_INIT_REQUIRED');
-+    }
-+
-+    next();
-+  }
++function permissionCodesForRole(role: RoleCode): readonly string[] {
++  return PERMISSION_SEEDS.filter((seed) => seed.defaultRoles.includes(role)).map(
++    (seed) => seed.code,
++  );
 +}
-diff --git a/apps/api/src/modules/rbac/init-status.repository.ts b/apps/api/src/modules/rbac/init-status.repository.ts
-new file mode 100644
-index 0000000..bfff49f
---- /dev/null
-+++ b/apps/api/src/modules/rbac/init-status.repository.ts
-@@ -0,0 +1,57 @@
-+import { Inject, Injectable } from '@nestjs/common';
-+import { z } from 'zod';
 +
-+import { DbService } from '../../db/db.service';
-+import type { Queryable } from '../../db/types';
++interface RoleSeed {
++  code: RoleCode;
++  name: string;
++  description: string;
++  dataScope: DataScope;
++  isDefault: true;
++  isImmutable: boolean;
++  isActive: true;
++  permissionCodes: readonly string[];
++}
 +
-+const INIT_COMPLETED_KEY = 'init.completed';
++const ROLE_SEEDS: readonly RoleSeed[] = [
++  {
++    code: 'boss',
++    name: 'BOSS',
++    description: '公司负责人，拥有全部权限与全部数据范围',
++    dataScope: 'all',
++    isDefault: true,
++    isImmutable: true,
++    isActive: true,
++    permissionCodes: permissionCodesForRole('boss'),
++  },
++  {
++    code: 'manager',
++    name: '研发经理',
++    description: '研发经理，负责团队计划、验收、结算与项目管理',
++    dataScope: 'team',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: permissionCodesForRole('manager'),
++  },
++  {
++    code: 'group_leader',
++    name: '研发组长',
++    description: '研发组长，负责本组计划、验收与团队管理',
++    dataScope: 'group',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: permissionCodesForRole('group_leader'),
++  },
++  {
++    code: 'engineer',
++    name: '工程师',
++    description: '工程师，负责本人任务与积分',
++    dataScope: 'self',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: permissionCodesForRole('engineer'),
++  },
++  {
++    code: 'sales_ops',
++    name: '销售',
++    description: '销售，负责客户支持单与内容需求',
++    dataScope: 'related',
++    isDefault: true,
++    isImmutable: false,
++    isActive: true,
++    permissionCodes: permissionCodesForRole('sales_ops'),
++  },
++];
 +
-+const SELECT_SETTING_SQL = `
-+  SELECT value
-+    FROM system_setting
-+   WHERE key = $1
-+   LIMIT 1
++const UPSERT_PERMISSION_SQL = `
++  INSERT INTO permission (code, menu_key, action_key, manual_code, group_name, sensitive)
++  VALUES ($1, $2, $3, $4, $5, $6)
++  ON CONFLICT (code) DO UPDATE SET
++    menu_key = EXCLUDED.menu_key,
++    action_key = EXCLUDED.action_key,
++    manual_code = EXCLUDED.manual_code,
++    group_name = EXCLUDED.group_name,
++    sensitive = EXCLUDED.sensitive,
++    updated_at = now()
 +`;
 +
-+const InitCompletedSchema = z.object({
-+  initialized: z.boolean(),
-+  version: z.string().optional(),
-+  appliedAt: z.string().optional(),
-+});
++const INSERT_ROLE_SQL = `
++  INSERT INTO role (code, name, description, data_scope, is_default, is_immutable, is_active)
++  VALUES ($1, $2, $3, $4, $5, $6, $7)
++  ON CONFLICT (code) DO NOTHING
++`;
 +
-+export interface InitCompleted {
-+  initialized: boolean;
-+  version?: string;
-+  appliedAt?: string;
-+}
++const INSERT_ROLE_PERMISSION_SQL = `
++  INSERT INTO role_permission (role_id, permission_id)
++  SELECT r.id, p.id
++    FROM role r, permission p
++   WHERE r.code = $1
++     AND p.code = ANY($2::text[])
++  ON CONFLICT DO NOTHING
++`;
 +
-+function parseStoredJson(value: unknown): unknown {
-+  if (typeof value === 'string') {
-+    try {
-+      return JSON.parse(value);
-+    } catch {
-+      return null;
-+    }
-+  }
-+  return value;
-+}
-+
-+/** 初始化门禁专用查询：只负责读取 system_setting 中的 init.completed。 */
-+@Injectable()
-+export class InitStatusRepository {
-+  constructor(@Inject(DbService) private readonly db: DbService) {}
-+
-+  async isInitialized(q?: Queryable): Promise<boolean> {
-+    const queryable = q ?? this.db;
-+    const result = await queryable.query<{ value: unknown }>(SELECT_SETTING_SQL, [
-+      INIT_COMPLETED_KEY,
++export async function seedRoles(q: Queryable): Promise<void> {
++  for (const permission of PERMISSION_SEEDS) {
++    await q.query(UPSERT_PERMISSION_SQL, [
++      permission.code,
++      permission.menuKey,
++      permission.actionKey,
++      permission.manualCode,
++      permission.groupName,
++      permission.sensitive,
 +    ]);
-+    const row = result.rows[0];
-+    if (!row) {
-+      return false;
-+    }
-+
-+    const parsed = InitCompletedSchema.safeParse(parseStoredJson(row.value));
-+    return parsed.success && parsed.data.initialized === true;
 +  }
++
++  for (const role of ROLE_SEEDS) {
++    await q.query(INSERT_ROLE_SQL, [
++      role.code,
++      role.name,
++      role.description,
++      role.dataScope,
++      role.isDefault,
++      role.isImmutable,
++      role.isActive,
++    ]);
++  }
++
++  for (const role of ROLE_SEEDS) {
++    await q.query(INSERT_ROLE_PERMISSION_SQL, [role.code, [...role.permissionCodes]]);
++  }
++}
++
++// ---------- 工作类型（TK-33） ----------
++
++interface WorkTypeSeed {
++  code: string;
++  category: 'A' | 'B' | 'C' | 'D' | 'W4';
++  name: string;
++  fixedPoints: number;
++  defaultDays: number;
++  acceptMode: 'full' | 'sample';
++  isSystem: boolean;
++  isActive: boolean;
++}
++
++const WORK_TYPE_SEEDS: WorkTypeSeed[] = [
++  { code: 'A_L', category: 'A', name: '大型项目', fixedPoints: 20, defaultDays: 5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'A_M', category: 'A', name: '中型项目', fixedPoints: 13, defaultDays: 3, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'A_S', category: 'A', name: '小型项目', fixedPoints: 7, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'A_D', category: 'A', name: '缺陷修复', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'A_I', category: 'A', name: '改进', fixedPoints: 3, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'B_S1', category: 'B', name: '支持单 S1', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'B_S2', category: 'B', name: '支持单 S2', fixedPoints: 7, defaultDays: 1, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'B_S2L', category: 'B', name: '支持单 S2L', fixedPoints: 13, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'B_PROJ', category: 'B', name: '项目支持', fixedPoints: 20, defaultDays: 5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'C_LONG', category: 'C', name: '长文档', fixedPoints: 8, defaultDays: 2, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'C_SHORT', category: 'C', name: '短文档', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'C_VIDEO', category: 'C', name: '视频', fixedPoints: 5, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'C_OTHER', category: 'C', name: '其他内容', fixedPoints: 4, defaultDays: 1, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'D_COMMUNITY', category: 'D', name: '社区互动', fixedPoints: 3, defaultDays: 0.5, acceptMode: 'sample', isSystem: true, isActive: true },
++  { code: 'W4_MEETING', category: 'W4', name: '会议', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_TRAINING', category: 'W4', name: '培训', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_SUPPORT', category: 'W4', name: '内部支持', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_RECRUIT', category: 'W4', name: '招聘', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++  { code: 'W4_OTHER', category: 'W4', name: '其他事务', fixedPoints: 0, defaultDays: 0.5, acceptMode: 'full', isSystem: true, isActive: true },
++];
++
++const UPSERT_WORK_TYPE_SQL = `
++  INSERT INTO work_type (code, category, name, fixed_points, default_days, accept_mode, is_system, is_active)
++  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
++  ON CONFLICT (code) DO UPDATE SET
++    category = EXCLUDED.category,
++    name = EXCLUDED.name,
++    fixed_points = EXCLUDED.fixed_points,
++    default_days = EXCLUDED.default_days,
++    accept_mode = EXCLUDED.accept_mode,
++    is_system = EXCLUDED.is_system,
++    is_active = EXCLUDED.is_active,
++    updated_at = now()
++`;
++
++export async function seedWorkTypes(q: Queryable): Promise<void> {
++  for (const workType of WORK_TYPE_SEEDS) {
++    await q.query(UPSERT_WORK_TYPE_SQL, [
++      workType.code,
++      workType.category,
++      workType.name,
++      workType.fixedPoints,
++      workType.defaultDays,
++      workType.acceptMode,
++      workType.isSystem,
++      workType.isActive,
++    ]);
++  }
++}
++
++// ---------- 规则参数（TK-33） ----------
++
++interface ParamSeed {
++  key: string;
++  value: unknown;
++  effectiveMonth: string;
++  description: string;
++}
++
++const PARAM_SEEDS: ParamSeed[] = [
++  { key: 'a_target', value: { engineer: 45, lead: 40, manager: 40, boss: 30 }, effectiveMonth: '2026-12', description: 'A 类工作目标分（按角色）' },
++  { key: 'b_target', value: { normal: 15, low_support: 5 }, effectiveMonth: '2026-12', description: 'B 类工作目标分（普通/低支持）' },
++  { key: 'c_target', value: { normal: 5, low_support: 4 }, effectiveMonth: '2026-12', description: 'C 类工作目标分（普通/低支持）' },
++  { key: 'd_target', value: 3, effectiveMonth: '2026-12', description: 'D 类工作目标分' },
++  { key: 'sample_rate', value: 0.2, effectiveMonth: '2026-12', description: '抽检比例（20%）' },
++  { key: 'cross_month_cap', value: 0.8, effectiveMonth: '2026-12', description: '跨月预分上限（80%）' },
++  { key: 'buffer_rate', value: 0.1, effectiveMonth: '2026-12', description: '缓冲比例（10%）' },
++  { key: 'cycle_change_max_count', value: 3, effectiveMonth: '2026-12', description: '周期变更最多次数' },
++  { key: 'cycle_change_min_reason_chars', value: 20, effectiveMonth: '2026-12', description: '周期变更原因最少字数' },
++  { key: 'cycle_change_max_extend_days', value: 5, effectiveMonth: '2026-12', description: '周期变更最多顺延工作日数' },
++  { key: 'evidence_deadline_days', value: 3, effectiveMonth: '2026-12', description: '证据截止：锁定日后第 3 个工作日' },
++  { key: 'acceptance_window_days', value: 5, effectiveMonth: '2026-12', description: '验收窗口：证据截止后 5 个工作日' },
++  { key: 'settlement_publish_day', value: 5, effectiveMonth: '2026-12', description: '结算发布：次月第 5 个工作日' },
++  { key: 'appeal_window_days', value: 3, effectiveMonth: '2026-12', description: '申诉窗口：发布后 3 个工作日' },
++  { key: 'overdue_reminder_days', value: { evidence: [3, 1], cycle_change: 2, settlement: 5 }, effectiveMonth: '2026-12', description: '超时提醒天数' },
++];
++
++const UPSERT_PARAM_SQL = `
++  INSERT INTO param (key, value, effective_month, description)
++  VALUES ($1, $2::jsonb, $3, $4)
++  ON CONFLICT (key) DO UPDATE SET
++    value = EXCLUDED.value,
++    effective_month = EXCLUDED.effective_month,
++    description = EXCLUDED.description,
++    updated_at = now()
++`;
++
++export async function seedParams(q: Queryable): Promise<void> {
++  for (const param of PARAM_SEEDS) {
++    await q.query(UPSERT_PARAM_SQL, [
++      param.key,
++      JSON.stringify(param.value),
++      param.effectiveMonth,
++      param.description,
++    ]);
++  }
++}
++
++// ---------- KPI 角色（TK-35；未交付时允许空占位） ----------
++
++export async function seedKpiRoles(): Promise<void> {
++  // TK-35 未交付前保持空实现且幂等；对应测试不校验 kpi_role 行数。
++}
++
++// ---------- DoD 模板（TK-36） ----------
++
++interface DodTemplateSeed {
++  workTypeCode: string;
++  name: string;
++  deliverables: string[];
++  criteria: string[];
++  evidenceReq: string[];
++  isDefault: boolean;
++}
++
++const DOD_TEMPLATES: DodTemplateSeed[] = [
++  {
++    workTypeCode: 'A_L',
++    name: '大型研发任务 DoD',
++    deliverables: ['需求规格说明书', '总体设计方案', '详细设计文档', '可运行系统', '测试报告', '上线部署记录'],
++    criteria: ['需求覆盖率≥95%', '核心功能测试用例通过率 100%', '缺陷遗留数≤2 个且无严重缺陷', '代码评审通过'],
++    evidenceReq: ['需求规格说明书链接', '设计文档链接', '测试报告链接', '代码评审记录', '上线截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'A_M',
++    name: '中型研发任务 DoD',
++    deliverables: ['需求说明', '设计方案', '可运行系统', '测试报告'],
++    criteria: ['需求覆盖率≥90%', '核心功能测试用例通过率 100%', '缺陷遗留数≤3 个且无严重缺陷'],
++    evidenceReq: ['需求说明链接', '设计文档链接', '测试报告链接', '演示截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'A_S',
++    name: '小型研发任务 DoD',
++    deliverables: ['需求说明', '可运行系统', '自测记录'],
++    criteria: ['需求覆盖率≥85%', '核心功能测试用例通过率 100%', '缺陷遗留数≤5 个且无严重缺陷'],
++    evidenceReq: ['需求说明链接', '自测记录链接', '演示截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'A_R',
++    name: '研发支持任务 DoD',
++    deliverables: ['支持记录', '问题解决报告', '知识沉淀文档'],
++    criteria: ['支持工单解决率≥90%', '问题响应时长≤4 小时', '知识沉淀文档字数≥500'],
++    evidenceReq: ['支持记录截图', '问题解决报告链接', '知识沉淀文档链接'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'A_I',
++    name: '内部改进任务 DoD',
++    deliverables: ['改进方案', '实施记录', '效果评估报告'],
++    criteria: ['改进目标达成率≥80%', '效果评估报告字数≥800', '改进前后对比数据完整'],
++    evidenceReq: ['改进方案链接', '实施记录截图', '效果评估报告链接'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_DOC',
++    name: '技术文档 DoD',
++    deliverables: ['技术文档'],
++    criteria: ['文档字数≥2000', '结构完整含目录与示例', '通过文档评审'],
++    evidenceReq: ['文档链接', '评审记录截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_TRAIN',
++    name: '培训分享 DoD',
++    deliverables: ['培训课件', '培训签到表', '培训反馈汇总'],
++    criteria: ['培训时长≥1 小时', '参训人数≥5 人', '培训反馈平均分≥4 分（满分 5 分）'],
++    evidenceReq: ['课件链接', '签到表截图', '反馈汇总截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_TOOL',
++    name: '工具开发 DoD',
++    deliverables: ['工具源码', '使用说明', '演示记录'],
++    criteria: ['工具功能完整可用', '使用说明字数≥500', '至少 1 人实际使用并反馈'],
++    evidenceReq: ['源码链接', '使用说明链接', '演示截图或录屏'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_PROCESS',
++    name: '流程优化 DoD',
++    deliverables: ['流程现状分析', '优化方案', '落地执行记录'],
++    criteria: ['优化方案包含至少 3 项改进点', '流程效率提升≥10% 或周期缩短≥1 天', '方案已落地执行'],
++    evidenceReq: ['现状分析链接', '优化方案链接', '执行记录截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_KNOWLEDGE',
++    name: '知识沉淀 DoD',
++    deliverables: ['知识文档'],
++    criteria: ['文档字数≥1500', '内容原创且结构清晰', '通过知识库审核'],
++    evidenceReq: ['文档链接', '审核通过截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_PATENT',
++    name: '专利 DoD',
++    deliverables: ['专利交底书', '受理通知书或申请回执'],
++    criteria: ['交底书字数≥3000', '已提交专利局并取得受理号'],
++    evidenceReq: ['交底书链接', '受理通知书截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_PAPER',
++    name: '论文 DoD',
++    deliverables: ['论文稿件', '投稿或录用证明'],
++    criteria: ['论文字数≥4000', '已投稿或录用'],
++    evidenceReq: ['论文链接', '投稿回执或录用通知截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_STANDARD',
++    name: '标准制定 DoD',
++    deliverables: ['标准草案', '评审记录', '发布或立项证明'],
++    criteria: ['标准草案字数≥2000', '通过内部评审', '已立项或发布'],
++    evidenceReq: ['草案链接', '评审记录截图', '立项或发布证明截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_OPENSOURCE',
++    name: '开源贡献 DoD',
++    deliverables: ['贡献代码或文档', '合并记录'],
++    criteria: ['PR 或补丁已被合并', '贡献内容行数≥50 行或文档字数≥500'],
++    evidenceReq: ['PR 链接', '合并记录截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_COMMUNITY',
++    name: '社区互动 DoD',
++    deliverables: ['互动记录', '问题解答汇总'],
++    criteria: ['有效互动次数≥5 次', '解答问题数≥3 个'],
++    evidenceReq: ['互动记录截图', '解答汇总链接'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_CONTENT',
++    name: '内容创作 DoD',
++    deliverables: ['原创内容'],
++    criteria: ['内容字数≥1000 或视频时长≥3 分钟', '已公开发布', '阅读量或播放量≥100'],
++    evidenceReq: ['内容链接', '发布截图', '数据统计截图'],
++    isDefault: true,
++  },
++  {
++    workTypeCode: 'C_OTHER',
++    name: '其他任务 DoD',
++    deliverables: ['任务成果说明', '完成证明'],
++    criteria: ['成果说明字数≥500', '完成证明真实有效'],
++    evidenceReq: ['成果说明链接', '完成证明截图'],
++    isDefault: true,
++  },
++];
++
++const UPSERT_DOD_TEMPLATE_SQL = `
++  INSERT INTO dod_template (work_type_code, name, deliverables, criteria, evidence_req, is_default)
++  VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)
++  ON CONFLICT (work_type_code) DO UPDATE SET
++    name = EXCLUDED.name,
++    deliverables = EXCLUDED.deliverables,
++    criteria = EXCLUDED.criteria,
++    evidence_req = EXCLUDED.evidence_req,
++    is_default = EXCLUDED.is_default,
++    updated_at = now()
++`;
++
++export async function seedDodTemplates(q: Queryable): Promise<void> {
++  for (const template of DOD_TEMPLATES) {
++    await q.query(UPSERT_DOD_TEMPLATE_SQL, [
++      template.workTypeCode,
++      template.name,
++      JSON.stringify(template.deliverables),
++      JSON.stringify(template.criteria),
++      JSON.stringify(template.evidenceReq),
++      template.isDefault,
++    ]);
++  }
++}
++
++// ---------- 通知模板（TK-36） ----------
++
++interface NotificationTemplateSeed {
++  event: string;
++  titleTpl: string;
++  bodyTpl: string;
++  channel: 'in_app' | 'wecom';
++  enabled: boolean;
++}
++
++const NOTIFICATION_TEMPLATES: NotificationTemplateSeed[] = [
++  { event: 'plan.confirm_remind', titleTpl: '计划待确认提醒', bodyTpl: '{{month}} 月度计划尚未确认，请于 {{deadline}} 前完成确认。', channel: 'in_app', enabled: true },
++  { event: 'plan.lock_timeout', titleTpl: '计划锁定超时', bodyTpl: '{{month}} 月度计划已超过锁定时间，系统已自动锁定，请知悉。', channel: 'in_app', enabled: true },
++  { event: 'plan.objection', titleTpl: '计划异议通知', bodyTpl: '{{month}} 月度计划收到异议：{{reason}}，请及时处理。', channel: 'in_app', enabled: true },
++  { event: 'task.assigned', titleTpl: '新任务分配', bodyTpl: '您有新任务「{{taskTitle}}」，截止日期 {{dueDate}}，请及时查看。', channel: 'in_app', enabled: true },
++  { event: 'task.due_soon', titleTpl: '任务即将到期', bodyTpl: '任务「{{taskTitle}}」将于 {{dueDate}} 到期，请合理安排进度。', channel: 'in_app', enabled: true },
++  { event: 'task.overdue', titleTpl: '任务已逾期', bodyTpl: '任务「{{taskTitle}}」已于 {{dueDate}} 逾期，请尽快处理。', channel: 'in_app', enabled: true },
++  { event: 'task.blocked', titleTpl: '任务被阻塞', bodyTpl: '任务「{{taskTitle}}」被标记为阻塞，阻塞原因：{{reason}}。', channel: 'in_app', enabled: true },
++  { event: 'evidence.deadline_3d', titleTpl: '证据提交截止提醒', bodyTpl: '任务「{{taskTitle}}」的证据提交截止时间为 {{deadline}}，剩余 3 天。', channel: 'in_app', enabled: true },
++  { event: 'evidence.deadline_1d', titleTpl: '证据提交紧急提醒', bodyTpl: '任务「{{taskTitle}}」的证据提交截止时间为 {{deadline}}，仅剩 1 天，请尽快提交。', channel: 'in_app', enabled: true },
++  { event: 'evidence.submitted', titleTpl: '证据已提交', bodyTpl: '任务「{{taskTitle}}」的证据已提交，等待验收。', channel: 'in_app', enabled: true },
++  { event: 'acceptance.pending', titleTpl: '待验收提醒', bodyTpl: '任务「{{taskTitle}}」已提交验收，请及时处理。', channel: 'in_app', enabled: true },
++  { event: 'acceptance.passed', titleTpl: '验收通过', bodyTpl: '任务「{{taskTitle}}」验收通过，恭喜！', channel: 'in_app', enabled: true },
++  { event: 'acceptance.rejected', titleTpl: '验收驳回', bodyTpl: '任务「{{taskTitle}}」验收被驳回，原因：{{reason}}，请修改后重新提交。', channel: 'in_app', enabled: true },
++  { event: 'acceptance.auto_pass', titleTpl: '验收自动通过', bodyTpl: '任务「{{taskTitle}}」超过验收时限，已自动通过验收。', channel: 'in_app', enabled: true },
++  { event: 'cycle_change.requested', titleTpl: '周期变更申请', bodyTpl: '任务「{{taskTitle}}」提交了周期变更申请，请审批。', channel: 'in_app', enabled: true },
++  { event: 'cycle_change.approved', titleTpl: '周期变更已批准', bodyTpl: '任务「{{taskTitle}}」的周期变更申请已批准。', channel: 'in_app', enabled: true },
++  { event: 'cycle_change.rejected', titleTpl: '周期变更被驳回', bodyTpl: '任务「{{taskTitle}}」的周期变更申请被驳回，原因：{{reason}}。', channel: 'in_app', enabled: true },
++  { event: 'cycle_change.timeout', titleTpl: '周期变更审批超时', bodyTpl: '任务「{{taskTitle}}」的周期变更申请超过审批时限，已自动处理。', channel: 'in_app', enabled: true },
++  { event: 'settlement.published', titleTpl: '结算已发布', bodyTpl: '{{month}} 月度结算已发布，请查看积分明细。', channel: 'in_app', enabled: true },
++  { event: 'settlement.overdue', titleTpl: '结算逾期提醒', bodyTpl: '{{month}} 月度结算尚未完成，已逾期，请尽快处理。', channel: 'in_app', enabled: true },
++  { event: 'appeal.submitted', titleTpl: '申诉已提交', bodyTpl: '{{month}} 月度结算申诉已提交，请等待处理。', channel: 'in_app', enabled: true },
++  { event: 'appeal.resolved', titleTpl: '申诉已处理', bodyTpl: '您的 {{month}} 月度结算申诉已处理，结果：{{result}}。', channel: 'in_app', enabled: true },
++  { event: 'support.confirm_remind', titleTpl: '支持确认提醒', bodyTpl: '支持任务「{{taskTitle}}」待确认，请及时处理。', channel: 'in_app', enabled: true },
++  { event: 'content.review_remind', titleTpl: '内容审核提醒', bodyTpl: '内容「{{contentTitle}}」待审核，请及时处理。', channel: 'in_app', enabled: true },
++  { event: 'content.claim', titleTpl: '内容认领通知', bodyTpl: '内容「{{contentTitle}}」已被 {{userName}} 认领。', channel: 'in_app', enabled: true },
++  { event: 'suggestion.daily', titleTpl: '每日建议', bodyTpl: '今日建议：{{suggestion}}', channel: 'in_app', enabled: true },
++  { event: 'digest.weekly', titleTpl: '每周摘要', bodyTpl: '本周摘要：{{digest}}', channel: 'in_app', enabled: true },
++  { event: 'cd.reminder', titleTpl: '周期变更提醒', bodyTpl: '任务「{{taskTitle}}」存在待处理的周期变更，请关注。', channel: 'in_app', enabled: true },
++];
++
++const UPSERT_NOTIFICATION_TEMPLATE_SQL = `
++  INSERT INTO notification_template (event, title_tpl, body_tpl, channel, enabled)
++  VALUES ($1, $2, $3, $4, $5)
++  ON CONFLICT (event) DO UPDATE SET
++    title_tpl = EXCLUDED.title_tpl,
++    body_tpl = EXCLUDED.body_tpl,
++    channel = EXCLUDED.channel,
++    enabled = EXCLUDED.enabled,
++    updated_at = now()
++`;
++
++export async function seedNotificationTemplates(q: Queryable): Promise<void> {
++  for (const template of NOTIFICATION_TEMPLATES) {
++    await q.query(UPSERT_NOTIFICATION_TEMPLATE_SQL, [
++      template.event,
++      template.titleTpl,
++      template.bodyTpl,
++      template.channel,
++      template.enabled,
++    ]);
++  }
++}
++
++// ---------- 建议规则（TK-36；未交付时允许空占位） ----------
++
++export async function seedSuggestionRules(): Promise<void> {
++  // TK-36 未交付前保持空实现且幂等；对应测试不校验 suggestion_rule 行数。
 +}
 diff --git a/apps/api/src/modules/rbac/rbac.module.ts b/apps/api/src/modules/rbac/rbac.module.ts
-index 6029826..11fe4dc 100644
+index 6029826..8cd7121 100644
 --- a/apps/api/src/modules/rbac/rbac.module.ts
 +++ b/apps/api/src/modules/rbac/rbac.module.ts
-@@ -1,10 +1,35 @@
--import { Global, Module } from '@nestjs/common';
-+import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+@@ -1,9 +1,11 @@
+ import { Global, Module } from '@nestjs/common';
  
-+import { Clock, clock } from '../../common/clock/clock';
-+import { AuditService } from '../audit/audit.service';
-+import { InitController } from '../init/init.controller';
-+import { InitRepository } from '../init/init.repository';
-+import { InitService } from '../init/init.service';
-+import { InitGateMiddleware } from './init-gate.middleware';
-+import { InitStatusRepository } from './init-status.repository';
++import { InitModule } from '../init/init.module';
  import { PermissionService } from './permission.service';
  
-+/**
-+ * 权限模块为全局模块；同时承担初始化接口与初始化门禁中间件的注册。
-+ * 这里直接提供 InitController/InitService/InitRepository，避免
-+ * RbacModule -> InitModule -> AuditModule 的模块依赖链。
-+ */
  @Global()
  @Module({
--  providers: [PermissionService],
--  exports: [PermissionService],
-+  controllers: [InitController],
-+  providers: [
-+    PermissionService,
-+    InitStatusRepository,
-+    InitGateMiddleware,
-+    InitService,
-+    InitRepository,
-+    AuditService,
-+    { provide: Clock, useValue: clock },
-+  ],
-+  exports: [PermissionService, InitStatusRepository],
++  imports: [InitModule],
+   providers: [PermissionService],
+   exports: [PermissionService],
  })
--export class RbacModule {}
-+export class RbacModule implements NestModule {
-+  configure(consumer: MiddlewareConsumer): void {
-+    consumer.apply(InitGateMiddleware).forRoutes('*');
-+  }
-+}
 diff --git a/apps/api/test/init.spec.ts b/apps/api/test/init.spec.ts
 new file mode 100644
-index 0000000..6e33efd
+index 0000000..cc9f373
 --- /dev/null
 +++ b/apps/api/test/init.spec.ts
-@@ -0,0 +1,201 @@
-+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+@@ -0,0 +1,215 @@
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 +
-+import { Clock } from '../src/common/clock/clock';
++import { clock } from '../src/common/clock/clock';
 +import { DbService } from '../src/db/db.service';
 +import { AuditService } from '../src/modules/audit/audit.service';
 +import { InitRepository } from '../src/modules/init/init.repository';
 +import { InitService } from '../src/modules/init/init.service';
 +import { createTestApp, type TestApp } from './helpers/test-app';
-+import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++import { createTestDatabase } from './helpers/test-db';
 +
-+let directDb!: TestDatabase;
-+let httpDb!: TestDatabase;
-+let directService!: InitService;
-+let httpApp!: TestApp;
-+let currentNow!: Date;
++let db!: Awaited<ReturnType<typeof createTestDatabase>>;
++let app!: TestApp;
++let dbService!: DbService;
++let initService!: InitService;
 +
-+const TABLE_NAMES = [
-+  'system_setting',
-+  'role',
-+  'permission',
-+  'work_type',
-+  'dod_template',
-+  'notification_template',
-+] as const;
++async function captureCounts(): Promise<Record<string, number>> {
++  const queries: Record<string, string> = {
++    initCompleted: `SELECT COUNT(*)::int AS count FROM system_setting WHERE key = 'init.completed'`,
++    roles: `SELECT COUNT(*)::int AS count FROM role`,
++    permissions: `SELECT COUNT(*)::int AS count FROM permission`,
++    workTypes: `SELECT COUNT(*)::int AS count FROM work_type`,
++    params: `SELECT COUNT(*)::int AS count FROM param`,
++    dodTemplates: `SELECT COUNT(*)::int AS count FROM dod_template`,
++    notificationTemplates: `SELECT COUNT(*)::int AS count FROM notification_template`,
++  };
 +
-+async function getTableCounts(): Promise<Record<string, number>> {
-+  const counts: Record<string, number> = {};
-+  for (const table of TABLE_NAMES) {
-+    const result = await directDb.pool.query<{ count: number }>(
-+      `SELECT COUNT(*)::int AS count FROM ${table}`,
-+    );
-+    counts[table] = result.rows[0]?.count ?? 0;
++  const result: Record<string, number> = {};
++  for (const [name, sql] of Object.entries(queries)) {
++    const row = await db.pool.query<{ count: number }>(sql);
++    result[name] = row.rows[0]?.count ?? 0;
 +  }
-+  return counts;
++  return result;
 +}
 +
 +beforeAll(async () => {
-+  currentNow = new Date('2026-12-11T00:00:00.000Z');
++  db = await createTestDatabase();
++  app = await createTestApp({ databaseUrl: db.url });
 +
-+  directDb = await createTestDatabase();
-+  const directDbService = new DbService(directDb.pool);
-+  directService = new InitService(
-+    new InitRepository(directDbService),
-+    directDbService,
-+    new Clock(() => currentNow),
-+    new AuditService(directDbService),
-+  );
-+
-+  httpDb = await createTestDatabase();
-+  httpApp = await createTestApp({ databaseUrl: httpDb.url });
++  dbService = new DbService(db.pool);
++  const initRepository = new InitRepository(dbService);
++  const auditService = new AuditService(dbService);
++  initService = new InitService(dbService, initRepository, auditService, clock);
 +}, 120000);
 +
 +afterAll(async () => {
-+  await httpApp?.close();
-+  await httpDb?.drop();
-+  await directDb?.drop();
++  await app?.close();
++  await db?.drop();
 +}, 120000);
 +
++beforeEach(async () => {
++  process.env.NODE_ENV = 'test';
++  await db.pool.query(`
++    TRUNCATE TABLE
++      system_setting,
++      user_role,
++      app_user,
++      audit_log,
++      role_permission,
++      role,
++      permission,
++      work_type,
++      param,
++      dod_template,
++      notification_template
++    RESTART IDENTITY CASCADE
++  `);
++});
++
 +describe('init idempotent', () => {
-+  it('重复执行 seedInit 不产生重复行', async () => {
-+    await expect(directService.getStatus()).resolves.toEqual({ initialized: false });
++  it('seedInit 重复执行不产生重复行', async () => {
++    await initService.seedInit();
++    const first = await captureCounts();
 +
-+    await directService.seedInit();
-+    const firstCounts = await getTableCounts();
++    await initService.seedInit();
++    const second = await captureCounts();
 +
-+    await directService.seedInit();
-+    const secondCounts = await getTableCounts();
-+
-+    expect(secondCounts).toEqual(firstCounts);
-+    await expect(directService.getStatus()).resolves.toMatchObject({ initialized: true });
-+
-+    const settingRows = await directDb.pool.query<{ key: string }>(
-+      `SELECT key FROM system_setting WHERE key = 'init.completed'`,
-+    );
-+    expect(settingRows.rows).toHaveLength(1);
++    expect(first.initCompleted).toBe(1);
++    expect(second).toEqual(first);
++    expect(second.roles).toBeGreaterThan(0);
++    expect(second.permissions).toBeGreaterThan(0);
++    expect(second.workTypes).toBeGreaterThan(0);
++    expect(second.params).toBeGreaterThan(0);
++    expect(second.dodTemplates).toBeGreaterThan(0);
++    expect(second.notificationTemplates).toBeGreaterThan(0);
 +  });
 +});
 +
 +describe('create boss', () => {
-+  it('创建首个 BOSS，重复创建抛 RULE_LAST_BOSS', async () => {
-+    await directService.seedInit();
++  it('createBoss 创建首个 BOSS，密码首次登录强制修改；已有 BOSS 时拒绝重复创建', async () => {
++    await expect(
++      initService.createBoss('boss1', 'Demo@123', '总负责人'),
++    ).rejects.toMatchObject({ code: 'RULE_INIT_REQUIRED' });
 +
-+    const created = await directService.createBoss('boss1', 'Boss12345', '老板');
-+    expect(created.mustChangePassword).toBe(true);
++    await initService.seedInit();
 +
-+    const userRows = await directDb.pool.query<{
-+      username: string;
-+      must_change_password: boolean;
-+    }>(
-+      'SELECT username, must_change_password FROM app_user WHERE id = $1',
-+      [created.id],
-+    );
-+    expect(userRows.rows[0]).toMatchObject({
++    const created = await initService.createBoss('boss1', 'Demo@123', '总负责人');
++    expect(created).toMatchObject({
 +      username: 'boss1',
-+      must_change_password: true,
++      displayName: '总负责人',
++      mustChangePassword: true,
 +    });
 +
-+    const roleRows = await directDb.pool.query<{
-+      role_code: string;
-+      is_primary: boolean;
++    const userRows = await db.pool.query<{
++      id: number;
++      username: string;
++      display_name: string;
++      password_hash: string;
++      status: string;
++      must_change_password: boolean;
 +    }>(
-+      `SELECT r.code AS role_code, ur.is_primary
++      `SELECT id, username, display_name, password_hash, status, must_change_password
++         FROM app_user
++        WHERE username = $1`,
++      ['boss1'],
++    );
++    const user = userRows.rows[0];
++    expect(user).toBeDefined();
++    expect(user?.password_hash.startsWith('$argon2id$')).toBe(true);
++    expect(user?.status).toBe('active');
++    expect(user?.must_change_password).toBe(true);
++
++    const roleRows = await db.pool.query<{ code: string }>(
++      `SELECT r.code
 +         FROM user_role ur
 +         JOIN role r ON r.id = ur.role_id
-+        WHERE ur.user_id = $1`,
++        WHERE ur.user_id = $1
++          AND ur.is_primary = true`,
 +      [created.id],
 +    );
-+    expect(roleRows.rows).toEqual([{ role_code: 'boss', is_primary: true }]);
++    expect(roleRows.rows[0]?.code).toBe('boss');
 +
 +    await expect(
-+      directService.createBoss('boss2', 'Boss12345', '老板2'),
++      initService.createBoss('boss2', 'Demo@123', '另一位老板'),
 +    ).rejects.toMatchObject({ code: 'RULE_LAST_BOSS' });
 +  });
 +});
 +
 +describe('demo guard', () => {
-+  it('production 时拒绝创建演示数据', async () => {
-+    const oldNodeEnv = process.env.NODE_ENV;
++  it('seedDemo 在 production 拒绝，开发环境成功且演示姓名为虚拟姓名', async () => {
++    await initService.seedInit();
++
 +    process.env.NODE_ENV = 'production';
-+    try {
-+      await expect(directService.seedDemo()).rejects.toMatchObject({
-+        code: 'RULE_INIT_REQUIRED',
-+        message: '演示数据仅开发环境可用',
-+      });
-+    } finally {
-+      process.env.NODE_ENV = oldNodeEnv;
-+    }
-+  });
++    await expect(initService.seedDemo()).rejects.toMatchObject({
++      code: 'RULE_INIT_REQUIRED',
++    });
 +
-+  it('development 时创建虚拟姓名演示用户', async () => {
-+    const oldNodeEnv = process.env.NODE_ENV;
 +    process.env.NODE_ENV = 'development';
-+    try {
-+      await directService.seedInit();
-+      await directService.seedDemo();
++    await initService.seedDemo();
 +
-+      const result = await directDb.pool.query<{
-+        username: string;
-+        display_name: string;
-+      }>(
-+        `SELECT username, display_name
-+           FROM app_user
-+          WHERE username LIKE 'demo_%'
-+          ORDER BY username`,
-+      );
++    const userRows = await db.pool.query<{ username: string; display_name: string }>(
++      `SELECT username, display_name FROM app_user ORDER BY username`,
++    );
 +
-+      const demoRows = result.rows;
-+      expect(demoRows).toHaveLength(5);
-+      expect(demoRows).toEqual(
-+        expect.arrayContaining([
-+          { username: 'demo_boss', display_name: '张三' },
-+          { username: 'demo_manager', display_name: '李四' },
-+          { username: 'demo_group_leader', display_name: '王五' },
-+          { username: 'demo_engineer', display_name: '赵六' },
-+          { username: 'demo_sales_ops', display_name: '钱七' },
-+        ]),
-+      );
-+    } finally {
-+      process.env.NODE_ENV = oldNodeEnv;
-+    }
++    const displayNames = userRows.rows.map((row) => row.display_name);
++    expect(displayNames).toEqual(
++      expect.arrayContaining(['张三', '李四', '王五', '赵六', '钱七']),
++    );
++
++    const demoFlag = await db.pool.query<{ value: unknown }>(
++      `SELECT value FROM system_setting WHERE key = 'demo.seeded'`,
++    );
++    expect(demoFlag.rows[0]?.value).toBe(true);
 +  });
 +});
 +
 +describe('init gate', () => {
-+  it('未初始化时业务接口返回 RULE_INIT_REQUIRED', async () => {
-+    const status = await httpApp.inject({
++  it('未初始化时 status 返回 false，业务接口返回 RULE_INIT_REQUIRED', async () => {
++    const status = await app.inject({
 +      method: 'GET',
 +      url: '/api/init/status',
 +    });
 +    expect(status.statusCode).toBe(200);
-+    expect(status.json<{ initialized: boolean }>().initialized).toBe(false);
++    expect(status.json()).toEqual({ initialized: false });
 +
-+    const health = await httpApp.inject({
++    const business = await app.inject({
 +      method: 'GET',
-+      url: '/api/health',
++      url: '/api/users',
 +    });
-+    expect(health.statusCode).toBe(422);
-+    expect(health.json<{ code: string }>().code).toBe('RULE_INIT_REQUIRED');
++    expect(business.statusCode).toBe(422);
++    expect(business.json<{ code: string; message: string }>()).toMatchObject({
++      code: 'RULE_INIT_REQUIRED',
++      message: '系统尚未初始化',
++    });
++
++    const login = await app.inject({
++      method: 'POST',
++      url: '/api/auth/login',
++      headers: {
++        'x-requested-with': 'rdw',
++        'content-type': 'application/json',
++      },
++      payload: { username: 'nobody', password: 'Whatever1' },
++    });
++    expect(login.statusCode).toBe(422);
++    expect(login.json<{ code: string }>().code).toBe('RULE_INIT_REQUIRED');
 +  });
 +
-+  it('初始化后业务接口正常', async () => {
-+    const seed = await httpApp.inject({
++  it('已初始化后 init 写接口未认证返回 401', async () => {
++    await initService.seedInit();
++
++    const seed = await app.inject({
 +      method: 'POST',
 +      url: '/api/init/seed',
-+      headers: { 'x-requested-with': 'rdw' },
++      headers: {
++        'x-requested-with': 'rdw',
++      },
 +    });
-+    expect(seed.statusCode).toBe(204);
 +
-+    const status = await httpApp.inject({
-+      method: 'GET',
-+      url: '/api/init/status',
++    expect(seed.statusCode).toBe(401);
++    expect(seed.json<{ code: string; message: string }>()).toMatchObject({
++      code: 'AUTH_UNAUTHENTICATED',
++      message: '未登录或会话已失效',
 +    });
-+    expect(status.json<{ initialized: boolean }>().initialized).toBe(true);
-+
-+    const health = await httpApp.inject({
-+      method: 'GET',
-+      url: '/api/health',
-+    });
-+    expect(health.statusCode).toBe(200);
 +  });
 +});
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c594434..db93ed8 100644
+index c594434..1b49a00 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -261,6 +261,188 @@ paths:
+@@ -261,6 +261,221 @@ paths:
                      enum:
                        - up
                        - down
@@ -2837,14 +2282,11 @@ index c594434..db93ed8 100644
 +      tags:
 +        - 初始化
 +      operationId: initStatus
-+      summary: 查询初始化状态
-+      description: |
-+        当前初始化状态；已初始化时返回 baseline。
-+        本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403。
++      summary: 查询系统初始化状态
 +      security: []
 +      responses:
 +        "200":
-+          description: 当前初始化状态；已初始化时返回 baseline。
++          description: 初始化状态；未初始化时 initialized=false。
 +          content:
 +            application/json:
 +              schema:
@@ -2856,27 +2298,22 @@ index c594434..db93ed8 100644
 +                    type: boolean
 +                  baseline:
 +                    type: object
-+                    required:
-+                      - version
-+                      - appliedAt
 +                    properties:
 +                      version:
 +                        type: string
 +                      appliedAt:
 +                        type: string
 +                        format: date-time
-+        "422":
-+          $ref: "#/components/responses/UnprocessableEntity"
 +  /init/seed:
 +    post:
 +      tags:
 +        - 初始化
 +      operationId: initSeed
-+      summary: 执行幂等初始化
++      summary: 初始化基础数据（幂等）
 +      description: |
-+        将角色、权限、工作类型、参数、DoD、通知模板等种子写入系统；重复调用无副作用。
-+        本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+        写操作防护头缺失返回 400 VALIDATION_FAILED。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
++        系统未初始化时公开用于引导初始化；已初始化后需要登录且具备 config.admin 权限。
++        重复执行不会产生重复数据。
 +      security: []
 +      parameters:
 +        - name: X-Requested-With
@@ -2889,25 +2326,41 @@ index c594434..db93ed8 100644
 +              - rdw
 +      responses:
 +        "204":
-+          description: 初始化完成或此前已完成。
++          description: 初始化完成；重复调用幂等返回 204。
 +        "400":
 +          description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
 +          content:
 +            application/json:
 +              schema:
 +                $ref: "#/components/schemas/Error"
++        "401":
++          description: 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "403":
++          description: 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
 +        "422":
-+          $ref: "#/components/responses/UnprocessableEntity"
++          description: 业务规则不满足（RULE_*）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
 +  /init/create-boss:
 +    post:
 +      tags:
 +        - 初始化
 +      operationId: initCreateBoss
-+      summary: 创建首位 BOSS
++      summary: 创建首个 BOSS 用户
 +      description: |
-+        系统未初始化时拒绝执行；已存在首位 BOSS 时返回 RULE_LAST_BOSS。
-+        本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+        写操作防护头缺失返回 400 VALIDATION_FAILED。
++        系统未初始化时公开用于引导初始化，但服务层会进一步检查并返回 RULE_INIT_REQUIRED；
++        已初始化且不存在主 BOSS 时需登录并具备 config.admin 权限。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
 +      security: []
 +      parameters:
 +        - name: X-Requested-With
@@ -2938,13 +2391,14 @@ index c594434..db93ed8 100644
 +                  format: password
 +                  minLength: 8
 +                  maxLength: 256
++                  description: 至少 8 位，且同时包含字母和数字。
 +                displayName:
 +                  type: string
 +                  minLength: 1
 +                  maxLength: 64
 +      responses:
 +        "201":
-+          description: 创建成功，返回 BOSS 用户信息（不含密码哈希）。
++          description: 创建成功；返回不含密码哈希的用户信息。
 +          content:
 +            application/json:
 +              schema:
@@ -2965,16 +2419,28 @@ index c594434..db93ed8 100644
 +                  mustChangePassword:
 +                    type: boolean
 +        "400":
-+          description: 缺少 X-Requested-With 请求头或字段校验失败（VALIDATION_FAILED）。
++          description: 字段校验失败（VALIDATION_FAILED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "401":
++          description: 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "403":
++          description: 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。
 +          content:
 +            application/json:
 +              schema:
 +                $ref: "#/components/schemas/Error"
 +        "422":
 +          description: |
-+            业务规则不满足：
-+            - RULE_INIT_REQUIRED：系统尚未初始化
-+            - RULE_LAST_BOSS：已存在首位 BOSS
++            业务规则不满足，可能错误码：
++            - RULE_INIT_REQUIRED：系统尚未初始化或服务层初始化检查失败
++            - RULE_LAST_BOSS：已存在老板用户
 +          content:
 +            application/json:
 +              schema:
@@ -2984,11 +2450,11 @@ index c594434..db93ed8 100644
 +      tags:
 +        - 初始化
 +      operationId: initSeedDemo
-+      summary: 创建开发环境演示数据
++      summary: 写入演示数据（仅非生产环境）
 +      description: |
-+        生产环境拒绝运行；演示数据使用虚拟姓名并记录 demo.seeded。
-+        本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+        写操作防护头缺失返回 400 VALIDATION_FAILED。
++        仅 NODE_ENV != production 时可用，所有演示用户为虚拟姓名。
++        需登录且具备 config.admin 权限。
++        写操作必须携带请求头 `X-Requested-With: rdw`。
 +      security: []
 +      parameters:
 +        - name: X-Requested-With
@@ -3001,15 +2467,27 @@ index c594434..db93ed8 100644
 +              - rdw
 +      responses:
 +        "204":
-+          description: 演示数据创建完成或此前已创建。
++          description: 演示数据写入完成。
 +        "400":
 +          description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
 +          content:
 +            application/json:
 +              schema:
 +                $ref: "#/components/schemas/Error"
++        "401":
++          description: 未登录或会话失效（AUTH_UNAUTHENTICATED）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
++        "403":
++          description: 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。
++          content:
++            application/json:
++              schema:
++                $ref: "#/components/schemas/Error"
 +        "422":
-+          description: RULE_INIT_REQUIRED；生产环境拒绝运行，或前置初始化未完成。
++          description: 生产环境拒绝运行，错误码 RULE_INIT_REQUIRED。
 +          content:
 +            application/json:
 +              schema:
@@ -3019,23 +2497,19 @@ index c594434..db93ed8 100644
      cookieAuth:
 diff --git a/docs/api/paths/init.yaml b/docs/api/paths/init.yaml
 new file mode 100644
-index 0000000..72e2982
+index 0000000..97825d1
 --- /dev/null
 +++ b/docs/api/paths/init.yaml
-@@ -0,0 +1,166 @@
-+# 初始化接口：查询状态、执行初始化、创建首位 BOSS、创建开发环境演示数据。
+@@ -0,0 +1,200 @@
 +/init/status:
 +  get:
 +    tags: [初始化]
 +    operationId: initStatus
-+    summary: 查询初始化状态
-+    description: |
-+      当前初始化状态；已初始化时返回 baseline。
-+      本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403。
++    summary: 查询系统初始化状态
 +    security: []
 +    responses:
 +      '200':
-+        description: 当前初始化状态；已初始化时返回 baseline。
++        description: 初始化状态；未初始化时 initialized=false。
 +        content:
 +          application/json:
 +            schema:
@@ -3046,24 +2520,21 @@ index 0000000..72e2982
 +                  type: boolean
 +                baseline:
 +                  type: object
-+                  required: [version, appliedAt]
 +                  properties:
 +                    version:
 +                      type: string
 +                    appliedAt:
 +                      type: string
 +                      format: date-time
-+      '422':
-+        $ref: '#/components/responses/UnprocessableEntity'
 +/init/seed:
 +  post:
 +    tags: [初始化]
 +    operationId: initSeed
-+    summary: 执行幂等初始化
++    summary: 初始化基础数据（幂等）
 +    description: |
-+      将角色、权限、工作类型、参数、DoD、通知模板等种子写入系统；重复调用无副作用。
-+      本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+      写操作防护头缺失返回 400 VALIDATION_FAILED。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
++      系统未初始化时公开用于引导初始化；已初始化后需要登录且具备 config.admin 权限。
++      重复执行不会产生重复数据。
 +    security: []
 +    parameters:
 +      - name: X-Requested-With
@@ -3075,24 +2546,40 @@ index 0000000..72e2982
 +          enum: [rdw]
 +    responses:
 +      '204':
-+        description: 初始化完成或此前已完成。
++        description: 初始化完成；重复调用幂等返回 204。
 +      '400':
 +        description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
++      '401':
++        description: 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '403':
++        description: 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
 +      '422':
-+        $ref: '#/components/responses/UnprocessableEntity'
++        description: 业务规则不满足（RULE_*）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
 +/init/create-boss:
 +  post:
 +    tags: [初始化]
 +    operationId: initCreateBoss
-+    summary: 创建首位 BOSS
++    summary: 创建首个 BOSS 用户
 +    description: |
-+      系统未初始化时拒绝执行；已存在首位 BOSS 时返回 RULE_LAST_BOSS。
-+      本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+      写操作防护头缺失返回 400 VALIDATION_FAILED。
++      系统未初始化时公开用于引导初始化，但服务层会进一步检查并返回 RULE_INIT_REQUIRED；
++      已初始化且不存在主 BOSS 时需登录并具备 config.admin 权限。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
 +    security: []
 +    parameters:
 +      - name: X-Requested-With
@@ -3119,13 +2606,14 @@ index 0000000..72e2982
 +                format: password
 +                minLength: 8
 +                maxLength: 256
++                description: 至少 8 位，且同时包含字母和数字。
 +              displayName:
 +                type: string
 +                minLength: 1
 +                maxLength: 64
 +    responses:
 +      '201':
-+        description: 创建成功，返回 BOSS 用户信息（不含密码哈希）。
++        description: 创建成功；返回不含密码哈希的用户信息。
 +        content:
 +          application/json:
 +            schema:
@@ -3142,16 +2630,28 @@ index 0000000..72e2982
 +                mustChangePassword:
 +                  type: boolean
 +      '400':
-+        description: 缺少 X-Requested-With 请求头或字段校验失败（VALIDATION_FAILED）。
++        description: 字段校验失败（VALIDATION_FAILED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '401':
++        description: 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '403':
++        description: 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
 +      '422':
 +        description: |
-+          业务规则不满足：
-+          - RULE_INIT_REQUIRED：系统尚未初始化
-+          - RULE_LAST_BOSS：已存在首位 BOSS
++          业务规则不满足，可能错误码：
++          - RULE_INIT_REQUIRED：系统尚未初始化或服务层初始化检查失败
++          - RULE_LAST_BOSS：已存在老板用户
 +        content:
 +          application/json:
 +            schema:
@@ -3160,11 +2660,11 @@ index 0000000..72e2982
 +  post:
 +    tags: [初始化]
 +    operationId: initSeedDemo
-+    summary: 创建开发环境演示数据
++    summary: 写入演示数据（仅非生产环境）
 +    description: |
-+      生产环境拒绝运行；演示数据使用虚拟姓名并记录 demo.seeded。
-+      本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+      写操作防护头缺失返回 400 VALIDATION_FAILED。
++      仅 NODE_ENV != production 时可用，所有演示用户为虚拟姓名。
++      需登录且具备 config.admin 权限。
++      写操作必须携带请求头 `X-Requested-With: rdw`。
 +    security: []
 +    parameters:
 +      - name: X-Requested-With
@@ -3176,24 +2676,36 @@ index 0000000..72e2982
 +          enum: [rdw]
 +    responses:
 +      '204':
-+        description: 演示数据创建完成或此前已创建。
++        description: 演示数据写入完成。
 +      '400':
 +        description: 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
++      '401':
++        description: 未登录或会话失效（AUTH_UNAUTHENTICATED）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
++      '403':
++        description: 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。
++        content:
++          application/json:
++            schema:
++              $ref: '#/components/schemas/Error'
 +      '422':
-+        description: RULE_INIT_REQUIRED；生产环境拒绝运行，或前置初始化未完成。
++        description: 生产环境拒绝运行，错误码 RULE_INIT_REQUIRED。
 +        content:
 +          application/json:
 +            schema:
 +              $ref: '#/components/schemas/Error'
 diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index eaacb4d..6c329de 100644
+index eaacb4d..f5c56ad 100644
 --- a/packages/shared/src/api-types.gen.ts
 +++ b/packages/shared/src/api-types.gen.ts
-@@ -102,6 +102,93 @@ export interface paths {
+@@ -102,6 +102,89 @@ export interface paths {
          patch?: never;
          trace?: never;
      };
@@ -3204,11 +2716,7 @@ index eaacb4d..6c329de 100644
 +            path?: never;
 +            cookie?: never;
 +        };
-+        /**
-+         * 查询初始化状态
-+         * @description 当前初始化状态；已初始化时返回 baseline。
-+         *     本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403。
-+         */
++        /** 查询系统初始化状态 */
 +        get: operations["initStatus"];
 +        put?: never;
 +        post?: never;
@@ -3228,10 +2736,10 @@ index eaacb4d..6c329de 100644
 +        get?: never;
 +        put?: never;
 +        /**
-+         * 执行幂等初始化
-+         * @description 将角色、权限、工作类型、参数、DoD、通知模板等种子写入系统；重复调用无副作用。
-+         *     本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+         *     写操作防护头缺失返回 400 VALIDATION_FAILED。
++         * 初始化基础数据（幂等）
++         * @description 写操作必须携带请求头 `X-Requested-With: rdw`。
++         *     系统未初始化时公开用于引导初始化；已初始化后需要登录且具备 config.admin 权限。
++         *     重复执行不会产生重复数据。
 +         */
 +        post: operations["initSeed"];
 +        delete?: never;
@@ -3250,10 +2758,10 @@ index eaacb4d..6c329de 100644
 +        get?: never;
 +        put?: never;
 +        /**
-+         * 创建首位 BOSS
-+         * @description 系统未初始化时拒绝执行；已存在首位 BOSS 时返回 RULE_LAST_BOSS。
-+         *     本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+         *     写操作防护头缺失返回 400 VALIDATION_FAILED。
++         * 创建首个 BOSS 用户
++         * @description 系统未初始化时公开用于引导初始化，但服务层会进一步检查并返回 RULE_INIT_REQUIRED；
++         *     已初始化且不存在主 BOSS 时需登录并具备 config.admin 权限。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
 +         */
 +        post: operations["initCreateBoss"];
 +        delete?: never;
@@ -3272,10 +2780,10 @@ index eaacb4d..6c329de 100644
 +        get?: never;
 +        put?: never;
 +        /**
-+         * 创建开发环境演示数据
-+         * @description 生产环境拒绝运行；演示数据使用虚拟姓名并记录 demo.seeded。
-+         *     本引导接口标记为 @Public，不进行会话鉴权，因此不会返回 401/403；
-+         *     写操作防护头缺失返回 400 VALIDATION_FAILED。
++         * 写入演示数据（仅非生产环境）
++         * @description 仅 NODE_ENV != production 时可用，所有演示用户为虚拟姓名。
++         *     需登录且具备 config.admin 权限。
++         *     写操作必须携带请求头 `X-Requested-With: rdw`。
 +         */
 +        post: operations["initSeedDemo"];
 +        delete?: never;
@@ -3287,7 +2795,7 @@ index eaacb4d..6c329de 100644
  }
  export type webhooks = Record<string, never>;
  export interface components {
-@@ -424,4 +511,162 @@ export interface operations {
+@@ -424,4 +507,226 @@ export interface operations {
              };
          };
      };
@@ -3300,7 +2808,7 @@ index eaacb4d..6c329de 100644
 +        };
 +        requestBody?: never;
 +        responses: {
-+            /** @description 当前初始化状态；已初始化时返回 baseline。 */
++            /** @description 初始化状态；未初始化时 initialized=false。 */
 +            200: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -3309,14 +2817,13 @@ index eaacb4d..6c329de 100644
 +                    "application/json": {
 +                        initialized: boolean;
 +                        baseline?: {
-+                            version: string;
++                            version?: string;
 +                            /** Format: date-time */
-+                            appliedAt: string;
++                            appliedAt?: string;
 +                        };
 +                    };
 +                };
 +            };
-+            422: components["responses"]["UnprocessableEntity"];
 +        };
 +    };
 +    initSeed: {
@@ -3331,7 +2838,7 @@ index eaacb4d..6c329de 100644
 +        };
 +        requestBody?: never;
 +        responses: {
-+            /** @description 初始化完成或此前已完成。 */
++            /** @description 初始化完成；重复调用幂等返回 204。 */
 +            204: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -3347,7 +2854,33 @@ index eaacb4d..6c329de 100644
 +                    "application/json": components["schemas"]["Error"];
 +                };
 +            };
-+            422: components["responses"]["UnprocessableEntity"];
++            /** @description 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description 业务规则不满足（RULE_*）。 */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
 +        };
 +    };
 +    initCreateBoss: {
@@ -3364,14 +2897,17 @@ index eaacb4d..6c329de 100644
 +            content: {
 +                "application/json": {
 +                    username: string;
-+                    /** Format: password */
++                    /**
++                     * Format: password
++                     * @description 至少 8 位，且同时包含字母和数字。
++                     */
 +                    password: string;
 +                    displayName: string;
 +                };
 +            };
 +        };
 +        responses: {
-+            /** @description 创建成功，返回 BOSS 用户信息（不含密码哈希）。 */
++            /** @description 创建成功；返回不含密码哈希的用户信息。 */
 +            201: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -3386,7 +2922,7 @@ index eaacb4d..6c329de 100644
 +                    };
 +                };
 +            };
-+            /** @description 缺少 X-Requested-With 请求头或字段校验失败（VALIDATION_FAILED）。 */
++            /** @description 字段校验失败（VALIDATION_FAILED）。 */
 +            400: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -3395,10 +2931,28 @@ index eaacb4d..6c329de 100644
 +                    "application/json": components["schemas"]["Error"];
 +                };
 +            };
++            /** @description 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
 +            /**
-+             * @description 业务规则不满足：
-+             *     - RULE_INIT_REQUIRED：系统尚未初始化
-+             *     - RULE_LAST_BOSS：已存在首位 BOSS
++             * @description 业务规则不满足，可能错误码：
++             *     - RULE_INIT_REQUIRED：系统尚未初始化或服务层初始化检查失败
++             *     - RULE_LAST_BOSS：已存在老板用户
 +             */
 +            422: {
 +                headers: {
@@ -3422,7 +2976,7 @@ index eaacb4d..6c329de 100644
 +        };
 +        requestBody?: never;
 +        responses: {
-+            /** @description 演示数据创建完成或此前已创建。 */
++            /** @description 演示数据写入完成。 */
 +            204: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -3438,7 +2992,25 @@ index eaacb4d..6c329de 100644
 +                    "application/json": components["schemas"]["Error"];
 +                };
 +            };
-+            /** @description RULE_INIT_REQUIRED；生产环境拒绝运行，或前置初始化未完成。 */
++            /** @description 未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description 生产环境拒绝运行，错误码 RULE_INIT_REQUIRED。 */
 +            422: {
 +                headers: {
 +                    [name: string]: unknown;
