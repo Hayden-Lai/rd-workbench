@@ -10,10 +10,10 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-31 | blocked | DeepSeek 自审 | 1 | 所有源码文件被包裹在 ```ts/```vue 代码围栏中，导致 lint/typecheck/test/build 全部失败；需移除围栏并修复相关类型/导入问题。 | $0.1080 | 任务详情菜单项 path 为 '/tasks/:id'，但侧栏点击该路径会导航到字面量 '/tasks/:id' 而非具；通知角标使用硬编码 unreadCount = 0，且未从 useNotificationStore 获取；任务卡要求若 |
 | TK-30c | blocked | DeepSeek 自审 | 1 | 组件仍同时绑定 @change 与 @blur 导致合法输入 emit 两次，且非法输入回退后 DOM 未同步，测试 5 项失败。 | $0.0244 | label 的 for/id 使用 `half-step-${label}`，若 label 含空格或特殊字符会生成无效 |
 | TK-23 | blocked | DeepSeek 自审 | 1 | 实现逻辑与测试向量基本符合总管诊断后的规格，但测试文件存在 TS18048 类型错误导致 typecheck/test/build 失败，必须修复后才能合入。 | $0.0975 | — |
 | TK-33 | blocked | DeepSeek 自审 | 3 | 测试全部通过，但权限目录与角色矩阵的 manualCode 为占位编号、角色 code 与 shared 枚举不一致，且部分权限来源与 pages.md 的对应关系无法从 diff 独立验证，存在后续返工风险。 | $0.1152 | PERMISSION_SEEDS 中同时包含 prototype 字段权限（score.self 等）与任务卡要求的 9 |
-| TK-31 | blocked | DeepSeek 自审 | 3 | 路由守卫、菜单、会话 store 基本符合 DoD，但 build 失败（根因是路由懒加载组件不存在），且测试文件与任务卡要求不一致（测试未使用真实 router/index.ts，且缺少 ForbiddenView.spec.ts），需修 | $0.1241 | 用户菜单下拉使用 :hover 和 :focus-within 显示，但未处理点击外部关闭，且 aria-expande；捕获所有路径重定向到 /dashboard，但未考虑未登录用户访问未知路径时可能被重定向到 /dashboard 后再跳 |
 | TK-17 | done | DeepSeek 自审 | 0 | TK-17 审计日志模块实现完整：迁移文件、AuditService、单元测试与集成测试均符合 DoD，四项检查通过，无 P0/P1 问题。 | $0.0186 | 单元测试通过 `as never` 和 `as unknown as` 绕过类型检查来访问私有方法 redact，可读性；SENSITIVE_FIELDS 数组中的值已转为小写，但类型断言 `normalizedKey as (typeof  |
 | TK-16 | done | DeepSeek 自审 | 0 | TK-16 实现符合 DoD，三项验证测试全部通过，SQL 构造器参数化正确，自审禁止逻辑完整，路由守卫遍历测试覆盖了正反例。 | $0.0568 | buildScopeClause 的 default 分支返回 FALSE，但 Scope 类型已限定为五种字面量，de；findUnguardedRoutes 中 isPublic 的判断使用 `!== undefined`，若装饰器元数据 |
 | TK-30a | done | DeepSeek 自审 | 1 | DataTable 与 Pagination 组件实现完整，DoD 全部满足，测试覆盖列渲染、排序事件、空态、行点击及分页事件与边界，四项检查通过。 | $0.0342 | formatter 类型定义为 (row: Record<string, unknown>) => string，但任务；pageSizeOptions 默认值使用函数返回数组，符合 Vue 规范；但未校验传入的 pageSize 是否在 o |

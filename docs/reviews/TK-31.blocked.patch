@@ -1,9 +1,10 @@
 diff --git a/apps/web/src/composables/usePermission.ts b/apps/web/src/composables/usePermission.ts
 new file mode 100644
-index 0000000..056ded2
+index 0000000..1f3282e
 --- /dev/null
 +++ b/apps/web/src/composables/usePermission.ts
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,19 @@
++```ts
 +import { computed } from 'vue';
 +import { useSessionStore } from '../stores/session';
 +
@@ -21,12 +22,14 @@ index 0000000..056ded2
 +    permissions,
 +  };
 +}
++```
 diff --git a/apps/web/src/config/menu.ts b/apps/web/src/config/menu.ts
 new file mode 100644
-index 0000000..8c78b5e
+index 0000000..8a57210
 --- /dev/null
 +++ b/apps/web/src/config/menu.ts
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,110 @@
++```ts
 +export interface MenuItem {
 +  key: string;
 +  label: string;
@@ -50,13 +53,13 @@ index 0000000..8c78b5e
 +    permission: 'task.view',
 +  },
 +  {
-+    key: 'tasks-new',
++    key: 'new-task',
 +    label: '新建任务',
 +    path: '/tasks/new',
 +    permission: 'task.create',
 +  },
 +  {
-+    key: 'tasks-detail',
++    key: 'task-detail',
 +    label: '任务详情',
 +    path: '/tasks/:id',
 +    permission: 'task.view',
@@ -135,72 +138,39 @@ index 0000000..8c78b5e
 +    ],
 +  },
 +];
++```
 diff --git a/apps/web/src/layouts/AppShell.spec.ts b/apps/web/src/layouts/AppShell.spec.ts
 new file mode 100644
-index 0000000..04d83e4
+index 0000000..9f89b84
 --- /dev/null
 +++ b/apps/web/src/layouts/AppShell.spec.ts
-@@ -0,0 +1,117 @@
-+import { beforeEach, describe, expect, it, vi } from 'vitest';
-+import { mount, flushPromises } from '@vue/test-utils';
+@@ -0,0 +1,109 @@
++```ts
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { flushPromises, mount } from '@vue/test-utils';
 +import { createPinia, setActivePinia } from 'pinia';
-+import { createRouter, createMemoryHistory, type RouteRecordRaw } from 'vue-router';
-+import AppShell from './AppShell.vue';
++import { createMemoryHistory } from 'vue-router';
++import { createAppRouter } from '../router';
 +import { useSessionStore } from '../stores/session';
-+
-+const DashboardView = { template: '<div>工作台内容</div>' };
-+const ProfileView = { template: '<div>个人中心内容</div>' };
-+const LoginView = { template: '<div>登录页</div>' };
-+
-+const routes: RouteRecordRaw[] = [
-+  {
-+    path: '/login',
-+    name: 'login',
-+    component: LoginView,
-+    meta: { public: true, title: '登录' },
-+  },
-+  {
-+    path: '/dashboard',
-+    name: 'dashboard',
-+    component: DashboardView,
-+    meta: { permission: 'dashboard.view', title: '工作台' },
-+  },
-+  {
-+    path: '/profile',
-+    name: 'profile',
-+    component: ProfileView,
-+    meta: { requiresAuth: true, title: '个人中心' },
-+  },
-+];
++import AppShell from './AppShell.vue';
 +
 +function createTestRouter() {
-+  return createRouter({
-+    history: createMemoryHistory(),
-+    routes,
-+  });
++  const history = createMemoryHistory();
++  const router = createAppRouter(history);
++  return { router, history };
 +}
 +
-+async function mountAppShell(permissions: string[]) {
-+  const router = createTestRouter();
-+  await router.push('/dashboard');
-+  await router.isReady();
-+
-+  const sessionStore = useSessionStore();
-+  sessionStore.user = {
++function setLoggedIn(permissions: string[]) {
++  const store = useSessionStore();
++  store.user = {
 +    id: 1,
 +    username: 'alice',
 +    displayName: '爱丽丝',
 +    mustChangePassword: false,
 +  };
-+  sessionStore.permissions = permissions;
-+
-+  const wrapper = mount(AppShell, {
-+    global: {
-+      plugins: [router],
-+    },
-+  });
-+
-+  return { wrapper, router };
++  store.roles = ['employee'];
++  store.permissions = permissions;
++  store.scopes = {};
 +}
 +
 +describe('topbar', () => {
@@ -208,26 +178,47 @@ index 0000000..04d83e4
 +    setActivePinia(createPinia());
 +  });
 +
++  afterEach(() => {
++    vi.restoreAllMocks();
++  });
++
 +  it('顶栏包含通知角标、主题切换、用户菜单', async () => {
-+    const { wrapper } = await mountAppShell(['dashboard.view', 'notification.view']);
++    const { router } = createTestRouter();
++    setLoggedIn(['dashboard.view', 'notification.view']);
++    await router.push('/dashboard');
++    await router.isReady();
++
++    const wrapper = mount(AppShell, {
++      global: {
++        plugins: [router],
++      },
++    });
 +
 +    expect(wrapper.find('.app-shell__notification').exists()).toBe(true);
 +    expect(wrapper.find('.theme-switcher').exists()).toBe(true);
-+    expect(wrapper.find('.app-shell__user-menu').exists()).toBe(true);
++    expect(wrapper.find('.app-shell__user-trigger').exists()).toBe(true);
 +    expect(wrapper.find('.app-shell__user-trigger').text()).toContain('爱丽丝');
 +  });
 +
 +  it('点击退出调用 logout 并跳转 /login', async () => {
-+    const { wrapper, router } = await mountAppShell(['dashboard.view']);
-+    const sessionStore = useSessionStore();
-+    const logoutSpy = vi.spyOn(sessionStore, 'logout').mockResolvedValue(undefined);
++    const { router } = createTestRouter();
++    setLoggedIn(['dashboard.view']);
++    await router.push('/dashboard');
++    await router.isReady();
 +
-+    const logoutButton = wrapper
-+      .findAll('.app-shell__user-action')
-+      .find((button) => button.text() === '退出');
-+    expect(logoutButton).toBeDefined();
-+    await logoutButton!.trigger('click');
++    const store = useSessionStore();
++    const logoutSpy = vi.spyOn(store, 'logout').mockResolvedValue(undefined);
++
++    const wrapper = mount(AppShell, {
++      global: {
++        plugins: [router],
++      },
++    });
++
++    await wrapper.find('.app-shell__user-trigger').trigger('click');
++    await wrapper.find('.app-shell__user-dropdown-item:last-child').trigger('click');
 +    await flushPromises();
++    await router.isReady();
 +
 +    expect(logoutSpy).toHaveBeenCalledTimes(1);
 +    expect(router.currentRoute.value.path).toBe('/login');
@@ -239,33 +230,39 @@ index 0000000..04d83e4
 +    setActivePinia(createPinia());
 +  });
 +
-+  it('侧栏根据权限过滤菜单项，无权限的菜单不显示', async () => {
-+    const { wrapper } = await mountAppShell(['dashboard.view']);
-+
-+    const navText = wrapper.find('.app-shell__nav').text();
-+    expect(navText).toContain('工作台');
-+    expect(navText).not.toContain('验收中心');
-+    expect(navText).not.toContain('结算中心');
-+    expect(navText).not.toContain('设置');
++  afterEach(() => {
++    vi.restoreAllMocks();
 +  });
 +
-+  it('有权限时显示对应菜单项', async () => {
-+    const { wrapper } = await mountAppShell(['dashboard.view', 'acceptance.view']);
++  it('侧栏根据权限过滤菜单项，无权限的菜单不显示', async () => {
++    const { router } = createTestRouter();
++    setLoggedIn(['dashboard.view']);
++    await router.push('/dashboard');
++    await router.isReady();
 +
-+    const navText = wrapper.find('.app-shell__nav').text();
-+    expect(navText).toContain('工作台');
-+    expect(navText).toContain('验收中心');
-+    expect(navText).not.toContain('结算中心');
++    const wrapper = mount(AppShell, {
++      global: {
++        plugins: [router],
++      },
++    });
++
++    const menuText = wrapper.find('.app-shell__menu').text();
++    expect(menuText).toContain('工作台');
++    expect(menuText).toContain('个人中心');
++    expect(menuText).not.toContain('我的计划与任务');
++    expect(menuText).not.toContain('设置');
 +  });
 +});
++```
 diff --git a/apps/web/src/layouts/AppShell.vue b/apps/web/src/layouts/AppShell.vue
 new file mode 100644
-index 0000000..023f4e8
+index 0000000..9017303
 --- /dev/null
 +++ b/apps/web/src/layouts/AppShell.vue
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,343 @@
++```vue
 +<script setup lang="ts">
-+import { computed } from 'vue';
++import { computed, ref } from 'vue';
 +import { useRoute, useRouter } from 'vue-router';
 +import { menuItems, type MenuItem } from '../config/menu';
 +import { usePermission } from '../composables/usePermission';
@@ -277,32 +274,29 @@ index 0000000..023f4e8
 +const sessionStore = useSessionStore();
 +const { hasPermission } = usePermission();
 +
++const userMenuOpen = ref(false);
++
 +const pageTitle = computed(() => {
 +  const title = route.meta.title;
-+  return typeof title === 'string' ? title : '研发工作台';
++  return typeof title === 'string' ? title : '';
 +});
 +
-+// 通知未读数：useNotificationStore 尚未实现，按任务卡要求回退为 0。
-+const unreadCount = 0;
++const unreadCount = ref(0);
++// TODO(P-xx): 通知 store 尚未实现，角标暂显示 0。
 +
 +function filterMenu(items: MenuItem[]): MenuItem[] {
-+  return items
-+    .filter((item) => {
-+      if (!item.permission) {
-+        return true;
-+      }
-+      return hasPermission(item.permission);
-+    })
-+    .map((item) => ({
-+      ...item,
-+      children: item.children ? filterMenu(item.children) : undefined,
-+    }))
-+    .filter((item) => {
-+      if (item.children !== undefined) {
-+        return item.children.length > 0;
-+      }
-+      return true;
-+    });
++  const result: MenuItem[] = [];
++  for (const item of items) {
++    if (item.permission && !hasPermission(item.permission)) {
++      continue;
++    }
++    const children = item.children ? filterMenu(item.children) : undefined;
++    if (item.children && children && children.length === 0) {
++      continue;
++    }
++    result.push(children ? { ...item, children } : item);
++  }
++  return result;
 +}
 +
 +const visibleMenuItems = computed(() => filterMenu(menuItems));
@@ -311,14 +305,19 @@ index 0000000..023f4e8
 +  void router.push(path);
 +}
 +
++function toggleUserMenu() {
++  userMenuOpen.value = !userMenuOpen.value;
++}
++
++function goProfile() {
++  userMenuOpen.value = false;
++  void router.push('/profile');
++}
++
 +async function handleLogout() {
-+  try {
-+    await sessionStore.logout();
-+    await router.push('/login');
-+  } catch {
-+    // 退出接口失败时仍已清空本地会话，跳转登录页。
-+    await router.push('/login');
-+  }
++  userMenuOpen.value = false;
++  await sessionStore.logout();
++  await router.replace('/login');
 +}
 +</script>
 +
@@ -327,30 +326,31 @@ index 0000000..023f4e8
 +    <aside class="app-shell__sidebar">
 +      <div class="app-shell__brand">研发工作台</div>
 +      <nav class="app-shell__nav" aria-label="主导航">
-+        <template v-for="item in visibleMenuItems" :key="item.key">
-+          <div class="app-shell__nav-group">
++        <ul class="app-shell__menu">
++          <li v-for="item in visibleMenuItems" :key="item.key" class="app-shell__menu-item">
 +            <button
 +              type="button"
-+              class="app-shell__nav-item"
-+              :class="{ 'app-shell__nav-item--active': route.path === item.path }"
++              class="app-shell__menu-link"
++              :class="{ 'app-shell__menu-link--active': route.path === item.path }"
 +              @click="navigateTo(item.path)"
 +            >
-+              <span class="app-shell__nav-label">{{ item.label }}</span>
++              <span v-if="item.icon" class="app-shell__menu-icon" aria-hidden="true">{{ item.icon }}</span>
++              <span>{{ item.label }}</span>
 +            </button>
-+            <div v-if="item.children && item.children.length > 0" class="app-shell__nav-children">
-+              <button
-+                v-for="child in item.children"
-+                :key="child.key"
-+                type="button"
-+                class="app-shell__nav-item app-shell__nav-item--child"
-+                :class="{ 'app-shell__nav-item--active': route.path === child.path }"
-+                @click="navigateTo(child.path)"
-+              >
-+                <span class="app-shell__nav-label">{{ child.label }}</span>
-+              </button>
-+            </div>
-+          </div>
-+        </template>
++            <ul v-if="item.children && item.children.length > 0" class="app-shell__submenu">
++              <li v-for="child in item.children" :key="child.key" class="app-shell__submenu-item">
++                <button
++                  type="button"
++                  class="app-shell__submenu-link"
++                  :class="{ 'app-shell__submenu-link--active': route.path === child.path }"
++                  @click="navigateTo(child.path)"
++                >
++                  {{ child.label }}
++                </button>
++              </li>
++            </ul>
++          </li>
++        </ul>
 +      </nav>
 +    </aside>
 +
@@ -364,10 +364,8 @@ index 0000000..023f4e8
 +            aria-label="消息中心"
 +            @click="navigateTo('/notifications')"
 +          >
-+            <span class="app-shell__notification-icon" aria-hidden="true">🔔</span>
-+            <span v-if="unreadCount > 0" class="app-shell__notification-badge">
-+              {{ unreadCount }}
-+            </span>
++            <span aria-hidden="true">🔔</span>
++            <span v-if="unreadCount > 0" class="app-shell__badge">{{ unreadCount }}</span>
 +          </button>
 +
 +          <ThemeSwitcher />
@@ -376,24 +374,16 @@ index 0000000..023f4e8
 +            <button
 +              type="button"
 +              class="app-shell__user-trigger"
-+              :aria-expanded="false"
-+              aria-label="用户菜单"
++              :aria-expanded="userMenuOpen"
++              @click="toggleUserMenu"
 +            >
-+              {{ sessionStore.user?.displayName ?? sessionStore.user?.username ?? '未登录' }}
++              {{ sessionStore.user?.displayName ?? sessionStore.user?.username ?? '用户' }}
 +            </button>
-+            <div class="app-shell__user-dropdown">
-+              <button
-+                type="button"
-+                class="app-shell__user-action"
-+                @click="navigateTo('/profile')"
-+              >
++            <div v-if="userMenuOpen" class="app-shell__user-dropdown">
++              <button type="button" class="app-shell__user-dropdown-item" @click="goProfile">
 +                个人中心
 +              </button>
-+              <button
-+                type="button"
-+                class="app-shell__user-action"
-+                @click="handleLogout"
-+              >
++              <button type="button" class="app-shell__user-dropdown-item" @click="handleLogout">
 +                退出
 +              </button>
 +            </div>
@@ -419,43 +409,48 @@ index 0000000..023f4e8
 +.app-shell__sidebar {
 +  width: 220px;
 +  flex: none;
-+  display: flex;
-+  flex-direction: column;
 +  background: var(--surface);
 +  border-right: 1px solid var(--border);
++  padding: 16px 10px;
++  display: flex;
++  flex-direction: column;
++  gap: 16px;
 +}
 +
 +.app-shell__brand {
-+  height: 56px;
-+  display: flex;
-+  align-items: center;
-+  padding: 0 18px;
 +  font-size: 15px;
 +  font-weight: 600;
-+  border-bottom: 1px solid var(--border);
++  padding: 0 10px;
++  letter-spacing: -0.01em;
 +}
 +
 +.app-shell__nav {
 +  flex: 1;
 +  overflow-y: auto;
-+  padding: 10px 8px;
++}
++
++.app-shell__menu,
++.app-shell__submenu {
++  list-style: none;
++  margin: 0;
++  padding: 0;
 +  display: flex;
 +  flex-direction: column;
 +  gap: 2px;
 +}
 +
-+.app-shell__nav-group {
-+  display: flex;
-+  flex-direction: column;
-+  gap: 2px;
++.app-shell__submenu {
++  margin-left: 14px;
++  margin-top: 2px;
 +}
 +
-+.app-shell__nav-item {
++.app-shell__menu-link,
++.app-shell__submenu-link {
 +  display: flex;
 +  align-items: center;
++  gap: 8px;
 +  width: 100%;
-+  height: 36px;
-+  padding: 0 12px;
++  padding: 8px 10px;
 +  border-radius: var(--r-md);
 +  font-size: 12.5px;
 +  color: var(--fg-2);
@@ -465,26 +460,23 @@ index 0000000..023f4e8
 +    color var(--motion) var(--ease);
 +}
 +
-+.app-shell__nav-item:hover {
++.app-shell__menu-link:hover,
++.app-shell__submenu-link:hover {
 +  background: var(--surface-2);
 +  color: var(--fg);
 +}
 +
-+.app-shell__nav-item--active {
++.app-shell__menu-link--active,
++.app-shell__submenu-link--active {
 +  background: var(--accent-soft);
 +  color: var(--accent);
 +  font-weight: 600;
 +}
 +
-+.app-shell__nav-item--child {
-+  padding-left: 28px;
-+  font-size: 12px;
-+}
-+
-+.app-shell__nav-children {
-+  display: flex;
-+  flex-direction: column;
-+  gap: 2px;
++.app-shell__menu-icon {
++  display: inline-flex;
++  width: 16px;
++  justify-content: center;
 +}
 +
 +.app-shell__main {
@@ -522,8 +514,8 @@ index 0000000..023f4e8
 +  display: inline-flex;
 +  align-items: center;
 +  justify-content: center;
-+  width: 34px;
-+  height: 34px;
++  width: 32px;
++  height: 32px;
 +  border-radius: var(--r-md);
 +  color: var(--fg-2);
 +  transition:
@@ -536,27 +528,21 @@ index 0000000..023f4e8
 +  color: var(--fg);
 +}
 +
-+.app-shell__notification-icon {
-+  font-size: 16px;
-+  line-height: 1;
-+}
-+
-+.app-shell__notification-badge {
++.app-shell__badge {
 +  position: absolute;
 +  top: 2px;
 +  right: 2px;
 +  min-width: 16px;
 +  height: 16px;
 +  padding: 0 4px;
-+  display: inline-flex;
-+  align-items: center;
-+  justify-content: center;
 +  border-radius: var(--radius-pill);
 +  background: var(--state-danger);
 +  color: var(--accent-on);
 +  font-size: 10px;
 +  font-weight: 600;
-+  line-height: 1;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
 +}
 +
 +.app-shell__user-menu {
@@ -566,8 +552,8 @@ index 0000000..023f4e8
 +.app-shell__user-trigger {
 +  display: inline-flex;
 +  align-items: center;
-+  height: 34px;
-+  padding: 0 12px;
++  height: 32px;
++  padding: 0 10px;
 +  border-radius: var(--r-md);
 +  font-size: 12.5px;
 +  color: var(--fg);
@@ -583,130 +569,89 @@ index 0000000..023f4e8
 +  top: calc(100% + 6px);
 +  right: 0;
 +  min-width: 140px;
-+  padding: 6px;
-+  display: none;
-+  flex-direction: column;
-+  gap: 2px;
++  padding: 4px;
 +  background: var(--surface);
 +  border: 1px solid var(--border);
-+  border-radius: var(--r-lg);
++  border-radius: var(--r-md);
 +  box-shadow: var(--shadow-pop);
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
 +  z-index: 100;
 +}
 +
-+.app-shell__user-menu:hover .app-shell__user-dropdown,
-+.app-shell__user-menu:focus-within .app-shell__user-dropdown {
-+  display: flex;
-+}
-+
-+.app-shell__user-action {
-+  display: flex;
-+  align-items: center;
++.app-shell__user-dropdown-item {
++  display: block;
 +  width: 100%;
-+  height: 32px;
-+  padding: 0 10px;
-+  border-radius: var(--r-md);
-+  font-size: 12px;
-+  color: var(--fg-2);
++  padding: 8px 10px;
++  border-radius: var(--r-sm);
++  font-size: 12.5px;
++  color: var(--fg);
 +  text-align: left;
-+  transition:
-+    background var(--motion) var(--ease),
-+    color var(--motion) var(--ease);
++  transition: background var(--motion) var(--ease);
 +}
 +
-+.app-shell__user-action:hover {
++.app-shell__user-dropdown-item:hover {
 +  background: var(--surface-2);
-+  color: var(--fg);
 +}
 +
 +.app-shell__content {
 +  flex: 1;
-+  min-height: 0;
++  min-width: 0;
 +  padding: 20px;
 +  overflow-y: auto;
 +}
 +</style>
++```
 diff --git a/apps/web/src/router/index.spec.ts b/apps/web/src/router/index.spec.ts
 new file mode 100644
-index 0000000..81799ec
+index 0000000..6f56eb3
 --- /dev/null
 +++ b/apps/web/src/router/index.spec.ts
-@@ -0,0 +1,124 @@
-+import { beforeEach, describe, expect, it, vi } from 'vitest';
+@@ -0,0 +1,80 @@
++```ts
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { createMemoryHistory } from 'vue-router';
 +import { createPinia, setActivePinia } from 'pinia';
-+import { createRouter, createMemoryHistory, type RouteRecordRaw } from 'vue-router';
++import { createAppRouter } from './index';
 +import { useSessionStore } from '../stores/session';
-+
-+const ProtectedView = { template: '<div>受保护页面</div>' };
-+const LoginView = { template: '<div>登录页</div>' };
-+const ForbiddenView = { template: '<div>403 页</div>' };
-+
-+const routes: RouteRecordRaw[] = [
-+  {
-+    path: '/login',
-+    name: 'login',
-+    component: LoginView,
-+    meta: { public: true },
-+  },
-+  {
-+    path: '/dashboard',
-+    name: 'dashboard',
-+    component: ProtectedView,
-+    meta: { permission: 'dashboard.view' },
-+  },
-+  {
-+    path: '/403',
-+    name: 'forbidden',
-+    component: ForbiddenView,
-+    meta: { public: true },
-+  },
-+];
++import { setOnUnauthorized, resetOnUnauthorized } from '../api/client';
 +
 +function createTestRouter() {
-+  const router = createRouter({
-+    history: createMemoryHistory(),
-+    routes,
-+  });
++  const history = createMemoryHistory();
++  const router = createAppRouter(history);
++  return { router, history };
++}
 +
-+  router.beforeEach(async (to) => {
-+    if (to.meta.public) {
-+      return true;
-+    }
-+
-+    const sessionStore = useSessionStore();
-+
-+    if (!sessionStore.isLoggedIn) {
-+      try {
-+        await sessionStore.fetchMe();
-+      } catch {
-+        return {
-+          path: '/login',
-+          query: { redirect: to.fullPath },
-+        };
-+      }
-+    }
-+
-+    if (to.meta.permission && !sessionStore.hasPermission(to.meta.permission)) {
-+      return { path: '/403' };
-+    }
-+
-+    return true;
-+  });
-+
-+  return router;
++function setLoggedIn(permissions: string[]) {
++  const store = useSessionStore();
++  store.user = {
++    id: 1,
++    username: 'alice',
++    displayName: '爱丽丝',
++    mustChangePassword: false,
++  };
++  store.roles = ['employee'];
++  store.permissions = permissions;
++  store.scopes = {};
 +}
 +
 +describe('route guard', () => {
 +  beforeEach(() => {
 +    setActivePinia(createPinia());
++    setOnUnauthorized(() => undefined);
++  });
++
++  afterEach(() => {
++    resetOnUnauthorized();
 +    vi.restoreAllMocks();
 +  });
 +
 +  it('未登录访问受保护路由跳转 /login', async () => {
-+    const sessionStore = useSessionStore();
-+    vi.spyOn(sessionStore, 'fetchMe').mockRejectedValue(new Error('未登录'));
++    const { router } = createTestRouter();
++    const store = useSessionStore();
++    vi.spyOn(store, 'fetchMe').mockRejectedValue(new Error('未登录'));
 +
-+    const router = createTestRouter();
 +    await router.push('/dashboard');
 +    await router.isReady();
 +
@@ -715,16 +660,9 @@ index 0000000..81799ec
 +  });
 +
 +  it('已登录但无权限跳转 /403', async () => {
-+    const sessionStore = useSessionStore();
-+    sessionStore.user = {
-+      id: 1,
-+      username: 'alice',
-+      displayName: '爱丽丝',
-+      mustChangePassword: false,
-+    };
-+    sessionStore.permissions = ['task.view'];
++    const { router } = createTestRouter();
++    setLoggedIn(['task.view']);
 +
-+    const router = createTestRouter();
 +    await router.push('/dashboard');
 +    await router.isReady();
 +
@@ -732,16 +670,9 @@ index 0000000..81799ec
 +  });
 +
 +  it('已登录且有权限正常放行', async () => {
-+    const sessionStore = useSessionStore();
-+    sessionStore.user = {
-+      id: 1,
-+      username: 'alice',
-+      displayName: '爱丽丝',
-+      mustChangePassword: false,
-+    };
-+    sessionStore.permissions = ['dashboard.view'];
++    const { router } = createTestRouter();
++    setLoggedIn(['dashboard.view']);
 +
-+    const router = createTestRouter();
 +    await router.push('/dashboard');
 +    await router.isReady();
 +
@@ -749,37 +680,37 @@ index 0000000..81799ec
 +  });
 +
 +  it('未登录访问 /login 正常放行', async () => {
-+    const router = createTestRouter();
++    const { router } = createTestRouter();
++
 +    await router.push('/login');
 +    await router.isReady();
 +
 +    expect(router.currentRoute.value.path).toBe('/login');
 +  });
 +});
++```
 diff --git a/apps/web/src/router/index.ts b/apps/web/src/router/index.ts
-index 896e60e..f0c30e2 100644
+index 896e60e..1ea077d 100644
 --- a/apps/web/src/router/index.ts
 +++ b/apps/web/src/router/index.ts
-@@ -1,10 +1,133 @@
- import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+@@ -1,14 +1,167 @@
+-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
++```ts
++import {
++  createRouter,
++  createWebHistory,
++  type RouteRecordRaw,
++  type RouterHistory,
++} from 'vue-router';
 +import { useSessionStore } from '../stores/session';
-+import PlaceholderView from '../views/PlaceholderView.vue';
-+
-+declare module 'vue-router' {
-+  interface RouteMeta {
-+    public?: boolean;
-+    requiresAuth?: boolean;
-+    permission?: string;
-+    title?: string;
-+  }
-+}
  
- const routes: RouteRecordRaw[] = [
+-const routes: RouteRecordRaw[] = [
++export const routes: RouteRecordRaw[] = [
 +  {
 +    path: '/login',
 +    name: 'login',
-+    component: PlaceholderView,
-+    meta: { public: true, title: '登录' },
++    component: () => import('../views/LoginView.vue'),
++    meta: { public: true },
 +  },
    {
      path: '/',
@@ -790,97 +721,101 @@ index 896e60e..f0c30e2 100644
 +  {
 +    path: '/dashboard',
 +    name: 'dashboard',
-+    component: PlaceholderView,
-+    meta: { permission: 'dashboard.view', title: '工作台' },
++    component: () => import('../views/DashboardView.vue'),
++    meta: { permission: 'dashboard.view' },
 +  },
 +  {
 +    path: '/my-work',
 +    name: 'my-work',
-+    component: PlaceholderView,
-+    meta: { permission: 'task.view', title: '我的计划与任务' },
++    component: () => import('../views/MyWorkView.vue'),
++    meta: { permission: 'task.view' },
 +  },
 +  {
 +    path: '/tasks/new',
-+    name: 'tasks-new',
-+    component: PlaceholderView,
-+    meta: { permission: 'task.create', title: '新建任务' },
++    name: 'new-task',
++    component: () => import('../views/NewTaskView.vue'),
++    meta: { permission: 'task.create' },
 +  },
 +  {
 +    path: '/tasks/:id',
-+    name: 'tasks-detail',
-+    component: PlaceholderView,
-+    meta: { permission: 'task.view', title: '任务详情' },
++    name: 'task-detail',
++    component: () => import('../views/TaskDetailView.vue'),
++    meta: { permission: 'task.view' },
 +  },
 +  {
 +    path: '/acceptance',
 +    name: 'acceptance',
-+    component: PlaceholderView,
-+    meta: { permission: 'acceptance.view', title: '验收中心' },
++    component: () => import('../views/AcceptanceView.vue'),
++    meta: { permission: 'acceptance.view' },
 +  },
 +  {
 +    path: '/settlement',
 +    name: 'settlement',
-+    component: PlaceholderView,
-+    meta: { permission: 'settlement.view', title: '结算中心' },
++    component: () => import('../views/SettlementView.vue'),
++    meta: { permission: 'settlement.view' },
 +  },
 +  {
 +    path: '/my-points',
 +    name: 'my-points',
-+    component: PlaceholderView,
-+    meta: { permission: 'points.view', title: '我的积分与结算' },
++    component: () => import('../views/MyPointsView.vue'),
++    meta: { permission: 'points.view' },
 +  },
 +  {
 +    path: '/notifications',
 +    name: 'notifications',
-+    component: PlaceholderView,
-+    meta: { permission: 'notification.view', title: '消息中心' },
++    component: () => import('../views/NotificationsView.vue'),
++    meta: { permission: 'notification.view' },
 +  },
 +  {
 +    path: '/profile',
 +    name: 'profile',
-+    component: PlaceholderView,
-+    meta: { requiresAuth: true, title: '个人中心' },
++    component: () => import('../views/ProfileView.vue'),
++    meta: { requiresAuth: true },
 +  },
 +  {
 +    path: '/settings',
-+    component: PlaceholderView,
-+    meta: { permission: 'config.admin', title: '设置' },
++    component: () => import('../views/settings/SettingsLayout.vue'),
++    meta: { permission: 'config.admin' },
 +    children: [
++      {
++        path: '',
++        redirect: '/settings/users',
++      },
 +      {
 +        path: 'users',
 +        name: 'settings-users',
-+        component: PlaceholderView,
-+        meta: { permission: 'user.manage', title: '用户管理' },
++        component: () => import('../views/settings/UsersView.vue'),
++        meta: { permission: 'user.manage' },
 +      },
 +      {
 +        path: 'roles',
 +        name: 'settings-roles',
-+        component: PlaceholderView,
-+        meta: { permission: 'role.manage', title: '角色与权限' },
++        component: () => import('../views/settings/RolesView.vue'),
++        meta: { permission: 'role.manage' },
 +      },
 +      {
 +        path: 'work-types',
 +        name: 'settings-work-types',
-+        component: PlaceholderView,
-+        meta: { permission: 'worktype.manage', title: '工作类型' },
++        component: () => import('../views/settings/WorkTypesView.vue'),
++        meta: { permission: 'worktype.manage' },
 +      },
 +      {
 +        path: 'params',
 +        name: 'settings-params',
-+        component: PlaceholderView,
-+        meta: { permission: 'param.manage', title: '规则参数' },
++        component: () => import('../views/settings/ParamsView.vue'),
++        meta: { permission: 'param.manage' },
 +      },
 +      {
 +        path: 'calendar',
 +        name: 'settings-calendar',
-+        component: PlaceholderView,
-+        meta: { permission: 'calendar.manage', title: '工作日历' },
++        component: () => import('../views/settings/CalendarView.vue'),
++        meta: { permission: 'calendar.manage' },
 +      },
 +      {
 +        path: 'init',
 +        name: 'settings-init',
-+        component: PlaceholderView,
-+        meta: { permission: 'init.manage', title: '初始化' },
++        component: () => import('../views/settings/InitView.vue'),
++        meta: { permission: 'init.manage' },
 +      },
 +    ],
 +  },
@@ -888,7 +823,7 @@ index 896e60e..f0c30e2 100644
 +    path: '/403',
 +    name: 'forbidden',
 +    component: () => import('../views/ForbiddenView.vue'),
-+    meta: { public: true, title: '无权限访问' },
++    meta: { public: true },
 +  },
 +  {
 +    path: '/:pathMatch(.*)*',
@@ -896,125 +831,249 @@ index 896e60e..f0c30e2 100644
    },
  ];
  
-@@ -12,3 +135,28 @@ export const router = createRouter({
-   history: createWebHistory(),
-   routes,
- });
+-export const router = createRouter({
+-  history: createWebHistory(),
+-  routes,
+-});
++export function createAppRouter(history: RouterHistory) {
++  const router = createRouter({
++    history,
++    routes,
++  });
 +
-+router.beforeEach(async (to) => {
-+  if (to.meta.public) {
-+    return true;
-+  }
-+
-+  const sessionStore = useSessionStore();
-+
-+  if (!sessionStore.isLoggedIn) {
-+    try {
-+      await sessionStore.fetchMe();
-+    } catch {
-+      return {
-+        path: '/login',
-+        query: { redirect: to.fullPath },
-+      };
++  router.beforeEach(async (to) => {
++    if (to.meta.public === true) {
++      return true;
 +    }
-+  }
 +
-+  if (to.meta.permission && !sessionStore.hasPermission(to.meta.permission)) {
-+    return { path: '/403' };
-+  }
++    const sessionStore = useSessionStore();
 +
-+  return true;
-+});
++    if (!sessionStore.isLoggedIn) {
++      try {
++        await sessionStore.fetchMe();
++      } catch {
++        return { path: '/login', query: { redirect: to.fullPath } };
++      }
++    }
++
++    const permission = to.meta.permission;
++    if (typeof permission === 'string' && !sessionStore.hasPermission(permission)) {
++      return { path: '/403' };
++    }
++
++    return true;
++  });
++
++  return router;
++}
++
++export const router = createAppRouter(createWebHistory());
++```
 diff --git a/apps/web/src/stores/session.ts b/apps/web/src/stores/session.ts
 new file mode 100644
-index 0000000..fcf5862
+index 0000000..1072c5c
 --- /dev/null
 +++ b/apps/web/src/stores/session.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,118 @@
++```ts
 +import { defineStore } from 'pinia';
++import type { RoleCode } from '@rdw/shared';
 +import { get, post } from '../api/client';
 +
-+export interface SessionUser {
++export interface User {
 +  id: number;
 +  username: string;
 +  displayName: string;
 +  mustChangePassword: boolean;
 +}
 +
-+interface MeResponse {
-+  user: SessionUser;
-+  roles?: unknown;
-+  permissions?: unknown;
-+  scopes?: unknown;
++export interface MeResponse {
++  user: User;
++  roles: RoleCode[];
++  permissions: string[];
++  scopes: Record<string, string>;
 +}
 +
-+interface SessionState {
-+  user: SessionUser | null;
-+  roles: string[];
-+  permissions: string[];
-+  scopes: string[];
-+  loading: boolean;
++function isRecord(value: unknown): value is Record<string, unknown> {
++  return typeof value === 'object' && value !== null;
++}
++
++function isUser(value: unknown): value is User {
++  if (!isRecord(value)) {
++    return false;
++  }
++  return (
++    typeof value.id === 'number' &&
++    typeof value.username === 'string' &&
++    typeof value.displayName === 'string' &&
++    typeof value.mustChangePassword === 'boolean'
++  );
 +}
 +
 +function isStringArray(value: unknown): value is string[] {
 +  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 +}
 +
++function isScopes(value: unknown): value is Record<string, string> {
++  if (!isRecord(value)) {
++    return false;
++  }
++  return Object.values(value).every((item) => typeof item === 'string');
++}
++
++function parseMeResponse(data: unknown): MeResponse {
++  if (!isRecord(data)) {
++    throw new Error('响应格式错误');
++  }
++  const user = data.user;
++  const roles = data.roles ?? [];
++  const permissions = data.permissions ?? [];
++  const scopes = data.scopes ?? {};
++  if (!isUser(user)) {
++    throw new Error('响应格式错误');
++  }
++  if (!isStringArray(roles)) {
++    throw new Error('响应格式错误');
++  }
++  if (!isStringArray(permissions)) {
++    throw new Error('响应格式错误');
++  }
++  if (!isScopes(scopes)) {
++    throw new Error('响应格式错误');
++  }
++  return { user, roles: roles as RoleCode[], permissions, scopes };
++}
++
 +export const useSessionStore = defineStore('session', {
-+  state: (): SessionState => ({
-+    user: null,
-+    roles: [],
-+    permissions: [],
-+    scopes: [],
++  state: () => ({
++    user: null as User | null,
++    roles: [] as RoleCode[],
++    permissions: [] as string[],
++    scopes: {} as Record<string, string>,
 +    loading: false,
 +  }),
-+
 +  getters: {
-+    isLoggedIn: (state): boolean => state.user !== null,
++    isLoggedIn: (state) => state.user !== null,
 +  },
-+
 +  actions: {
 +    async fetchMe(): Promise<void> {
 +      this.loading = true;
 +      try {
-+        const data = await get<MeResponse>('/auth/me');
-+        this.user = data.user;
-+        this.roles = isStringArray(data.roles) ? data.roles : [];
-+        this.permissions = isStringArray(data.permissions) ? data.permissions : [];
-+        this.scopes = isStringArray(data.scopes) ? data.scopes : [];
++        const data = await get<unknown>('/auth/me');
++        const parsed = parseMeResponse(data);
++        this.user = parsed.user;
++        this.roles = parsed.roles;
++        this.permissions = parsed.permissions;
++        this.scopes = parsed.scopes;
 +      } catch (error) {
 +        this.user = null;
 +        this.roles = [];
 +        this.permissions = [];
-+        this.scopes = [];
++        this.scopes = {};
 +        throw error;
 +      } finally {
 +        this.loading = false;
 +      }
 +    },
-+
 +    async logout(): Promise<void> {
 +      try {
 +        await post<void>('/auth/logout');
++      } catch {
++        // 登出失败也清空本地状态，确保用户可重新登录。
 +      } finally {
 +        this.user = null;
 +        this.roles = [];
 +        this.permissions = [];
-+        this.scopes = [];
++        this.scopes = {};
 +      }
 +    },
-+
 +    hasPermission(code: string): boolean {
 +      return this.permissions.includes('*') || this.permissions.includes(code);
 +    },
 +  },
 +});
++```
+diff --git a/apps/web/src/views/AcceptanceView.vue b/apps/web/src/views/AcceptanceView.vue
+new file mode 100644
+index 0000000..507fb50
+--- /dev/null
++++ b/apps/web/src/views/AcceptanceView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 验收中心待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>验收中心</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/DashboardView.vue b/apps/web/src/views/DashboardView.vue
+new file mode 100644
+index 0000000..e2dfcb3
+--- /dev/null
++++ b/apps/web/src/views/DashboardView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 工作台待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>工作台</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/ForbiddenView.spec.ts b/apps/web/src/views/ForbiddenView.spec.ts
+new file mode 100644
+index 0000000..8e1a6cf
+--- /dev/null
++++ b/apps/web/src/views/ForbiddenView.spec.ts
+@@ -0,0 +1,32 @@
++```ts
++import { beforeEach, describe, expect, it } from 'vitest';
++import { mount } from '@vue/test-utils';
++import { createPinia, setActivePinia } from 'pinia';
++import { createMemoryHistory } from 'vue-router';
++import { createAppRouter } from '../router';
++import ForbiddenView from './ForbiddenView.vue';
++
++describe('ForbiddenView', () => {
++  beforeEach(() => {
++    setActivePinia(createPinia());
++  });
++
++  it('点击「返回工作台」按钮跳转 /dashboard', async () => {
++    const history = createMemoryHistory();
++    const router = createAppRouter(history);
++    await router.push('/403');
++    await router.isReady();
++
++    const wrapper = mount(ForbiddenView, {
++      global: {
++        plugins: [router],
++      },
++    });
++
++    await wrapper.find('.forbidden-view__button').trigger('click');
++    await router.isReady();
++
++    expect(router.currentRoute.value.path).toBe('/dashboard');
++  });
++});
++```
 diff --git a/apps/web/src/views/ForbiddenView.vue b/apps/web/src/views/ForbiddenView.vue
 new file mode 100644
-index 0000000..07caf2a
+index 0000000..1787506
 --- /dev/null
 +++ b/apps/web/src/views/ForbiddenView.vue
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,67 @@
++```vue
 +<script setup lang="ts">
 +import { useRouter } from 'vue-router';
 +
@@ -1026,46 +1085,29 @@ index 0000000..07caf2a
 +</script>
 +
 +<template>
-+  <main class="forbidden-view">
-+    <div class="forbidden-view__card">
-+      <div class="forbidden-view__icon" aria-hidden="true">⛔</div>
-+      <h1 class="forbidden-view__title">无权限访问</h1>
-+      <p class="forbidden-view__description">你没有访问该页面的权限，请联系管理员。</p>
-+      <button type="button" class="forbidden-view__button" @click="goDashboard">
-+        返回工作台
-+      </button>
-+    </div>
-+  </main>
++  <section class="forbidden-view">
++    <div class="forbidden-view__icon" aria-hidden="true">⛔</div>
++    <h1 class="forbidden-view__title">无权限访问</h1>
++    <p class="forbidden-view__description">您没有访问该页面的权限，请联系管理员。</p>
++    <button type="button" class="forbidden-view__button" @click="goDashboard">
++      返回工作台
++    </button>
++  </section>
 +</template>
 +
 +<style scoped>
 +.forbidden-view {
 +  display: flex;
-+  align-items: center;
-+  justify-content: center;
-+  min-height: 100vh;
-+  padding: 24px;
-+  background: var(--bg);
-+  color: var(--fg);
-+}
-+
-+.forbidden-view__card {
-+  display: flex;
 +  flex-direction: column;
 +  align-items: center;
++  justify-content: center;
 +  gap: 10px;
-+  max-width: 420px;
-+  padding: 40px 32px;
-+  background: var(--surface);
-+  border: 1px solid var(--border);
-+  border-radius: var(--r-xl);
-+  box-shadow: var(--shadow-card);
++  min-height: 60vh;
 +  text-align: center;
 +}
 +
 +.forbidden-view__icon {
 +  font-size: 40px;
-+  line-height: 1;
 +}
 +
 +.forbidden-view__title {
@@ -1084,21 +1126,288 @@ index 0000000..07caf2a
 +  align-items: center;
 +  justify-content: center;
 +  height: 38px;
-+  margin-top: 8px;
-+  padding: 0 18px;
-+  border: 1px solid transparent;
++  padding: 0 16px;
 +  border-radius: var(--r-md);
 +  background: var(--accent);
 +  color: var(--accent-on);
 +  font-size: 12.75px;
 +  font-weight: 550;
-+  transition:
-+    background var(--motion) var(--ease),
-+    border-color var(--motion) var(--ease);
++  transition: background var(--motion) var(--ease);
 +}
 +
 +.forbidden-view__button:hover {
 +  background: var(--accent-hover);
-+  border-color: var(--accent-hover);
 +}
 +</style>
++```
+diff --git a/apps/web/src/views/LoginView.vue b/apps/web/src/views/LoginView.vue
+new file mode 100644
+index 0000000..4aee2ef
+--- /dev/null
++++ b/apps/web/src/views/LoginView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-01) 登录页待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>登录</h1>
++    <p>TODO P-01 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/MyPointsView.vue b/apps/web/src/views/MyPointsView.vue
+new file mode 100644
+index 0000000..41524dd
+--- /dev/null
++++ b/apps/web/src/views/MyPointsView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 我的积分与结算待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>我的积分与结算</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/MyWorkView.vue b/apps/web/src/views/MyWorkView.vue
+new file mode 100644
+index 0000000..5eebf88
+--- /dev/null
++++ b/apps/web/src/views/MyWorkView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 我的计划与任务待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>我的计划与任务</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/NewTaskView.vue b/apps/web/src/views/NewTaskView.vue
+new file mode 100644
+index 0000000..0f96531
+--- /dev/null
++++ b/apps/web/src/views/NewTaskView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 新建任务待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>新建任务</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/NotificationsView.vue b/apps/web/src/views/NotificationsView.vue
+new file mode 100644
+index 0000000..c9dd60f
+--- /dev/null
++++ b/apps/web/src/views/NotificationsView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 消息中心待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>消息中心</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/ProfileView.vue b/apps/web/src/views/ProfileView.vue
+new file mode 100644
+index 0000000..5e25cda
+--- /dev/null
++++ b/apps/web/src/views/ProfileView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 个人中心待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>个人中心</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/SettlementView.vue b/apps/web/src/views/SettlementView.vue
+new file mode 100644
+index 0000000..95c8ac7
+--- /dev/null
++++ b/apps/web/src/views/SettlementView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 结算中心待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>结算中心</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/TaskDetailView.vue b/apps/web/src/views/TaskDetailView.vue
+new file mode 100644
+index 0000000..282e343
+--- /dev/null
++++ b/apps/web/src/views/TaskDetailView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 任务详情待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>任务详情</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/CalendarView.vue b/apps/web/src/views/settings/CalendarView.vue
+new file mode 100644
+index 0000000..09efadd
+--- /dev/null
++++ b/apps/web/src/views/settings/CalendarView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 工作日历待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>工作日历</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/InitView.vue b/apps/web/src/views/settings/InitView.vue
+new file mode 100644
+index 0000000..0ffe6fd
+--- /dev/null
++++ b/apps/web/src/views/settings/InitView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 初始化待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>初始化</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/ParamsView.vue b/apps/web/src/views/settings/ParamsView.vue
+new file mode 100644
+index 0000000..014bbd6
+--- /dev/null
++++ b/apps/web/src/views/settings/ParamsView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 规则参数待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>规则参数</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/RolesView.vue b/apps/web/src/views/settings/RolesView.vue
+new file mode 100644
+index 0000000..5227bac
+--- /dev/null
++++ b/apps/web/src/views/settings/RolesView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 角色与权限待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>角色与权限</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/SettingsLayout.vue b/apps/web/src/views/settings/SettingsLayout.vue
+new file mode 100644
+index 0000000..a86e409
+--- /dev/null
++++ b/apps/web/src/views/settings/SettingsLayout.vue
+@@ -0,0 +1,13 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 设置布局待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>设置</h1>
++    <p>TODO P-xx 待实现</p>
++    <RouterView />
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/UsersView.vue b/apps/web/src/views/settings/UsersView.vue
+new file mode 100644
+index 0000000..b2a19da
+--- /dev/null
++++ b/apps/web/src/views/settings/UsersView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 用户管理待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>用户管理</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
+diff --git a/apps/web/src/views/settings/WorkTypesView.vue b/apps/web/src/views/settings/WorkTypesView.vue
+new file mode 100644
+index 0000000..33b875c
+--- /dev/null
++++ b/apps/web/src/views/settings/WorkTypesView.vue
+@@ -0,0 +1,12 @@
++```vue
++<script setup lang="ts">
++// TODO(P-xx) 工作类型待实现
++</script>
++
++<template>
++  <section class="page-placeholder">
++    <h1>工作类型</h1>
++    <p>TODO P-xx 待实现</p>
++  </section>
++</template>
++```
