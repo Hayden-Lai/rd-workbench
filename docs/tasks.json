@@ -1764,7 +1764,7 @@
   "key": "calendar",
   "title": "工作日历服务与 API（月视图、单日编辑、CSV 导入、周末默认生成）",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-34",
    "TK-18",
@@ -1801,9 +1801,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 1,
+  "reworkCount": 2,
   "review": "deepseek-self",
-  "costUSD": 0.203
+  "costUSD": 0.2062
  },
  {
   "id": "TK-44",

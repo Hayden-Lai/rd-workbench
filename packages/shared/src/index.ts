@@ -35,3 +35,4 @@ export type {
   RealtimeLayers,
   TaskLayerShare,
 } from './engine/realtime.js';
+export { isWorkday } from './calendar/index.js';

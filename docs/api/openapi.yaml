@@ -231,6 +231,241 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /calendar/months/{month}:
+    get:
+      summary: 获取指定月份日历日列表
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                  - pageSize
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - day
+                        - kind
+                      properties:
+                        day:
+                          type: string
+                          format: date
+                        kind:
+                          type: string
+                          enum:
+                            - work
+                            - rest
+                            - adjust_work
+                        note:
+                          type:
+                            - string
+                            - "null"
+                  page:
+                    type: integer
+                    minimum: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                  total:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /calendar/generate:
+    post:
+      summary: 生成指定年份默认日历（周六日休息）
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - year
+              properties:
+                year:
+                  type: integer
+                  minimum: 2000
+                  maximum: 2100
+      responses:
+        "201":
+          description: 生成成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - generated
+                properties:
+                  generated:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /calendar/days/{day}:
+    put:
+      summary: 编辑单日日历
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: day
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - kind
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - work
+                    - rest
+                    - adjust_work
+                note:
+                  type: string
+                confirm:
+                  type: boolean
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: 更新后的日历日
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - day
+                  - kind
+                properties:
+                  day:
+                    type: string
+                    format: date
+                  kind:
+                    type: string
+                    enum:
+                      - work
+                      - rest
+                      - adjust_work
+                  note:
+                    type:
+                      - string
+                      - "null"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /calendar/import:
+    post:
+      summary: 导入 CSV 日历
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: 导入成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - imported
+                properties:
+                  imported:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /calendar/lock-status/{month}:
+    get:
+      summary: 查询月份锁定状态
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+      responses:
+        "200":
+          description: 锁定状态
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - month
+                  - locked
+                properties:
+                  month:
+                    type: string
+                  locked:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /health:
     get:
       tags:
