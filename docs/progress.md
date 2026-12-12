@@ -72,3 +72,17 @@
 - TK-15 权限服务与守卫：done（总管修复+亲审，12/12）。修复：AuthGuard 未注册为全局守卫→改为 APP_GUARD 全局默认拒绝；删除“显式挂 AuthGuard 即放行”的绕过分支；health/login/logout 标 @Public，me/change-password 标 @RequirePerm()（仅需登录）；shared index 显式导出。SQL 全参数化。四项检查通过。
 
 - TK-21 积分聚合：done（总管亲写+亲审，12/12）。根因：生成的任务规格偏离需求（A 完成率分母应为 max(A计划,A目标)、反馈只有正常/关注两档，规格里写成了 A/目标 和三档 warning），DeepSeek 三轮都卡在自相矛盾的测试上。已按 R-A-02/R-B-04/R-POINT-01/R-XM-04 重写并补边界测试。M1 第二轮（m1f）合入 0，费用 $0.547，累计 $5.114。
+
+## M1 批量运行小结（12-12 21:56 北京时间）
+
+- 完成 24 / 31：TK-12、TK-13、TK-15、TK-16、TK-17、TK-18、TK-19、TK-20、TK-21、TK-22、TK-24、TK-25、TK-26、TK-27、TK-28、TK-29、TK-33、TK-34、TK-35、TK-36、TK-30a、TK-30b、TK-14a、TK-14b
+- 未完成 7：
+  - TK-23：BLOCK rw1 $0.098 实现逻辑与测试向量基本符合总管诊断后的规格，但测试文件存在 TS18048 类型错误导致 typecheck/test/build 失败，必须修复后才能合入。
+  - TK-31：BLOCK rw1 $0.108 所有源码文件被包裹在 ```ts/```vue 代码围栏中，导致 lint/typecheck/test/build 全部失败；需移除围栏并修复相关类型/导入问题。
+  - TK-32：SKIP 依赖未完成：TK-31
+  - TK-37：BLOCK rw1 $0.213 测试与构建失败的直接根因是 RbacModule 被改成空壳并导入 InitModule，导致全局 PermissionService 缺失，AuthGuard 无法解析；同时 d
+  - TK-38：SKIP 依赖未完成：TK-37
+  - TK-39：BLOCK rw1 $0.245 核心 DoD 与诊断修复基本落实，但存在测试失败根因未解决、契约与实现不一致、以及若干业务规则缺陷，需修复后再审。
+  - TK-30c：BLOCK rw1 $0.024 无文件块
+- 待总管亲审（敏感类，DeepSeek 自审已合入）：TK-15、TK-16、TK-17、TK-33、TK-14a、TK-14b
+- DeepSeek 累计费用：$7.039
