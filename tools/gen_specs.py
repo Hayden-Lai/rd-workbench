@@ -13,6 +13,7 @@ tasks = json.loads(Path("docs/tasks.json").read_text(encoding="utf-8"))
 byid = {t["id"]: t for t in tasks}
 mine = [t for t in tasks if t["milestone"] == MS]
 plan = Path("docs/plan.md").read_text(encoding="utf-8")
+REQ = Path("docs/requirements.md").read_text(encoding="utf-8").splitlines()
 ctx_small = Path("docs/context/plan-core.md").read_text(encoding="utf-8") + "\n" + Path("docs/context/plan-db.md").read_text(encoding="utf-8")
 m0 = json.loads(Path("tools/specs/m0.json").read_text(encoding="utf-8"))
 example = json.dumps({k: m0["TK-05"][k] for k in ("instructions", "context", "extra_checks", "agents", "commit", "sensitive")}, ensure_ascii=False)[:5000]
@@ -29,7 +30,8 @@ RULES = """你是研发工作台项目的「任务规格撰写员」。给定一
 - commit: string（格式 `<type>(<scope>): 中文说明`）
 - sensitive: string（涉及 认证/权限/数据范围/积分/结算/上传/密钥 时写类别，否则空串）
 - thinking: boolean（含复杂规则/并发/安全的任务为 true）
-约束：新增依赖用上一代稳定主版本；密码哈希用 node:crypto scrypt，不要引入需要原生编译的包；SQL 一律参数化；所有错误用 @rdw/shared 的 ErrorCode；数据库迁移只新增不修改，文件名 ^\\d{4}_[a-z0-9_]+\\.sql$。
+铁律：公式、阈值、档位、状态机、测试期望值必须与下面给出的「requirements 原文」逐字一致，不得自创档位或改写公式（之前 TK-21 因规格把 A 完成率分母写错、多加了一个档位，返工 3 轮）；原文没写的细节写「按 plan 默认」，不要编造数值。权限码一律用 plan.md §7.x 权限码表里的 code（点号格式），角色 code 用 boss/manager/group_leader/engineer/sales_ops。
+约束：新增依赖用上一代稳定主版本；密码哈希沿用已合入的 argon2id 实现（apps/api/src/modules/auth），不要另起一套；SQL 一律参数化；所有错误用 @rdw/shared 的 ErrorCode；数据库迁移只新增不修改，文件名 ^\\d{4}_[a-z0-9_]+\\.sql$。
 """
 SYS = RULES + "\n\n# 格式示例（TK-05，节选）\n" + example + "\n\n# 开发方案 plan.md 全文\n"
 
@@ -41,6 +43,9 @@ res, errs = {}, {}
 
 def gen(t, use_full=True, hint=""):
     deps = "\n".join("- %s %s allowedPaths=%s" % (d, byid[d]["title"], byid[d]["allowedPaths"]) for d in t["dependsOn"] if d in byid)
+    ids = sorted(set(re.findall(r"R-[A-Z0-9]+-\d+|T-\d+|Q\d+", json.dumps(t, ensure_ascii=False))))
+    rl = [l for l in REQ if any(re.search(re.escape(i) + r"(?!\d)", l) for i in ids)]
+    hint = hint + "\n\nrequirements 原文（本任务涉及的条目，最高依据）：\n" + "\n".join(rl)[:16000]
     user = "任务卡：\n%s\n\n依赖任务：\n%s\n\n现有文件（M0 完成后）：\n%s\n%s" % (json.dumps({k: t[k] for k in ("id", "key", "title", "pages", "requirements", "allowedPaths", "dod", "tdd", "cut")}, ensure_ascii=False), deps, files, hint)
     text, rec = ds_client.call([{"role": "system", "content": build(use_full)}, {"role": "user", "content": user}], "deepseek-v4-pro",
                                task=t["id"], role="specgen", json_mode=True, max_tokens=12000)
