@@ -1,9 +1,9 @@
 diff --git a/apps/api/src/modules/tasks/crud/tasks-crud.controller.ts b/apps/api/src/modules/tasks/crud/tasks-crud.controller.ts
 new file mode 100644
-index 0000000..2969be6
+index 0000000..141c647
 --- /dev/null
 +++ b/apps/api/src/modules/tasks/crud/tasks-crud.controller.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,60 @@
 +import {
 +  Body,
 +  Controller,
@@ -27,15 +27,17 @@ index 0000000..2969be6
 +} from './tasks-crud.dto';
 +import { TasksCrudService } from './tasks-crud.service';
 +
-+type AuthedRequest = FastifyRequest & { user: { id: number } };
++type AuthedRequest = FastifyRequest & {
++  user: { id: number };
++};
 +
 +@Controller('tasks')
 +export class TasksCrudController {
 +  constructor(private readonly tasksCrudService: TasksCrudService) {}
 +
 +  @Post()
-+  @HttpCode(201)
 +  @RequirePerm('task.create')
++  @HttpCode(201)
 +  async create(
 +    @Body(new ZodValidationPipe(CreateTaskDtoSchema)) dto: CreateTaskDto,
 +    @Req() request: AuthedRequest,
@@ -44,16 +46,16 @@ index 0000000..2969be6
 +  }
 +
 +  @Get(':id')
-+  @RequirePerm('mywork.view', 'team_plan.view')
++  @RequirePerm('mywork.view')
 +  async get(
 +    @Param('id', new ZodValidationPipe(TaskIdParamSchema)) id: number,
 +    @Req() request: AuthedRequest,
 +  ) {
-+    return this.tasksCrudService.get(id, request.user);
++    return this.tasksCrudService.getById(id, request.user);
 +  }
 +
 +  @Patch(':id')
-+  @RequirePerm('task.create', 'project.task')
++  @RequirePerm('task.create')
 +  async update(
 +    @Param('id', new ZodValidationPipe(TaskIdParamSchema)) id: number,
 +    @Body(new ZodValidationPipe(UpdateTaskDtoSchema)) dto: UpdateTaskDto,
@@ -64,33 +66,35 @@ index 0000000..2969be6
 +}
 diff --git a/apps/api/src/modules/tasks/crud/tasks-crud.dto.ts b/apps/api/src/modules/tasks/crud/tasks-crud.dto.ts
 new file mode 100644
-index 0000000..980462b
+index 0000000..2e0b74f
 --- /dev/null
 +++ b/apps/api/src/modules/tasks/crud/tasks-crud.dto.ts
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,124 @@
 +import { z } from 'zod';
 +
-+const DATE_STRING_RE = /^\d{4}-\d{2}-\d{2}$/;
-+const MONTH_STRING_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
++const dateStringSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, {
++  message: '日期格式应为 YYYY-MM-DD',
++});
 +
-+const titleSchema = z.string().trim().min(1).max(200);
-+
-+const dateStringSchema = z.string().regex(DATE_STRING_RE);
++const monthSchema = z.string().regex(/^\d{4}-\d{2}$/, {
++  message: '月份格式应为 YYYY-MM',
++});
 +
 +const planDaysSchema = z
 +  .number()
-+  .min(0.5)
-+  .max(1000)
-+  .multipleOf(0.5);
++  .positive()
++  .refine((value) => Math.abs(value * 2 - Math.round(value * 2)) < 1e-9, {
++    message: '计划人天必须按 0.5 步进',
++  });
 +
 +const dodItemSchema = z.object({
-+  name: z.string().trim().min(1).max(200),
-+  criteria: z.string().trim().min(1).max(2000),
-+  evidence: z.string().trim().min(1).max(2000),
++  name: z.string().min(1).max(200),
++  criteria: z.string().min(1).max(2000),
++  evidence: z.string().min(1).max(2000),
 +});
 +
-+const monthAllocSchema = z.object({
-+  month: z.string().regex(MONTH_STRING_RE),
++const monthAllocItemSchema = z.object({
++  month: monthSchema,
 +  plan_days: planDaysSchema,
 +});
 +
@@ -98,121 +102,97 @@ index 0000000..980462b
 +
 +export const CreateTaskDtoSchema = z
 +  .object({
-+    title: titleSchema,
++    title: z.string().min(1).max(200),
 +    category: z.enum(['A', 'B', 'C', 'D', 'W4']),
-+    work_type_code: z.string().trim().min(1).max(50),
++    work_type_code: z.string().min(1).max(50),
 +    priority: z.enum(['P0', 'P1', 'P2', 'P3']),
 +    owner_id: z.number().int().positive(),
 +    start_date: dateStringSchema,
 +    due_date: dateStringSchema,
 +    plan_days: planDaysSchema,
-+    dod: z.array(dodItemSchema).default([]),
++    dod: z.array(dodItemSchema),
 +    is_cross_month: z.boolean().default(false),
-+    month_allocs: z.array(monthAllocSchema).optional(),
++    month_allocs: z.array(monthAllocItemSchema).optional(),
 +    project_id: z.number().int().positive().nullable().optional(),
 +  })
-+  .superRefine((data, ctx) => {
-+    if (data.due_date < data.start_date) {
-+      ctx.addIssue({
-+        code: 'custom',
-+        message: '截止日期不能早于开始日期',
-+        path: ['due_date'],
-+      });
-+    }
-+
-+    if (!data.is_cross_month && data.month_allocs !== undefined && data.month_allocs.length > 0) {
-+      ctx.addIssue({
-+        code: 'custom',
-+        message: '非跨月任务不能提供 month_allocs',
-+        path: ['month_allocs'],
-+      });
-+    }
-+
-+    if (data.is_cross_month) {
-+      if (data.month_allocs === undefined || data.month_allocs.length === 0) {
-+        ctx.addIssue({
-+          code: 'custom',
-+          message: '跨月任务必须提供 month_allocs',
-+          path: ['month_allocs'],
-+        });
-+      } else {
-+        const total = data.month_allocs.reduce((sum, item) => sum + item.plan_days, 0);
-+        if (Math.abs(total - data.plan_days) > 1e-9) {
-+          ctx.addIssue({
-+            code: 'custom',
-+            message: '跨月各月计划人天之和必须等于计划人天',
-+            path: ['month_allocs'],
-+          });
++  .refine((data) => data.start_date <= data.due_date, {
++    message: '开始日期不能晚于截止日期',
++    path: ['start_date'],
++  })
++  .refine(
++    (data) => {
++      if (data.is_cross_month) {
++        if (!data.month_allocs || data.month_allocs.length === 0) {
++          return false;
 +        }
-+
-+        const monthSet = new Set(data.month_allocs.map((item) => item.month));
-+        if (monthSet.size !== data.month_allocs.length) {
-+          ctx.addIssue({
-+            code: 'custom',
-+            message: 'month_allocs 中月份不能重复',
-+            path: ['month_allocs'],
-+          });
-+        }
++        const sum = data.month_allocs.reduce(
++          (total, item) => total + item.plan_days,
++          0,
++        );
++        return Math.abs(sum - data.plan_days) < 1e-9;
 +      }
-+    }
-+  });
 +
-+const lockedFieldDescription = '仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID';
++      if (data.month_allocs && data.month_allocs.length > 0) {
++        return false;
++      }
++      return true;
++    },
++    {
++      message:
++        '跨月任务必须提供 month_allocs 且各月人天之和等于 plan_days；非跨月任务不能提供 month_allocs',
++      path: ['month_allocs'],
++    },
++  );
++
++export type CreateTaskDto = z.infer<typeof CreateTaskDtoSchema>;
 +
 +export const UpdateTaskDtoSchema = z
 +  .object({
-+    title: titleSchema.optional(),
++    title: z.string().min(1).max(200).optional(),
 +    priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
 +    progress: z.number().int().min(0).max(100).optional(),
 +    dod: z.array(dodItemSchema).optional(),
 +    project_id: z.number().int().positive().nullable().optional(),
-+    owner_id: z
-+      .number()
-+      .int()
-+      .positive()
-+      .describe('负责人不可修改，若提交将返回 RULE_TASK_STATE_INVALID')
-+      .optional(),
-+    start_date: dateStringSchema.optional().describe(lockedFieldDescription),
-+    due_date: dateStringSchema.optional().describe(lockedFieldDescription),
-+    plan_days: planDaysSchema.optional().describe(lockedFieldDescription),
-+    is_cross_month: z.boolean().optional().describe(lockedFieldDescription),
-+    month_allocs: z.array(monthAllocSchema).optional().describe(lockedFieldDescription),
++    owner_id: z.number().int().positive().optional(),
++    start_date: dateStringSchema.optional(),
++    due_date: dateStringSchema.optional(),
++    plan_days: planDaysSchema.optional(),
++    is_cross_month: z.boolean().optional(),
++    month_allocs: z.array(monthAllocItemSchema).optional(),
 +  })
-+  .superRefine((data, ctx) => {
-+    if (Object.keys(data).length === 0) {
-+      ctx.addIssue({
-+        code: 'custom',
-+        message: '至少需要提供一个字段',
-+      });
-+    }
-+
-+    if (data.start_date !== undefined && data.due_date !== undefined && data.due_date < data.start_date) {
-+      ctx.addIssue({
-+        code: 'custom',
-+        message: '截止日期不能早于开始日期',
-+        path: ['due_date'],
-+      });
-+    }
-+
-+    if (
-+      data.is_cross_month === true &&
-+      data.month_allocs !== undefined &&
-+      data.plan_days !== undefined
-+    ) {
-+      const total = data.month_allocs.reduce((sum, item) => sum + item.plan_days, 0);
-+      if (Math.abs(total - data.plan_days) > 1e-9) {
-+        ctx.addIssue({
-+          code: 'custom',
-+          message: '跨月各月计划人天之和必须等于计划人天',
-+          path: ['month_allocs'],
-+        });
++  .refine((data) => Object.keys(data).length > 0, {
++    message: '至少需要提供一个字段',
++  })
++  .refine(
++    (data) => {
++      if (
++        data.start_date !== undefined &&
++        data.due_date !== undefined &&
++        data.start_date > data.due_date
++      ) {
++        return false;
 +      }
-+    }
-+  });
 +
-+export type DodItem = z.infer<typeof dodItemSchema>;
-+export type MonthAllocItem = z.infer<typeof monthAllocSchema>;
-+export type CreateTaskDto = z.infer<typeof CreateTaskDtoSchema>;
++      if (
++        data.is_cross_month === true &&
++        data.plan_days !== undefined &&
++        data.month_allocs !== undefined
++      ) {
++        const sum = data.month_allocs.reduce(
++          (total, item) => total + item.plan_days,
++          0,
++        );
++        return Math.abs(sum - data.plan_days) < 1e-9;
++      }
++
++      return true;
++    },
++    {
++      message: '跨月任务的 month_allocs 各月人天之和必须等于 plan_days',
++      path: ['month_allocs'],
++    },
++  );
++
 +export type UpdateTaskDto = z.infer<typeof UpdateTaskDtoSchema>;
 diff --git a/apps/api/src/modules/tasks/crud/tasks-crud.module.ts b/apps/api/src/modules/tasks/crud/tasks-crud.module.ts
 new file mode 100644
@@ -242,27 +222,20 @@ index 0000000..0d350fc
 +export class TasksCrudModule {}
 diff --git a/apps/api/src/modules/tasks/crud/tasks-crud.repository.ts b/apps/api/src/modules/tasks/crud/tasks-crud.repository.ts
 new file mode 100644
-index 0000000..e87bd31
+index 0000000..221027c
 --- /dev/null
 +++ b/apps/api/src/modules/tasks/crud/tasks-crud.repository.ts
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,467 @@
 +import { Injectable } from '@nestjs/common';
-+import type { Priority, TaskStatus, WorkCategory } from '@rdw/shared';
 +
 +import type { Queryable } from '../../../db/types';
-+import { buildScopeClause } from '../../rbac/scope';
-+import type { ScopeColumns, ScopeContext } from '../../rbac/scope';
++import {
++  buildScopeClause,
++  type ScopeColumns,
++  type ScopeContext,
++} from '../../rbac/scope';
 +
-+export interface TaskWorkTypeSnapshot {
-+  code: string;
-+  category: string;
-+  name: string;
-+  fixed_points: number;
-+  default_days: number;
-+  accept_mode: string;
-+}
-+
-+export interface TaskWorkTypeRecord {
++export interface WorkTypeTaskRecord {
 +  code: string;
 +  category: string;
 +  name: string;
@@ -272,7 +245,6 @@ index 0000000..e87bd31
 +}
 +
 +export interface DodTemplateRecord {
-+  work_type_code: string;
 +  name: string;
 +  deliverables: string;
 +  criteria: string;
@@ -285,12 +257,12 @@ index 0000000..e87bd31
 +  title: string;
 +  owner_id: number;
 +  project_id: number | null;
-+  category: WorkCategory;
++  category: string;
 +  work_type_code: string;
-+  work_type_snapshot: TaskWorkTypeSnapshot;
++  work_type_snapshot: WorkTypeTaskRecord;
 +  fixed_points: number;
-+  priority: Priority;
-+  status: TaskStatus;
++  priority: string;
++  status: string;
 +  start_date: string;
 +  due_date: string;
 +  plan_days: number;
@@ -306,43 +278,7 @@ index 0000000..e87bd31
 +  updated_at: Date;
 +}
 +
-+export interface TaskCreateInput {
-+  taskNo: string;
-+  title: string;
-+  ownerId: number;
-+  projectId: number | null;
-+  category: WorkCategory;
-+  workTypeCode: string;
-+  workTypeSnapshot: TaskWorkTypeSnapshot;
-+  fixedPoints: number;
-+  priority: Priority;
-+  status: TaskStatus;
-+  startDate: string;
-+  dueDate: string;
-+  planDays: number;
-+  dodSnapshot: unknown;
-+  isCrossMonth: boolean;
-+  sourceType: string | null;
-+  sourceId: number | null;
-+  createdBy: number;
-+  periodId: number;
-+}
-+
-+export interface TaskUpdateInput {
-+  title: string;
-+  projectId: number | null;
-+  priority: Priority;
-+  progress: number;
-+  dodSnapshot: unknown;
-+  startDate: string;
-+  dueDate: string;
-+  planDays: number;
-+  isCrossMonth: boolean;
-+  periodId: number;
-+}
-+
 +export interface TaskMonthAllocRecord {
-+  task_id: number;
 +  month: string;
 +  plan_days: number;
 +  prepaid_points: number;
@@ -355,150 +291,179 @@ index 0000000..e87bd31
 +  prepaid_points: number;
 +}
 +
++export interface TaskCreateInput {
++  task_no: string;
++  title: string;
++  owner_id: number;
++  project_id?: number | null;
++  category: string;
++  work_type_code: string;
++  work_type_snapshot: WorkTypeTaskRecord;
++  fixed_points: number;
++  priority: string;
++  status: string;
++  start_date: string;
++  due_date: string;
++  plan_days: number;
++  progress: number;
++  dod_snapshot: unknown;
++  is_cross_month: boolean;
++  is_sampled: boolean;
++  source_type?: string | null;
++  source_id?: number | null;
++  created_by: number;
++  period_id: number;
++}
++
++export interface TaskUpdateInput {
++  title?: string;
++  priority?: string;
++  progress?: number;
++  dod_snapshot?: unknown;
++  project_id?: number | null;
++  start_date?: string;
++  due_date?: string;
++  plan_days?: number;
++  is_cross_month?: boolean;
++  period_id?: number;
++}
++
 +const TASK_COLUMNS = `
-+  t.id,
-+  t.task_no,
-+  t.title,
-+  t.owner_id,
-+  t.project_id,
-+  t.category,
-+  t.work_type_code,
-+  t.work_type_snapshot,
-+  t.fixed_points,
-+  t.priority,
-+  t.status,
-+  t.start_date,
-+  t.due_date,
-+  t.plan_days,
-+  t.progress,
-+  t.dod_snapshot,
-+  t.is_cross_month,
-+  t.is_sampled,
-+  t.source_type,
-+  t.source_id,
-+  t.created_by,
-+  t.period_id,
-+  t.created_at,
-+  t.updated_at
++  id,
++  task_no,
++  title,
++  owner_id,
++  project_id,
++  category,
++  work_type_code,
++  work_type_snapshot,
++  fixed_points,
++  priority,
++  status,
++  start_date,
++  due_date,
++  plan_days,
++  progress,
++  dod_snapshot,
++  is_cross_month,
++  is_sampled,
++  source_type,
++  source_id,
++  created_by,
++  period_id,
++  created_at,
++  updated_at
 +`;
 +
-+// task 表没有独立的 group/team/related 列；这些数据范围都通过负责人成员 ID 列表实现。
-+// buildScopeClause 的 group/team 分支输出 `t.owner_id = ANY($n)`，因此将 groupCol/teamCol
-+// 也映射到 t.owner_id，并传入成员用户 ID 列表。
-+// scope:'self' 会变成 t.owner_id = $n；scope:'all' 会变成 TRUE。
 +const TASK_SCOPE_COLUMNS: ScopeColumns = {
-+  ownerCol: 't.owner_id',
-+  groupCol: 't.owner_id',
-+  teamCol: 't.owner_id',
-+  relatedCol: 't.owner_id',
++  ownerCol: 'owner_id',
++  groupCol: 'owner_id',
++  teamCol: 'owner_id',
 +};
 +
-+const FIND_WORK_TYPE_SQL = `
-+  SELECT code,
-+         category,
-+         name,
-+         fixed_points,
-+         default_days,
-+         accept_mode
-+    FROM work_type
-+   WHERE code = $1
-+     AND is_active = TRUE
++const INSERT_TASK_SQL = `
++  INSERT INTO task (
++    task_no,
++    title,
++    owner_id,
++    project_id,
++    category,
++    work_type_code,
++    work_type_snapshot,
++    fixed_points,
++    priority,
++    status,
++    start_date,
++    due_date,
++    plan_days,
++    progress,
++    dod_snapshot,
++    is_cross_month,
++    is_sampled,
++    source_type,
++    source_id,
++    created_by,
++    period_id
++  ) VALUES (
++    $1, $2, $3, $4, $5, $6,
++    $7::jsonb, $8, $9, $10, $11, $12,
++    $13, $14, $15::jsonb, $16, $17,
++    $18, $19, $20, $21
++  )
++  RETURNING ${TASK_COLUMNS}
 +`;
 +
-+const FIND_DEFAULT_DOD_SQL = `
-+  SELECT work_type_code,
-+         name,
-+         deliverables,
-+         criteria,
-+         evidence_req
++const SELECT_WORK_TYPE_SQL = `
++  SELECT code, category, name, fixed_points, default_days, accept_mode
++    FROM work_type
++   WHERE code = $1
++     AND is_active = true
++   LIMIT 1
++`;
++
++const SELECT_DEFAULT_DOD_SQL = `
++  SELECT name, deliverables, criteria, evidence_req
 +    FROM dod_template
 +   WHERE work_type_code = $1
-+     AND is_default = TRUE
++     AND is_default = true
 +   ORDER BY id
 +   LIMIT 1
 +`;
 +
-+const FIND_PERIOD_BY_MONTH_SQL = `
++const SELECT_PERIOD_ID_SQL = `
 +  SELECT id
 +    FROM period
 +   WHERE month = $1
++   LIMIT 1
 +`;
 +
-+const USER_EXISTS_SQL = `
-+  SELECT EXISTS (
-+    SELECT 1
++const DIRECT_GROUP_USER_IDS_SQL = `
++  WITH me AS (
++    SELECT COALESCE(org_unit_id, -1) AS org_unit_id
 +      FROM app_user
 +     WHERE id = $1
-+  ) AS exists
-+`;
-+
-+const FIND_ROLE_CODES_BY_USER_SQL = `
-+  SELECT DISTINCT r.code
++  ),
++  direct_units AS (
++    SELECT org_unit_id AS id
++      FROM me
++    UNION
++    SELECT child.id
++      FROM org_unit child
++      JOIN me ON child.parent_id = me.org_unit_id
++  )
++  SELECT DISTINCT u.id
 +    FROM app_user u
-+    JOIN user_role ur ON ur.user_id = u.id
-+    JOIN role r ON r.id = ur.role_id
-+   WHERE u.id = $1
++    JOIN direct_units du ON u.org_unit_id = du.id
 +`;
 +
-+const LIST_SUBORDINATE_USER_IDS_SQL = `
-+  WITH RECURSIVE actor_org AS (
-+    SELECT ou.id
-+      FROM app_user u
-+      JOIN org_unit ou ON ou.id = u.org_unit_id
-+     WHERE u.id = $1
++const TEAM_USER_IDS_SQL = `
++  WITH RECURSIVE unit_tree AS (
++    SELECT me.org_unit_id AS id
++      FROM app_user me
++     WHERE me.id = $1
++       AND me.org_unit_id IS NOT NULL
 +    UNION ALL
 +    SELECT child.id
 +      FROM org_unit child
-+      JOIN actor_org parent ON child.parent_id = parent.id
++      JOIN unit_tree parent ON child.parent_id = parent.id
 +  )
-+  SELECT u.id
++  SELECT DISTINCT u.id
 +    FROM app_user u
-+   WHERE u.org_unit_id IN (SELECT id FROM actor_org)
++    JOIN unit_tree t ON u.org_unit_id = t.id
 +`;
 +
-+const INSERT_TASK_SQL = `
-+  INSERT INTO task (
-+    task_no, title, owner_id, project_id, category, work_type_code,
-+    work_type_snapshot, fixed_points, priority, status,
-+    start_date, due_date, plan_days, progress, dod_snapshot,
-+    is_cross_month, source_type, source_id, created_by, period_id
-+  ) VALUES (
-+    $1, $2, $3, $4, $5, $6,
-+    $7::jsonb, $8, $9, $10,
-+    $11, $12, $13, $14, $15::jsonb,
-+    $16, $17, $18, $19, $20
-+  )
-+  RETURNING ${TASK_COLUMNS}
++const ROLE_CODES_SQL = `
++  SELECT r.code
++    FROM role r
++    JOIN user_role ur ON ur.role_id = r.id
++   WHERE ur.user_id = $1
 +`;
 +
-+const UPDATE_TASK_SQL = `
-+  UPDATE task t
-+     SET title = $2,
-+         project_id = $3,
-+         priority = $4,
-+         progress = $5,
-+         dod_snapshot = $6::jsonb,
-+         start_date = $7,
-+         due_date = $8,
-+         plan_days = $9,
-+         is_cross_month = $10,
-+         period_id = $11,
-+         updated_at = $12
-+   WHERE t.id = $1
-+  RETURNING ${TASK_COLUMNS}
-+`;
-+
-+const INSERT_MONTH_ALLOCS_SQL = `
-+  INSERT INTO task_month_alloc (task_id, month, plan_days, prepaid_points)
-+  SELECT $1,
-+         alloc.month,
-+         alloc.plan_days,
-+         alloc.prepaid_points
-+    FROM jsonb_to_recordset($2::jsonb) AS alloc(
-+      month text,
-+      plan_days numeric,
-+      prepaid_points numeric
-+    )
++const SELECT_MONTH_ALLOCS_SQL = `
++  SELECT month, plan_days, prepaid_points, settled
++    FROM task_month_alloc
++   WHERE task_id = $1
++   ORDER BY month
 +`;
 +
 +const DELETE_MONTH_ALLOCS_SQL = `
@@ -506,41 +471,36 @@ index 0000000..e87bd31
 +   WHERE task_id = $1
 +`;
 +
-+const LIST_MONTH_ALLOCS_SQL = `
-+  SELECT task_id,
-+         month,
-+         plan_days,
-+         prepaid_points,
-+         settled
-+    FROM task_month_alloc
-+   WHERE task_id = $1
-+   ORDER BY month
++const INSERT_MONTH_ALLOCS_SQL = `
++  INSERT INTO task_month_alloc (task_id, month, plan_days, prepaid_points, settled)
++  SELECT $1,
++         input.month,
++         input.plan_days,
++         input.prepaid_points,
++         false
++    FROM unnest($2::text[], $3::numeric[], $4::numeric[])
++      AS input(month, plan_days, prepaid_points)
 +`;
 +
-+// 使用事务级 advisory lock 串行化同类别编号生成，
-+// 避免运行时建表和额外迁移；锁在事务结束自动释放。
-+const ACQUIRE_TASK_NO_LOCK_SQL = `
-+  SELECT pg_advisory_xact_lock(hashtextextended($1, 4242))
-+`;
-+
-+const NEXT_TASK_NO_SQL = `
-+  SELECT COALESCE(
-+           MAX((split_part(task_no, '-', 2))::bigint),
-+           0::bigint
-+         )::bigint AS next_value
++function taskSelectSql(
++  scope: ReturnType<typeof buildScopeClause>,
++  forUpdate: boolean,
++): string {
++  return `SELECT ${TASK_COLUMNS}
 +    FROM task
-+   WHERE category = $1
-+     AND task_no LIKE $1 || '-%'
-+     AND split_part(task_no, '-', 2) ~ '^[0-9]+$'
-+`;
++   WHERE id = $1
++     AND (${scope.sql})${forUpdate ? '\n   FOR UPDATE' : ''}`;
++}
 +
 +@Injectable()
 +export class TasksCrudRepository {
-+  async findWorkTypeForTask(
++  async findWorkType(
 +    q: Queryable,
 +    workTypeCode: string,
-+  ): Promise<TaskWorkTypeRecord | null> {
-+    const result = await q.query<TaskWorkTypeRecord>(FIND_WORK_TYPE_SQL, [workTypeCode]);
++  ): Promise<WorkTypeTaskRecord | null> {
++    const result = await q.query<WorkTypeTaskRecord>(SELECT_WORK_TYPE_SQL, [
++      workTypeCode,
++    ]);
 +    return result.rows[0] ?? null;
 +  }
 +
@@ -548,63 +508,52 @@ index 0000000..e87bd31
 +    q: Queryable,
 +    workTypeCode: string,
 +  ): Promise<DodTemplateRecord | null> {
-+    const result = await q.query<DodTemplateRecord>(FIND_DEFAULT_DOD_SQL, [workTypeCode]);
++    const result = await q.query<DodTemplateRecord>(SELECT_DEFAULT_DOD_SQL, [
++      workTypeCode,
++    ]);
 +    return result.rows[0] ?? null;
 +  }
 +
-+  async findPeriodByMonth(q: Queryable, month: string): Promise<{ id: number } | null> {
-+    const result = await q.query<{ id: number }>(FIND_PERIOD_BY_MONTH_SQL, [month]);
-+    return result.rows[0] ?? null;
++  async findPeriodIdByMonth(q: Queryable, month: string): Promise<number | null> {
++    const result = await q.query<{ id: number }>(SELECT_PERIOD_ID_SQL, [month]);
++    return result.rows[0]?.id ?? null;
 +  }
 +
-+  async userExists(q: Queryable, userId: number): Promise<boolean> {
-+    const result = await q.query<{ exists: boolean }>(USER_EXISTS_SQL, [userId]);
-+    return result.rows[0]?.exists ?? false;
-+  }
-+
-+  async findRoleCodesByUser(q: Queryable, userId: number): Promise<string[]> {
-+    const result = await q.query<{ code: string }>(FIND_ROLE_CODES_BY_USER_SQL, [userId]);
-+    return result.rows.map((row) => row.code);
-+  }
-+
-+  async listSubordinateUserIds(q: Queryable, userId: number): Promise<number[]> {
-+    const result = await q.query<{ id: number }>(LIST_SUBORDINATE_USER_IDS_SQL, [userId]);
-+    return result.rows.map((row) => row.id);
-+  }
-+
-+  async nextTaskNo(q: Queryable, category: WorkCategory): Promise<string> {
-+    await q.query(ACQUIRE_TASK_NO_LOCK_SQL, [category]);
-+
-+    const result = await q.query<{ next_value: number }>(NEXT_TASK_NO_SQL, [category]);
-+    const current = result.rows[0]?.next_value ?? 0;
-+
-+    return `${category}-${current + 1}`;
++  async nextTaskNo(q: Queryable, category: string): Promise<number> {
++    await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [category]);
++    const result = await q.query<{ next: number }>(
++      `SELECT count(*)::int + 1 AS next
++         FROM task
++        WHERE category = $1`,
++      [category],
++    );
++    return result.rows[0]?.next ?? 1;
 +  }
 +
 +  async createTask(q: Queryable, input: TaskCreateInput): Promise<TaskRecord> {
 +    const result = await q.query<TaskRecord>(INSERT_TASK_SQL, [
-+      input.taskNo,
++      input.task_no,
 +      input.title,
-+      input.ownerId,
-+      input.projectId,
++      input.owner_id,
++      input.project_id ?? null,
 +      input.category,
-+      input.workTypeCode,
-+      JSON.stringify(input.workTypeSnapshot),
-+      input.fixedPoints,
++      input.work_type_code,
++      JSON.stringify(input.work_type_snapshot),
++      input.fixed_points,
 +      input.priority,
 +      input.status,
-+      input.startDate,
-+      input.dueDate,
-+      input.planDays,
-+      0,
-+      JSON.stringify(input.dodSnapshot),
-+      input.isCrossMonth,
-+      input.sourceType,
-+      input.sourceId,
-+      input.createdBy,
-+      input.periodId,
++      input.start_date,
++      input.due_date,
++      input.plan_days,
++      input.progress,
++      JSON.stringify(input.dod_snapshot),
++      input.is_cross_month,
++      input.is_sampled,
++      input.source_type ?? null,
++      input.source_id ?? null,
++      input.created_by,
++      input.period_id,
 +    ]);
-+
 +    const row = result.rows[0];
 +    if (!row) {
 +      throw new Error('创建任务失败');
@@ -612,27 +561,87 @@ index 0000000..e87bd31
 +    return row;
 +  }
 +
++  async findTaskByIdVisible(
++    q: Queryable,
++    id: number,
++    scopeCtx: ScopeContext,
++  ): Promise<TaskRecord | null> {
++    const scope = buildScopeClause(scopeCtx, TASK_SCOPE_COLUMNS, 2);
++    const result = await q.query<TaskRecord>(taskSelectSql(scope, false), [
++      id,
++      ...scope.params,
++    ]);
++    return result.rows[0] ?? null;
++  }
++
++  async findTaskByIdVisibleForUpdate(
++    q: Queryable,
++    id: number,
++    scopeCtx: ScopeContext,
++  ): Promise<TaskRecord | null> {
++    const scope = buildScopeClause(scopeCtx, TASK_SCOPE_COLUMNS, 2);
++    const result = await q.query<TaskRecord>(taskSelectSql(scope, true), [
++      id,
++      ...scope.params,
++    ]);
++    return result.rows[0] ?? null;
++  }
++
 +  async updateTask(
 +    q: Queryable,
 +    id: number,
-+    input: TaskUpdateInput,
++    updates: TaskUpdateInput,
 +    now: Date,
 +  ): Promise<TaskRecord> {
-+    const result = await q.query<TaskRecord>(UPDATE_TASK_SQL, [
-+      id,
-+      input.title,
-+      input.projectId,
-+      input.priority,
-+      input.progress,
-+      JSON.stringify(input.dodSnapshot),
-+      input.startDate,
-+      input.dueDate,
-+      input.planDays,
-+      input.isCrossMonth,
-+      input.periodId,
-+      now,
-+    ]);
++    const sets: string[] = [];
++    const params: unknown[] = [id];
 +
++    const pushSet = (column: string, value: unknown): void => {
++      params.push(value);
++      sets.push(`${column} = $${params.length}`);
++    };
++
++    if (updates.title !== undefined) {
++      pushSet('title', updates.title);
++    }
++    if (updates.priority !== undefined) {
++      pushSet('priority', updates.priority);
++    }
++    if (updates.progress !== undefined) {
++      pushSet('progress', updates.progress);
++    }
++    if (updates.project_id !== undefined) {
++      pushSet('project_id', updates.project_id);
++    }
++    if (updates.start_date !== undefined) {
++      pushSet('start_date', updates.start_date);
++    }
++    if (updates.due_date !== undefined) {
++      pushSet('due_date', updates.due_date);
++    }
++    if (updates.plan_days !== undefined) {
++      pushSet('plan_days', updates.plan_days);
++    }
++    if (updates.is_cross_month !== undefined) {
++      pushSet('is_cross_month', updates.is_cross_month);
++    }
++    if (updates.period_id !== undefined) {
++      pushSet('period_id', updates.period_id);
++    }
++    if (updates.dod_snapshot !== undefined) {
++      params.push(JSON.stringify(updates.dod_snapshot));
++      sets.push(`dod_snapshot = $${params.length}::jsonb`);
++    }
++
++    params.push(now);
++    sets.push(`updated_at = $${params.length}`);
++
++    const sql = `UPDATE task
++       SET ${sets.join(',\n           ')}
++     WHERE id = $1
++     RETURNING ${TASK_COLUMNS}`;
++
++    const result = await q.query<TaskRecord>(sql, params);
 +    const row = result.rows[0];
 +    if (!row) {
 +      throw new Error('更新任务失败');
@@ -640,384 +649,358 @@ index 0000000..e87bd31
 +    return row;
 +  }
 +
-+  async findTaskByIdVisible(
++  async listMonthAllocs(
 +    q: Queryable,
-+    id: number,
-+    scopeContext: ScopeContext,
-+  ): Promise<TaskRecord | null> {
-+    const clause = buildScopeClause(scopeContext, TASK_SCOPE_COLUMNS, 2);
-+    const result = await q.query<TaskRecord>(
-+      `
-+      SELECT ${TASK_COLUMNS}
-+        FROM task t
-+       WHERE t.id = $1
-+         AND (${clause.sql})
-+      `,
-+      [id, ...clause.params],
-+    );
-+    return result.rows[0] ?? null;
-+  }
-+
-+  async findTaskByIdVisibleForUpdate(
-+    q: Queryable,
-+    id: number,
-+    scopeContext: ScopeContext,
-+  ): Promise<TaskRecord | null> {
-+    const clause = buildScopeClause(scopeContext, TASK_SCOPE_COLUMNS, 2);
-+    const result = await q.query<TaskRecord>(
-+      `
-+      SELECT ${TASK_COLUMNS}
-+        FROM task t
-+       WHERE t.id = $1
-+         AND (${clause.sql})
-+         FOR UPDATE OF t
-+      `,
-+      [id, ...clause.params],
-+    );
-+    return result.rows[0] ?? null;
-+  }
-+
-+  async listMonthAllocs(q: Queryable, taskId: number): Promise<TaskMonthAllocRecord[]> {
-+    const result = await q.query<TaskMonthAllocRecord>(LIST_MONTH_ALLOCS_SQL, [taskId]);
++    taskId: number,
++  ): Promise<TaskMonthAllocRecord[]> {
++    const result = await q.query<TaskMonthAllocRecord>(SELECT_MONTH_ALLOCS_SQL, [
++      taskId,
++    ]);
 +    return result.rows;
++  }
++
++  async deleteMonthAllocs(q: Queryable, taskId: number): Promise<void> {
++    await q.query(DELETE_MONTH_ALLOCS_SQL, [taskId]);
 +  }
 +
 +  async insertMonthAllocs(
 +    q: Queryable,
 +    taskId: number,
-+    allocations: TaskMonthAllocInput[],
++    allocs: TaskMonthAllocInput[],
 +  ): Promise<void> {
-+    await q.query(INSERT_MONTH_ALLOCS_SQL, [taskId, JSON.stringify(allocations)]);
++    await q.query(INSERT_MONTH_ALLOCS_SQL, [
++      taskId,
++      allocs.map((item) => item.month),
++      allocs.map((item) => item.plan_days),
++      allocs.map((item) => item.prepaid_points),
++    ]);
 +  }
 +
-+  async replaceMonthAllocs(
-+    q: Queryable,
-+    taskId: number,
-+    allocations: TaskMonthAllocInput[],
-+  ): Promise<void> {
-+    await q.query(DELETE_MONTH_ALLOCS_SQL, [taskId]);
-+    if (allocations.length > 0) {
-+      await this.insertMonthAllocs(q, taskId, allocations);
-+    }
++  async listDirectGroupUserIds(q: Queryable, userId: number): Promise<number[]> {
++    const result = await q.query<{ id: number }>(DIRECT_GROUP_USER_IDS_SQL, [
++      userId,
++    ]);
++    return result.rows.map((row) => row.id);
++  }
++
++  async listTeamUserIds(q: Queryable, userId: number): Promise<number[]> {
++    const result = await q.query<{ id: number }>(TEAM_USER_IDS_SQL, [userId]);
++    return result.rows.map((row) => row.id);
++  }
++
++  async findRoleCodesByUser(q: Queryable, userId: number): Promise<string[]> {
++    const result = await q.query<{ code: string }>(ROLE_CODES_SQL, [userId]);
++    return result.rows.map((row) => row.code);
 +  }
 +}
 diff --git a/apps/api/src/modules/tasks/crud/tasks-crud.service.ts b/apps/api/src/modules/tasks/crud/tasks-crud.service.ts
 new file mode 100644
-index 0000000..5c37977
+index 0000000..c658f9b
 --- /dev/null
 +++ b/apps/api/src/modules/tasks/crud/tasks-crud.service.ts
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,509 @@
 +import { Injectable } from '@nestjs/common';
-+import { prepayPlan } from '@rdw/shared';
-+import type { WorkCategory } from '@rdw/shared';
++import { prepayPlan, round1 } from '@rdw/shared';
 +
-+import { Clock } from '../../../common/clock';
 +import { AppError } from '../../../common/errors/app-error';
++import { Clock } from '../../../common/clock';
 +import { DbService } from '../../../db/db.service';
++import type { Queryable } from '../../../db/types';
 +import { AuditService } from '../../audit/audit.service';
 +import { PermissionService } from '../../rbac/permission.service';
 +import type { Scope, ScopeContext } from '../../rbac/scope';
-+import type {
-+  CreateTaskDto,
-+  DodItem,
-+  MonthAllocItem,
-+  UpdateTaskDto,
-+} from './tasks-crud.dto';
 +import {
 +  TasksCrudRepository,
-+  type DodTemplateRecord,
++  type TaskCreateInput,
 +  type TaskMonthAllocInput,
 +  type TaskMonthAllocRecord,
 +  type TaskRecord,
++  type TaskUpdateInput,
++  type WorkTypeTaskRecord,
 +} from './tasks-crud.repository';
++import type { CreateTaskDto, UpdateTaskDto } from './tasks-crud.dto';
 +
 +export interface Actor {
 +  id: number;
 +}
 +
-+export interface TaskDetailResult extends TaskRecord {
++export interface TaskDetail extends TaskRecord {
 +  month_allocs: TaskMonthAllocRecord[];
 +}
 +
-+const PRIVILEGED_ROLES = new Set(['boss', 'manager', 'group_leader']);
-+const ENGINEER_SELF_CATEGORIES = new Set<WorkCategory>(['C', 'D', 'W4']);
-+const SCOPE_PRIORITY: Scope[] = ['self', 'group', 'team', 'related', 'all'];
++const SCOPE_RANK: Record<Scope, number> = {
++  self: 0,
++  group: 1,
++  team: 2,
++  related: 3,
++  all: 4,
++};
++
++const EPSILON = 1e-9;
++
++function isScope(value: string): value is Scope {
++  return (
++    value === 'self' ||
++    value === 'group' ||
++    value === 'team' ||
++    value === 'related' ||
++    value === 'all'
++  );
++}
++
++function isUniqueViolation(error: unknown): boolean {
++  if (typeof error !== 'object' || error === null) {
++    return false;
++  }
++  const code = (error as { code?: unknown }).code;
++  return code === '23505';
++}
++
++type DodItem = {
++  name: string;
++  criteria: string;
++  evidence: string;
++};
 +
 +@Injectable()
 +export class TasksCrudService {
 +  constructor(
-+    private readonly tasksRepository: TasksCrudRepository,
++    private readonly repository: TasksCrudRepository,
++    private readonly permissionService: PermissionService,
 +    private readonly auditService: AuditService,
 +    private readonly db: DbService,
 +    private readonly clock: Clock,
-+    private readonly permissionService: PermissionService,
 +  ) {}
 +
-+  async create(dto: CreateTaskDto, actor: Actor): Promise<TaskRecord> {
-+    const roles = await this.tasksRepository.findRoleCodesByUser(this.db, actor.id);
-+    const permissionContext = await this.permissionService.getCurrentUserContext(actor.id);
-+    if (!permissionContext.permissions.includes('task.create')) {
-+      throw new AppError('PERM_FORBIDDEN', '没有创建任务的权限');
-+    }
++  async create(dto: CreateTaskDto, actor: Actor): Promise<TaskDetail> {
++    const scopeCtx = await this.resolveScopeFromContext(actor.id);
++    this.assertCanSetOwner(scopeCtx, dto.owner_id);
 +
-+    const scopeContext = await this.resolveScopeFromContext(
-+      actor.id,
-+      permissionContext.scopes,
-+    );
++    await this.assertRoleCanCreateCategory(actor.id, dto.category, this.db);
 +
-+    this.assertCreateCategoryAllowed(roles, dto.category);
-+    this.assertCanSetOwner(roles, actor.id, dto.owner_id, scopeContext);
-+
-+    return this.db.tx(async (q) => {
-+      if (dto.due_date < dto.start_date) {
-+        throw new AppError('VALIDATION_FAILED', '截止日期不能早于开始日期');
-+      }
-+
-+      const workType = await this.tasksRepository.findWorkTypeForTask(q, dto.work_type_code);
-+      if (!workType) {
-+        throw new AppError('NOT_FOUND', '工作类型不存在');
-+      }
-+
-+      const ownerExists = await this.tasksRepository.userExists(q, dto.owner_id);
-+      if (!ownerExists) {
-+        throw new AppError('NOT_FOUND', '负责人不存在');
-+      }
-+
-+      const period = await this.tasksRepository.findPeriodByMonth(
-+        q,
-+        dto.start_date.slice(0, 7),
-+      );
-+      if (!period) {
-+        throw new AppError('NOT_FOUND', '任务所属月份期间不存在或未启用');
-+      }
-+
-+      const defaultDod = await this.tasksRepository.findDefaultDodTemplate(
-+        q,
-+        dto.work_type_code,
-+      );
-+      if (dto.category === 'A' && dto.dod.length === 0 && !defaultDod) {
-+        throw new AppError('RULE_DOD_REQUIRED', 'A 类任务必须填写 DoD');
-+      }
-+
-+      const dodSnapshot = this.buildDodSnapshot(dto.dod, defaultDod);
-+      const monthAllocs = dto.is_cross_month
-+        ? this.buildMonthAllocs(
-+            dto.month_allocs ?? [],
-+            dto.plan_days,
-+            workType.fixed_points,
-+            dto.start_date,
-+            dto.due_date,
-+          )
-+        : [];
-+
-+      const taskNo = await this.tasksRepository.nextTaskNo(q, dto.category);
-+      const created = await this.tasksRepository.createTask(q, {
-+        taskNo,
-+        title: dto.title,
-+        ownerId: dto.owner_id,
-+        projectId: dto.project_id ?? null,
-+        category: dto.category,
-+        workTypeCode: dto.work_type_code,
-+        workTypeSnapshot: {
-+          code: workType.code,
-+          category: workType.category,
-+          name: workType.name,
-+          fixed_points: workType.fixed_points,
-+          default_days: workType.default_days,
-+          accept_mode: workType.accept_mode,
-+        },
-+        fixedPoints: workType.fixed_points,
-+        priority: dto.priority,
-+        status: 'draft',
-+        startDate: dto.start_date,
-+        dueDate: dto.due_date,
-+        planDays: dto.plan_days,
-+        dodSnapshot,
-+        isCrossMonth: dto.is_cross_month,
-+        sourceType: null,
-+        sourceId: null,
-+        createdBy: actor.id,
-+        periodId: period.id,
-+      });
-+
-+      if (monthAllocs.length > 0) {
-+        await this.tasksRepository.insertMonthAllocs(q, created.id, monthAllocs);
-+      }
-+
-+      await this.auditService.write(
-+        {
-+          actorId: actor.id,
-+          action: 'task.create',
-+          targetType: 'task',
-+          targetId: String(created.id),
-+          before: null,
-+          after: created,
-+        },
-+        q,
-+      );
-+
-+      return created;
-+    });
-+  }
-+
-+  async get(id: number, actor: Actor): Promise<TaskDetailResult> {
-+    const permissionContext = await this.permissionService.getCurrentUserContext(actor.id);
-+    if (
-+      !permissionContext.permissions.includes('mywork.view') &&
-+      !permissionContext.permissions.includes('team_plan.view')
-+    ) {
-+      throw new AppError('PERM_FORBIDDEN', '没有查看任务的权限');
-+    }
-+
-+    const scopeContext = await this.resolveScopeFromContext(
-+      actor.id,
-+      permissionContext.scopes,
-+    );
-+    const task = await this.tasksRepository.findTaskByIdVisible(
++    const workType = await this.repository.findWorkType(
 +      this.db,
-+      id,
-+      scopeContext,
++      dto.work_type_code,
 +    );
-+    if (!task) {
-+      throw new AppError('NOT_FOUND', '任务不存在');
++    if (!workType) {
++      throw new AppError('NOT_FOUND', '工作类型不存在或已停用');
 +    }
 +
-+    const monthAllocs = await this.tasksRepository.listMonthAllocs(this.db, task.id);
-+    return { ...task, month_allocs: monthAllocs };
++    const periodId = await this.repository.findPeriodIdByMonth(
++      this.db,
++      dto.start_date.slice(0, 7),
++    );
++    if (!periodId) {
++      throw new AppError('VALIDATION_FAILED', '任务开始月份尚未创建周期');
++    }
++
++    const dodSnapshot = await this.resolveDodSnapshot(
++      this.db,
++      dto.category,
++      dto.work_type_code,
++      dto.dod,
++    );
++
++    const workTypeSnapshot: WorkTypeTaskRecord = {
++      code: workType.code,
++      category: workType.category,
++      name: workType.name,
++      fixed_points: workType.fixed_points,
++      default_days: workType.default_days,
++      accept_mode: workType.accept_mode,
++    };
++
++    let monthAllocs: TaskMonthAllocInput[] = [];
++    if (dto.is_cross_month) {
++      if (!dto.month_allocs || dto.month_allocs.length === 0) {
++        throw new AppError(
++          'VALIDATION_FAILED',
++          '跨月任务必须提供 month_allocs',
++        );
++      }
++
++      const prepay = prepayPlan(
++        workType.fixed_points,
++        dto.plan_days,
++        dto.month_allocs.map((item) => item.plan_days),
++      );
++      if (prepay.totalPrepaid > round1(workType.fixed_points * 0.8) + EPSILON) {
++        throw new AppError('VALIDATION_FAILED', '跨月预分超过任务总分 80% 上限');
++      }
++
++      monthAllocs = dto.month_allocs.map((item, index) => ({
++        month: item.month,
++        plan_days: item.plan_days,
++        prepaid_points: prepay.months[index] ?? 0,
++      }));
++    }
++
++    const input: TaskCreateInput = {
++      task_no: '',
++      title: dto.title,
++      owner_id: dto.owner_id,
++      project_id: dto.project_id ?? null,
++      category: dto.category,
++      work_type_code: dto.work_type_code,
++      work_type_snapshot: workTypeSnapshot,
++      fixed_points: workType.fixed_points,
++      priority: dto.priority,
++      status: 'draft',
++      start_date: dto.start_date,
++      due_date: dto.due_date,
++      plan_days: dto.plan_days,
++      progress: 0,
++      dod_snapshot: dodSnapshot,
++      is_cross_month: dto.is_cross_month,
++      is_sampled: false,
++      source_type: null,
++      source_id: null,
++      created_by: actor.id,
++      period_id: periodId,
++    };
++
++    return this.insertWithRetry(input, monthAllocs, actor);
 +  }
 +
-+  async update(id: number, dto: UpdateTaskDto, actor: Actor): Promise<TaskRecord> {
-+    const permissionContext = await this.permissionService.getCurrentUserContext(actor.id);
-+    if (
-+      !permissionContext.permissions.includes('task.create') &&
-+      !permissionContext.permissions.includes('project.task')
-+    ) {
-+      throw new AppError('PERM_FORBIDDEN', '没有编辑任务的权限');
-+    }
-+
-+    const scopeContext = await this.resolveScopeFromContext(
-+      actor.id,
-+      permissionContext.scopes,
-+    );
-+
++  async update(
++    id: number,
++    dto: UpdateTaskDto,
++    actor: Actor,
++  ): Promise<TaskDetail> {
 +    return this.db.tx(async (q) => {
-+      const existing = await this.tasksRepository.findTaskByIdVisibleForUpdate(
++      const scopeCtx = await this.resolveScopeFromContext(actor.id, q);
++      const existing = await this.repository.findTaskByIdVisibleForUpdate(
 +        q,
 +        id,
-+        scopeContext,
++        scopeCtx,
 +      );
 +      if (!existing) {
-+        throw new AppError('NOT_FOUND', '任务不存在');
++        throw new AppError('NOT_FOUND', '任务不存在或无权访问');
 +      }
 +
 +      if (dto.owner_id !== undefined) {
-+        throw new AppError('RULE_TASK_STATE_INVALID', '负责人不可修改');
++        throw new AppError('RULE_TASK_STATE_INVALID', '任务负责人不可修改');
 +      }
 +
-+      this.assertLockedFields(dto, existing.status);
++      this.assertLockedFields(existing, dto);
 +
-+      const nextStart = dto.start_date ?? existing.start_date;
-+      const nextDue = dto.due_date ?? existing.due_date;
-+      if (nextDue < nextStart) {
-+        throw new AppError('VALIDATION_FAILED', '截止日期不能早于开始日期');
++      const newStartDate = dto.start_date ?? existing.start_date;
++      const newDueDate = dto.due_date ?? existing.due_date;
++      if (newStartDate > newDueDate) {
++        throw new AppError('VALIDATION_FAILED', '开始日期不能晚于截止日期');
 +      }
 +
 +      let periodId = existing.period_id;
-+      if (dto.start_date !== undefined || dto.due_date !== undefined) {
-+        const period = await this.tasksRepository.findPeriodByMonth(
++      if (dto.start_date !== undefined) {
++        const found = await this.repository.findPeriodIdByMonth(
 +          q,
-+          nextStart.slice(0, 7),
++          dto.start_date.slice(0, 7),
 +        );
-+        if (!period) {
-+          throw new AppError('NOT_FOUND', '任务所属月份期间不存在或未启用');
++        if (!found) {
++          throw new AppError('VALIDATION_FAILED', '任务开始月份尚未创建周期');
 +        }
-+        periodId = period.id;
++        periodId = found;
 +      }
 +
-+      let dodSnapshot = existing.dod_snapshot;
-+      if (dto.dod !== undefined) {
-+        const template =
-+          dto.dod.length === 0
-+            ? await this.tasksRepository.findDefaultDodTemplate(q, existing.work_type_code)
-+            : null;
-+        if (existing.category === 'A' && dto.dod.length === 0 && !template) {
-+          throw new AppError('RULE_DOD_REQUIRED', 'A 类任务必须填写 DoD');
-+        }
-+        // A 类任务允许 dod: [] 时回退到默认模板；无模板则拒绝，避免清空完成定义。
-+        dodSnapshot = this.buildDodSnapshot(dto.dod, template);
-+      } else if (
-+        existing.category === 'A' &&
-+        this.isDodSnapshotEmpty(existing.dod_snapshot)
-+      ) {
-+        const template = await this.tasksRepository.findDefaultDodTemplate(
-+          q,
-+          existing.work_type_code,
-+        );
-+        if (!template) {
-+          throw new AppError('RULE_DOD_REQUIRED', 'A 类任务必须填写 DoD');
-+        }
-+        dodSnapshot = this.buildDodSnapshot([], template);
-+      }
-+
-+      const existingAllocs = await this.tasksRepository.listMonthAllocs(q, existing.id);
-+      const nextPlanDays = dto.plan_days ?? existing.plan_days;
-+      const nextIsCrossMonth = dto.is_cross_month ?? existing.is_cross_month;
-+
-+      let nextMonthAllocs: TaskMonthAllocInput[] = [];
-+      let monthAllocsChanged = false;
-+      const crossFieldsTouched =
-+        dto.plan_days !== undefined ||
-+        dto.is_cross_month !== undefined ||
-+        dto.month_allocs !== undefined;
++      const newIsCrossMonth = dto.is_cross_month ?? existing.is_cross_month;
++      const newPlanDays = dto.plan_days ?? existing.plan_days;
 +
 +      if (
++        !newIsCrossMonth &&
 +        dto.month_allocs !== undefined &&
-+        !nextIsCrossMonth &&
 +        dto.month_allocs.length > 0
 +      ) {
-+        throw new AppError('VALIDATION_FAILED', '非跨月任务不能提供 month_allocs');
++        throw new AppError(
++          'VALIDATION_FAILED',
++          '非跨月任务不能提供 month_allocs',
++        );
 +      }
 +
-+      if (crossFieldsTouched) {
-+        if (nextIsCrossMonth) {
-+          const rawAllocs =
-+            dto.month_allocs ??
-+            existingAllocs.map((item) => ({
-+              month: item.month,
-+              plan_days: item.plan_days,
-+            }));
-+          this.validateMonthAllocs(rawAllocs, nextPlanDays, nextStart, nextDue);
-+          nextMonthAllocs = this.computePrepay(
-+            existing.fixed_points,
-+            nextPlanDays,
-+            rawAllocs,
++      let nextDod = existing.dod_snapshot;
++      if (dto.dod !== undefined) {
++        nextDod = await this.resolveDodSnapshot(
++          q,
++          existing.category,
++          existing.work_type_code,
++          dto.dod,
++        );
++      }
++
++      const updates: TaskUpdateInput = {};
++      if (dto.title !== undefined) updates.title = dto.title;
++      if (dto.priority !== undefined) updates.priority = dto.priority;
++      if (dto.progress !== undefined) updates.progress = dto.progress;
++      if (dto.project_id !== undefined) updates.project_id = dto.project_id;
++      if (dto.start_date !== undefined) updates.start_date = dto.start_date;
++      if (dto.due_date !== undefined) updates.due_date = dto.due_date;
++      if (dto.plan_days !== undefined) updates.plan_days = dto.plan_days;
++      if (dto.is_cross_month !== undefined) {
++        updates.is_cross_month = dto.is_cross_month;
++      }
++      updates.period_id = periodId;
++      updates.dod_snapshot = nextDod;
++
++      const existingAllocs = await this.repository.listMonthAllocs(q, id);
++      let monthAllocs: TaskMonthAllocInput[] = [];
++      if (newIsCrossMonth) {
++        const allocInput =
++          dto.month_allocs ??
++          existingAllocs.map((item) => ({
++            month: item.month,
++            plan_days: item.plan_days,
++            prepaid_points: 0,
++          }));
++
++        if (allocInput.length === 0) {
++          throw new AppError(
++            'VALIDATION_FAILED',
++            '跨月任务必须提供 month_allocs',
 +          );
-+        } else {
-+          nextMonthAllocs = [];
 +        }
-+        monthAllocsChanged = true;
++
++        const allocSum = allocInput.reduce(
++          (total, item) => total + item.plan_days,
++          0,
++        );
++        if (Math.abs(allocSum - newPlanDays) > EPSILON) {
++          throw new AppError(
++            'VALIDATION_FAILED',
++            '跨月任务各月人天之和必须等于 plan_days',
++          );
++        }
++
++        const prepay = prepayPlan(
++          existing.fixed_points,
++          newPlanDays,
++          allocInput.map((item) => item.plan_days),
++        );
++        if (
++          prepay.totalPrepaid >
++          round1(existing.fixed_points * 0.8) + EPSILON
++        ) {
++          throw new AppError(
++            'VALIDATION_FAILED',
++            '跨月预分超过任务总分 80% 上限',
++          );
++        }
++
++        monthAllocs = allocInput.map((item, index) => ({
++          month: item.month,
++          plan_days: item.plan_days,
++          prepaid_points: prepay.months[index] ?? 0,
++        }));
 +      }
 +
-+      const updated = await this.tasksRepository.updateTask(
++      const updated = await this.repository.updateTask(
 +        q,
-+        existing.id,
-+        {
-+          title: dto.title ?? existing.title,
-+          projectId: dto.project_id !== undefined ? dto.project_id : existing.project_id,
-+          priority: dto.priority ?? existing.priority,
-+          progress: dto.progress ?? existing.progress,
-+          dodSnapshot,
-+          startDate: nextStart,
-+          dueDate: nextDue,
-+          planDays: nextPlanDays,
-+          isCrossMonth: nextIsCrossMonth,
-+          periodId,
-+        },
++        id,
++        updates,
 +        this.clock.now(),
 +      );
 +
-+      if (monthAllocsChanged) {
-+        await this.tasksRepository.replaceMonthAllocs(q, updated.id, nextMonthAllocs);
++      await this.repository.deleteMonthAllocs(q, id);
++      if (monthAllocs.length > 0) {
++        await this.repository.insertMonthAllocs(q, id, monthAllocs);
 +      }
 +
 +      await this.auditService.write(
@@ -1025,105 +1008,184 @@ index 0000000..5c37977
 +          actorId: actor.id,
 +          action: 'task.update',
 +          targetType: 'task',
-+          targetId: String(updated.id),
++          targetId: String(id),
 +          before: existing,
 +          after: updated,
++          reason: null,
 +        },
 +        q,
 +      );
 +
-+      return updated;
++      const monthRows = await this.repository.listMonthAllocs(q, id);
++      return { ...updated, month_allocs: monthRows };
 +    });
++  }
++
++  async getById(id: number, actor: Actor): Promise<TaskDetail> {
++    const scopeCtx = await this.resolveScopeFromContext(actor.id);
++    const task = await this.repository.findTaskByIdVisible(
++      this.db,
++      id,
++      scopeCtx,
++    );
++    if (!task) {
++      throw new AppError('NOT_FOUND', '任务不存在或无权访问');
++    }
++
++    const monthAllocs = await this.repository.listMonthAllocs(this.db, id);
++    return { ...task, month_allocs: monthAllocs };
++  }
++
++  private async insertWithRetry(
++    input: TaskCreateInput,
++    monthAllocs: TaskMonthAllocInput[],
++    actor: Actor,
++  ): Promise<TaskDetail> {
++    for (let attempt = 0; attempt < 3; attempt += 1) {
++      try {
++        return await this.db.tx(async (q) => {
++          const sequence = await this.repository.nextTaskNo(q, input.category);
++          const taskNo = `${input.category}-${sequence}`;
++          const created = await this.repository.createTask(q, {
++            ...input,
++            task_no: taskNo,
++          });
++
++          if (monthAllocs.length > 0) {
++            await this.repository.insertMonthAllocs(q, created.id, monthAllocs);
++          }
++
++          await this.auditService.write(
++            {
++              actorId: actor.id,
++              action: 'task.create',
++              targetType: 'task',
++              targetId: String(created.id),
++              before: null,
++              after: created,
++              reason: null,
++            },
++            q,
++          );
++
++          const monthRows = await this.repository.listMonthAllocs(q, created.id);
++          return { ...created, month_allocs: monthRows };
++        });
++      } catch (error) {
++        if (isUniqueViolation(error) && attempt < 2) {
++          continue;
++        }
++        throw error;
++      }
++    }
++
++    throw new Error('任务编号生成失败，请重试');
 +  }
 +
 +  private async resolveScopeFromContext(
 +    userId: number,
-+    scopes: readonly string[],
++    q: Queryable = this.db,
 +  ): Promise<ScopeContext> {
-+    const scopeSet = new Set(scopes);
++    const context = await this.permissionService.getCurrentUserContext(userId);
++    const scope = this.pickScope(context.scopes);
++    const base: ScopeContext = { userId, scope };
 +
-+    let effective: Scope = 'self';
-+    for (const candidate of SCOPE_PRIORITY) {
-+      if (scopeSet.has(candidate)) {
-+        effective = candidate;
-+      }
++    if (scope === 'group') {
++      const groupIds = await this.repository.listDirectGroupUserIds(q, userId);
++      return { ...base, groupIds };
 +    }
 +
-+    // SQL 层始终通过 repository 的 buildScopeClause 再次落闸：
-+    // scope:'self' -> t.owner_id = $userId；scope:'all' -> TRUE；
-+    // group/team -> t.owner_id = ANY(成员 ID 列表)。
-+    if (effective === 'all') {
-+      return { userId, scope: 'all' };
++    if (scope === 'team') {
++      const teamIds = await this.repository.listTeamUserIds(q, userId);
++      return { ...base, teamIds };
 +    }
 +
-+    if (effective === 'group' || effective === 'team') {
-+      const subordinateIds = await this.tasksRepository.listSubordinateUserIds(
-+        this.db,
-+        userId,
-+      );
-+      const memberIds = Array.from(new Set([userId, ...subordinateIds].sort((a, b) => a - b)));
-+
-+      if (effective === 'group') {
-+        return { userId, scope: 'group', groupIds: memberIds };
-+      }
-+      return { userId, scope: 'team', teamIds: memberIds };
-+    }
-+
-+    if (effective === 'related') {
-+      return { userId, scope: 'related', relatedOwnerCol: 'owner_id' };
-+    }
-+
-+    return { userId, scope: 'self' };
++    return base;
 +  }
 +
-+  private assertCreateCategoryAllowed(roles: readonly string[], category: WorkCategory): void {
-+    if (roles.some((role) => PRIVILEGED_ROLES.has(role))) {
-+      return;
++  private pickScope(scopes: string[]): Scope {
++    let best: Scope = 'self';
++    for (const value of scopes) {
++      if (isScope(value) && SCOPE_RANK[value] > SCOPE_RANK[best]) {
++        best = value;
++      }
 +    }
-+
-+    if (roles.includes('engineer') && ENGINEER_SELF_CATEGORIES.has(category)) {
-+      return;
-+    }
-+
-+    throw new AppError('PERM_FORBIDDEN', '没有权限创建该类别任务');
++    return best;
 +  }
 +
-+  private assertCanSetOwner(
-+    roles: readonly string[],
++  private assertCanSetOwner(ctx: ScopeContext, ownerId: number): void {
++    if (ctx.scope === 'self' && ownerId !== ctx.userId) {
++      throw new AppError('PERM_SCOPE_DENIED', '不能为数据范围外的用户创建任务');
++    }
++
++    if (ctx.scope === 'related' && ownerId !== ctx.userId) {
++      throw new AppError('PERM_SCOPE_DENIED', '不能为数据范围外的用户创建任务');
++    }
++
++    if (
++      ctx.scope === 'group' &&
++      (!ctx.groupIds ||
++        ctx.groupIds.length === 0 ||
++        !ctx.groupIds.includes(ownerId))
++    ) {
++      throw new AppError('PERM_SCOPE_DENIED', '不能为数据范围外的用户创建任务');
++    }
++
++    if (
++      ctx.scope === 'team' &&
++      (!ctx.teamIds || ctx.teamIds.length === 0 || !ctx.teamIds.includes(ownerId))
++    ) {
++      throw new AppError('PERM_SCOPE_DENIED', '不能为数据范围外的用户创建任务');
++    }
++  }
++
++  private async assertRoleCanCreateCategory(
 +    actorId: number,
-+    ownerId: number,
-+    scopeContext: ScopeContext,
-+  ): void {
-+    const hasPrivilegedRole = roles.some((role) => PRIVILEGED_ROLES.has(role));
-+    if (!hasPrivilegedRole) {
-+      if (ownerId !== actorId) {
-+        throw new AppError('PERM_FORBIDDEN', '只能创建自己负责的任务');
-+      }
++    category: string,
++    q: Queryable,
++  ): Promise<void> {
++    if (category === 'C' || category === 'D' || category === 'W4') {
 +      return;
 +    }
 +
-+    const allowedOwners = this.allowedOwnerIds(scopeContext);
-+    if (allowedOwners !== null && !allowedOwners.includes(ownerId)) {
-+      throw new AppError('PERM_FORBIDDEN', '只能为管理范围内的用户创建任务');
++    const roleCodes = await this.repository.findRoleCodesByUser(q, actorId);
++    const canCreateScored = roleCodes.some(
++      (roleCode) =>
++        roleCode === 'boss' ||
++        roleCode === 'manager' ||
++        roleCode === 'group_leader',
++    );
++    if (!canCreateScored) {
++      throw new AppError('PERM_FORBIDDEN', '没有权限创建该类别任务');
 +    }
 +  }
 +
-+  private allowedOwnerIds(ctx: ScopeContext): number[] | null {
-+    switch (ctx.scope) {
-+      case 'self':
-+      case 'related':
-+        return [ctx.userId];
-+      case 'group':
-+        return ctx.groupIds ?? [];
-+      case 'team':
-+        return ctx.teamIds ?? [];
-+      case 'all':
-+        return null;
++  private async resolveDodSnapshot(
++    q: Queryable,
++    category: string,
++    workTypeCode: string,
++    dod: DodItem[],
++  ): Promise<unknown> {
++    if (dod.length > 0) {
++      return dod;
 +    }
++
++    if (category !== 'A') {
++      return [];
++    }
++
++    const template = await this.repository.findDefaultDodTemplate(
++      q,
++      workTypeCode,
++    );
++    if (!template) {
++      throw new AppError('RULE_DOD_REQUIRED', '缺少完成定义（DoD）');
++    }
++    return template;
 +  }
 +
-+  private assertLockedFields(dto: UpdateTaskDto, status: TaskRecord['status']): void {
-+    if (status === 'draft') {
++  private assertLockedFields(existing: TaskRecord, dto: UpdateTaskDto): void {
++    if (existing.status === 'draft') {
 +      return;
 +    }
 +
@@ -1135,184 +1197,49 @@ index 0000000..5c37977
 +      'month_allocs',
 +    ] as const;
 +
-+    for (const field of lockedFields) {
-+      if (dto[field] !== undefined) {
-+        throw new AppError(
-+          'RULE_TASK_STATE_INVALID',
-+          '任务生效后开发周期字段已锁定，请通过周期变更调整',
-+        );
-+      }
-+    }
-+  }
-+
-+  private buildMonthAllocs(
-+    allocs: readonly MonthAllocItem[],
-+    planDays: number,
-+    fixedPoints: number,
-+    startDate: string,
-+    dueDate: string,
-+  ): TaskMonthAllocInput[] {
-+    this.validateMonthAllocs(allocs, planDays, startDate, dueDate);
-+    return this.computePrepay(fixedPoints, planDays, allocs);
-+  }
-+
-+  private validateMonthAllocs(
-+    allocs: readonly MonthAllocItem[],
-+    planDays: number,
-+    startDate?: string,
-+    dueDate?: string,
-+  ): void {
-+    if (allocs.length === 0) {
-+      throw new AppError('VALIDATION_FAILED', '跨月任务必须提供 month_allocs');
-+    }
-+
-+    const total = allocs.reduce((sum, item) => sum + item.plan_days, 0);
-+    if (Math.abs(total - planDays) > 1e-9) {
-+      throw new AppError('VALIDATION_FAILED', '跨月各月计划人天之和必须等于计划人天');
-+    }
-+
-+    const monthSet = new Set<string>();
-+    for (const item of allocs) {
-+      if (item.plan_days <= 0) {
-+        throw new AppError('VALIDATION_FAILED', '跨月各月计划人天必须大于 0');
-+      }
-+      if (monthSet.has(item.month)) {
-+        throw new AppError('VALIDATION_FAILED', 'month_allocs 中月份不能重复');
-+      }
-+      monthSet.add(item.month);
-+    }
-+
-+    const months = allocs.map((item) => item.month);
-+    const sortedMonths = [...months].sort();
-+    for (let index = 0; index < months.length; index += 1) {
-+      if (months[index] !== sortedMonths[index]) {
-+        throw new AppError('VALIDATION_FAILED', 'month_allocs 月份必须按升序排列');
-+      }
-+    }
-+
-+    if (startDate !== undefined && dueDate !== undefined) {
-+      const startMonth = startDate.slice(0, 7);
-+      const dueMonth = dueDate.slice(0, 7);
-+      const firstMonth = allocs[0]?.month;
-+      const lastMonth = allocs[allocs.length - 1]?.month;
-+
-+      if (firstMonth !== startMonth) {
-+        throw new AppError('VALIDATION_FAILED', 'month_allocs 首月必须等于开始日期所在月');
-+      }
-+      if (lastMonth !== dueMonth) {
-+        throw new AppError('VALIDATION_FAILED', 'month_allocs 末月必须等于截止日期所在月');
-+      }
-+    }
-+  }
-+
-+  private computePrepay(
-+    fixedPoints: number,
-+    planDays: number,
-+    allocs: readonly MonthAllocItem[],
-+  ): TaskMonthAllocInput[] {
-+    try {
-+      const result = prepayPlan(
-+        fixedPoints,
-+        planDays,
-+        allocs.map((item) => item.plan_days),
-+      );
-+
-+      // 任务卡要求累计预分不超过 P×80%。
-+      if (result.totalPrepaid > fixedPoints * 0.8 + 1e-9) {
-+        throw new AppError(
-+          'VALIDATION_FAILED',
-+          '跨月预分累计超过任务总分的 80%',
-+        );
-+      }
-+
-+      return allocs.map((item, index) => ({
-+        month: item.month,
-+        plan_days: item.plan_days,
-+        prepaid_points: result.months[index] ?? 0,
-+      }));
-+    } catch (error) {
++    const hasLockedField = lockedFields.some(
++      (field) => dto[field] !== undefined,
++    );
++    if (hasLockedField) {
 +      throw new AppError(
-+        'VALIDATION_FAILED',
-+        error instanceof Error ? error.message : '跨月预分计算失败',
++        'RULE_TASK_STATE_INVALID',
++        '任务生效后开发周期字段已锁定，请通过周期变更调整',
 +      );
 +    }
-+  }
-+
-+  private buildDodSnapshot(
-+    dod: readonly DodItem[],
-+    template: DodTemplateRecord | null,
-+  ): unknown {
-+    if (dod.length > 0) {
-+      return { source: 'manual', items: dod };
-+    }
-+
-+    if (template) {
-+      return {
-+        source: 'template',
-+        name: template.name,
-+        deliverables: template.deliverables,
-+        criteria: template.criteria,
-+        evidence_req: template.evidence_req,
-+      };
-+    }
-+
-+    return { items: [] };
-+  }
-+
-+  private isDodSnapshotEmpty(snapshot: unknown): boolean {
-+    if (typeof snapshot !== 'object' || snapshot === null || Array.isArray(snapshot)) {
-+      return true;
-+    }
-+
-+    const record = snapshot as { source?: unknown; items?: unknown };
-+    if (record.source === 'template') {
-+      return false;
-+    }
-+
-+    if (Array.isArray(record.items)) {
-+      return record.items.length === 0;
-+    }
-+
-+    return Object.keys(record).length === 0;
 +  }
 +}
 diff --git a/apps/api/test/tasks-crud.spec.ts b/apps/api/test/tasks-crud.spec.ts
 new file mode 100644
-index 0000000..9970779
+index 0000000..78d74bc
 --- /dev/null
 +++ b/apps/api/test/tasks-crud.spec.ts
-@@ -0,0 +1,624 @@
+@@ -0,0 +1,804 @@
++import '@fastify/jwt';
++
++import { randomBytes } from 'node:crypto';
++import type { FastifyInstance } from 'fastify';
++import { Test } from '@nestjs/testing';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
 +import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 +
-+import { Clock } from '../src/common/clock';
-+import { DbService } from '../src/db/db.service';
-+import { registerTypeParsers } from '../src/db/type-parsers';
-+import { AuditService } from '../src/modules/audit/audit.service';
-+import { PermissionService } from '../src/modules/rbac/permission.service';
-+import type { CreateTaskDto, DodItem } from '../src/modules/tasks/crud/tasks-crud.dto';
-+import { TasksCrudRepository } from '../src/modules/tasks/crud/tasks-crud.repository';
-+import { TasksCrudService } from '../src/modules/tasks/crud/tasks-crud.service';
-+import { createTestDatabase, resetDb, type TestDatabase } from './helpers/test-db';
-+
-+let db: TestDatabase;
-+let dbService: DbService;
-+let auditService: AuditService;
-+let permissionService: PermissionService;
-+let tasksRepository: TasksCrudRepository;
-+let service: TasksCrudService;
-+
-+const clock = new Clock(() => new Date('2099-01-15T00:00:00Z'));
-+
-+const manualDod = (): DodItem[] => [
-+  { name: '交付物', criteria: '验收标准', evidence: '证据要求' },
-+];
++import { AppModule } from '../src/app.module';
++import { TasksCrudModule } from '../src/modules/tasks/crud/tasks-crud.module';
++import {
++  createTestDatabase,
++  resetDb,
++  type TestDatabase,
++} from './helpers/test-db';
 +
 +interface TestUser {
 +  id: number;
 +  username: string;
 +}
 +
-+interface WorkTypeSeed {
++interface WorkTypeRow {
++  id: number;
 +  code: string;
 +  category: string;
 +  name: string;
@@ -1321,19 +1248,126 @@ index 0000000..9970779
 +  accept_mode: 'full' | 'sample';
 +}
 +
-+function makeCreateDto(overrides: Partial<CreateTaskDto> = {}): CreateTaskDto {
++interface TaskDetail {
++  id: number;
++  task_no: string;
++  title: string;
++  owner_id: number;
++  project_id: number | null;
++  category: string;
++  work_type_code: string;
++  work_type_snapshot: {
++    code: string;
++    category: string;
++    name: string;
++    fixed_points: number;
++    default_days: number;
++    accept_mode: string;
++  };
++  fixed_points: number;
++  priority: string;
++  status: string;
++  start_date: string;
++  due_date: string;
++  plan_days: number;
++  progress: number;
++  dod_snapshot: unknown;
++  is_cross_month: boolean;
++  is_sampled: boolean;
++  source_type: string | null;
++  source_id: number | null;
++  created_by: number;
++  period_id: number;
++  created_at: string;
++  updated_at: string;
++  month_allocs: Array<{
++    month: string;
++    plan_days: number;
++    prepaid_points: number;
++    settled: boolean;
++  }>;
++}
++
++interface TaskPayload {
++  title: string;
++  category: 'A' | 'B' | 'C' | 'D' | 'W4';
++  work_type_code: string;
++  priority: 'P0' | 'P1' | 'P2' | 'P3';
++  owner_id: number;
++  start_date: string;
++  due_date: string;
++  plan_days: number;
++  dod: Array<{ name: string; criteria: string; evidence: string }>;
++  is_cross_month?: boolean;
++  month_allocs?: Array<{ month: string; plan_days: number }>;
++  project_id?: number | null;
++}
++
++const ENV_KEYS = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET', 'NODE_ENV'] as const;
++
++let db: TestDatabase;
++let app: NestFastifyApplication;
++let fastify: FastifyInstance;
++
++const envSnapshots = ENV_KEYS.map((key) => ({
++  key,
++  value: process.env[key] as string | undefined,
++}));
++
++function restoreEnv(): void {
++  for (const { key, value } of envSnapshots) {
++    if (value === undefined) {
++      delete process.env[key];
++    } else {
++      process.env[key] = value;
++    }
++  }
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++
++  process.env.DATABASE_URL = db.url;
++  process.env.JWT_SECRET = randomBytes(32).toString('hex');
++  process.env.APP_SECRET = randomBytes(32).toString('hex');
++  process.env.NODE_ENV = 'test';
++
++  const moduleRef = await Test.createTestingModule({
++    imports: [AppModule, TasksCrudModule],
++  }).compile();
++
++  app = moduleRef.createNestApplication<NestFastifyApplication>(
++    new FastifyAdapter({ genReqId: () => 'tasks-crud-test' }),
++  );
++  app.setGlobalPrefix('api');
++  await app.init();
++  fastify = app.getHttpAdapter().getInstance() as FastifyInstance;
++}, 120000);
++
++afterAll(async () => {
++  await app?.close();
++  restoreEnv();
++  await db?.drop();
++}, 120000);
++
++beforeEach(async () => {
++  await resetDb(db.pool);
++});
++
++function cookieFor(user: TestUser): string {
++  const token = fastify.jwt.sign({
++    sub: user.id,
++    username: user.username,
++    tv: 1,
++  });
++  return `rdw_session=${token}`;
++}
++
++function authHeaders(user: TestUser): Record<string, string> {
 +  return {
-+    title: '测试任务',
-+    category: 'A',
-+    work_type_code: 'WT_A',
-+    priority: 'P1',
-+    owner_id: 0,
-+    start_date: '2099-01-01',
-+    due_date: '2099-01-05',
-+    plan_days: 1,
-+    dod: [],
-+    is_cross_month: false,
-+    ...overrides,
++    cookie: cookieFor(user),
++    'content-type': 'application/json',
++    'x-requested-with': 'rdw',
 +  };
 +}
 +
@@ -1350,7 +1384,7 @@ index 0000000..9970779
 +async function ensureRole(
 +  pool: TestDatabase['pool'],
 +  code: string,
-+  dataScope: string,
++  dataScope = 'all',
 +): Promise<void> {
 +  await pool.query(
 +    `INSERT INTO role (code, name, data_scope)
@@ -1408,30 +1442,77 @@ index 0000000..9970779
 +  );
 +}
 +
-+async function seedUser(
++async function insertOrgUnit(
 +  pool: TestDatabase['pool'],
-+  username: string,
-+  roleCode: string,
-+  dataScope: string,
-+  permissionCodes: string[],
-+): Promise<TestUser> {
-+  for (const permissionCode of permissionCodes) {
-+    await ensurePermission(pool, permissionCode);
++  name: string,
++): Promise<number> {
++  const result = await pool.query<{ id: number }>(
++    `INSERT INTO org_unit (type, name)
++     VALUES ('group', $1)
++     RETURNING id`,
++    [name],
++  );
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error('插入测试组织失败');
 +  }
-+  await ensureRole(pool, roleCode, dataScope);
-+  for (const permissionCode of permissionCodes) {
-+    await grantRolePermission(pool, roleCode, permissionCode);
-+  }
++  return row.id;
++}
 +
-+  const user = await insertUser(pool, username);
-+  await assignRole(pool, user.id, roleCode);
++async function setUserOrgUnit(
++  pool: TestDatabase['pool'],
++  userId: number,
++  orgUnitId: number,
++): Promise<void> {
++  await pool.query('UPDATE app_user SET org_unit_id = $2 WHERE id = $1', [
++    userId,
++    orgUnitId,
++  ]);
++}
++
++async function seedBoss(pool: TestDatabase['pool']): Promise<TestUser> {
++  await ensurePermission(pool, 'task.create');
++  await ensurePermission(pool, 'mywork.view');
++  await ensureRole(pool, 'task_boss', 'all');
++  await grantRolePermission(pool, 'task_boss', 'task.create');
++  await grantRolePermission(pool, 'task_boss', 'mywork.view');
++  const user = await insertUser(pool, `boss_${randomBytes(4).toString('hex')}`);
++  await assignRole(pool, user.id, 'task_boss');
++  return user;
++}
++
++async function seedEngineer(pool: TestDatabase['pool']): Promise<TestUser> {
++  await ensurePermission(pool, 'task.create');
++  await ensurePermission(pool, 'mywork.view');
++  await ensureRole(pool, 'task_engineer', 'self');
++  await grantRolePermission(pool, 'task_engineer', 'task.create');
++  await grantRolePermission(pool, 'task_engineer', 'mywork.view');
++  const user = await insertUser(
++    pool,
++    `engineer_${randomBytes(4).toString('hex')}`,
++  );
++  await assignRole(pool, user.id, 'task_engineer');
++  return user;
++}
++
++async function seedGroupLeader(pool: TestDatabase['pool']): Promise<TestUser> {
++  await ensurePermission(pool, 'task.create');
++  await ensurePermission(pool, 'mywork.view');
++  await ensureRole(pool, 'task_group_leader', 'group');
++  await grantRolePermission(pool, 'task_group_leader', 'task.create');
++  await grantRolePermission(pool, 'task_group_leader', 'mywork.view');
++  const user = await insertUser(
++    pool,
++    `leader_${randomBytes(4).toString('hex')}`,
++  );
++  await assignRole(pool, user.id, 'task_group_leader');
 +  return user;
 +}
 +
 +async function insertPeriod(
 +  pool: TestDatabase['pool'],
 +  month: string,
-+): Promise<{ id: number }> {
++): Promise<number> {
 +  const result = await pool.query<{ id: number }>(
 +    `INSERT INTO period (month, status)
 +     VALUES ($1, 'active')
@@ -1442,475 +1523,506 @@ index 0000000..9970779
 +  if (!row) {
 +    throw new Error('插入测试期间失败');
 +  }
-+  return row;
++  return row.id;
 +}
 +
 +async function insertWorkType(
 +  pool: TestDatabase['pool'],
-+  overrides: {
-+    code: string;
++  code: string,
++  options: {
 +    category?: string;
 +    fixed_points?: number;
 +    default_days?: number;
 +    accept_mode?: 'full' | 'sample';
-+  },
-+): Promise<WorkTypeSeed> {
-+  const category = overrides.category ?? 'A';
-+  const fixedPoints = overrides.fixed_points ?? 10;
-+  const defaultDays = overrides.default_days ?? 1;
-+  const acceptMode = overrides.accept_mode ?? 'full';
-+
-+  const result = await pool.query<WorkTypeSeed>(
++  } = {},
++): Promise<WorkTypeRow> {
++  const result = await pool.query<WorkTypeRow>(
 +    `INSERT INTO work_type
 +       (code, category, name, fixed_points, default_days, accept_mode, is_system, is_active)
 +     VALUES
-+       ($1, $2, $1, $3, $4, $5, false, true)
-+     RETURNING code, category, name, fixed_points, default_days, accept_mode`,
-+    [overrides.code, category, fixedPoints, defaultDays, acceptMode],
++       ($1, $2, $3, $4, $5, $6, false, true)
++     RETURNING
++       id, code, category, name, fixed_points, default_days, accept_mode`,
++    [
++      code,
++      options.category ?? 'A',
++      code,
++      options.fixed_points ?? 10,
++      options.default_days ?? 10,
++      options.accept_mode ?? 'full',
++    ],
 +  );
 +  const row = result.rows[0];
 +  if (!row) {
-+    throw new Error('插入测试工作类型失败');
++    throw new Error('插入工作类型失败');
 +  }
 +  return row;
 +}
 +
-+async function insertDodTemplate(
-+  pool: TestDatabase['pool'],
-+  workTypeCode: string,
-+): Promise<void> {
-+  await pool.query(
-+    `INSERT INTO dod_template
-+       (work_type_code, name, deliverables, criteria, evidence_req, is_default)
-+     VALUES
-+       ($1, '默认DoD', '交付物', '验收标准', '证据要求', true)`,
-+    [workTypeCode],
-+  );
++function taskPayload(overrides: Partial<TaskPayload> = {}): TaskPayload {
++  return {
++    title: `任务-${randomBytes(4).toString('hex')}`,
++    category: 'A',
++    work_type_code: 'WT_TEST',
++    priority: 'P1',
++    owner_id: 0,
++    start_date: '2099-01-01',
++    due_date: '2099-01-10',
++    plan_days: 5,
++    dod: [{ name: '交付', criteria: '测试通过', evidence: '测试报告' }],
++    ...overrides,
++  };
 +}
 +
-+beforeAll(async () => {
-+  registerTypeParsers();
-+  db = await createTestDatabase();
-+  dbService = new DbService(db.pool as never);
-+  auditService = new AuditService(dbService);
-+  permissionService = new PermissionService(dbService);
-+  tasksRepository = new TasksCrudRepository();
-+  service = new TasksCrudService(
-+    tasksRepository,
-+    auditService,
-+    dbService,
-+    clock,
-+    permissionService,
-+  );
-+}, 120000);
++async function postTask(
++  user: TestUser,
++  payload: TaskPayload,
++): Promise<Awaited<ReturnType<typeof app.inject>>> {
++  return app.inject({
++    method: 'POST',
++    url: '/api/tasks',
++    headers: authHeaders(user),
++    payload: JSON.stringify(payload),
++  });
++}
 +
-+afterAll(async () => {
-+  await db?.drop();
-+}, 120000);
-+
-+beforeEach(async () => {
-+  await resetDb(db.pool);
-+});
++async function patchTask(
++  user: TestUser,
++  id: number,
++  payload: Record<string, unknown>,
++): Promise<Awaited<ReturnType<typeof app.inject>>> {
++  return app.inject({
++    method: 'PATCH',
++    url: `/api/tasks/${id}`,
++    headers: authHeaders(user),
++    payload: JSON.stringify(payload),
++  });
++}
 +
 +describe('task requires dod', () => {
-+  it('创建 A 类任务且无默认 DoD 时返回 RULE_DOD_REQUIRED', async () => {
-+    const boss = await seedUser(db.pool, 'boss_nodod', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++  it('A 类任务缺少 dod 且无默认 DoD 模板返回 422 RULE_DOD_REQUIRED', async () => {
++    const boss = await seedBoss(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_NO_DOD',
++    const workType = await insertWorkType(db.pool, 'WT_A_NO_DOD', {
 +      category: 'A',
-+      fixed_points: 10,
 +    });
 +
-+    const dto = makeCreateDto({
-+      owner_id: boss.id,
-+      category: 'A',
-+      work_type_code: workType.code,
-+      dod: [],
-+    });
-+
-+    await expect(service.create(dto, { id: boss.id })).rejects.toMatchObject({
-+      code: 'RULE_DOD_REQUIRED',
-+    });
-+  });
-+
-+  it('有默认 DoD 模板时 A 类任务允许不手动提供 DoD', async () => {
-+    const boss = await seedUser(db.pool, 'boss_dod_template', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
-+    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_WITH_DOD',
-+      category: 'A',
-+      fixed_points: 10,
-+    });
-+    await insertDodTemplate(db.pool, workType.code);
-+
-+    const task = await service.create(
-+      makeCreateDto({
++    const res = await postTask(
++      boss,
++      taskPayload({
 +        owner_id: boss.id,
-+        category: 'A',
 +        work_type_code: workType.code,
 +        dod: [],
 +      }),
-+      { id: boss.id },
 +    );
 +
-+    expect(task.dod_snapshot).toMatchObject({ source: 'template' });
++    expect(res.statusCode).toBe(422);
++    expect(res.json<{ code: string }>().code).toBe('RULE_DOD_REQUIRED');
++  });
++
++  it('编辑 A 类任务提交空 dod 且无默认 DoD 模板返回 422 RULE_DOD_REQUIRED', async () => {
++    const boss = await seedBoss(db.pool);
++    await insertPeriod(db.pool, '2099-01');
++    const workType = await insertWorkType(db.pool, 'WT_A_EDIT_NO_DOD', {
++      category: 'A',
++    });
++
++    const createdRes = await postTask(
++      boss,
++      taskPayload({
++        owner_id: boss.id,
++        work_type_code: workType.code,
++      }),
++    );
++    expect(createdRes.statusCode).toBe(201);
++    const created = createdRes.json<TaskDetail>();
++
++    const patchRes = await patchTask(boss, created.id, { dod: [] });
++    expect(patchRes.statusCode).toBe(422);
++    expect(patchRes.json<{ code: string }>().code).toBe('RULE_DOD_REQUIRED');
 +  });
 +});
 +
 +describe('task locked fields', () => {
-+  it('任务生效后修改 start_date/due_date/plan_days 返回 RULE_TASK_STATE_INVALID', async () => {
-+    const boss = await seedUser(db.pool, 'boss_lock', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++  it('任务生效后修改开发周期字段返回 422 RULE_TASK_STATE_INVALID', async () => {
++    const boss = await seedBoss(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_LOCK',
++    const workType = await insertWorkType(db.pool, 'WT_LOCKED', {
 +      category: 'A',
-+      fixed_points: 10,
 +    });
 +
-+    const task = await service.create(
-+      makeCreateDto({
++    const createdRes = await postTask(
++      boss,
++      taskPayload({
 +        owner_id: boss.id,
-+        category: 'A',
 +        work_type_code: workType.code,
-+        dod: manualDod(),
 +      }),
-+      { id: boss.id },
 +    );
++    expect(createdRes.statusCode).toBe(201);
++    const created = createdRes.json<TaskDetail>();
 +
-+    await db.pool.query(`UPDATE task SET status = 'active' WHERE id = $1`, [task.id]);
-+
-+    await expect(
-+      service.update(task.id, { start_date: '2099-02-01' }, { id: boss.id }),
-+    ).rejects.toMatchObject({ code: 'RULE_TASK_STATE_INVALID' });
-+
-+    await expect(
-+      service.update(task.id, { due_date: '2099-02-10' }, { id: boss.id }),
-+    ).rejects.toMatchObject({ code: 'RULE_TASK_STATE_INVALID' });
-+
-+    await expect(
-+      service.update(task.id, { plan_days: 3 }, { id: boss.id }),
-+    ).rejects.toMatchObject({ code: 'RULE_TASK_STATE_INVALID' });
-+  });
-+
-+  it('负责人 owner_id 始终不可修改', async () => {
-+    const boss = await seedUser(db.pool, 'boss_owner_lock', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
++    await db.pool.query(`UPDATE task SET status = 'active' WHERE id = $1`, [
++      created.id,
 +    ]);
-+    const other = await insertUser(db.pool, 'other_owner');
-+    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_OWNER_LOCK',
-+      category: 'A',
-+      fixed_points: 10,
-+    });
 +
-+    const task = await service.create(
-+      makeCreateDto({
-+        owner_id: boss.id,
-+        category: 'A',
-+        work_type_code: workType.code,
-+        dod: manualDod(),
-+      }),
-+      { id: boss.id },
++    const patchRes = await patchTask(boss, created.id, {
++      start_date: '2099-02-01',
++      due_date: '2099-02-10',
++      plan_days: 6,
++    });
++    expect(patchRes.statusCode).toBe(422);
++    expect(patchRes.json<{ code: string }>().code).toBe(
++      'RULE_TASK_STATE_INVALID',
 +    );
 +
-+    await expect(
-+      service.update(task.id, { owner_id: other.id }, { id: boss.id }),
-+    ).rejects.toMatchObject({ code: 'RULE_TASK_STATE_INVALID' });
++    const ownerPatchRes = await patchTask(boss, created.id, {
++      owner_id: boss.id,
++    });
++    expect(ownerPatchRes.statusCode).toBe(422);
++    expect(ownerPatchRes.json<{ code: string }>().code).toBe(
++      'RULE_TASK_STATE_INVALID',
++    );
 +  });
 +});
 +
 +describe('task no unique', () => {
-+  it('并发创建任务编号不重复', async () => {
-+    const boss = await seedUser(db.pool, 'boss_unique', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++  it('并发创建同类别任务时 task_no 不重复', async () => {
++    const boss = await seedBoss(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'B_UNIQUE',
-+      category: 'B',
-+      fixed_points: 5,
++    const workType = await insertWorkType(db.pool, 'WT_UNIQUE', {
++      category: 'A',
 +    });
 +
-+    const dtos = Array.from({ length: 6 }, (_, index) =>
-+      makeCreateDto({
-+        title: `并发任务 ${index}`,
-+        owner_id: boss.id,
-+        category: 'B',
-+        work_type_code: workType.code,
-+        dod: [],
-+      }),
++    const responses = await Promise.all(
++      Array.from({ length: 20 }, (_, index) =>
++        postTask(
++          boss,
++          taskPayload({
++            title: `并发任务-${index}`,
++            owner_id: boss.id,
++            work_type_code: workType.code,
++          }),
++        ),
++      ),
 +    );
 +
-+    const tasks = await Promise.all(
-+      dtos.map((dto) => service.create(dto, { id: boss.id })),
-+    );
++    for (const res of responses) {
++      expect(res.statusCode).toBe(201);
++    }
 +
-+    const taskNos = tasks.map((task) => task.task_no);
-+    expect(new Set(taskNos).size).toBe(taskNos.length);
-+    for (const taskNo of taskNos) {
-+      expect(taskNo).toMatch(/^B-\d+$/);
++    const result = await db.pool.query<{
++      total: number;
++      distinct_count: number;
++    }>(
++      `SELECT count(*)::int AS total,
++              count(DISTINCT task_no)::int AS distinct_count
++         FROM task
++        WHERE category = 'A'`,
++    );
++    expect(result.rows[0]?.total).toBe(20);
++    expect(result.rows[0]?.distinct_count).toBe(20);
++
++    const patterns = await db.pool.query<{ task_no: string }>(
++      `SELECT task_no FROM task WHERE category = 'A' ORDER BY task_no`,
++    );
++    for (const row of patterns.rows) {
++      expect(row.task_no).toMatch(/^A-\d+$/);
 +    }
 +  });
 +});
 +
 +describe('self created draft', () => {
-+  it('工程师自建 C 类任务状态为 draft', async () => {
-+    const engineer = await seedUser(db.pool, 'engineer_self', 'engineer', 'self', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++  it('工程师创建 C 类任务后状态为 draft', async () => {
++    const engineer = await seedEngineer(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'C_DOC',
++    const workType = await insertWorkType(db.pool, 'WT_C_DRAFT', {
 +      category: 'C',
-+      fixed_points: 4,
 +    });
 +
-+    const task = await service.create(
-+      makeCreateDto({
-+        owner_id: engineer.id,
++    const res = await postTask(
++      engineer,
++      taskPayload({
 +        category: 'C',
++        owner_id: engineer.id,
 +        work_type_code: workType.code,
 +        dod: [],
 +      }),
-+      { id: engineer.id },
 +    );
 +
-+    expect(task.status).toBe('draft');
-+    expect(task.owner_id).toBe(engineer.id);
-+    expect(task.task_no).toMatch(/^C-\d+$/);
-+  });
-+
-+  it('工程师创建 A 类任务被拒绝', async () => {
-+    const engineer = await seedUser(db.pool, 'engineer_a_deny', 'engineer', 'self', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
-+    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_ENGINEER_DENY',
-+      category: 'A',
-+      fixed_points: 10,
-+    });
-+
-+    await expect(
-+      service.create(
-+        makeCreateDto({
-+          owner_id: engineer.id,
-+          category: 'A',
-+          work_type_code: workType.code,
-+          dod: manualDod(),
-+        }),
-+        { id: engineer.id },
-+      ),
-+    ).rejects.toMatchObject({ code: 'PERM_FORBIDDEN' });
++    expect(res.statusCode).toBe(201);
++    const body = res.json<TaskDetail>();
++    expect(body.status).toBe('draft');
++    expect(body.category).toBe('C');
 +  });
 +});
 +
-+describe('task create/edit/detail', () => {
-+  it('创建任务成功且写入工作类型与 DoD 快照', async () => {
-+    const boss = await seedUser(db.pool, 'boss_snapshot', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++describe('task create snapshot', () => {
++  it('创建任务成功且包含 work_type 快照、dod 快照与固定分', async () => {
++    const boss = await seedBoss(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_SNAPSHOT',
++    const workType = await insertWorkType(db.pool, 'WT_SNAPSHOT', {
 +      category: 'A',
 +      fixed_points: 12,
-+      default_days: 2,
++      default_days: 8,
 +      accept_mode: 'sample',
 +    });
++    const dod = [
++      { name: '设计', criteria: '评审通过', evidence: '评审记录' },
++      { name: '实现', criteria: '测试通过', evidence: '测试报告' },
++    ];
 +
-+    const task = await service.create(
-+      makeCreateDto({
++    const res = await postTask(
++      boss,
++      taskPayload({
 +        owner_id: boss.id,
-+        category: 'A',
 +        work_type_code: workType.code,
-+        dod: manualDod(),
++        dod,
 +      }),
-+      { id: boss.id },
 +    );
 +
-+    expect(task.status).toBe('draft');
-+    expect(task.fixed_points).toBe(12);
-+    expect(task.work_type_snapshot).toMatchObject({
-+      code: workType.code,
-+      fixed_points: 12,
-+      default_days: 2,
-+      accept_mode: 'sample',
-+    });
-+    expect(task.dod_snapshot).toMatchObject({ source: 'manual' });
-+  });
-+
-+  it('草稿状态可编辑标题、优先级与进度', async () => {
-+    const boss = await seedUser(db.pool, 'boss_edit', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
-+    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'A_EDIT',
++    expect(res.statusCode).toBe(201);
++    const body = res.json<TaskDetail>();
++    expect(body.fixed_points).toBe(12);
++    expect(body.work_type_snapshot).toEqual({
++      code: 'WT_SNAPSHOT',
 +      category: 'A',
-+      fixed_points: 10,
++      name: 'WT_SNAPSHOT',
++      fixed_points: 12,
++      default_days: 8,
++      accept_mode: 'sample',
++    });
++    expect(body.dod_snapshot).toEqual(dod);
++  });
++});
++
++describe('task edit', () => {
++  it('draft 状态任务可以编辑可编辑字段', async () => {
++    const boss = await seedBoss(db.pool);
++    await insertPeriod(db.pool, '2099-01');
++    const workType = await insertWorkType(db.pool, 'WT_EDIT', {
++      category: 'A',
 +    });
 +
-+    const task = await service.create(
-+      makeCreateDto({
++    const createdRes = await postTask(
++      boss,
++      taskPayload({
 +        owner_id: boss.id,
-+        category: 'A',
 +        work_type_code: workType.code,
-+        dod: manualDod(),
 +      }),
-+      { id: boss.id },
 +    );
++    expect(createdRes.statusCode).toBe(201);
++    const created = createdRes.json<TaskDetail>();
 +
-+    const updated = await service.update(
-+      task.id,
-+      { title: '新标题', priority: 'P0', progress: 55 },
-+      { id: boss.id },
-+    );
-+
-+    expect(updated.title).toBe('新标题');
-+    expect(updated.priority).toBe('P0');
-+    expect(updated.progress).toBe(55);
-+  });
-+
-+  it('跨月分摊校验：总人天不一致返回 VALIDATION_FAILED', async () => {
-+    const boss = await seedUser(db.pool, 'boss_cross_invalid', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
-+    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'B_CROSS_INVALID',
-+      category: 'B',
-+      fixed_points: 10,
++    const res = await patchTask(boss, created.id, {
++      title: '更新后的标题',
++      priority: 'P0',
++      progress: 20,
 +    });
 +
-+    await expect(
-+      service.create(
-+        makeCreateDto({
-+          owner_id: boss.id,
-+          category: 'B',
-+          work_type_code: workType.code,
-+          plan_days: 3,
-+          is_cross_month: true,
-+          month_allocs: [
-+            { month: '2099-01', plan_days: 1 },
-+            { month: '2099-02', plan_days: 1.5 },
-+          ],
-+        }),
-+        { id: boss.id },
-+      ),
-+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++    expect(res.statusCode).toBe(200);
++    const body = res.json<TaskDetail>();
++    expect(body.title).toBe('更新后的标题');
++    expect(body.priority).toBe('P0');
++    expect(body.progress).toBe(20);
 +  });
 +
-+  it('跨月分摊合计正确时写入每月计划与预分', async () => {
-+    const boss = await seedUser(db.pool, 'boss_cross_valid', 'boss', 'all', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++  it('非跨月任务编辑时携带 month_allocs 返回 VALIDATION_FAILED', async () => {
++    const boss = await seedBoss(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    await insertPeriod(db.pool, '2099-02');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'B_CROSS_VALID',
-+      category: 'B',
-+      fixed_points: 10,
++    const workType = await insertWorkType(db.pool, 'WT_NO_CROSS_EDIT', {
++      category: 'A',
 +    });
 +
-+    const task = await service.create(
-+      makeCreateDto({
++    const createdRes = await postTask(
++      boss,
++      taskPayload({
 +        owner_id: boss.id,
-+        category: 'B',
 +        work_type_code: workType.code,
-+        plan_days: 3,
-+        is_cross_month: true,
-+        month_allocs: [
-+          { month: '2099-01', plan_days: 1 },
-+          { month: '2099-02', plan_days: 2 },
-+        ],
 +      }),
-+      { id: boss.id },
 +    );
++    expect(createdRes.statusCode).toBe(201);
++    const created = createdRes.json<TaskDetail>();
 +
-+    const allocs = await db.pool.query<{
-+      month: string;
-+      plan_days: number;
-+      prepaid_points: number;
-+    }>(
-+      `SELECT month, plan_days, prepaid_points
-+         FROM task_month_alloc
-+        WHERE task_id = $1
-+        ORDER BY month`,
-+      [task.id],
-+    );
++    const res = await patchTask(boss, created.id, {
++      month_allocs: [{ month: '2099-01', plan_days: 1 }],
++    });
 +
-+    expect(allocs.rows).toHaveLength(2);
-+    expect(allocs.rows[0]).toMatchObject({ month: '2099-01', plan_days: 1 });
-+    expect(allocs.rows[1]).toMatchObject({ month: '2099-02', plan_days: 2 });
-+
-+    const totalPrepaid = allocs.rows.reduce(
-+      (sum, item) => sum + item.prepaid_points,
-+      0,
-+    );
-+    expect(totalPrepaid).toBeCloseTo(8, 1);
++    expect(res.statusCode).toBe(400);
++    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
 +  });
++});
 +
-+  it('详情按数据范围返回，越权返回 NOT_FOUND', async () => {
-+    const alice = await seedUser(db.pool, 'alice_scope', 'engineer', 'self', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
-+    const bob = await seedUser(db.pool, 'bob_scope', 'engineer', 'self', [
-+      'task.create',
-+      'mywork.view',
-+    ]);
++describe('task detail data scope', () => {
++  it('工程师仅可查看自己负责的任务，越权返回 404', async () => {
++    const engineer1 = await seedEngineer(db.pool);
++    const engineer2 = await seedEngineer(db.pool);
 +    await insertPeriod(db.pool, '2099-01');
-+    const workType = await insertWorkType(db.pool, {
-+      code: 'C_SCOPE',
++    const workType = await insertWorkType(db.pool, 'WT_SCOPE', {
 +      category: 'C',
-+      fixed_points: 4,
 +    });
 +
-+    const task = await service.create(
-+      makeCreateDto({
-+        title: 'Alice 的改进任务',
-+        owner_id: alice.id,
++    const createdRes = await postTask(
++      engineer1,
++      taskPayload({
 +        category: 'C',
++        owner_id: engineer1.id,
 +        work_type_code: workType.code,
 +        dod: [],
 +      }),
-+      { id: alice.id },
 +    );
++    expect(createdRes.statusCode).toBe(201);
++    const created = createdRes.json<TaskDetail>();
 +
-+    await expect(service.get(task.id, { id: bob.id })).rejects.toMatchObject({
-+      code: 'NOT_FOUND',
++    const ownRes = await app.inject({
++      method: 'GET',
++      url: `/api/tasks/${created.id}`,
++      headers: { cookie: cookieFor(engineer1) },
++    });
++    expect(ownRes.statusCode).toBe(200);
++
++    const otherRes = await app.inject({
++      method: 'GET',
++      url: `/api/tasks/${created.id}`,
++      headers: { cookie: cookieFor(engineer2) },
++    });
++    expect(otherRes.statusCode).toBe(404);
++    expect(otherRes.json<{ code: string }>().code).toBe('NOT_FOUND');
++  });
++
++  it('组长与成员同属一个 org_unit 时仍可查看本组任务', async () => {
++    const leader = await seedGroupLeader(db.pool);
++    const member = await insertUser(
++      db.pool,
++      `member_${randomBytes(4).toString('hex')}`,
++    );
++    const unitId = await insertOrgUnit(
++      db.pool,
++      `unit_${randomBytes(4).toString('hex')}`,
++    );
++    await setUserOrgUnit(db.pool, leader.id, unitId);
++    await setUserOrgUnit(db.pool, member.id, unitId);
++
++    await insertPeriod(db.pool, '2099-01');
++    const workType = await insertWorkType(db.pool, 'WT_GROUP_SAME', {
++      category: 'C',
 +    });
 +
-+    const own = await service.get(task.id, { id: alice.id });
-+    expect(own.id).toBe(task.id);
-+    expect(own.owner_id).toBe(alice.id);
++    const createRes = await postTask(
++      leader,
++      taskPayload({
++        category: 'C',
++        owner_id: member.id,
++        work_type_code: workType.code,
++        dod: [],
++      }),
++    );
++    expect(createRes.statusCode).toBe(201);
++    const created = createRes.json<TaskDetail>();
++
++    const getRes = await app.inject({
++      method: 'GET',
++      url: `/api/tasks/${created.id}`,
++      headers: { cookie: cookieFor(leader) },
++    });
++    expect(getRes.statusCode).toBe(200);
++    expect(getRes.json<TaskDetail>().owner_id).toBe(member.id);
++  });
++});
++
++describe('task cross month', () => {
++  it('跨月任务按 0.1 舍入计算预分且不超过 80%', async () => {
++    const boss = await seedBoss(db.pool);
++    await insertPeriod(db.pool, '2099-01');
++    const workType = await insertWorkType(db.pool, 'WT_CROSS', {
++      category: 'A',
++      fixed_points: 10,
++      default_days: 10,
++    });
++
++    const res = await postTask(
++      boss,
++      taskPayload({
++        owner_id: boss.id,
++        work_type_code: workType.code,
++        plan_days: 10,
++        is_cross_month: true,
++        month_allocs: [
++          { month: '2099-01', plan_days: 5 },
++          { month: '2099-02', plan_days: 5 },
++        ],
++      }),
++    );
++
++    expect(res.statusCode).toBe(201);
++    const body = res.json<TaskDetail>();
++    expect(body.month_allocs).toHaveLength(2);
++    const totalPrepaid = body.month_allocs.reduce(
++      (total, item) => total + item.prepaid_points,
++      0,
++    );
++    expect(totalPrepaid).toBeLessThanOrEqual(8);
++  });
++
++  it('跨月预分超过 80% 上限返回 VALIDATION_FAILED', async () => {
++    const boss = await seedBoss(db.pool);
++    await insertPeriod(db.pool, '2099-01');
++    const workType = await insertWorkType(db.pool, 'WT_CROSS_CAP', {
++      category: 'A',
++      fixed_points: 10,
++      default_days: 7,
++    });
++
++    const res = await postTask(
++      boss,
++      taskPayload({
++        owner_id: boss.id,
++        work_type_code: workType.code,
++        plan_days: 7,
++        is_cross_month: true,
++        month_allocs: [
++          { month: '2099-01', plan_days: 0.5 },
++          { month: '2099-02', plan_days: 0.5 },
++          { month: '2099-03', plan_days: 6 },
++        ],
++      }),
++    );
++
++    expect(res.statusCode).toBe(400);
++    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++  });
++
++  it('跨月各月人天总和与 plan_days 不一致返回 VALIDATION_FAILED', async () => {
++    const boss = await seedBoss(db.pool);
++    await insertPeriod(db.pool, '2099-01');
++    const workType = await insertWorkType(db.pool, 'WT_CROSS_BAD', {
++      category: 'A',
++      fixed_points: 10,
++      default_days: 10,
++    });
++
++    const res = await postTask(
++      boss,
++      taskPayload({
++        owner_id: boss.id,
++        work_type_code: workType.code,
++        plan_days: 10,
++        is_cross_month: true,
++        month_allocs: [
++          { month: '2099-01', plan_days: 4 },
++          { month: '2099-02', plan_days: 4 },
++        ],
++      }),
++    );
++
++    expect(res.statusCode).toBe(400);
++    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
 +  });
 +});
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c1b5f8f..a5b3135 100644
+index c1b5f8f..3eac4e5 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -496,6 +496,421 @@ paths:
+@@ -496,6 +496,385 @@ paths:
                      enum:
                        - up
                        - down
@@ -1935,6 +2047,7 @@ index c1b5f8f..a5b3135 100644
 +                - start_date
 +                - due_date
 +                - plan_days
++                - dod
 +              properties:
 +                title:
 +                  type: string
@@ -1963,24 +2076,19 @@ index c1b5f8f..a5b3135 100644
 +                  type: integer
 +                  format: int64
 +                  minimum: 1
-+                project_id:
-+                  type:
-+                    - integer
-+                    - "null"
-+                  format: int64
 +                start_date:
 +                  type: string
-+                  pattern: ^\d{4}-\d{2}-\d{2}$
++                  format: date
 +                due_date:
 +                  type: string
-+                  pattern: ^\d{4}-\d{2}-\d{2}$
++                  format: date
 +                plan_days:
 +                  type: number
 +                  minimum: 0.5
-+                  maximum: 1000
 +                  multipleOf: 0.5
 +                dod:
 +                  type: array
++                  description: 完成定义；缺少字段返回 VALIDATION_FAILED；A 类任务为空且无默认模板则返回 RULE_DOD_REQUIRED。
 +                  items:
 +                    type: object
 +                    required:
@@ -1990,6 +2098,7 @@ index c1b5f8f..a5b3135 100644
 +                    properties:
 +                      name:
 +                        type: string
++                        minLength: 1
 +                      criteria:
 +                        type: string
 +                      evidence:
@@ -1999,6 +2108,7 @@ index c1b5f8f..a5b3135 100644
 +                  default: false
 +                month_allocs:
 +                  type: array
++                  description: 跨月任务各月计划人天；仅 is_cross_month=true 时必填，合计须等于 plan_days。
 +                  items:
 +                    type: object
 +                    required:
@@ -2007,11 +2117,17 @@ index c1b5f8f..a5b3135 100644
 +                    properties:
 +                      month:
 +                        type: string
-+                        pattern: ^\d{4}-(0[1-9]|1[0-2])$
++                        pattern: ^\d{4}-\d{2}$
 +                      plan_days:
 +                        type: number
 +                        minimum: 0.5
 +                        multipleOf: 0.5
++                project_id:
++                  type:
++                    - integer
++                    - "null"
++                  format: int64
++                  minimum: 1
 +      responses:
 +        "201":
 +          description: 创建成功
@@ -2041,6 +2157,7 @@ index c1b5f8f..a5b3135 100644
 +                  - period_id
 +                  - created_at
 +                  - updated_at
++                  - month_allocs
 +                properties:
 +                  id:
 +                    type: integer
@@ -2056,6 +2173,7 @@ index c1b5f8f..a5b3135 100644
 +                    type:
 +                      - integer
 +                      - "null"
++                    format: int64
 +                  category:
 +                    type: string
 +                    enum:
@@ -2103,8 +2221,9 @@ index c1b5f8f..a5b3135 100644
 +                    minimum: 0
 +                    maximum: 100
 +                  dod_snapshot:
-+                    type: object
-+                    additionalProperties: true
++                    type:
++                      - object
++                      - array
 +                  is_cross_month:
 +                    type: boolean
 +                  is_sampled:
@@ -2117,6 +2236,7 @@ index c1b5f8f..a5b3135 100644
 +                    type:
 +                      - integer
 +                      - "null"
++                    format: int64
 +                  created_by:
 +                    type: integer
 +                    format: int64
@@ -2129,6 +2249,24 @@ index c1b5f8f..a5b3135 100644
 +                  updated_at:
 +                    type: string
 +                    format: date-time
++                  month_allocs:
++                    type: array
++                    items:
++                      type: object
++                      required:
++                        - month
++                        - plan_days
++                        - prepaid_points
++                        - settled
++                      properties:
++                        month:
++                          type: string
++                        plan_days:
++                          type: number
++                        prepaid_points:
++                          type: number
++                        settled:
++                          type: boolean
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -2138,22 +2276,7 @@ index c1b5f8f..a5b3135 100644
 +        "404":
 +          $ref: "#/components/responses/NotFound"
 +        "422":
-+          description: 业务规则不满足（RULE_DOD_REQUIRED、VALIDATION_FAILED）。
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
-+              examples:
-+                DodRequired:
-+                  value:
-+                    code: RULE_DOD_REQUIRED
-+                    message: A 类任务必须填写 DoD
-+                    requestId: request-id
-+                ValidationFailed:
-+                  value:
-+                    code: VALIDATION_FAILED
-+                    message: 跨月各月计划人天之和必须等于计划人天
-+                    requestId: request-id
++          $ref: "#/components/responses/UnprocessableEntity"
 +  /tasks/{id}:
 +    parameters:
 +      - name: id
@@ -2174,34 +2297,7 @@ index c1b5f8f..a5b3135 100644
 +          description: 成功
 +          content:
 +            application/json:
-+              schema:
-+                allOf:
-+                  - *a1
-+                  - type: object
-+                    properties:
-+                      month_allocs:
-+                        type: array
-+                        items:
-+                          type: object
-+                          required:
-+                            - task_id
-+                            - month
-+                            - plan_days
-+                            - prepaid_points
-+                            - settled
-+                          properties:
-+                            task_id:
-+                              type: integer
-+                              format: int64
-+                            month:
-+                              type: string
-+                              pattern: ^\d{4}-(0[1-9]|1[0-2])$
-+                            plan_days:
-+                              type: number
-+                            prepaid_points:
-+                              type: number
-+                            settled:
-+                              type: boolean
++              schema: *a1
 +        "401":
 +          $ref: "#/components/responses/Unauthorized"
 +        "403":
@@ -2255,30 +2351,31 @@ index c1b5f8f..a5b3135 100644
 +                  type:
 +                    - integer
 +                    - "null"
++                  format: int64
++                  minimum: 1
 +                owner_id:
 +                  type: integer
 +                  format: int64
-+                  minimum: 1
-+                  description: 负责人不可修改，若提交将返回 RULE_TASK_STATE_INVALID。
++                  description: 不可修改，提交将返回 RULE_TASK_STATE_INVALID。
 +                start_date:
 +                  type: string
-+                  pattern: ^\d{4}-\d{2}-\d{2}$
-+                  description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                  format: date
++                  description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +                due_date:
 +                  type: string
-+                  pattern: ^\d{4}-\d{2}-\d{2}$
-+                  description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                  format: date
++                  description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +                plan_days:
 +                  type: number
 +                  minimum: 0.5
-+                  maximum: 1000
 +                  multipleOf: 0.5
-+                  description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                  description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +                is_cross_month:
 +                  type: boolean
-+                  description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                  description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +                month_allocs:
 +                  type: array
++                  description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +                  items:
 +                    type: object
 +                    required:
@@ -2287,12 +2384,11 @@ index c1b5f8f..a5b3135 100644
 +                    properties:
 +                      month:
 +                        type: string
-+                        pattern: ^\d{4}-(0[1-9]|1[0-2])$
++                        pattern: ^\d{4}-\d{2}$
 +                      plan_days:
 +                        type: number
 +                        minimum: 0.5
 +                        multipleOf: 0.5
-+                  description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
 +      responses:
 +        "200":
 +          description: 成功
@@ -2308,31 +2404,11 @@ index c1b5f8f..a5b3135 100644
 +        "404":
 +          $ref: "#/components/responses/NotFound"
 +        "422":
-+          description: 业务规则不满足（RULE_DOD_REQUIRED、RULE_TASK_STATE_INVALID、VALIDATION_FAILED）。
-+          content:
-+            application/json:
-+              schema:
-+                $ref: "#/components/schemas/Error"
-+              examples:
-+                DodRequired:
-+                  value:
-+                    code: RULE_DOD_REQUIRED
-+                    message: A 类任务必须填写 DoD
-+                    requestId: request-id
-+                TaskStateInvalid:
-+                  value:
-+                    code: RULE_TASK_STATE_INVALID
-+                    message: 任务生效后开发周期字段已锁定，请通过周期变更调整
-+                    requestId: request-id
-+                ValidationFailed:
-+                  value:
-+                    code: VALIDATION_FAILED
-+                    message: 截止日期不能早于开始日期
-+                    requestId: request-id
++          $ref: "#/components/responses/UnprocessableEntity"
    /work-types:
      get:
        operationId: listWorkTypes
-@@ -532,7 +947,7 @@ paths:
+@@ -532,7 +911,7 @@ paths:
                  properties:
                    items:
                      type: array
@@ -2341,7 +2417,7 @@ index c1b5f8f..a5b3135 100644
                        type: object
                        required:
                          - id
-@@ -652,7 +1067,7 @@ paths:
+@@ -652,7 +1031,7 @@ paths:
            description: 创建成功
            content:
              application/json:
@@ -2350,7 +2426,7 @@ index c1b5f8f..a5b3135 100644
          "400":
            $ref: "#/components/responses/BadRequest"
          "401":
-@@ -683,7 +1098,7 @@ paths:
+@@ -683,7 +1062,7 @@ paths:
            description: 成功
            content:
              application/json:
@@ -2359,7 +2435,7 @@ index c1b5f8f..a5b3135 100644
          "401":
            $ref: "#/components/responses/Unauthorized"
          "403":
-@@ -741,7 +1156,7 @@ paths:
+@@ -741,7 +1120,7 @@ paths:
            description: 成功
            content:
              application/json:
@@ -2368,7 +2444,7 @@ index c1b5f8f..a5b3135 100644
          "400":
            $ref: "#/components/responses/BadRequest"
          "401":
-@@ -801,7 +1216,7 @@ paths:
+@@ -801,7 +1180,7 @@ paths:
            description: 成功
            content:
              application/json:
@@ -2379,10 +2455,10 @@ index c1b5f8f..a5b3135 100644
          "401":
 diff --git a/docs/api/paths/tasks.yaml b/docs/api/paths/tasks.yaml
 new file mode 100644
-index 0000000..0178a91
+index 0000000..ec66858
 --- /dev/null
 +++ b/docs/api/paths/tasks.yaml
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,324 @@
 +/tasks:
 +  post:
 +    operationId: createTask
@@ -2404,6 +2480,7 @@ index 0000000..0178a91
 +              - start_date
 +              - due_date
 +              - plan_days
++              - dod
 +            properties:
 +              title:
 +                type: string
@@ -2423,28 +2500,26 @@ index 0000000..0178a91
 +                type: integer
 +                format: int64
 +                minimum: 1
-+              project_id:
-+                type: [integer, 'null']
-+                format: int64
 +              start_date:
 +                type: string
-+                pattern: '^\d{4}-\d{2}-\d{2}$'
++                format: date
 +              due_date:
 +                type: string
-+                pattern: '^\d{4}-\d{2}-\d{2}$'
++                format: date
 +              plan_days:
 +                type: number
 +                minimum: 0.5
-+                maximum: 1000
 +                multipleOf: 0.5
 +              dod:
 +                type: array
++                description: 完成定义；缺少字段返回 VALIDATION_FAILED；A 类任务为空且无默认模板则返回 RULE_DOD_REQUIRED。
 +                items:
 +                  type: object
 +                  required: [name, criteria, evidence]
 +                  properties:
 +                    name:
 +                      type: string
++                      minLength: 1
 +                    criteria:
 +                      type: string
 +                    evidence:
@@ -2454,24 +2529,29 @@ index 0000000..0178a91
 +                default: false
 +              month_allocs:
 +                type: array
++                description: 跨月任务各月计划人天；仅 is_cross_month=true 时必填，合计须等于 plan_days。
 +                items:
 +                  type: object
 +                  required: [month, plan_days]
 +                  properties:
 +                    month:
 +                      type: string
-+                      pattern: '^\d{4}-(0[1-9]|1[0-2])$'
++                      pattern: '^\d{4}-\d{2}$'
 +                    plan_days:
 +                      type: number
 +                      minimum: 0.5
 +                      multipleOf: 0.5
++              project_id:
++                type: [integer, 'null']
++                format: int64
++                minimum: 1
 +    responses:
 +      '201':
 +        description: 创建成功
 +        content:
 +          application/json:
 +            schema:
-+              &task
++              &task_detail
 +              type: object
 +              required:
 +                - id
@@ -2495,6 +2575,7 @@ index 0000000..0178a91
 +                - period_id
 +                - created_at
 +                - updated_at
++                - month_allocs
 +              properties:
 +                id:
 +                  type: integer
@@ -2508,6 +2589,7 @@ index 0000000..0178a91
 +                  format: int64
 +                project_id:
 +                  type: [integer, 'null']
++                  format: int64
 +                category:
 +                  type: string
 +                  enum: [A, B, C, D, W4]
@@ -2537,8 +2619,7 @@ index 0000000..0178a91
 +                  minimum: 0
 +                  maximum: 100
 +                dod_snapshot:
-+                  type: object
-+                  additionalProperties: true
++                  type: [object, array]
 +                is_cross_month:
 +                  type: boolean
 +                is_sampled:
@@ -2547,6 +2628,7 @@ index 0000000..0178a91
 +                  type: [string, 'null']
 +                source_id:
 +                  type: [integer, 'null']
++                  format: int64
 +                created_by:
 +                  type: integer
 +                  format: int64
@@ -2559,6 +2641,20 @@ index 0000000..0178a91
 +                updated_at:
 +                  type: string
 +                  format: date-time
++                month_allocs:
++                  type: array
++                  items:
++                    type: object
++                    required: [month, plan_days, prepaid_points, settled]
++                    properties:
++                      month:
++                        type: string
++                      plan_days:
++                        type: number
++                      prepaid_points:
++                        type: number
++                      settled:
++                        type: boolean
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -2568,22 +2664,7 @@ index 0000000..0178a91
 +      '404':
 +        $ref: '#/components/responses/NotFound'
 +      '422':
-+        description: 业务规则不满足（RULE_DOD_REQUIRED、VALIDATION_FAILED）。
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
-+            examples:
-+              DodRequired:
-+                value:
-+                  code: RULE_DOD_REQUIRED
-+                  message: 'A 类任务必须填写 DoD'
-+                  requestId: 'request-id'
-+              ValidationFailed:
-+                value:
-+                  code: VALIDATION_FAILED
-+                  message: '跨月各月计划人天之和必须等于计划人天'
-+                  requestId: 'request-id'
++        $ref: '#/components/responses/UnprocessableEntity'
 +
 +/tasks/{id}:
 +  parameters:
@@ -2605,29 +2686,7 @@ index 0000000..0178a91
 +        description: 成功
 +        content:
 +          application/json:
-+            schema:
-+              allOf:
-+                - *task
-+                - type: object
-+                  properties:
-+                    month_allocs:
-+                      type: array
-+                      items:
-+                        type: object
-+                        required: [task_id, month, plan_days, prepaid_points, settled]
-+                        properties:
-+                          task_id:
-+                            type: integer
-+                            format: int64
-+                          month:
-+                            type: string
-+                            pattern: '^\d{4}-(0[1-9]|1[0-2])$'
-+                          plan_days:
-+                            type: number
-+                          prepaid_points:
-+                            type: number
-+                          settled:
-+                            type: boolean
++            schema: *task_detail
 +      '401':
 +        $ref: '#/components/responses/Unauthorized'
 +      '403':
@@ -2672,48 +2731,48 @@ index 0000000..0178a91
 +                      type: string
 +              project_id:
 +                type: [integer, 'null']
++                format: int64
++                minimum: 1
 +              owner_id:
 +                type: integer
 +                format: int64
-+                minimum: 1
-+                description: 负责人不可修改，若提交将返回 RULE_TASK_STATE_INVALID。
++                description: 不可修改，提交将返回 RULE_TASK_STATE_INVALID。
 +              start_date:
 +                type: string
-+                pattern: '^\d{4}-\d{2}-\d{2}$'
-+                description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                format: date
++                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +              due_date:
 +                type: string
-+                pattern: '^\d{4}-\d{2}-\d{2}$'
-+                description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                format: date
++                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +              plan_days:
 +                type: number
 +                minimum: 0.5
-+                maximum: 1000
 +                multipleOf: 0.5
-+                description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +              is_cross_month:
 +                type: boolean
-+                description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
++                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +              month_allocs:
 +                type: array
++                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
 +                items:
 +                  type: object
 +                  required: [month, plan_days]
 +                  properties:
 +                    month:
 +                      type: string
-+                      pattern: '^\d{4}-(0[1-9]|1[0-2])$'
++                      pattern: '^\d{4}-\d{2}$'
 +                    plan_days:
 +                      type: number
 +                      minimum: 0.5
 +                      multipleOf: 0.5
-+                description: 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。
 +    responses:
 +      '200':
 +        description: 成功
 +        content:
 +          application/json:
-+            schema: *task
++            schema: *task_detail
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -2723,29 +2782,9 @@ index 0000000..0178a91
 +      '404':
 +        $ref: '#/components/responses/NotFound'
 +      '422':
-+        description: 业务规则不满足（RULE_DOD_REQUIRED、RULE_TASK_STATE_INVALID、VALIDATION_FAILED）。
-+        content:
-+          application/json:
-+            schema:
-+              $ref: '#/components/schemas/Error'
-+            examples:
-+              DodRequired:
-+                value:
-+                  code: RULE_DOD_REQUIRED
-+                  message: 'A 类任务必须填写 DoD'
-+                  requestId: 'request-id'
-+              TaskStateInvalid:
-+                value:
-+                  code: RULE_TASK_STATE_INVALID
-+                  message: '任务生效后开发周期字段已锁定，请通过周期变更调整'
-+                  requestId: 'request-id'
-+              ValidationFailed:
-+                value:
-+                  code: VALIDATION_FAILED
-+                  message: '截止日期不能早于开始日期'
-+                  requestId: 'request-id'
++        $ref: '#/components/responses/UnprocessableEntity'
 diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index 1414350..00af150 100644
+index 1414350..9ffa6b7 100644
 --- a/packages/shared/src/api-types.gen.ts
 +++ b/packages/shared/src/api-types.gen.ts
 @@ -352,6 +352,44 @@ export interface paths {
@@ -2793,7 +2832,7 @@ index 1414350..00af150 100644
      "/work-types": {
          parameters: {
              query?: never;
-@@ -734,6 +772,292 @@ export interface operations {
+@@ -734,6 +772,296 @@ export interface operations {
              };
          };
      };
@@ -2815,22 +2854,26 @@ index 1414350..00af150 100644
 +                    priority: "P0" | "P1" | "P2" | "P3";
 +                    /** Format: int64 */
 +                    owner_id: number;
-+                    /** Format: int64 */
-+                    project_id?: number | null;
++                    /** Format: date */
 +                    start_date: string;
++                    /** Format: date */
 +                    due_date: string;
 +                    plan_days: number;
-+                    dod?: {
++                    /** @description 完成定义；缺少字段返回 VALIDATION_FAILED；A 类任务为空且无默认模板则返回 RULE_DOD_REQUIRED。 */
++                    dod: {
 +                        name: string;
 +                        criteria: string;
 +                        evidence: string;
 +                    }[];
 +                    /** @default false */
 +                    is_cross_month?: boolean;
++                    /** @description 跨月任务各月计划人天；仅 is_cross_month=true 时必填，合计须等于 plan_days。 */
 +                    month_allocs?: {
 +                        month: string;
 +                        plan_days: number;
 +                    }[];
++                    /** Format: int64 */
++                    project_id?: number | null;
 +                };
 +            };
 +        };
@@ -2848,6 +2891,7 @@ index 1414350..00af150 100644
 +                        title: string;
 +                        /** Format: int64 */
 +                        owner_id: number;
++                        /** Format: int64 */
 +                        project_id?: number | null;
 +                        /** @enum {string} */
 +                        category: "A" | "B" | "C" | "D" | "W4";
@@ -2866,12 +2910,11 @@ index 1414350..00af150 100644
 +                        due_date: string;
 +                        plan_days: number;
 +                        progress: number;
-+                        dod_snapshot: {
-+                            [key: string]: unknown;
-+                        };
++                        dod_snapshot: Record<string, never> | unknown[];
 +                        is_cross_month: boolean;
 +                        is_sampled: boolean;
 +                        source_type?: string | null;
++                        /** Format: int64 */
 +                        source_id?: number | null;
 +                        /** Format: int64 */
 +                        created_by: number;
@@ -2881,6 +2924,12 @@ index 1414350..00af150 100644
 +                        created_at: string;
 +                        /** Format: date-time */
 +                        updated_at: string;
++                        month_allocs: {
++                            month: string;
++                            plan_days: number;
++                            prepaid_points: number;
++                            settled: boolean;
++                        }[];
 +                    };
 +                };
 +            };
@@ -2888,15 +2937,7 @@ index 1414350..00af150 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            /** @description 业务规则不满足（RULE_DOD_REQUIRED、VALIDATION_FAILED）。 */
-+            422: {
-+                headers: {
-+                    [name: string]: unknown;
-+                };
-+                content: {
-+                    "application/json": components["schemas"]["Error"];
-+                };
-+            };
++            422: components["responses"]["UnprocessableEntity"];
 +        };
 +    };
 +    getTask: {
@@ -2924,6 +2965,7 @@ index 1414350..00af150 100644
 +                        title: string;
 +                        /** Format: int64 */
 +                        owner_id: number;
++                        /** Format: int64 */
 +                        project_id?: number | null;
 +                        /** @enum {string} */
 +                        category: "A" | "B" | "C" | "D" | "W4";
@@ -2942,12 +2984,11 @@ index 1414350..00af150 100644
 +                        due_date: string;
 +                        plan_days: number;
 +                        progress: number;
-+                        dod_snapshot: {
-+                            [key: string]: unknown;
-+                        };
++                        dod_snapshot: Record<string, never> | unknown[];
 +                        is_cross_month: boolean;
 +                        is_sampled: boolean;
 +                        source_type?: string | null;
++                        /** Format: int64 */
 +                        source_id?: number | null;
 +                        /** Format: int64 */
 +                        created_by: number;
@@ -2957,10 +2998,7 @@ index 1414350..00af150 100644
 +                        created_at: string;
 +                        /** Format: date-time */
 +                        updated_at: string;
-+                    } & {
-+                        month_allocs?: {
-+                            /** Format: int64 */
-+                            task_id: number;
++                        month_allocs: {
 +                            month: string;
 +                            plan_days: number;
 +                            prepaid_points: number;
@@ -2996,21 +3034,28 @@ index 1414350..00af150 100644
 +                        criteria: string;
 +                        evidence: string;
 +                    }[];
++                    /** Format: int64 */
 +                    project_id?: number | null;
 +                    /**
 +                     * Format: int64
-+                     * @description 负责人不可修改，若提交将返回 RULE_TASK_STATE_INVALID。
++                     * @description 不可修改，提交将返回 RULE_TASK_STATE_INVALID。
 +                     */
 +                    owner_id?: number;
-+                    /** @description 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。 */
++                    /**
++                     * Format: date
++                     * @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
++                     */
 +                    start_date?: string;
-+                    /** @description 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。 */
++                    /**
++                     * Format: date
++                     * @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
++                     */
 +                    due_date?: string;
-+                    /** @description 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。 */
++                    /** @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。 */
 +                    plan_days?: number;
-+                    /** @description 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。 */
++                    /** @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。 */
 +                    is_cross_month?: boolean;
-+                    /** @description 仅任务为 draft 状态时可修改，已生效任务将返回 RULE_TASK_STATE_INVALID。 */
++                    /** @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。 */
 +                    month_allocs?: {
 +                        month: string;
 +                        plan_days: number;
@@ -3032,6 +3077,7 @@ index 1414350..00af150 100644
 +                        title: string;
 +                        /** Format: int64 */
 +                        owner_id: number;
++                        /** Format: int64 */
 +                        project_id?: number | null;
 +                        /** @enum {string} */
 +                        category: "A" | "B" | "C" | "D" | "W4";
@@ -3050,12 +3096,11 @@ index 1414350..00af150 100644
 +                        due_date: string;
 +                        plan_days: number;
 +                        progress: number;
-+                        dod_snapshot: {
-+                            [key: string]: unknown;
-+                        };
++                        dod_snapshot: Record<string, never> | unknown[];
 +                        is_cross_month: boolean;
 +                        is_sampled: boolean;
 +                        source_type?: string | null;
++                        /** Format: int64 */
 +                        source_id?: number | null;
 +                        /** Format: int64 */
 +                        created_by: number;
@@ -3065,6 +3110,12 @@ index 1414350..00af150 100644
 +                        created_at: string;
 +                        /** Format: date-time */
 +                        updated_at: string;
++                        month_allocs: {
++                            month: string;
++                            plan_days: number;
++                            prepaid_points: number;
++                            settled: boolean;
++                        }[];
 +                    };
 +                };
 +            };
@@ -3072,15 +3123,7 @@ index 1414350..00af150 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            /** @description 业务规则不满足（RULE_DOD_REQUIRED、RULE_TASK_STATE_INVALID、VALIDATION_FAILED）。 */
-+            422: {
-+                headers: {
-+                    [name: string]: unknown;
-+                };
-+                content: {
-+                    "application/json": components["schemas"]["Error"];
-+                };
-+            };
++            422: components["responses"]["UnprocessableEntity"];
 +        };
 +    };
      listWorkTypes: {
