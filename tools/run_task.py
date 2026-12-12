@@ -90,8 +90,13 @@ def parse_output(text):
             meta = json.loads(m.group(1))
         except json.JSONDecodeError:
             meta = {"status": "BAD_META"}
-    files = re.findall(r'<<<FILE path="([^"]+)"[^>]*>>>\n(.*?)\n?<<<END>>>', text, re.S)
-    return meta, files
+    files = re.findall(r'<<<\s*FILE\s+path\s*=\s*["\']([^"\']+)["\'][^>]*>>>[ \t]*\r?\n(.*?)\r?\n?<<<\s*END\s*>>>', text, re.S)
+    out = []
+    for path, body in files:  # 写手偶尔把文件内容包在代码围栏里，剥掉
+        b = body.strip('\n')
+        m2 = re.match(r'^```[\w.+-]*[ \t]*\r?\n(.*?)\r?\n```[ \t]*$', b, re.S)
+        out.append((path, m2.group(1) if m2 else body))
+    return meta, out
 
 
 def ctx_block(paths):
