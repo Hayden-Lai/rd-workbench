@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-37 | blocked | DeepSeek 自审 | 2 | build 失败：src/modules/init/seed-data.ts 从 src 外导入 seeds/*.ts，违反 tsconfig.build rootDir；且 diff 中混入了大量不应提交的 seeds/*.js 编译产物 | $0.4008 | INSERT_USER_SQL 未显式写入 created_at/updated_at，依赖数据库 DEFAULT；若迁；createBoss 在事务外调用 getStatus() 与 hashPassword()，存在 TOCTOU 竞态： |
 | TK-32 | done | DeepSeek 自审 | 0 | TK-32 登录页实现符合 DoD，四项检查全部通过，测试覆盖了扫码区灰显、错误提示、remember 参数与无预填内容，代码分层与安全约束均满足。 | $0.0889 | login action 中先调用 loginApi 获取基础 user，再调用 getMeApi 获取完整信息，若 g；AUTH_MUST_CHANGE_PASSWORD 仅提示「首次登录需修改密码」，未跳转改密页（任务卡允许路由未实现时仅 |
 | TK-31 | done | DeepSeek 自审 | 2 | TK-31 应用外壳实现符合 DoD，前端包级四项检查全部通过，权限码已按后端种子映射修正，测试使用真实路由且覆盖守卫、顶栏、侧栏与 403 页。 | $0.2482 | MenuItem 接口额外增加了 hidden 字段，任务卡未要求，但用于隐藏任务详情菜单，属于合理扩展。；ROLE_CODES 硬编码角色码列表，与后端种子可能不同步；建议从 @rdw/shared 导入 RoleCode 枚；通知角标未读数暂时硬编码为 0，待通知 store 就绪后接入。 |
 | TK-30c | blocked | DeepSeek 自审 | 2 | HalfStepInput.vue 模板仍同时绑定 @change 和 @blur 提交，导致合法输入 emit 两次、非法输入错误提示被第二次 commit 清空，6 个测试失败；需按最新诊断删除 @blur 提交。 | $0.0965 | setInvalid 中同时写 text.value 和 target.value 属于冗余同步；在删除 @blur 后 |
@@ -25,7 +26,6 @@
 | TK-41 | blocked | DeepSeek 自审 | 1 | 核心 DoD 基本实现且测试通过，但存在 typecheck/build 失败、违反 Clock 规则、审计事务与规格不符、测试数据污染等 P0/P1 问题，需修复后重新审查。 | $0.2020 | DEFAULT_PARAMS 硬编码在 service 中，与 seeds/params.ts 的默认值重复定义，存在不；INSERT_AUDIT_SQL 中 request_id 参数传 null，但审计日志通常应记录 requestId  |
 | TK-40 | done | DeepSeek 自审 | 0 | 迁移 0005 的 DDL、schema 测试与 data-model 文档均符合任务卡 DoD，四项检查与专项测试通过，未发现 P0/P1 问题。 | $0.0350 | 测试文件直接 import 并调用 scripts/migrate 的 runMigrations，而非使用任务卡提到的；task_month_alloc 表未显式声明 created_at/updated_at，与任务卡中“所有表均含 cr |
 | TK-39 | blocked | DeepSeek 自审 | 1 | 核心 DoD 与诊断修复基本落实，但存在测试失败根因未解决、契约与实现不一致、以及若干业务规则缺陷，需修复后再审。 | $0.2452 | controller 中手动解析 zod 并抛 VALIDATION_FAILED，未使用 NestJS 的 Valid；ALL_PERMISSION_CODES 硬编码了权限 code 列表，若 seeds/permissions.ts 变 |
-| TK-37 | blocked | DeepSeek 自审 | 1 | 测试与构建失败的直接根因是 RbacModule 被改成空壳并导入 InitModule，导致全局 PermissionService 缺失，AuthGuard 无法解析；同时 diff 中混入了大量编译产物 .js 文件与手改的 open | $0.2134 | INSERT_AUDIT_LOG_SQL 未插入 created_at/updated_at，依赖表默认值；若 audi；seedDemo 中演示用户密码统一为 Demo@123，虽符合密码策略，但属于硬编码密码；若未来密码策略变化需同步修改 |
 | TK-33 | done | DeepSeek 自审 | 0 | 权限种子数据与任务卡权限码表逐条一致，五角色默认矩阵、BOSS 专属权限及幂等 SQL 均符合 DoD，测试覆盖充分且四项检查通过。 | $0.0480 | — |
 | TK-17 | done | DeepSeek 自审 | 0 | TK-17 审计日志模块实现完整：迁移文件、AuditService、单元测试与集成测试均符合 DoD，四项检查通过，无 P0/P1 问题。 | $0.0186 | 单元测试通过 `as never` 和 `as unknown as` 绕过类型检查来访问私有方法 redact，可读性；SENSITIVE_FIELDS 数组中的值已转为小写，但类型断言 `normalizedKey as (typeof  |
 | TK-16 | done | DeepSeek 自审 | 0 | TK-16 实现符合 DoD，三项验证测试全部通过，SQL 构造器参数化正确，自审禁止逻辑完整，路由守卫遍历测试覆盖了正反例。 | $0.0568 | buildScopeClause 的 default 分支返回 FALSE，但 Scope 类型已限定为五种字面量，de；findUnguardedRoutes 中 isPublic 的判断使用 `!== undefined`，若装饰器元数据 |
