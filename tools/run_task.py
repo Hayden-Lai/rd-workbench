@@ -415,6 +415,8 @@ def main():
             if p.startswith(("docs/cost-ledger/", "docs/reviews/")) or p in ("docs/progress.md", "docs/tasks.json"):
                 continue
             revert(p)
+        if any(p.endswith("package.json") for p in files_changed):  # package.json/锁文件已还原，node_modules 也要回到与锁文件一致，避免失败任务装的依赖污染后续任务
+            sh("pnpm install --frozen-lockfile --prefer-offline", 1500)
     write_report(spec, final, rounds, history, checks, stat, files_changed, cost, manual)
     if final == "done":
         sh("git add -A")
