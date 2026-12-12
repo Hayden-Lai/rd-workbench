@@ -1,9 +1,9 @@
 diff --git a/apps/api/src/modules/ai/providers/providers.controller.ts b/apps/api/src/modules/ai/providers/providers.controller.ts
 new file mode 100644
-index 0000000..0a38ada
+index 0000000..ae497fe
 --- /dev/null
 +++ b/apps/api/src/modules/ai/providers/providers.controller.ts
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,144 @@
 +import {
 +  Body,
 +  Controller,
@@ -18,34 +18,31 @@ index 0000000..0a38ada
 +} from '@nestjs/common';
 +import type { FastifyRequest } from 'fastify';
 +
-+import { AppError } from '../../../common/errors/app-error';
 +import { RequirePerm } from '../../../common/decorators/require-perm.decorator';
++import { AppError } from '../../../common/errors/app-error';
 +import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
 +import type { SafeUser } from '../../auth/auth.types';
 +import {
-+  CreateAiProviderDtoSchema,
-+  RotateAiProviderKeyDtoSchema,
-+  UpdateAiProviderDtoSchema,
-+  type CreateAiProviderDto,
-+  type RotateAiProviderKeyDto,
-+  type UpdateAiProviderDto,
++  CreateProviderDtoSchema,
++  RotateKeyDtoSchema,
++  UpdateProviderDtoSchema,
++  type CreateProviderDto,
++  type RotateKeyDto,
++  type UpdateProviderDto,
 +} from './providers.dto';
 +import {
 +  ProvidersService,
-+  type AiProviderViewModel,
++  type AiProviderListResult,
++  type AiProviderView,
++  type TestConnectionResult,
 +} from './providers.service';
-+import type { AiProviderTestResult } from './providers.ssrf';
 +
-+type AuthenticatedRequest = FastifyRequest & { user?: SafeUser };
++type AuthRequest = FastifyRequest & { user?: SafeUser };
 +
-+function parseId(raw: string): number {
-+  if (!/^\d+$/.test(raw)) {
-+    throw new AppError('VALIDATION_FAILED', '无效的服务商 id', { id: raw });
-+  }
-+
++function parseProviderId(raw: string): number {
 +  const value = Number(raw);
 +  if (!Number.isSafeInteger(value) || value <= 0) {
-+    throw new AppError('VALIDATION_FAILED', '无效的服务商 id', { id: raw });
++    throw new AppError('VALIDATION_FAILED', '无效的服务商 ID');
 +  }
 +  return value;
 +}
@@ -56,188 +53,174 @@ index 0000000..0a38ada
 +  constructor(private readonly providersService: ProvidersService) {}
 +
 +  @Get()
-+  async list(): Promise<AiProviderViewModel[]> {
++  list(): Promise<AiProviderListResult> {
 +    return this.providersService.listProviders();
 +  }
 +
 +  @Post()
 +  @HttpCode(HttpStatus.CREATED)
 +  async create(
-+    @Req() request: AuthenticatedRequest,
-+    @Body(new ZodValidationPipe(CreateAiProviderDtoSchema))
-+    body: CreateAiProviderDto,
-+  ): Promise<AiProviderViewModel> {
++    @Req() request: AuthRequest,
++    @Body(new ZodValidationPipe(CreateProviderDtoSchema))
++    dto: CreateProviderDto,
++  ): Promise<AiProviderView> {
 +    this.assertWriteRequest(request);
-+    return this.providersService.createProvider(body, this.requireUser(request));
++    return this.providersService.createProvider(
++      dto,
++      this.requireActor(request),
++    );
 +  }
 +
 +  @Patch(':id')
-+  async update(
-+    @Req() request: AuthenticatedRequest,
-+    @Param('id') idRaw: string,
-+    @Body(new ZodValidationPipe(UpdateAiProviderDtoSchema))
-+    body: UpdateAiProviderDto,
-+  ): Promise<AiProviderViewModel> {
++  @HttpCode(HttpStatus.OK)
++  update(
++    @Req() request: AuthRequest,
++    @Param('id') id: string,
++    @Body(new ZodValidationPipe(UpdateProviderDtoSchema))
++    dto: UpdateProviderDto,
++  ): Promise<AiProviderView> {
 +    this.assertWriteRequest(request);
 +    return this.providersService.updateProvider(
-+      parseId(idRaw),
-+      body,
-+      this.requireUser(request),
++      parseProviderId(id),
++      dto,
++      this.requireActor(request),
 +    );
 +  }
 +
 +  @Post(':id/key')
-+  async rotateKey(
-+    @Req() request: AuthenticatedRequest,
-+    @Param('id') idRaw: string,
-+    @Body(new ZodValidationPipe(RotateAiProviderKeyDtoSchema))
-+    body: RotateAiProviderKeyDto,
-+  ): Promise<AiProviderViewModel> {
++  @HttpCode(HttpStatus.OK)
++  rotateKey(
++    @Req() request: AuthRequest,
++    @Param('id') id: string,
++    @Body(new ZodValidationPipe(RotateKeyDtoSchema))
++    dto: RotateKeyDto,
++  ): Promise<AiProviderView> {
 +    this.assertWriteRequest(request);
 +    return this.providersService.rotateKey(
-+      parseId(idRaw),
-+      body,
-+      this.requireUser(request),
++      parseProviderId(id),
++      dto,
++      this.requireActor(request),
 +    );
 +  }
 +
 +  @Delete(':id')
 +  @HttpCode(HttpStatus.NO_CONTENT)
-+  async delete(
-+    @Req() request: AuthenticatedRequest,
-+    @Param('id') idRaw: string,
++  async remove(
++    @Req() request: AuthRequest,
++    @Param('id') id: string,
 +  ): Promise<void> {
 +    this.assertWriteRequest(request);
 +    await this.providersService.deleteProvider(
-+      parseId(idRaw),
-+      this.requireUser(request),
++      parseProviderId(id),
++      this.requireActor(request),
 +    );
 +  }
 +
 +  @Post(':id/test')
-+  async testConnection(
-+    @Req() request: AuthenticatedRequest,
-+    @Param('id') idRaw: string,
-+  ): Promise<AiProviderTestResult> {
++  @HttpCode(HttpStatus.OK)
++  testConnection(
++    @Req() request: AuthRequest,
++    @Param('id') id: string,
++  ): Promise<TestConnectionResult> {
 +    this.assertWriteRequest(request);
 +    return this.providersService.testConnection(
-+      parseId(idRaw),
-+      this.requireUser(request),
++      parseProviderId(id),
++      this.requireActor(request),
 +    );
 +  }
 +
-+  private requireUser(request: AuthenticatedRequest): SafeUser {
++  private requireActor(request: AuthRequest): { id: number } {
 +    const user = request.user;
 +    if (!user) {
 +      throw new AppError('AUTH_UNAUTHENTICATED');
 +    }
-+    return user;
++    return { id: user.id };
 +  }
 +
-+  /**
-+   * 当前全局 AuthGuard 不校验 X-Requested-With，因此按 AuthController 同款方式
-+   * 在控制器内显式校验写操作头；后续若抽到全局中间件，此方法再统一移除。
-+   */
 +  private assertWriteRequest(request: FastifyRequest): void {
-+    const raw = request.headers['x-requested-with'];
-+    const value = Array.isArray(raw) ? raw[0] : raw;
++    const header = request.headers['x-requested-with'];
++    const value = Array.isArray(header) ? header[0] : header;
 +    if (value?.toLowerCase() !== 'rdw') {
-+      throw new AppError('VALIDATION_FAILED', '缺少 X-Requested-With 请求头');
++      throw new AppError(
++        'VALIDATION_FAILED',
++        '缺少 X-Requested-With 请求头',
++      );
 +    }
 +  }
 +}
 diff --git a/apps/api/src/modules/ai/providers/providers.dto.ts b/apps/api/src/modules/ai/providers/providers.dto.ts
 new file mode 100644
-index 0000000..f43b2a6
+index 0000000..94e2c6b
 --- /dev/null
 +++ b/apps/api/src/modules/ai/providers/providers.dto.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,34 @@
 +import { z } from 'zod';
 +
-+export const AiProviderProtocol = z.enum(['openai', 'anthropic']);
-+export type AiProviderProtocol = z.infer<typeof AiProviderProtocol>;
-+
-+export const CreateAiProviderDtoSchema = z.object({
-+  name: z.string().min(1).max(200),
-+  protocol: AiProviderProtocol.default('openai'),
-+  baseUrl: z.string().url(),
-+  apiKey: z.string().min(1),
++export const CreateProviderDtoSchema = z.object({
++  name: z.string().trim().min(1).max(100),
++  protocol: z.enum(['openai', 'anthropic']).default('openai'),
++  baseUrl: z.string().trim().url(),
++  apiKey: z.string().trim().min(1).max(2048),
 +  timeoutMs: z.number().int().min(1000).max(60000).default(30000),
 +  retries: z.number().int().min(0).max(5).default(1),
 +  enabled: z.boolean().default(false),
 +});
-+export type CreateAiProviderDto = z.infer<typeof CreateAiProviderDtoSchema>;
 +
-+export const UpdateAiProviderDtoSchema = z
-+  .object({
-+    name: z.string().min(1).max(200).optional(),
-+    protocol: AiProviderProtocol.optional(),
-+    baseUrl: z.string().url().optional(),
-+    timeoutMs: z.number().int().min(1000).max(60000).optional(),
-+    retries: z.number().int().min(0).max(5).optional(),
-+    enabled: z.boolean().optional(),
-+  })
-+  .refine((value) => Object.keys(value).length > 0, {
-+    message: '至少提供一个更新字段',
-+  });
-+export type UpdateAiProviderDto = z.infer<typeof UpdateAiProviderDtoSchema>;
++export type CreateProviderDto = z.infer<typeof CreateProviderDtoSchema>;
 +
-+export const RotateAiProviderKeyDtoSchema = z.object({
-+  apiKey: z.string().min(1),
++export const UpdateProviderDtoSchema = z.object({
++  name: z.string().trim().min(1).max(100).optional(),
++  protocol: z.enum(['openai', 'anthropic']).optional(),
++  baseUrl: z.string().trim().url().optional(),
++  timeoutMs: z.number().int().min(1000).max(60000).optional(),
++  retries: z.number().int().min(0).max(5).optional(),
++  enabled: z.boolean().optional(),
 +});
-+export type RotateAiProviderKeyDto = z.infer<typeof RotateAiProviderKeyDtoSchema>;
 +
-+export const TestAiProviderConnectionDtoSchema = z.object({}).optional();
-+export type TestAiProviderConnectionDto = z.infer<
-+  typeof TestAiProviderConnectionDtoSchema
-+>;
++export type UpdateProviderDto = z.infer<typeof UpdateProviderDtoSchema>;
++
++export const RotateKeyDtoSchema = z.object({
++  apiKey: z.string().trim().min(1).max(2048),
++});
++
++export type RotateKeyDto = z.infer<typeof RotateKeyDtoSchema>;
++
++export const TestConnectionDtoSchema = z.object({}).optional();
++
++export type TestConnectionDto = z.infer<typeof TestConnectionDtoSchema>;
 diff --git a/apps/api/src/modules/ai/providers/providers.module.ts b/apps/api/src/modules/ai/providers/providers.module.ts
 new file mode 100644
-index 0000000..bbd0348
+index 0000000..a74af5f
 --- /dev/null
 +++ b/apps/api/src/modules/ai/providers/providers.module.ts
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,32 @@
 +import { Module } from '@nestjs/common';
 +
++import { Clock, clock } from '../../../common/clock';
 +import { DbModule } from '../../../db/db.module';
 +import { AuditModule } from '../../audit/audit.module';
 +import { ProvidersController } from './providers.controller';
-+import { ProvidersRepository } from './providers.repository';
-+import { httpTestConnection, validateBaseUrl } from './providers.ssrf';
++import { AiProviderRepository } from './providers.repository';
 +import {
-+  AI_PROVIDER_APP_SECRET,
-+  AI_PROVIDER_HTTP_TEST_CONNECTION,
-+  AI_PROVIDER_VALIDATE_BASE_URL,
++  AI_PROVIDERS_APP_SECRET,
 +  ProvidersService,
 +} from './providers.service';
++import {
++  AI_PROVIDER_VALIDATE_BASE_URL,
++  validateBaseUrl,
++} from './providers.ssrf';
 +
-+/**
-+ * AI 服务商模块。
-+ * APP_SECRET 缺失或过短时在启动阶段直接失败，不允许用空密钥加密。
-+ */
 +@Module({
 +  imports: [DbModule, AuditModule],
 +  controllers: [ProvidersController],
 +  providers: [
-+    ProvidersRepository,
++    AiProviderRepository,
 +    ProvidersService,
++    { provide: Clock, useValue: clock },
++    { provide: AI_PROVIDER_VALIDATE_BASE_URL, useValue: validateBaseUrl },
 +    {
-+      provide: AI_PROVIDER_APP_SECRET,
-+      useFactory: (): string => {
-+        const secret = process.env.APP_SECRET;
-+        if (!secret || secret.length < 32) {
-+          throw new Error('APP_SECRET 必须至少 32 个字符');
-+        }
-+        return secret;
-+      },
-+    },
-+    {
-+      provide: AI_PROVIDER_VALIDATE_BASE_URL,
-+      useValue: (baseUrl: string) => validateBaseUrl(baseUrl),
-+    },
-+    {
-+      provide: AI_PROVIDER_HTTP_TEST_CONNECTION,
-+      useValue: httpTestConnection,
++      provide: AI_PROVIDERS_APP_SECRET,
++      useFactory: (): string => process.env.APP_SECRET ?? '',
 +    },
 +  ],
 +  exports: [ProvidersService],
@@ -245,11 +228,12 @@ index 0000000..bbd0348
 +export class ProvidersModule {}
 diff --git a/apps/api/src/modules/ai/providers/providers.repository.ts b/apps/api/src/modules/ai/providers/providers.repository.ts
 new file mode 100644
-index 0000000..ac23f3c
+index 0000000..0392404
 --- /dev/null
 +++ b/apps/api/src/modules/ai/providers/providers.repository.ts
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,169 @@
 +import { Injectable } from '@nestjs/common';
++import type { QueryResult, QueryResultRow } from 'pg';
 +
 +import type { Queryable } from '../../../db/types';
 +
@@ -267,157 +251,133 @@ index 0000000..ac23f3c
 +  updated_at: Date;
 +}
 +
-+export interface CreateAiProviderData {
++export interface CreateProviderData {
 +  name: string;
 +  protocol: string;
-+  base_url: string;
-+  api_key_ciphertext: string;
-+  key_last4: string;
-+  timeout_ms: number;
++  baseUrl: string;
++  apiKeyCiphertext: string;
++  keyLast4: string;
++  timeoutMs: number;
 +  retries: number;
 +  enabled: boolean;
++  createdAt: Date;
++  updatedAt: Date;
 +}
 +
-+export interface UpdateAiProviderData {
++export interface UpdateProviderData {
 +  name: string;
 +  protocol: string;
-+  base_url: string;
-+  timeout_ms: number;
++  baseUrl: string;
++  timeoutMs: number;
 +  retries: number;
 +  enabled: boolean;
++  updatedAt: Date;
 +}
 +
-+const PROVIDER_COLUMNS = `
-+  id,
-+  name,
-+  protocol,
-+  base_url,
-+  api_key_ciphertext,
-+  key_last4,
-+  timeout_ms,
-+  retries,
-+  enabled,
-+  created_at,
-+  updated_at
-+`;
++const COLUMNS = `id, name, protocol, base_url, api_key_ciphertext, key_last4, timeout_ms, retries, enabled, created_at, updated_at`;
 +
-+const LIST_SQL = `
-+  SELECT ${PROVIDER_COLUMNS}
-+    FROM ai_provider
-+   ORDER BY id ASC
-+`;
-+
-+const FIND_BY_ID_SQL = `
-+  SELECT ${PROVIDER_COLUMNS}
-+    FROM ai_provider
-+   WHERE id = $1
-+`;
-+
-+const FIND_BY_NAME_SQL = `
-+  SELECT ${PROVIDER_COLUMNS}
-+    FROM ai_provider
-+   WHERE name = $1
-+`;
-+
-+const CREATE_SQL = `
++const LIST_SQL = `SELECT ${COLUMNS} FROM ai_provider ORDER BY id ASC`;
++const SELECT_BY_ID_SQL = `SELECT ${COLUMNS} FROM ai_provider WHERE id = $1`;
++const SELECT_BY_NAME_SQL = `SELECT ${COLUMNS} FROM ai_provider WHERE name = $1`;
++const INSERT_SQL = `
 +  INSERT INTO ai_provider
-+    (name, protocol, base_url, api_key_ciphertext, key_last4, timeout_ms, retries, enabled)
++    (name, protocol, base_url, api_key_ciphertext, key_last4,
++     timeout_ms, retries, enabled, created_at, updated_at)
 +  VALUES
-+    ($1, $2, $3, $4, $5, $6, $7, $8)
-+  RETURNING ${PROVIDER_COLUMNS}
++    ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
++  RETURNING ${COLUMNS}
 +`;
-+
 +const UPDATE_SQL = `
 +  UPDATE ai_provider
-+     SET name = $2,
-+         protocol = $3,
-+         base_url = $4,
-+         timeout_ms = $5,
-+         retries = $6,
-+         enabled = $7,
-+         updated_at = now()
-+   WHERE id = $1
-+  RETURNING ${PROVIDER_COLUMNS}
++     SET name = $1,
++         protocol = $2,
++         base_url = $3,
++         timeout_ms = $4,
++         retries = $5,
++         enabled = $6,
++         updated_at = $7
++   WHERE id = $8
++  RETURNING ${COLUMNS}
 +`;
-+
 +const UPDATE_KEY_SQL = `
 +  UPDATE ai_provider
-+     SET api_key_ciphertext = $2,
-+         key_last4 = $3,
-+         updated_at = now()
-+   WHERE id = $1
-+  RETURNING ${PROVIDER_COLUMNS}
++     SET api_key_ciphertext = $1,
++         key_last4 = $2,
++         updated_at = $3
++   WHERE id = $4
 +`;
-+
-+const DELETE_SQL = `
-+  DELETE FROM ai_provider
-+   WHERE id = $1
-+`;
-+
-+const COUNT_MODEL_REFERENCES_SQL = `
++const DELETE_SQL = `DELETE FROM ai_provider WHERE id = $1`;
++const COUNT_MODEL_REFS_SQL = `
 +  SELECT COUNT(*)::int AS count
 +    FROM ai_model
 +   WHERE provider_id = $1
 +`;
 +
-+/**
-+ * AI 服务商 repository：唯一接触 ai_provider 表的地方。
-+ * 只存取 api_key_ciphertext 与 key_last4，不处理加密/解密。
-+ */
++function first<T extends QueryResultRow>(
++  result: QueryResult<T>,
++  message: string,
++): T {
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error(message);
++  }
++  return row;
++}
++
 +@Injectable()
-+export class ProvidersRepository {
++export class AiProviderRepository {
 +  async list(q: Queryable): Promise<AiProviderRow[]> {
 +    const result = await q.query<AiProviderRow>(LIST_SQL);
 +    return result.rows;
 +  }
 +
 +  async findById(q: Queryable, id: number): Promise<AiProviderRow | null> {
-+    const result = await q.query<AiProviderRow>(FIND_BY_ID_SQL, [id]);
++    const result = await q.query<AiProviderRow>(SELECT_BY_ID_SQL, [id]);
 +    return result.rows[0] ?? null;
 +  }
 +
 +  async findByName(q: Queryable, name: string): Promise<AiProviderRow | null> {
-+    const result = await q.query<AiProviderRow>(FIND_BY_NAME_SQL, [name]);
++    const result = await q.query<AiProviderRow>(SELECT_BY_NAME_SQL, [name]);
 +    return result.rows[0] ?? null;
 +  }
 +
-+  async create(q: Queryable, data: CreateAiProviderData): Promise<AiProviderRow> {
-+    const result = await q.query<AiProviderRow>(CREATE_SQL, [
++  async create(
++    q: Queryable,
++    data: CreateProviderData,
++  ): Promise<AiProviderRow> {
++    const result = await q.query<AiProviderRow>(INSERT_SQL, [
 +      data.name,
 +      data.protocol,
-+      data.base_url,
-+      data.api_key_ciphertext,
-+      data.key_last4,
-+      data.timeout_ms,
++      data.baseUrl,
++      data.apiKeyCiphertext,
++      data.keyLast4,
++      data.timeoutMs,
 +      data.retries,
 +      data.enabled,
++      data.createdAt,
++      data.updatedAt,
 +    ]);
-+    const row = result.rows[0];
-+    if (!row) {
-+      throw new Error('创建 AI 服务商失败');
-+    }
-+    return row;
++
++    return first(result, '创建 AI 服务商失败：未返回数据');
 +  }
 +
 +  async update(
 +    q: Queryable,
 +    id: number,
-+    data: UpdateAiProviderData,
++    data: UpdateProviderData,
 +  ): Promise<AiProviderRow> {
 +    const result = await q.query<AiProviderRow>(UPDATE_SQL, [
-+      id,
 +      data.name,
 +      data.protocol,
-+      data.base_url,
-+      data.timeout_ms,
++      data.baseUrl,
++      data.timeoutMs,
 +      data.retries,
 +      data.enabled,
++      data.updatedAt,
++      id,
 +    ]);
-+    const row = result.rows[0];
-+    if (!row) {
-+      throw new Error('更新 AI 服务商失败');
-+    }
-+    return row;
++
++    return first(result, '更新 AI 服务商失败：未返回数据');
 +  }
 +
 +  async updateKey(
@@ -425,70 +385,64 @@ index 0000000..ac23f3c
 +    id: number,
 +    ciphertext: string,
 +    last4: string,
-+  ): Promise<AiProviderRow> {
-+    const result = await q.query<AiProviderRow>(UPDATE_KEY_SQL, [
-+      id,
-+      ciphertext,
-+      last4,
++    updatedAt: Date,
++  ): Promise<void> {
++    await q.query(UPDATE_KEY_SQL, [ciphertext, last4, updatedAt, id]);
++  }
++
++  async countModelRefs(q: Queryable, providerId: number): Promise<number> {
++    const result = await q.query<{ count: number }>(COUNT_MODEL_REFS_SQL, [
++      providerId,
 +    ]);
-+    const row = result.rows[0];
-+    if (!row) {
-+      throw new Error('轮换 AI 服务商 Key 失败');
-+    }
-+    return row;
++    return result.rows[0]?.count ?? 0;
 +  }
 +
 +  async delete(q: Queryable, id: number): Promise<void> {
 +    await q.query(DELETE_SQL, [id]);
 +  }
-+
-+  async countModelReferences(q: Queryable, providerId: number): Promise<number> {
-+    const result = await q.query<{ count: number }>(COUNT_MODEL_REFERENCES_SQL, [
-+      providerId,
-+    ]);
-+    return result.rows[0]?.count ?? 0;
-+  }
 +}
 diff --git a/apps/api/src/modules/ai/providers/providers.service.ts b/apps/api/src/modules/ai/providers/providers.service.ts
 new file mode 100644
-index 0000000..7cf3537
+index 0000000..07fb967
 --- /dev/null
 +++ b/apps/api/src/modules/ai/providers/providers.service.ts
-@@ -0,0 +1,306 @@
-+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
-+
+@@ -0,0 +1,419 @@
++import {
++  createCipheriv,
++  createHash,
++  randomBytes,
++} from 'node:crypto';
++import * as http from 'node:http';
++import * as https from 'node:https';
 +import { Inject, Injectable } from '@nestjs/common';
 +
++import { Clock } from '../../../common/clock';
 +import { AppError } from '../../../common/errors/app-error';
 +import { DbService } from '../../../db/db.service';
-+import type { SafeUser } from '../../auth/auth.types';
 +import { AuditService } from '../../audit/audit.service';
 +import type {
 +  AiProviderRow,
-+  CreateAiProviderData,
-+  UpdateAiProviderData,
++  CreateProviderData,
++  UpdateProviderData,
 +} from './providers.repository';
-+import { ProvidersRepository } from './providers.repository';
-+import type {
-+  AiProviderTestResult,
-+  HttpTestConnectionFn,
-+  ValidateBaseUrlFn,
++import { AiProviderRepository } from './providers.repository';
++import {
++  AI_PROVIDER_VALIDATE_BASE_URL,
++  type ValidateBaseUrl,
 +} from './providers.ssrf';
 +import type {
-+  CreateAiProviderDto,
-+  RotateAiProviderKeyDto,
-+  UpdateAiProviderDto,
++  CreateProviderDto,
++  RotateKeyDto,
++  UpdateProviderDto,
 +} from './providers.dto';
 +
-+export const AI_PROVIDER_APP_SECRET = Symbol('AI_PROVIDER_APP_SECRET');
-+export const AI_PROVIDER_VALIDATE_BASE_URL = Symbol(
-+  'AI_PROVIDER_VALIDATE_BASE_URL',
-+);
-+export const AI_PROVIDER_HTTP_TEST_CONNECTION = Symbol(
-+  'AI_PROVIDER_HTTP_TEST_CONNECTION',
-+);
++export const AI_PROVIDERS_APP_SECRET = Symbol('AI_PROVIDERS_APP_SECRET');
 +
-+export interface AiProviderViewModel {
++interface ProviderActor {
++  id: number;
++}
++
++export interface AiProviderView {
 +  id: number;
 +  name: string;
 +  protocol: string;
@@ -497,90 +451,83 @@ index 0000000..7cf3537
 +  timeoutMs: number;
 +  retries: number;
 +  enabled: boolean;
-+  createdAt: string;
-+  updatedAt: string;
++  createdAt: Date;
++  updatedAt: Date;
 +}
 +
-+function maskKey(row: AiProviderRow): string {
-+  return row.api_key_ciphertext ? `****${row.key_last4 ?? ''}` : '****';
++export interface AiProviderListResult {
++  items: AiProviderView[];
++  page: number;
++  pageSize: number;
++  total: number;
 +}
 +
-+function toView(row: AiProviderRow): AiProviderViewModel {
-+  return {
-+    id: row.id,
-+    name: row.name,
-+    protocol: row.protocol,
-+    baseUrl: row.base_url,
-+    apiKey: maskKey(row),
-+    timeoutMs: row.timeout_ms,
-+    retries: row.retries,
-+    enabled: row.enabled,
-+    createdAt: row.created_at.toISOString(),
-+    updatedAt: row.updated_at.toISOString(),
-+  };
++export interface TestConnectionResult {
++  ok: boolean;
++  latencyMs: number;
++  error?: string;
 +}
 +
-+function toAuditProvider(row: AiProviderRow): Record<string, unknown> {
-+  return {
-+    name: row.name,
-+    protocol: row.protocol,
-+    baseUrl: row.base_url,
-+    timeoutMs: row.timeout_ms,
-+    retries: row.retries,
-+    enabled: row.enabled,
-+  };
++interface EncryptedKey {
++  ciphertext: string;
++  last4: string;
 +}
 +
-+/**
-+ * AI 服务商业务服务。
-+ * API Key 使用 AES-256-GCM 只写不读，接口永远只返回掩码。
-+ * SSRF 校验与连接探测通过依赖注入，测试可替换为 mock，生产代码不提供安全旁路。
-+ */
 +@Injectable()
 +export class ProvidersService {
 +  constructor(
 +    private readonly db: DbService,
++    private readonly repository: AiProviderRepository,
 +    private readonly audit: AuditService,
-+    private readonly repository: ProvidersRepository,
-+    @Inject(AI_PROVIDER_APP_SECRET) private readonly appSecret: string,
++    @Inject(AI_PROVIDERS_APP_SECRET) private readonly appSecret: string,
 +    @Inject(AI_PROVIDER_VALIDATE_BASE_URL)
-+    private readonly validateBaseUrl: ValidateBaseUrlFn,
-+    @Inject(AI_PROVIDER_HTTP_TEST_CONNECTION)
-+    private readonly httpTestConnection: HttpTestConnectionFn,
++    private readonly validateBaseUrl: ValidateBaseUrl,
++    @Inject(Clock) private readonly clock: Clock,
 +  ) {}
 +
-+  async listProviders(): Promise<AiProviderViewModel[]> {
++  async listProviders(): Promise<AiProviderListResult> {
 +    const rows = await this.repository.list(this.db);
-+    return rows.map((row) => toView(row));
++    const items = rows.map((row) => this.toView(row));
++    return { items, page: 1, pageSize: items.length, total: items.length };
 +  }
 +
 +  async createProvider(
-+    dto: CreateAiProviderDto,
-+    actor: SafeUser,
-+  ): Promise<AiProviderViewModel> {
-+    const existing = await this.repository.findByName(this.db, dto.name);
-+    if (existing) {
-+      throw new AppError('CONFLICT_DUPLICATE', '服务商名称已存在', {
-+        name: dto.name,
-+      });
++    dto: CreateProviderDto,
++    actor: ProviderActor,
++  ): Promise<AiProviderView> {
++    if (dto.enabled && !dto.apiKey.trim()) {
++      throw new AppError(
++        'VALIDATION_FAILED',
++        '未配置 API Key 时不能启用服务商',
++      );
 +    }
 +
 +    await this.validateBaseUrl(dto.baseUrl);
++
++    const now = this.clock.now();
 +    const encrypted = this.encryptKey(dto.apiKey);
 +
-+    const created = await this.db.tx(async (q) => {
-+      const data: CreateAiProviderData = {
++    return this.db.tx(async (q) => {
++      const existing = await this.repository.findByName(q, dto.name);
++      if (existing) {
++        throw new AppError('CONFLICT_DUPLICATE', 'AI 服务商名称已存在');
++      }
++
++      const data: CreateProviderData = {
 +        name: dto.name,
 +        protocol: dto.protocol,
-+        base_url: dto.baseUrl,
-+        api_key_ciphertext: encrypted.ciphertext,
-+        key_last4: encrypted.last4,
-+        timeout_ms: dto.timeoutMs,
++        baseUrl: dto.baseUrl,
++        apiKeyCiphertext: encrypted.ciphertext,
++        keyLast4: encrypted.last4,
++        timeoutMs: dto.timeoutMs,
 +        retries: dto.retries,
 +        enabled: dto.enabled,
++        createdAt: now,
++        updatedAt: now,
 +      };
 +
 +      const row = await this.repository.create(q, data);
++
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
@@ -588,114 +535,137 @@ index 0000000..7cf3537
 +          targetType: 'ai_provider',
 +          targetId: String(row.id),
 +          before: null,
-+          after: toAuditProvider(row),
++          after: this.auditProvider(row),
 +          result: 'ok',
 +        },
 +        q,
 +      );
-+      return row;
-+    });
 +
-+    return toView(created);
++      return this.toView(row);
++    });
 +  }
 +
 +  async updateProvider(
 +    id: number,
-+    dto: UpdateAiProviderDto,
-+    actor: SafeUser,
-+  ): Promise<AiProviderViewModel> {
-+    const existing = await this.getById(id);
-+    const baseUrl = dto.baseUrl ?? existing.base_url;
-+
-+    if (dto.baseUrl !== undefined && dto.baseUrl !== existing.base_url) {
++    dto: UpdateProviderDto,
++    actor: ProviderActor,
++  ): Promise<AiProviderView> {
++    if (dto.baseUrl !== undefined) {
 +      await this.validateBaseUrl(dto.baseUrl);
 +    }
 +
-+    const data: UpdateAiProviderData = {
-+      name: dto.name ?? existing.name,
-+      protocol: dto.protocol ?? existing.protocol,
-+      base_url: baseUrl,
-+      timeout_ms: dto.timeoutMs ?? existing.timeout_ms,
-+      retries: dto.retries ?? existing.retries,
-+      enabled: dto.enabled ?? existing.enabled,
-+    };
++    const now = this.clock.now();
 +
-+    if (data.enabled && !existing.api_key_ciphertext) {
-+      throw new AppError('VALIDATION_FAILED', '未配置 API Key 时不能启用服务商', {
-+        providerId: id,
-+      });
-+    }
++    return this.db.tx(async (q) => {
++      const existing = await this.repository.findById(q, id);
++      if (!existing) {
++        throw new AppError('NOT_FOUND');
++      }
 +
-+    const updated = await this.db.tx(async (q) => {
++      if (dto.enabled === true && !existing.key_last4) {
++        throw new AppError(
++          'VALIDATION_FAILED',
++          '未配置 API Key 时不能启用服务商',
++        );
++      }
++
++      const data: UpdateProviderData = {
++        name: dto.name ?? existing.name,
++        protocol: dto.protocol ?? existing.protocol,
++        baseUrl: dto.baseUrl ?? existing.base_url,
++        timeoutMs: dto.timeoutMs ?? existing.timeout_ms,
++        retries: dto.retries ?? existing.retries,
++        enabled: dto.enabled ?? existing.enabled,
++        updatedAt: now,
++      };
++
 +      const row = await this.repository.update(q, id, data);
++
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'ai.provider.update',
 +          targetType: 'ai_provider',
-+          targetId: String(id),
-+          before: toAuditProvider(existing),
-+          after: toAuditProvider(row),
++          targetId: String(row.id),
++          before: this.auditProvider(existing),
++          after: this.auditProvider(row),
 +          result: 'ok',
 +        },
 +        q,
 +      );
-+      return row;
-+    });
 +
-+    return toView(updated);
++      return this.toView(row);
++    });
 +  }
 +
 +  async rotateKey(
 +    id: number,
-+    dto: RotateAiProviderKeyDto,
-+    actor: SafeUser,
-+  ): Promise<AiProviderViewModel> {
-+    const existing = await this.getById(id);
++    dto: RotateKeyDto,
++    actor: ProviderActor,
++  ): Promise<AiProviderView> {
++    const now = this.clock.now();
 +    const encrypted = this.encryptKey(dto.apiKey);
 +
-+    const updated = await this.db.tx(async (q) => {
-+      const row = await this.repository.updateKey(
++    return this.db.tx(async (q) => {
++      const existing = await this.repository.findById(q, id);
++      if (!existing) {
++        throw new AppError('NOT_FOUND');
++      }
++
++      await this.repository.updateKey(
 +        q,
 +        id,
 +        encrypted.ciphertext,
 +        encrypted.last4,
++        now,
 +      );
++
++      const updated = await this.repository.findById(q, id);
++      if (!updated) {
++        throw new AppError('NOT_FOUND');
++      }
++
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'ai.provider.rotate_key',
 +          targetType: 'ai_provider',
 +          targetId: String(id),
-+          before: { keyLast4: existing.key_last4 },
++          before: null,
 +          after: { keyLast4: encrypted.last4 },
 +          result: 'ok',
 +        },
 +        q,
 +      );
-+      return row;
-+    });
 +
-+    return toView(updated);
++      return this.toView(updated);
++    });
 +  }
 +
-+  async deleteProvider(id: number, actor: SafeUser): Promise<void> {
-+    const existing = await this.getById(id);
-+
-+    const references = await this.repository.countModelReferences(this.db, id);
-+    if (references > 0) {
-+      throw new AppError('CONFLICT_DUPLICATE', '服务商下存在模型引用，不能删除');
-+    }
-+
++  async deleteProvider(id: number, actor: ProviderActor): Promise<void> {
 +    await this.db.tx(async (q) => {
++      const existing = await this.repository.findById(q, id);
++      if (!existing) {
++        throw new AppError('NOT_FOUND');
++      }
++
++      const modelRefs = await this.repository.countModelRefs(q, id);
++      if (modelRefs > 0) {
++        throw new AppError(
++          'CONFLICT_DUPLICATE',
++          '服务商已被模型引用，无法删除',
++        );
++      }
++
 +      await this.repository.delete(q, id);
++
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'ai.provider.delete',
 +          targetType: 'ai_provider',
 +          targetId: String(id),
-+          before: toAuditProvider(existing),
++          before: this.auditProvider(existing),
 +          after: null,
 +          result: 'ok',
 +        },
@@ -706,28 +676,32 @@ index 0000000..7cf3537
 +
 +  async testConnection(
 +    id: number,
-+    actor: SafeUser,
-+  ): Promise<AiProviderTestResult> {
-+    const provider = await this.getById(id);
++    actor: ProviderActor,
++  ): Promise<TestConnectionResult> {
++    const provider = await this.repository.findById(this.db, id);
++    if (!provider) {
++      throw new AppError('NOT_FOUND');
++    }
 +
 +    await this.validateBaseUrl(provider.base_url);
 +
-+    const result = await this.httpTestConnection({
-+      base_url: provider.base_url,
-+      timeout_ms: provider.timeout_ms,
-+    });
++    const result = await this.runConnectionTest(provider);
 +
 +    await this.db.tx(async (q) => {
++      const after: Record<string, unknown> = {
++        latencyMs: result.latencyMs,
++      };
++      if (result.error !== undefined) {
++        after.error = result.error;
++      }
++
 +      await this.audit.write(
 +        {
 +          actorId: actor.id,
 +          action: 'ai.provider.test',
 +          targetType: 'ai_provider',
-+          targetId: String(id),
-+          after: {
-+            latencyMs: result.latencyMs,
-+            error: result.error ?? null,
-+          },
++          targetId: String(provider.id),
++          after,
 +          result: result.ok ? 'ok' : 'fail',
 +        },
 +        q,
@@ -737,15 +711,11 @@ index 0000000..7cf3537
 +    return result;
 +  }
 +
-+  private async getById(id: number): Promise<AiProviderRow> {
-+    const row = await this.repository.findById(this.db, id);
-+    if (!row) {
-+      throw new AppError('NOT_FOUND');
++  private encryptKey(plaintext: string): EncryptedKey {
++    if (!this.appSecret) {
++      throw new AppError('INTERNAL_ERROR', 'APP_SECRET 未配置');
 +    }
-+    return row;
-+  }
 +
-+  private encryptKey(plaintext: string): { ciphertext: string; last4: string } {
 +    const key = createHash('sha256').update(this.appSecret).digest();
 +    const iv = randomBytes(12);
 +    const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -760,18 +730,110 @@ index 0000000..7cf3537
 +      last4: plaintext.slice(-4),
 +    };
 +  }
++
++  private async runConnectionTest(
++    provider: AiProviderRow,
++  ): Promise<TestConnectionResult> {
++    let lastError = '未发送请求';
++    let lastLatencyMs = 0;
++    const attempts = provider.retries + 1;
++
++    for (let attempt = 0; attempt < attempts; attempt += 1) {
++      const startedAt = this.clock.now().getTime();
++      try {
++        await this.singleRequest(provider.base_url, provider.timeout_ms);
++        return {
++          ok: true,
++          latencyMs: this.clock.now().getTime() - startedAt,
++        };
++      } catch (error) {
++        lastLatencyMs = this.clock.now().getTime() - startedAt;
++        lastError = error instanceof Error ? error.message : '未知连接错误';
++      }
++    }
++
++    return { ok: false, latencyMs: lastLatencyMs, error: lastError };
++  }
++
++  private singleRequest(baseUrl: string, timeoutMs: number): Promise<void> {
++    return new Promise<void>((resolve, reject) => {
++      let url: URL;
++      try {
++        url = new URL(baseUrl);
++      } catch {
++        reject(new Error('Base URL 无效'));
++        return;
++      }
++
++      const client = url.protocol === 'https:' ? https : http;
++
++      const request = client.request(
++        url,
++        { method: 'GET', timeout: timeoutMs },
++        (response) => {
++          response.resume();
++          response.on('error', (error) => {
++            reject(error);
++          });
++          response.on('end', () => {
++            const statusCode = response.statusCode;
++            if (
++              statusCode !== undefined &&
++              statusCode >= 200 &&
++              statusCode < 300
++            ) {
++              resolve();
++            } else {
++              reject(new Error(`服务商返回 HTTP ${statusCode ?? '未知'}`));
++            }
++          });
++        },
++      );
++
++      request.on('timeout', () => {
++        request.destroy(new Error('连接超时'));
++      });
++      request.on('error', (error) => {
++        reject(error);
++      });
++      request.end();
++    });
++  }
++
++  private toView(row: AiProviderRow): AiProviderView {
++    return {
++      id: row.id,
++      name: row.name,
++      protocol: row.protocol,
++      baseUrl: row.base_url,
++      apiKey: row.key_last4 ? `****${row.key_last4}` : '****',
++      timeoutMs: row.timeout_ms,
++      retries: row.retries,
++      enabled: row.enabled,
++      createdAt: row.created_at,
++      updatedAt: row.updated_at,
++    };
++  }
++
++  private auditProvider(row: AiProviderRow): Record<string, unknown> {
++    return {
++      name: row.name,
++      protocol: row.protocol,
++      baseUrl: row.base_url,
++      timeoutMs: row.timeout_ms,
++      retries: row.retries,
++      enabled: row.enabled,
++    };
++  }
 +}
 diff --git a/apps/api/src/modules/ai/providers/providers.ssrf.ts b/apps/api/src/modules/ai/providers/providers.ssrf.ts
 new file mode 100644
-index 0000000..6d29eea
+index 0000000..56aead2
 --- /dev/null
 +++ b/apps/api/src/modules/ai/providers/providers.ssrf.ts
-@@ -0,0 +1,273 @@
-+import { promises as dns } from 'node:dns';
-+import { request as httpRequest } from 'node:http';
-+import { request as httpsRequest } from 'node:https';
+@@ -0,0 +1,171 @@
++import { lookup as nodeDnsLookup } from 'node:dns/promises';
 +import { isIP } from 'node:net';
-+import { performance } from 'node:perf_hooks';
 +
 +import { AppError } from '../../../common/errors/app-error';
 +
@@ -785,284 +847,180 @@ index 0000000..6d29eea
 +  options: { all: true },
 +) => Promise<DnsLookupResult[]>;
 +
++export type ValidateBaseUrl = (baseUrl: string) => Promise<void>;
++
++export const AI_PROVIDER_VALIDATE_BASE_URL = Symbol(
++  'AI_PROVIDER_VALIDATE_BASE_URL',
++);
++
 +export const defaultDnsLookup: DnsLookup = async (hostname, options) => {
-+  const result = await dns.lookup(hostname, options);
-+  return result;
++  const results = await nodeDnsLookup(hostname, options);
++  return results.map((item) => ({ address: item.address, family: item.family }));
 +};
 +
-+export interface ValidateBaseUrlOptions {
-+  /**
-+   * 预留结构；当前生产代码不应使用 allowInsecure。
-+   * 测试环境通过依赖注入 mock 校验函数实现，不提供安全旁路。
-+   */
-+  allowInsecure?: boolean;
++const REJECT_MESSAGE = 'Base URL 不允许访问内网或非 HTTPS 地址';
++const IPV4_EMBEDDED_RE = /^::(?:ffff:)?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/;
++
++function rejection(): AppError {
++  return new AppError('VALIDATION_FAILED', REJECT_MESSAGE);
 +}
 +
-+function ssrfError(baseUrl: string): AppError {
-+  return new AppError(
-+    'VALIDATION_FAILED',
-+    'Base URL 不允许访问内网或非 HTTPS 地址',
-+    { baseUrl },
-+  );
++function normalizeHostname(raw: string): string {
++  if (raw.startsWith('[') && raw.endsWith(']')) {
++    return raw.slice(1, -1);
++  }
++  return raw;
 +}
 +
-+function stripIpv6Brackets(hostname: string): string {
-+  return hostname.startsWith('[') && hostname.endsWith(']')
-+    ? hostname.slice(1, -1)
-+    : hostname;
++function embeddedIpv4FromIpv6(address: string): string | null {
++  const match = IPV4_EMBEDDED_RE.exec(address.toLowerCase());
++  return match?.[1] ?? null;
 +}
 +
-+function ipv4ToNumber(ip: string): number | null {
-+  const parts = ip.split('.');
++function parseIpv4(address: string): number[] | null {
++  const parts = address.split('.');
 +  if (parts.length !== 4) {
 +    return null;
 +  }
-+
-+  const octets: number[] = [];
-+  for (const part of parts) {
-+    if (!/^\d{1,3}$/.test(part)) {
-+      return null;
-+    }
-+    const value = Number(part);
-+    if (value < 0 || value > 255) {
-+      return null;
-+    }
-+    octets.push(value);
-+  }
-+
-+  const [a, b, c, d] = octets;
-+  if (a === undefined || b === undefined || c === undefined || d === undefined) {
++  const numbers = parts.map((part) => Number(part));
++  if (numbers.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) {
 +    return null;
 +  }
-+
-+  return ((a << 24) >>> 0) + (b << 16) + (c << 8) + d;
++  return numbers;
 +}
 +
-+function ipv4InRange(ip: string, start: string, end: string): boolean {
-+  const ipValue = ipv4ToNumber(ip);
-+  const startValue = ipv4ToNumber(start);
-+  const endValue = ipv4ToNumber(end);
-+  if (ipValue === null || startValue === null || endValue === null) {
++function isForbiddenIpv4(address: string): boolean {
++  const parts = parseIpv4(address);
++  if (!parts) {
 +    return false;
 +  }
-+  return ipValue >= startValue && ipValue <= endValue;
++
++  const [first, second] = parts;
++  if (first === undefined || second === undefined) {
++    return false;
++  }
++
++  if (first === 0 || first === 10 || first === 127) {
++    return true;
++  }
++  if (first === 172 && second >= 16 && second <= 31) {
++    return true;
++  }
++  if (first === 192 && second === 168) {
++    return true;
++  }
++  if (first === 169 && second === 254) {
++    return true;
++  }
++  return false;
 +}
 +
-+function isForbiddenIpv4(ip: string): boolean {
-+  return (
-+    ipv4InRange(ip, '127.0.0.0', '127.255.255.255') ||
-+    ipv4InRange(ip, '10.0.0.0', '10.255.255.255') ||
-+    ipv4InRange(ip, '172.16.0.0', '172.31.255.255') ||
-+    ipv4InRange(ip, '192.168.0.0', '192.168.255.255') ||
-+    ipv4InRange(ip, '169.254.0.0', '169.254.255.255') ||
-+    ipv4InRange(ip, '0.0.0.0', '0.255.255.255')
-+  );
-+}
-+
-+function isIpv6LoopbackOrLinkLocal(ip: string): boolean {
-+  if (ip === '::1' || ip === '::') {
++function isForbiddenIpv6(address: string): boolean {
++  const normalized = address.toLowerCase();
++  if (normalized === '::' || normalized === '::1') {
 +    return true;
 +  }
 +
-+  if (ip.startsWith('::ffff:')) {
-+    const inner = ip.slice('::ffff:'.length);
-+    return isForbiddenIpv4(inner);
++  const embeddedIpv4 = embeddedIpv4FromIpv6(normalized);
++  if (embeddedIpv4 !== null) {
++    return isForbiddenIpv4(embeddedIpv4);
 +  }
 +
-+  const match = /^([0-9a-f]{1,4}):/i.exec(ip);
-+  const group = match?.[1];
-+  if (!group) {
++  const firstGroup = normalized.split(':')[0];
++  if (!firstGroup) {
 +    return false;
 +  }
 +
-+  const value = Number.parseInt(group, 16);
-+  return value >= 0xfe80 && value <= 0xfebf;
++  const first = Number.parseInt(firstGroup, 16);
++  if (Number.isNaN(first)) {
++    return false;
++  }
++
++  const isUniqueLocal =
++    first >= 0xfc00 && first <= 0xfdff;
++  const isLinkLocal =
++    first >= 0xfe80 && first <= 0xfebf;
++  return isUniqueLocal || isLinkLocal;
 +}
 +
-+function isForbiddenIp(ip: string): boolean {
-+  const normalized = stripIpv6Brackets(ip).toLowerCase();
++function isForbiddenIpLiteral(address: string): boolean {
++  const normalized = normalizeHostname(address).toLowerCase();
++  const embeddedIpv4 = embeddedIpv4FromIpv6(normalized);
++  if (embeddedIpv4 !== null) {
++    return isForbiddenIpv4(embeddedIpv4);
++  }
++
 +  const version = isIP(normalized);
 +  if (version === 4) {
 +    return isForbiddenIpv4(normalized);
 +  }
 +  if (version === 6) {
-+    return isIpv6LoopbackOrLinkLocal(normalized);
++    return isForbiddenIpv6(normalized);
 +  }
 +  return false;
 +}
 +
-+/**
-+ * 校验服务商 Base URL：
-+ * 1. 必须 HTTPS；
-+ * 2. 拒绝 localhost、.local、内网/回环/链路本地 IP；
-+ * 3. 域名需 DNS 解析，解析出的任一 IP 命中黑名单即拒绝；
-+ * 4. DNS 解析失败保守拒绝。
-+ */
 +export async function validateBaseUrl(
 +  baseUrl: string,
 +  lookup: DnsLookup = defaultDnsLookup,
-+  options: ValidateBaseUrlOptions = {},
 +): Promise<void> {
 +  let url: URL;
 +  try {
 +    url = new URL(baseUrl);
 +  } catch {
-+    throw ssrfError(baseUrl);
-+  }
-+
-+  if (options.allowInsecure) {
-+    return;
++    throw rejection();
 +  }
 +
 +  if (url.protocol !== 'https:') {
-+    throw ssrfError(baseUrl);
++    throw rejection();
 +  }
 +
-+  if (url.username !== '' || url.password !== '') {
-+    throw ssrfError(baseUrl);
++  const hostname = normalizeHostname(url.hostname).toLowerCase();
++  if (
++    hostname.length === 0 ||
++    hostname === 'localhost' ||
++    hostname.endsWith('.local')
++  ) {
++    throw rejection();
 +  }
 +
-+  const hostname = url.hostname.toLowerCase();
-+  if (hostname === 'localhost' || hostname.endsWith('.local')) {
-+    throw ssrfError(baseUrl);
-+  }
-+
-+  const ipCandidate = stripIpv6Brackets(hostname);
-+  if (isIP(ipCandidate) !== 0) {
-+    if (isForbiddenIp(ipCandidate)) {
-+      throw ssrfError(baseUrl);
-+    }
-+    return;
++  if (isForbiddenIpLiteral(hostname)) {
++    throw rejection();
 +  }
 +
 +  let resolved: DnsLookupResult[];
 +  try {
 +    resolved = await lookup(hostname, { all: true });
 +  } catch {
-+    throw ssrfError(baseUrl);
++    throw rejection();
 +  }
 +
-+  if (resolved.length === 0 || resolved.some((item) => isForbiddenIp(item.address))) {
-+    throw ssrfError(baseUrl);
-+  }
-+}
-+
-+interface ProbeResult {
-+  statusCode?: number;
-+  error?: string;
-+}
-+
-+function probeBaseUrl(baseUrl: string, timeoutMs: number): Promise<ProbeResult> {
-+  return new Promise((resolve) => {
-+    let target: URL;
-+    try {
-+      target = new URL(baseUrl);
-+    } catch (error) {
-+      resolve({
-+        error: error instanceof Error ? error.message : '无效的 Base URL',
-+      });
-+      return;
-+    }
-+
-+    const transport = target.protocol === 'https:' ? httpsRequest : httpRequest;
-+    let settled = false;
-+    const done = (result: ProbeResult): void => {
-+      if (!settled) {
-+        settled = true;
-+        resolve(result);
-+      }
-+    };
-+
-+    const req = transport(
-+      target,
-+      {
-+        method: 'GET',
-+        headers: { accept: 'application/json' },
-+        timeout: timeoutMs,
-+      },
-+      (res) => {
-+        res.resume();
-+        res.on('end', () => done({ statusCode: res.statusCode }));
-+      },
-+    );
-+
-+    req.on('timeout', () => {
-+      req.destroy(new Error(`请求超时（${timeoutMs}ms）`));
-+    });
-+    req.on('error', (error) => done({ error: error.message }));
-+    req.end();
-+  });
-+}
-+
-+export interface AiProviderProbeTarget {
-+  base_url: string;
-+  timeout_ms: number;
-+}
-+
-+export interface AiProviderTestResult {
-+  ok: boolean;
-+  latencyMs: number;
-+  error?: string;
-+}
-+
-+export type ValidateBaseUrlFn = (baseUrl: string) => Promise<void>;
-+
-+export type HttpTestConnectionFn = (
-+  provider: AiProviderProbeTarget,
-+) => Promise<AiProviderTestResult>;
-+
-+/**
-+ * 开发/测试用连接探测。仅验证网络可达性与 HTTP 2xx 响应，不发送 API Key，
-+ * 不记录 Base URL 凭据或提示词，也不校验 API Key 有效性。
-+ */
-+export async function httpTestConnection(
-+  provider: AiProviderProbeTarget,
-+): Promise<AiProviderTestResult> {
-+  const startedAt = performance.now();
-+  const result = await probeBaseUrl(provider.base_url, provider.timeout_ms);
-+  const latencyMs = Math.round(performance.now() - startedAt);
-+
-+  if (result.error) {
-+    return { ok: false, latencyMs, error: result.error };
++  if (!Array.isArray(resolved) || resolved.length === 0) {
++    throw rejection();
 +  }
 +
-+  if (
-+    result.statusCode === undefined ||
-+    result.statusCode < 200 ||
-+    result.statusCode >= 300
-+  ) {
-+    return {
-+      ok: false,
-+      latencyMs,
-+      error: `HTTP ${result.statusCode ?? '未知状态码'}`,
-+    };
++  if (resolved.some((item) => isForbiddenIpLiteral(item.address))) {
++    throw rejection();
 +  }
-+
-+  return { ok: true, latencyMs };
 +}
 diff --git a/apps/api/test/ai-providers.spec.ts b/apps/api/test/ai-providers.spec.ts
 new file mode 100644
-index 0000000..e58c421
+index 0000000..b5bb82f
 --- /dev/null
 +++ b/apps/api/test/ai-providers.spec.ts
-@@ -0,0 +1,514 @@
+@@ -0,0 +1,619 @@
 +import '@fastify/jwt';
 +
 +import { randomBytes } from 'node:crypto';
-+import { createServer, type Server } from 'node:http';
-+import type { AddressInfo } from 'node:net';
-+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-+import { Test } from '@nestjs/testing';
++import type http from 'node:http';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++
 +import { APP_GUARD } from '@nestjs/core';
-+import type { FastifyInstance } from 'fastify';
 +import {
-+  afterAll,
-+  beforeAll,
-+  describe,
-+  expect,
-+  inject,
-+  it,
-+} from 'vitest';
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { Test } from '@nestjs/testing';
 +
 +import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 +import { AuthGuard } from '../src/common/guards/auth.guard';
@@ -1071,19 +1029,31 @@ index 0000000..e58c421
 +import { AuditModule } from '../src/modules/audit/audit.module';
 +import { AuthModule } from '../src/modules/auth/auth.module';
 +import { hashPassword } from '../src/modules/auth/password';
-+import { RbacModule } from '../src/modules/rbac/rbac.module';
 +import { ProvidersModule } from '../src/modules/ai/providers/providers.module';
++import { ProvidersService } from '../src/modules/ai/providers/providers.service';
 +import {
 +  AI_PROVIDER_VALIDATE_BASE_URL,
-+  ProvidersService,
-+} from '../src/modules/ai/providers/providers.service';
-+import {
 +  validateBaseUrl,
 +  type DnsLookup,
++  type ValidateBaseUrl,
 +} from '../src/modules/ai/providers/providers.ssrf';
++import { RbacModule } from '../src/modules/rbac/rbac.module';
 +import { createTestDatabase, type TestDatabase } from './helpers/test-db';
 +
-+interface AiProviderResponse {
++type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
++
++interface InjectionResponse {
++  statusCode: number;
++  body: string;
++  json<T>(): T;
++}
++
++interface TestUser {
++  id: number;
++  username: string;
++}
++
++interface AiProviderView {
 +  id: number;
 +  name: string;
 +  protocol: string;
@@ -1096,547 +1066,666 @@ index 0000000..e58c421
 +  updatedAt: string;
 +}
 +
-+const injectedDb = (() => {
-+  try {
-+    return inject('TEST_DATABASE_URL');
-+  } catch {
-+    return process.env.TEST_DATABASE_URL;
++interface AiProviderListResult {
++  items: AiProviderView[];
++  page: number;
++  pageSize: number;
++  total: number;
++}
++
++const ENV_KEYS = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET'] as const;
++type EnvKey = (typeof ENV_KEYS)[number];
++const savedEnv: Partial<Record<EnvKey, string | undefined>> = {};
++
++for (const key of ENV_KEYS) {
++  savedEnv[key] = process.env[key];
++}
++
++function restoreEnv(): void {
++  for (const key of ENV_KEYS) {
++    const saved = savedEnv[key];
++    if (saved === undefined) {
++      delete process.env[key];
++    } else {
++      process.env[key] = saved;
++    }
 +  }
-+})();
-+const hasDb = typeof injectedDb === 'string' && injectedDb.length > 0;
++}
 +
-+const SAMPLE_PLAINTEXT = 'sample-plaintext-1234';
++let db: TestDatabase;
++let defaultApp: NestFastifyApplication;
++let permissiveApp: NestFastifyApplication;
++let passwordHash = '';
++let bossUser: TestUser;
++let normalUser: TestUser;
++let bossCookie = '';
++let normalCookie = '';
++let mockServer: http.Server;
++let mockBaseUrl = '';
++let mockFailBaseUrl = '';
++let primaryKeyFixture = '';
++let primaryKeyLast4 = '';
++let connectedKeyFixture = '';
++let failKeyFixture = '';
++let ssrfKeyFixture = '';
 +
-+const publicLookup: DnsLookup = async () => [{ address: '8.8.8.8', family: 4 }];
-+const privateLookup: DnsLookup = async () => [
-+  { address: '192.168.1.2', family: 4 },
-+];
++async function buildTestApp(options: {
++  validateBaseUrl?: ValidateBaseUrl;
++}): Promise<NestFastifyApplication> {
++  const builder = Test.createTestingModule({
++    imports: [DbModule, RbacModule, AuthModule, AuditModule, ProvidersModule],
++    providers: [{ provide: APP_GUARD, useExisting: AuthGuard }],
++  }).overrideProvider(DB_POOL).useValue(db.pool);
++
++  if (options.validateBaseUrl) {
++    builder
++      .overrideProvider(AI_PROVIDER_VALIDATE_BASE_URL)
++      .useValue(options.validateBaseUrl);
++  }
++
++  const moduleRef = await builder.compile();
++  const app = moduleRef.createNestApplication<NestFastifyApplication>(
++    new FastifyAdapter({ genReqId: () => 'test-request-id' }),
++  );
++  app.setGlobalPrefix('api');
++  app.useGlobalFilters(new HttpExceptionFilter());
++  await app.init();
++  return app;
++}
++
++async function requestJson(
++  app: NestFastifyApplication,
++  method: HttpMethod,
++  url: string,
++  body?: unknown,
++  cookie?: string,
++): Promise<InjectionResponse> {
++  const headers: Record<string, string> = {};
++  if (cookie) {
++    headers.cookie = cookie;
++  }
++  if (method !== 'GET') {
++    headers['x-requested-with'] = 'rdw';
++  }
++  if (body !== undefined) {
++    headers['content-type'] = 'application/json';
++  }
++
++  const response = await app.inject({
++    method,
++    url,
++    headers,
++    payload: body === undefined ? undefined : JSON.stringify(body),
++  });
++
++  return response as InjectionResponse;
++}
++
++async function insertPermission(code: string): Promise<void> {
++  await db.pool.query(
++    'INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING',
++    [code],
++  );
++}
++
++async function grantPermissionOverride(
++  userId: number,
++  code: string,
++): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO user_permission_override (user_id, permission_id, effect)
++     SELECT $1, p.id, 'grant'
++       FROM permission p
++      WHERE p.code = $2`,
++    [userId, code],
++  );
++}
++
++async function insertUser(username: string): Promise<TestUser> {
++  const result = await db.pool.query<{ id: number }>(
++    `INSERT INTO app_user (username, display_name, password_hash, token_version)
++     VALUES ($1, $2, $3, 1)
++     RETURNING id`,
++    [username, username, passwordHash],
++  );
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error('插入测试用户失败');
++  }
++  return { id: row.id, username };
++}
++
++function cookieForUser(app: NestFastifyApplication, user: TestUser): string {
++  const fastify = app.getHttpAdapter().getInstance();
++  const token = fastify.jwt.sign({
++    sub: user.id,
++    username: user.username,
++    tv: 1,
++  });
++  return `rdw_session=${token}`;
++}
++
++async function startMockServer(): Promise<http.Server> {
++  const server = http.createServer((request, response) => {
++    if (request.url?.startsWith('/fail')) {
++      response.statusCode = 500;
++      response.end('failed');
++      return;
++    }
++    response.statusCode = 200;
++    response.end('ok');
++  });
++
++  await new Promise<void>((resolve, reject) => {
++    const onError = (error: Error): void => {
++      server.off('listening', onListening);
++      reject(error);
++    };
++    const onListening = (): void => {
++      server.off('error', onError);
++      resolve();
++    };
++    server.once('error', onError);
++    server.once('listening', onListening);
++    server.listen(0, '127.0.0.1');
++  });
++
++  return server;
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++
++  process.env.DATABASE_URL = db.url;
++  process.env.JWT_SECRET = randomBytes(32).toString('hex');
++  process.env.APP_SECRET = randomBytes(32).toString('hex');
++
++  passwordHash = await hashPassword('TestPass123');
++
++  primaryKeyFixture = `fixture-${randomBytes(16).toString('hex')}`;
++  primaryKeyLast4 = primaryKeyFixture.slice(-4);
++  connectedKeyFixture = `fixture-${randomBytes(16).toString('hex')}`;
++  failKeyFixture = `fixture-${randomBytes(16).toString('hex')}`;
++  ssrfKeyFixture = `fixture-${randomBytes(16).toString('hex')}`;
++
++  defaultApp = await buildTestApp({ validateBaseUrl });
++  permissiveApp = await buildTestApp({
++    validateBaseUrl: async () => undefined,
++  });
++
++  await insertPermission('settings.ai');
++  bossUser = await insertUser('boss_ai_provider');
++  normalUser = await insertUser('normal_ai_provider');
++  await grantPermissionOverride(bossUser.id, 'settings.ai');
++
++  mockServer = await startMockServer();
++  const address = mockServer.address();
++  if (address === null || typeof address === 'string') {
++    throw new Error('mock server 未监听 TCP 端口');
++  }
++  mockBaseUrl = `http://127.0.0.1:${address.port}/ok`;
++  mockFailBaseUrl = `http://127.0.0.1:${address.port}/fail`;
++
++  bossCookie = cookieForUser(defaultApp, bossUser);
++  normalCookie = cookieForUser(defaultApp, normalUser);
++}, 120000);
++
++afterAll(async () => {
++  await defaultApp?.close();
++  await permissiveApp?.close();
++  await new Promise<void>((resolve, reject) => {
++    if (!mockServer?.listening) {
++      resolve();
++      return;
++    }
++    mockServer.close((error) => {
++      if (error) {
++        reject(error);
++      } else {
++        resolve();
++      }
++    });
++  });
++  await db?.drop();
++  restoreEnv();
++}, 120000);
++
++describe('ai key write only', () => {
++  it('创建与查询仅返回掩码，不存储明文，且不提供解密函数', async () => {
++    const createRes = await requestJson(
++      permissiveApp,
++      'POST',
++      '/api/ai/providers',
++      {
++        name: 'key-write-001',
++        protocol: 'openai',
++        baseUrl: mockBaseUrl,
++        apiKey: primaryKeyFixture,
++        enabled: true,
++      },
++      bossCookie,
++    );
++
++    expect(createRes.statusCode).toBe(201);
++    const created = createRes.json<AiProviderView>();
++    expect(created.apiKey).toBe(`****${primaryKeyLast4}`);
++    const providerId = created.id;
++
++    const listRes = await requestJson(
++      permissiveApp,
++      'GET',
++      '/api/ai/providers',
++      undefined,
++      bossCookie,
++    );
++    expect(listRes.statusCode).toBe(200);
++
++    const list = listRes.json<AiProviderListResult>();
++    const item = list.items.find((provider) => provider.id === providerId);
++    expect(item?.apiKey).toBe(`****${primaryKeyLast4}`);
++
++    const rowResult = await db.pool.query<{
++      api_key_ciphertext: string | null;
++      key_last4: string | null;
++    }>(
++      `SELECT api_key_ciphertext, key_last4
++         FROM ai_provider
++        WHERE id = $1`,
++      [providerId],
++    );
++    const row = rowResult.rows[0];
++    expect(row).toBeTruthy();
++    expect(row?.api_key_ciphertext ?? '').not.toContain(primaryKeyFixture);
++    expect(row?.key_last4).toBe(primaryKeyLast4);
++
++    const service = permissiveApp.get(ProvidersService);
++    expect('decryptKey' in service).toBe(false);
++  });
++});
 +
 +describe('ai ssrf guard', () => {
-+  it('拒绝 http://example.com', async () => {
++  const publicLookup: DnsLookup = async () => [
++    { address: '93.184.216.34', family: 4 },
++  ];
++
++  it('拒绝非 HTTPS 地址', async () => {
 +    await expect(
 +      validateBaseUrl('http://example.com', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 https://127.0.0.1', async () => {
++  it('拒绝 IPv4 回环地址', async () => {
 +    await expect(
 +      validateBaseUrl('https://127.0.0.1', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 https://10.0.0.1', async () => {
++  it('拒绝 IPv4 映射回环地址', async () => {
++    await expect(
++      validateBaseUrl('https://[::ffff:127.0.0.1]', publicLookup),
++    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++  });
++
++  it('拒绝 10.x 内网地址', async () => {
 +    await expect(
 +      validateBaseUrl('https://10.0.0.1', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 https://192.168.1.1', async () => {
++  it('拒绝 192.168.x 内网地址', async () => {
 +    await expect(
 +      validateBaseUrl('https://192.168.1.1', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 https://169.254.169.254', async () => {
++  it('拒绝链路本地地址', async () => {
 +    await expect(
 +      validateBaseUrl('https://169.254.169.254', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 https://localhost', async () => {
++  it('拒绝 localhost', async () => {
 +    await expect(
 +      validateBaseUrl('https://localhost', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 https://foo.local', async () => {
++  it('拒绝 .local 主机名', async () => {
 +    await expect(
 +      validateBaseUrl('https://foo.local', publicLookup),
 +    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 +  });
 +
-+  it('拒绝 DNS 解析到内网地址', async () => {
-+    await expect(
-+      validateBaseUrl('https://public.example', privateLookup),
-+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-+  });
-+
-+  it('接受 https://api.deepseek.com', async () => {
++  it('接受公网 IPv4 域名', async () => {
 +    await expect(
 +      validateBaseUrl('https://api.deepseek.com', publicLookup),
 +    ).resolves.toBeUndefined();
 +  });
 +
-+  it('接受 https://example.com', async () => {
++  it('接受 example.com', async () => {
 +    await expect(
 +      validateBaseUrl('https://example.com', publicLookup),
 +    ).resolves.toBeUndefined();
 +  });
++
++  it('拒绝 IPv6 回环 ::1', async () => {
++    await expect(
++      validateBaseUrl('https://[::1]', publicLookup),
++    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++  });
++
++  it('拒绝 IPv6 链路本地 fe80::/10', async () => {
++    await expect(
++      validateBaseUrl('https://[fe80::1]', publicLookup),
++    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++  });
++
++  it('拒绝 IPv6 ULA fc00::/7', async () => {
++    await expect(
++      validateBaseUrl('https://[fc00::1]', publicLookup),
++    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
++  });
++
++  it('集成：创建内网 Base URL 返回 400 VALIDATION_FAILED', async () => {
++    const res = await requestJson(
++      defaultApp,
++      'POST',
++      '/api/ai/providers',
++      {
++        name: 'ssrf-block-001',
++        protocol: 'openai',
++        baseUrl: 'https://192.168.1.1',
++        apiKey: ssrfKeyFixture,
++        enabled: false,
++      },
++      bossCookie,
++    );
++
++    expect(res.statusCode).toBe(400);
++    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++  });
 +});
 +
-+describe.runIf(hasDb)('ai providers integration', () => {
-+  const envKeys = [
-+    'DATABASE_URL',
-+    'JWT_SECRET',
-+    'APP_SECRET',
-+    'NODE_ENV',
-+  ] as const;
-+  type EnvKey = (typeof envKeys)[number];
-+  const savedEnv: Partial<Record<EnvKey, string | undefined>> = {};
-+
-+  for (const key of envKeys) {
-+    savedEnv[key] = process.env[key];
-+  }
-+
-+  function restoreEnv(): void {
-+    for (const key of envKeys) {
-+      const saved = savedEnv[key];
-+      if (saved === undefined) {
-+        delete process.env[key];
-+      } else {
-+        process.env[key] = saved;
-+      }
-+    }
-+  }
-+
-+  let db: TestDatabase;
-+  let app: NestFastifyApplication;
-+  let fastify: FastifyInstance;
-+  let passwordHash = '';
-+  let bossUser: { id: number; username: string };
-+  let normalUser: { id: number; username: string };
-+  let mockServer: Server;
-+  let mockBaseUrl = '';
-+  let mockErrorUrl = '';
++describe('ai test connection', () => {
++  let connectedProviderId = 0;
 +
 +  beforeAll(async () => {
-+    db = await createTestDatabase();
-+
-+    process.env.DATABASE_URL = db.url;
-+    process.env.JWT_SECRET = randomBytes(32).toString('hex');
-+    process.env.APP_SECRET = randomBytes(32).toString('hex');
-+    process.env.NODE_ENV = 'test';
-+
-+    passwordHash = await hashPassword('TestPass123');
-+
-+    mockServer = createServer((request, response) => {
-+      if (request.url === '/error') {
-+        response.statusCode = 500;
-+        response.end('mock error');
-+        return;
-+      }
-+      response.statusCode = 200;
-+      response.setHeader('content-type', 'application/json');
-+      response.end('{"ok":true}');
-+    });
-+
-+    await new Promise<void>((resolve) => {
-+      mockServer.listen(0, '127.0.0.1', () => resolve());
-+    });
-+
-+    const address = mockServer.address();
-+    if (!address || typeof address === 'string') {
-+      throw new Error('无法获取 mock 服务器地址');
-+    }
-+    mockBaseUrl = `http://127.0.0.1:${(address as AddressInfo).port}`;
-+    mockErrorUrl = `http://127.0.0.1:${(address as AddressInfo).port}/error`;
-+
-+    const moduleRef = await Test.createTestingModule({
-+      imports: [DbModule, AuditModule, RbacModule, AuthModule, ProvidersModule],
-+      providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
-+    })
-+      .overrideProvider(DB_POOL)
-+      .useValue(db.pool)
-+      .overrideProvider(AI_PROVIDER_VALIDATE_BASE_URL)
-+      .useValue(async (baseUrl: string) => {
-+        if (baseUrl === mockBaseUrl || baseUrl === mockErrorUrl) {
-+          return;
-+        }
-+        await validateBaseUrl(baseUrl, publicLookup);
-+      })
-+      .compile();
-+
-+    app = moduleRef.createNestApplication<NestFastifyApplication>(
-+      new FastifyAdapter({ genReqId: () => 'test-request-id' }),
-+    );
-+    app.setGlobalPrefix('api');
-+    app.useGlobalFilters(new HttpExceptionFilter());
-+    await app.init();
-+
-+    fastify = app.getHttpAdapter().getInstance();
-+
-+    await db.pool.query(
-+      `INSERT INTO permission (code)
-+       VALUES ('settings.ai')
-+       ON CONFLICT (code) DO NOTHING`,
++    const createRes = await requestJson(
++      permissiveApp,
++      'POST',
++      '/api/ai/providers',
++      {
++        name: 'conn-success-001',
++        protocol: 'openai',
++        baseUrl: mockBaseUrl,
++        apiKey: connectedKeyFixture,
++        enabled: true,
++      },
++      bossCookie,
 +    );
 +
-+    bossUser = await insertUser('ai_boss_user');
-+    normalUser = await insertUser('ai_normal_user');
-+
-+    await db.pool.query(
-+      `INSERT INTO user_permission_override (user_id, permission_id, effect)
-+       SELECT $1, id, 'grant'
-+         FROM permission
-+        WHERE code = 'settings.ai'
-+       ON CONFLICT DO NOTHING`,
-+      [bossUser.id],
-+    );
-+  }, 120000);
-+
-+  afterAll(async () => {
-+    if (mockServer) {
-+      await new Promise<void>((resolve) => mockServer.close(() => resolve()));
-+    }
-+    await app?.close();
-+    await db?.drop();
-+    restoreEnv();
-+  }, 120000);
-+
-+  function cookieForUser(userId: number, username: string): string {
-+    const token = fastify.jwt.sign({ sub: userId, username, tv: 1 });
-+    return `rdw_session=${token}`;
-+  }
-+
-+  function bossCookie(): string {
-+    return cookieForUser(bossUser.id, bossUser.username);
-+  }
-+
-+  function normalCookie(): string {
-+    return cookieForUser(normalUser.id, normalUser.username);
-+  }
-+
-+  async function insertUser(username: string): Promise<{ id: number; username: string }> {
-+    const result = await db.pool.query<{ id: number }>(
-+      `INSERT INTO app_user (username, display_name, password_hash, token_version)
-+       VALUES ($1, $2, $3, 1)
-+       RETURNING id`,
-+      [username, username, passwordHash],
-+    );
-+    const row = result.rows[0];
-+    if (!row) {
-+      throw new Error('插入测试用户失败');
-+    }
-+    return { id: row.id, username };
-+  }
-+
-+  async function insertProviderDirect(
-+    baseUrl: string,
-+    overrides: Partial<{
-+      name: string;
-+      apiKeyCiphertext: string | null;
-+      keyLast4: string | null;
-+      enabled: boolean;
-+    }> = {},
-+  ): Promise<number> {
-+    const name = overrides.name ?? `provider-${randomBytes(4).toString('hex')}`;
-+    const apiKeyCiphertext = overrides.apiKeyCiphertext ?? null;
-+    const keyLast4 = overrides.keyLast4 ?? null;
-+    const enabled = overrides.enabled ?? false;
-+
-+    const result = await db.pool.query<{ id: number }>(
-+      `INSERT INTO ai_provider
-+         (name, protocol, base_url, api_key_ciphertext, key_last4, timeout_ms, retries, enabled)
-+       VALUES
-+         ($1, 'openai', $2, $3, $4, 30000, 1, $5)
-+       RETURNING id`,
-+      [name, baseUrl, apiKeyCiphertext, keyLast4, enabled],
-+    );
-+    const row = result.rows[0];
-+    if (!row) {
-+      throw new Error('插入 AI 服务商失败');
-+    }
-+    return row.id;
-+  }
-+
-+  describe('ai key write only', () => {
-+    it('创建后仅返回掩码且数据库中无明文', async () => {
-+      const createResponse = await fastify.inject({
-+        method: 'POST',
-+        url: '/api/ai/providers',
-+        headers: {
-+          cookie: bossCookie(),
-+          'content-type': 'application/json',
-+          'x-requested-with': 'rdw',
-+        },
-+        payload: {
-+          name: 'write-only-provider',
-+          protocol: 'openai',
-+          baseUrl: 'https://8.8.8.8',
-+          apiKey: SAMPLE_PLAINTEXT,
-+        },
-+      });
-+
-+      expect(createResponse.statusCode).toBe(201);
-+      const created = createResponse.json<AiProviderResponse>();
-+      expect(created.apiKey).toBe('****1234');
-+
-+      const listResponse = await fastify.inject({
-+        method: 'GET',
-+        url: '/api/ai/providers',
-+        headers: { cookie: bossCookie() },
-+      });
-+      expect(listResponse.statusCode).toBe(200);
-+      const items = listResponse.json<AiProviderResponse[]>();
-+      expect(
-+        items.some((item) => item.id === created.id && item.apiKey === '****1234'),
-+      ).toBe(true);
-+
-+      const rowResult = await db.pool.query<{
-+        api_key_ciphertext: string;
-+        key_last4: string;
-+      }>(
-+        `SELECT api_key_ciphertext, key_last4
-+           FROM ai_provider
-+          WHERE id = $1`,
-+        [created.id],
-+      );
-+      const row = rowResult.rows[0];
-+      expect(row?.api_key_ciphertext).not.toContain(SAMPLE_PLAINTEXT);
-+      expect(row?.key_last4).toBe('1234');
-+    });
-+
-+    it('不提供明文解密函数', () => {
-+      const service = app.get(ProvidersService);
-+      expect(service).not.toHaveProperty('decryptKey');
-+    });
++    expect(createRes.statusCode).toBe(201);
++    connectedProviderId = createRes.json<AiProviderView>().id;
 +  });
 +
-+  describe('ai ssrf guard integration', () => {
-+    it('创建服务商时拒绝内网地址', async () => {
-+      const response = await fastify.inject({
-+        method: 'POST',
-+        url: '/api/ai/providers',
-+        headers: {
-+          cookie: bossCookie(),
-+          'content-type': 'application/json',
-+          'x-requested-with': 'rdw',
-+        },
-+        payload: {
-+          name: 'ssrf-invalid-provider',
-+          protocol: 'openai',
-+          baseUrl: 'https://127.0.0.1',
-+          apiKey: SAMPLE_PLAINTEXT,
-+        },
-+      });
++  it('BOSS 调用测试连接成功并写审计，审计不含 Key 与提示词', async () => {
++    const res = await requestJson(
++      permissiveApp,
++      'POST',
++      `/api/ai/providers/${connectedProviderId}/test`,
++      {},
++      bossCookie,
++    );
 +
-+      expect(response.statusCode).toBe(400);
-+      expect(response.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
-+    });
++    expect(res.statusCode).toBe(200);
++    const body = res.json<{
++      ok: boolean;
++      latencyMs: number;
++      error?: string;
++    }>();
++    expect(body.ok).toBe(true);
++    expect(typeof body.latencyMs).toBe('number');
++
++    const auditResult = await db.pool.query<{
++      after: unknown;
++      result: string | null;
++    }>(
++      `SELECT after, result
++         FROM audit_log
++        WHERE action = $1
++          AND target_type = $2
++          AND target_id = $3
++        ORDER BY id DESC
++        LIMIT 1`,
++      ['ai.provider.test', 'ai_provider', String(connectedProviderId)],
++    );
++
++    const auditRow = auditResult.rows[0];
++    expect(auditRow?.result).toBe('ok');
++
++    const after = auditRow?.after as
++      | { apiKey?: string; prompt?: string; latencyMs?: number }
++      | undefined;
++    expect(after?.apiKey).toBeUndefined();
++    expect(after?.prompt).toBeUndefined();
++    expect(typeof after?.latencyMs).toBe('number');
 +  });
 +
-+  describe('ai test connection', () => {
-+    it('BOSS 测试连接成功并写审计', async () => {
-+      const providerId = await insertProviderDirect(mockBaseUrl, {
-+        name: 'connection-ok',
-+      });
++  it('无 settings.ai 权限返回 403 PERM_FORBIDDEN', async () => {
++    const res = await requestJson(
++      permissiveApp,
++      'POST',
++      `/api/ai/providers/${connectedProviderId}/test`,
++      {},
++      normalCookie,
++    );
 +
-+      const response = await fastify.inject({
-+        method: 'POST',
-+        url: `/api/ai/providers/${providerId}/test`,
-+        headers: {
-+          cookie: bossCookie(),
-+          'content-type': 'application/json',
-+          'x-requested-with': 'rdw',
-+        },
-+        payload: {},
-+      });
-+
-+      expect(response.statusCode).toBe(200);
-+      const body = response.json<{
-+        ok: boolean;
-+        latencyMs: number;
-+        error?: string;
-+      }>();
-+      expect(body.ok).toBe(true);
-+      expect(typeof body.latencyMs).toBe('number');
-+
-+      const auditResult = await db.pool.query<{ action: string; after: unknown }>(
-+        `SELECT action, after
-+           FROM audit_log
-+          WHERE action = 'ai.provider.test'
-+            AND target_id = $1
-+          ORDER BY id DESC
-+          LIMIT 1`,
-+        [String(providerId)],
-+      );
-+      const auditRow = auditResult.rows[0];
-+      expect(auditRow?.action).toBe('ai.provider.test');
-+
-+      const afterText = JSON.stringify(auditRow?.after ?? null);
-+      expect(afterText).not.toContain(SAMPLE_PLAINTEXT);
-+      expect(afterText).not.toContain('prompt');
-+    });
-+
-+    it('模拟服务商返回 500 时 ok=false', async () => {
-+      const providerId = await insertProviderDirect(mockErrorUrl, {
-+        name: 'connection-error',
-+      });
-+
-+      const response = await fastify.inject({
-+        method: 'POST',
-+        url: `/api/ai/providers/${providerId}/test`,
-+        headers: {
-+          cookie: bossCookie(),
-+          'content-type': 'application/json',
-+          'x-requested-with': 'rdw',
-+        },
-+        payload: {},
-+      });
-+
-+      expect(response.statusCode).toBe(200);
-+      const body = response.json<{
-+        ok: boolean;
-+        latencyMs: number;
-+        error?: string;
-+      }>();
-+      expect(body.ok).toBe(false);
-+      expect(body.error).toBeTruthy();
-+    });
-+
-+    it('无 settings.ai 权限用户返回 403', async () => {
-+      const providerId = await insertProviderDirect(mockBaseUrl, {
-+        name: 'connection-forbidden',
-+      });
-+
-+      const response = await fastify.inject({
-+        method: 'POST',
-+        url: `/api/ai/providers/${providerId}/test`,
-+        headers: {
-+          cookie: normalCookie(),
-+          'content-type': 'application/json',
-+          'x-requested-with': 'rdw',
-+        },
-+        payload: {},
-+      });
-+
-+      expect(response.statusCode).toBe(403);
-+      expect(response.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
-+    });
++    expect(res.statusCode).toBe(403);
++    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
 +  });
 +
-+  describe('ai preset', () => {
-+    it('预置 DeepSeek 未配置 Key 掩码为 **** 且不允许启用', async () => {
-+      const presetId = await insertProviderDirect('https://api.deepseek.com', {
-+        name: 'DeepSeek',
-+        apiKeyCiphertext: null,
-+        keyLast4: null,
-+        enabled: false,
-+      });
++  it('服务商返回 500 时 ok=false 且返回错误', async () => {
++    const createRes = await requestJson(
++      permissiveApp,
++      'POST',
++      '/api/ai/providers',
++      {
++        name: 'conn-fail-001',
++        protocol: 'openai',
++        baseUrl: mockFailBaseUrl,
++        apiKey: failKeyFixture,
++        enabled: true,
++      },
++      bossCookie,
++    );
 +
-+      const listResponse = await fastify.inject({
-+        method: 'GET',
-+        url: '/api/ai/providers',
-+        headers: { cookie: bossCookie() },
-+      });
-+      expect(listResponse.statusCode).toBe(200);
++    expect(createRes.statusCode).toBe(201);
++    const failProviderId = createRes.json<AiProviderView>().id;
 +
-+      const items = listResponse.json<AiProviderResponse[]>();
-+      const preset = items.find((item) => item.name === 'DeepSeek');
-+      expect(preset?.apiKey).toBe('****');
++    const testRes = await requestJson(
++      permissiveApp,
++      'POST',
++      `/api/ai/providers/${failProviderId}/test`,
++      {},
++      bossCookie,
++    );
 +
-+      const updateResponse = await fastify.inject({
-+        method: 'PATCH',
-+        url: `/api/ai/providers/${presetId}`,
-+        headers: {
-+          cookie: bossCookie(),
-+          'content-type': 'application/json',
-+          'x-requested-with': 'rdw',
-+        },
-+        payload: { enabled: true },
-+      });
-+
-+      expect(updateResponse.statusCode).toBe(400);
-+      expect(updateResponse.json<{ code: string }>().code).toBe(
-+        'VALIDATION_FAILED',
-+      );
-+    });
++    expect(testRes.statusCode).toBe(200);
++    const body = testRes.json<{
++      ok: boolean;
++      latencyMs: number;
++      error?: string;
++    }>();
++    expect(body.ok).toBe(false);
++    expect(typeof body.error).toBe('string');
 +  });
 +});
 +
-+describe.runIf(!hasDb)('ai providers（无数据库）', () => {
-+  it('集成测试未运行：无可用 PG18', () => {
-+    console.warn('集成测试未运行：无可用 PG18');
-+    expect(hasDb).toBe(false);
++describe('ai preset', () => {
++  let presetId = 0;
++
++  beforeAll(async () => {
++    const result = await db.pool.query<{ id: number }>(
++      `INSERT INTO ai_provider
++         (name, protocol, base_url, api_key_ciphertext, key_last4,
++          timeout_ms, retries, enabled, created_at, updated_at)
++       VALUES
++         ($1, 'openai', $2, NULL, NULL, 30000, 1, false, NOW(), NOW())
++       RETURNING id`,
++      ['DeepSeek', 'https://api.deepseek.com'],
++    );
++
++    presetId = result.rows[0]?.id ?? 0;
++    expect(presetId).toBeGreaterThan(0);
++  });
++
++  it('预置 DeepSeek 条目存在且 apiKey 掩码为 ****', async () => {
++    const listRes = await requestJson(
++      defaultApp,
++      'GET',
++      '/api/ai/providers',
++      undefined,
++      bossCookie,
++    );
++
++    expect(listRes.statusCode).toBe(200);
++    const list = listRes.json<AiProviderListResult>();
++    const preset = list.items.find((item) => item.id === presetId);
++    expect(preset).toBeTruthy();
++    expect(preset?.name).toBe('DeepSeek');
++    expect(preset?.apiKey).toBe('****');
++  });
++
++  it('预置条目未配置 Key 时不可 enabled=true 更新', async () => {
++    const res = await requestJson(
++      defaultApp,
++      'PATCH',
++      `/api/ai/providers/${presetId}`,
++      { enabled: true },
++      bossCookie,
++    );
++
++    expect(res.statusCode).toBe(400);
++    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++  });
++
++  it('创建时 apiKey 为空白且 enabled=true 返回 400', async () => {
++    const res = await requestJson(
++      defaultApp,
++      'POST',
++      '/api/ai/providers',
++      {
++        name: 'preset-bad-key-001',
++        protocol: 'openai',
++        baseUrl: 'https://api.deepseek.com',
++        apiKey: '   ',
++        enabled: true,
++      },
++      bossCookie,
++    );
++
++    expect(res.statusCode).toBe(400);
++    expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
 +  });
 +});
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index c594434..764e5fc 100644
+index c594434..4b31531 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -13,6 +13,488 @@ servers:
+@@ -13,6 +13,372 @@ servers:
  security:
    - cookieAuth: []
  paths:
 +  /ai/providers:
 +    get:
 +      tags:
-+        - AI 服务商
-+      operationId: listAiProviders
-+      summary: 服务商列表
-+      description: 返回 AI 服务商列表，API Key 永远返回掩码 ****last4；未配置 Key 时为 ****。
++        - AI
++      operationId: aiListProviders
++      summary: 查询 AI 服务商列表
++      security:
++        - cookieAuth: []
 +      responses:
 +        "200":
-+          description: 服务商列表
++          description: 服务商列表；apiKey 永远为掩码。
 +          content:
 +            application/json:
 +              schema:
-+                type: array
-+                items:
-+                  type: object
-+                  required:
-+                    - id
-+                    - name
-+                    - protocol
-+                    - baseUrl
-+                    - apiKey
-+                    - timeoutMs
-+                    - retries
-+                    - enabled
-+                    - createdAt
-+                    - updatedAt
-+                  properties:
-+                    id:
-+                      type: integer
-+                      format: int64
-+                    name:
-+                      type: string
-+                    protocol:
-+                      type: string
-+                      enum:
-+                        - openai
-+                        - anthropic
-+                    baseUrl:
-+                      type: string
-+                      format: uri
-+                    apiKey:
-+                      type: string
-+                      description: API Key 掩码，格式 ****last4；未配置时为 ****
-+                      example: "****abcd"
-+                    timeoutMs:
-+                      type: integer
-+                    retries:
-+                      type: integer
-+                    enabled:
-+                      type: boolean
-+                    createdAt:
-+                      type: string
-+                      format: date-time
-+                    updatedAt:
-+                      type: string
-+                      format: date-time
++                type: object
++                required:
++                  - items
++                  - page
++                  - pageSize
++                  - total
++                properties:
++                  items:
++                    type: array
++                    items: &a1
++                      type: object
++                      required:
++                        - id
++                        - name
++                        - protocol
++                        - baseUrl
++                        - apiKey
++                        - timeoutMs
++                        - retries
++                        - enabled
++                        - createdAt
++                        - updatedAt
++                      properties:
++                        id:
++                          type: integer
++                          format: int64
++                        name:
++                          type: string
++                        protocol:
++                          type: string
++                          enum:
++                            - openai
++                            - anthropic
++                        baseUrl:
++                          type: string
++                          format: uri
++                        apiKey:
++                          type: string
++                          description: 永远为掩码，例如 ****abcd；未配置 Key 时为 ****。
++                          example: "****abcd"
++                        timeoutMs:
++                          type: integer
++                          minimum: 1000
++                          maximum: 60000
++                        retries:
++                          type: integer
++                          minimum: 0
++                          maximum: 5
++                        enabled:
++                          type: boolean
++                        createdAt:
++                          type: string
++                          format: date-time
++                        updatedAt:
++                          type: string
++                          format: date-time
++                  page:
++                    type: integer
++                    minimum: 1
++                  pageSize:
++                    type: integer
++                    minimum: 0
++                  total:
++                    type: integer
++                    minimum: 0
 +        "401":
 +          $ref: "#/components/responses/Unauthorized"
 +        "403":
 +          $ref: "#/components/responses/Forbidden"
-+        "500":
-+          $ref: "#/components/responses/InternalError"
 +    post:
 +      tags:
-+        - AI 服务商
-+      operationId: createAiProvider
-+      summary: 创建服务商
-+      description: "创建 AI 服务商并加密保存 API Key。写操作必须携带 X-Requested-With: rdw。"
++        - AI
++      operationId: aiCreateProvider
++      summary: 创建 AI 服务商
++      security:
++        - cookieAuth: []
 +      parameters:
 +        - name: X-Requested-With
 +          in: header
@@ -1654,13 +1743,14 @@ index c594434..764e5fc 100644
 +              type: object
 +              required:
 +                - name
++                - protocol
 +                - baseUrl
 +                - apiKey
 +              properties:
 +                name:
 +                  type: string
 +                  minLength: 1
-+                  maxLength: 200
++                  maxLength: 100
 +                protocol:
 +                  type: string
 +                  enum:
@@ -1672,8 +1762,9 @@ index c594434..764e5fc 100644
 +                  format: uri
 +                apiKey:
 +                  type: string
-+                  format: password
 +                  minLength: 1
++                  maxLength: 2048
++                  format: password
 +                timeoutMs:
 +                  type: integer
 +                  minimum: 1000
@@ -1689,52 +1780,10 @@ index c594434..764e5fc 100644
 +                  default: false
 +      responses:
 +        "201":
-+          description: 创建成功，返回服务商资源（API Key 为掩码）
++          description: 创建成功；返回掩码后的服务商。
 +          content:
 +            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - name
-+                  - protocol
-+                  - baseUrl
-+                  - apiKey
-+                  - timeoutMs
-+                  - retries
-+                  - enabled
-+                  - createdAt
-+                  - updatedAt
-+                properties:
-+                  id:
-+                    type: integer
-+                    format: int64
-+                  name:
-+                    type: string
-+                  protocol:
-+                    type: string
-+                    enum:
-+                      - openai
-+                      - anthropic
-+                  baseUrl:
-+                    type: string
-+                    format: uri
-+                  apiKey:
-+                    type: string
-+                    description: API Key 掩码，格式 ****last4
-+                    example: "****abcd"
-+                  timeoutMs:
-+                    type: integer
-+                  retries:
-+                    type: integer
-+                  enabled:
-+                    type: boolean
-+                  createdAt:
-+                    type: string
-+                    format: date-time
-+                  updatedAt:
-+                    type: string
-+                    format: date-time
++              schema: *a1
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -1743,24 +1792,21 @@ index c594434..764e5fc 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "409":
 +          $ref: "#/components/responses/Conflict"
-+        "500":
-+          $ref: "#/components/responses/InternalError"
 +  /ai/providers/{id}:
 +    patch:
 +      tags:
-+        - AI 服务商
-+      operationId: updateAiProvider
-+      summary: 更新服务商
-+      description: "更新非敏感字段。写操作必须携带 X-Requested-With: rdw。"
++        - AI
++      operationId: aiUpdateProvider
++      summary: 更新 AI 服务商
++      security:
++        - cookieAuth: []
 +      parameters:
 +        - name: id
 +          in: path
 +          required: true
-+          description: 服务商 id
 +          schema:
 +            type: integer
 +            format: int64
-+            minimum: 1
 +        - name: X-Requested-With
 +          in: header
 +          required: true
@@ -1775,12 +1821,11 @@ index c594434..764e5fc 100644
 +          application/json:
 +            schema:
 +              type: object
-+              minProperties: 1
 +              properties:
 +                name:
 +                  type: string
 +                  minLength: 1
-+                  maxLength: 200
++                  maxLength: 100
 +                protocol:
 +                  type: string
 +                  enum:
@@ -1801,52 +1846,10 @@ index c594434..764e5fc 100644
 +                  type: boolean
 +      responses:
 +        "200":
-+          description: 更新成功
++          description: 更新成功。
 +          content:
 +            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - name
-+                  - protocol
-+                  - baseUrl
-+                  - apiKey
-+                  - timeoutMs
-+                  - retries
-+                  - enabled
-+                  - createdAt
-+                  - updatedAt
-+                properties:
-+                  id:
-+                    type: integer
-+                    format: int64
-+                  name:
-+                    type: string
-+                  protocol:
-+                    type: string
-+                    enum:
-+                      - openai
-+                      - anthropic
-+                  baseUrl:
-+                    type: string
-+                    format: uri
-+                  apiKey:
-+                    type: string
-+                    description: API Key 掩码，格式 ****last4
-+                    example: "****abcd"
-+                  timeoutMs:
-+                    type: integer
-+                  retries:
-+                    type: integer
-+                  enabled:
-+                    type: boolean
-+                  createdAt:
-+                    type: string
-+                    format: date-time
-+                  updatedAt:
-+                    type: string
-+                    format: date-time
++              schema: *a1
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -1855,25 +1858,21 @@ index c594434..764e5fc 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "404":
 +          $ref: "#/components/responses/NotFound"
-+        "409":
-+          $ref: "#/components/responses/Conflict"
-+        "500":
-+          $ref: "#/components/responses/InternalError"
 +    delete:
 +      tags:
-+        - AI 服务商
-+      operationId: deleteAiProvider
-+      summary: 删除服务商
-+      description: "仅当无 ai_model 引用时可物理删除。写操作必须携带 X-Requested-With: rdw。"
++        - AI
++      operationId: aiDeleteProvider
++      summary: 删除 AI 服务商
++      description: 仅当该服务商未被 ai_model 引用时可删除。
++      security:
++        - cookieAuth: []
 +      parameters:
 +        - name: id
 +          in: path
 +          required: true
-+          description: 服务商 id
 +          schema:
 +            type: integer
 +            format: int64
-+            minimum: 1
 +        - name: X-Requested-With
 +          in: header
 +          required: true
@@ -1884,7 +1883,7 @@ index c594434..764e5fc 100644
 +              - rdw
 +      responses:
 +        "204":
-+          description: 删除成功，无内容
++          description: 删除成功。
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -1895,24 +1894,21 @@ index c594434..764e5fc 100644
 +          $ref: "#/components/responses/NotFound"
 +        "409":
 +          $ref: "#/components/responses/Conflict"
-+        "500":
-+          $ref: "#/components/responses/InternalError"
 +  /ai/providers/{id}/key:
 +    post:
 +      tags:
-+        - AI 服务商
-+      operationId: rotateAiProviderKey
-+      summary: 轮换 API Key
-+      description: "写入新密文并更新 last4，旧 Key 不可读出。写操作必须携带 X-Requested-With: rdw。"
++        - AI
++      operationId: aiRotateProviderKey
++      summary: 轮换 AI 服务商 API Key
++      security:
++        - cookieAuth: []
 +      parameters:
 +        - name: id
 +          in: path
 +          required: true
-+          description: 服务商 id
 +          schema:
 +            type: integer
 +            format: int64
-+            minimum: 1
 +        - name: X-Requested-With
 +          in: header
 +          required: true
@@ -1932,56 +1928,15 @@ index c594434..764e5fc 100644
 +              properties:
 +                apiKey:
 +                  type: string
-+                  format: password
 +                  minLength: 1
++                  maxLength: 2048
++                  format: password
 +      responses:
 +        "200":
-+          description: 轮换成功
++          description: 轮换成功。
 +          content:
 +            application/json:
-+              schema:
-+                type: object
-+                required:
-+                  - id
-+                  - name
-+                  - protocol
-+                  - baseUrl
-+                  - apiKey
-+                  - timeoutMs
-+                  - retries
-+                  - enabled
-+                  - createdAt
-+                  - updatedAt
-+                properties:
-+                  id:
-+                    type: integer
-+                    format: int64
-+                  name:
-+                    type: string
-+                  protocol:
-+                    type: string
-+                    enum:
-+                      - openai
-+                      - anthropic
-+                  baseUrl:
-+                    type: string
-+                    format: uri
-+                  apiKey:
-+                    type: string
-+                    description: API Key 掩码，格式 ****last4
-+                    example: "****abcd"
-+                  timeoutMs:
-+                    type: integer
-+                  retries:
-+                    type: integer
-+                  enabled:
-+                    type: boolean
-+                  createdAt:
-+                    type: string
-+                    format: date-time
-+                  updatedAt:
-+                    type: string
-+                    format: date-time
++              schema: *a1
 +        "400":
 +          $ref: "#/components/responses/BadRequest"
 +        "401":
@@ -1990,24 +1945,22 @@ index c594434..764e5fc 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "404":
 +          $ref: "#/components/responses/NotFound"
-+        "500":
-+          $ref: "#/components/responses/InternalError"
 +  /ai/providers/{id}/test:
 +    post:
 +      tags:
-+        - AI 服务商
-+      operationId: testAiProvider
-+      summary: 测试服务商连接
-+      description: "仅拥有 settings.ai 权限用户可调用；结果写审计，审计不含 Key 或提示词全文。测试连接仅验证网络可达性与 HTTP 2xx 响应，不携带 API Key。写操作必须携带 X-Requested-With: rdw。"
++        - AI
++      operationId: aiTestProviderConnection
++      summary: 测试 AI 服务商连接
++      description: 仅拥有 settings.ai 权限的用户可调用；结果写入审计。
++      security:
++        - cookieAuth: []
 +      parameters:
 +        - name: id
 +          in: path
 +          required: true
-+          description: 服务商 id
 +          schema:
 +            type: integer
 +            format: int64
-+            minimum: 1
 +        - name: X-Requested-With
 +          in: header
 +          required: true
@@ -2025,7 +1978,7 @@ index c594434..764e5fc 100644
 +              additionalProperties: false
 +      responses:
 +        "200":
-+          description: 测试结果
++          description: 连接测试结果；失败时 error 为可展示中文错误片段。
 +          content:
 +            application/json:
 +              schema:
@@ -2038,6 +1991,7 @@ index c594434..764e5fc 100644
 +                    type: boolean
 +                  latencyMs:
 +                    type: integer
++                    minimum: 0
 +                  error:
 +                    type: string
 +        "400":
@@ -2048,72 +2002,97 @@ index c594434..764e5fc 100644
 +          $ref: "#/components/responses/Forbidden"
 +        "404":
 +          $ref: "#/components/responses/NotFound"
-+        "500":
-+          $ref: "#/components/responses/InternalError"
    /auth/login:
      post:
        tags:
 diff --git a/docs/api/paths/ai.yaml b/docs/api/paths/ai.yaml
 new file mode 100644
-index 0000000..15f5d38
+index 0000000..03db0b3
 --- /dev/null
 +++ b/docs/api/paths/ai.yaml
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,338 @@
 +/ai/providers:
 +  get:
-+    tags: [AI 服务商]
-+    operationId: listAiProviders
-+    summary: 服务商列表
-+    description: 返回 AI 服务商列表，API Key 永远返回掩码 ****last4；未配置 Key 时为 ****。
++    tags: [AI]
++    operationId: aiListProviders
++    summary: 查询 AI 服务商列表
++    security:
++      - cookieAuth: []
 +    responses:
 +      '200':
-+        description: 服务商列表
++        description: 服务商列表；apiKey 永远为掩码。
 +        content:
 +          application/json:
 +            schema:
-+              type: array
-+              items:
-+                type: object
-+                required: [id, name, protocol, baseUrl, apiKey, timeoutMs, retries, enabled, createdAt, updatedAt]
-+                properties:
-+                  id:
-+                    type: integer
-+                    format: int64
-+                  name:
-+                    type: string
-+                  protocol:
-+                    type: string
-+                    enum: [openai, anthropic]
-+                  baseUrl:
-+                    type: string
-+                    format: uri
-+                  apiKey:
-+                    type: string
-+                    description: API Key 掩码，格式 ****last4；未配置时为 ****
-+                    example: "****abcd"
-+                  timeoutMs:
-+                    type: integer
-+                  retries:
-+                    type: integer
-+                  enabled:
-+                    type: boolean
-+                  createdAt:
-+                    type: string
-+                    format: date-time
-+                  updatedAt:
-+                    type: string
-+                    format: date-time
++              type: object
++              required: [items, page, pageSize, total]
++              properties:
++                items:
++                  type: array
++                  items: &aiProvider
++                    type: object
++                    required:
++                      - id
++                      - name
++                      - protocol
++                      - baseUrl
++                      - apiKey
++                      - timeoutMs
++                      - retries
++                      - enabled
++                      - createdAt
++                      - updatedAt
++                    properties:
++                      id:
++                        type: integer
++                        format: int64
++                      name:
++                        type: string
++                      protocol:
++                        type: string
++                        enum: [openai, anthropic]
++                      baseUrl:
++                        type: string
++                        format: uri
++                      apiKey:
++                        type: string
++                        description: 永远为掩码，例如 ****abcd；未配置 Key 时为 ****。
++                        example: "****abcd"
++                      timeoutMs:
++                        type: integer
++                        minimum: 1000
++                        maximum: 60000
++                      retries:
++                        type: integer
++                        minimum: 0
++                        maximum: 5
++                      enabled:
++                        type: boolean
++                      createdAt:
++                        type: string
++                        format: date-time
++                      updatedAt:
++                        type: string
++                        format: date-time
++                page:
++                  type: integer
++                  minimum: 1
++                pageSize:
++                  type: integer
++                  minimum: 0
++                total:
++                  type: integer
++                  minimum: 0
 +      '401':
 +        $ref: '#/components/responses/Unauthorized'
 +      '403':
 +        $ref: '#/components/responses/Forbidden'
-+      '500':
-+        $ref: '#/components/responses/InternalError'
 +  post:
-+    tags: [AI 服务商]
-+    operationId: createAiProvider
-+    summary: 创建服务商
-+    description: "创建 AI 服务商并加密保存 API Key。写操作必须携带 X-Requested-With: rdw。"
++    tags: [AI]
++    operationId: aiCreateProvider
++    summary: 创建 AI 服务商
++    security:
++      - cookieAuth: []
 +    parameters:
 +      - name: X-Requested-With
 +        in: header
@@ -2126,14 +2105,14 @@ index 0000000..15f5d38
 +      required: true
 +      content:
 +        application/json:
-+          schema:
++          schema: &createAiProviderRequest
 +            type: object
-+            required: [name, baseUrl, apiKey]
++            required: [name, protocol, baseUrl, apiKey]
 +            properties:
 +              name:
 +                type: string
 +                minLength: 1
-+                maxLength: 200
++                maxLength: 100
 +              protocol:
 +                type: string
 +                enum: [openai, anthropic]
@@ -2143,8 +2122,9 @@ index 0000000..15f5d38
 +                format: uri
 +              apiKey:
 +                type: string
-+                format: password
 +                minLength: 1
++                maxLength: 2048
++                format: password
 +              timeoutMs:
 +                type: integer
 +                minimum: 1000
@@ -2160,40 +2140,10 @@ index 0000000..15f5d38
 +                default: false
 +    responses:
 +      '201':
-+        description: 创建成功，返回服务商资源（API Key 为掩码）
++        description: 创建成功；返回掩码后的服务商。
 +        content:
 +          application/json:
-+            schema:
-+              type: object
-+              required: [id, name, protocol, baseUrl, apiKey, timeoutMs, retries, enabled, createdAt, updatedAt]
-+              properties:
-+                id:
-+                  type: integer
-+                  format: int64
-+                name:
-+                  type: string
-+                protocol:
-+                  type: string
-+                  enum: [openai, anthropic]
-+                baseUrl:
-+                  type: string
-+                  format: uri
-+                apiKey:
-+                  type: string
-+                  description: API Key 掩码，格式 ****last4
-+                  example: "****abcd"
-+                timeoutMs:
-+                  type: integer
-+                retries:
-+                  type: integer
-+                enabled:
-+                  type: boolean
-+                createdAt:
-+                  type: string
-+                  format: date-time
-+                updatedAt:
-+                  type: string
-+                  format: date-time
++            schema: *aiProvider
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -2202,23 +2152,20 @@ index 0000000..15f5d38
 +        $ref: '#/components/responses/Forbidden'
 +      '409':
 +        $ref: '#/components/responses/Conflict'
-+      '500':
-+        $ref: '#/components/responses/InternalError'
 +/ai/providers/{id}:
 +  patch:
-+    tags: [AI 服务商]
-+    operationId: updateAiProvider
-+    summary: 更新服务商
-+    description: "更新非敏感字段。写操作必须携带 X-Requested-With: rdw。"
++    tags: [AI]
++    operationId: aiUpdateProvider
++    summary: 更新 AI 服务商
++    security:
++      - cookieAuth: []
 +    parameters:
 +      - name: id
 +        in: path
 +        required: true
-+        description: 服务商 id
 +        schema:
 +          type: integer
 +          format: int64
-+          minimum: 1
 +      - name: X-Requested-With
 +        in: header
 +        required: true
@@ -2230,14 +2177,13 @@ index 0000000..15f5d38
 +      required: true
 +      content:
 +        application/json:
-+          schema:
++          schema: &updateAiProviderRequest
 +            type: object
-+            minProperties: 1
 +            properties:
 +              name:
 +                type: string
 +                minLength: 1
-+                maxLength: 200
++                maxLength: 100
 +              protocol:
 +                type: string
 +                enum: [openai, anthropic]
@@ -2256,40 +2202,10 @@ index 0000000..15f5d38
 +                type: boolean
 +    responses:
 +      '200':
-+        description: 更新成功
++        description: 更新成功。
 +        content:
 +          application/json:
-+            schema:
-+              type: object
-+              required: [id, name, protocol, baseUrl, apiKey, timeoutMs, retries, enabled, createdAt, updatedAt]
-+              properties:
-+                id:
-+                  type: integer
-+                  format: int64
-+                name:
-+                  type: string
-+                protocol:
-+                  type: string
-+                  enum: [openai, anthropic]
-+                baseUrl:
-+                  type: string
-+                  format: uri
-+                apiKey:
-+                  type: string
-+                  description: API Key 掩码，格式 ****last4
-+                  example: "****abcd"
-+                timeoutMs:
-+                  type: integer
-+                retries:
-+                  type: integer
-+                enabled:
-+                  type: boolean
-+                createdAt:
-+                  type: string
-+                  format: date-time
-+                updatedAt:
-+                  type: string
-+                  format: date-time
++            schema: *aiProvider
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -2298,24 +2214,20 @@ index 0000000..15f5d38
 +        $ref: '#/components/responses/Forbidden'
 +      '404':
 +        $ref: '#/components/responses/NotFound'
-+      '409':
-+        $ref: '#/components/responses/Conflict'
-+      '500':
-+        $ref: '#/components/responses/InternalError'
 +  delete:
-+    tags: [AI 服务商]
-+    operationId: deleteAiProvider
-+    summary: 删除服务商
-+    description: "仅当无 ai_model 引用时可物理删除。写操作必须携带 X-Requested-With: rdw。"
++    tags: [AI]
++    operationId: aiDeleteProvider
++    summary: 删除 AI 服务商
++    description: 仅当该服务商未被 ai_model 引用时可删除。
++    security:
++      - cookieAuth: []
 +    parameters:
 +      - name: id
 +        in: path
 +        required: true
-+        description: 服务商 id
 +        schema:
 +          type: integer
 +          format: int64
-+          minimum: 1
 +      - name: X-Requested-With
 +        in: header
 +        required: true
@@ -2325,7 +2237,7 @@ index 0000000..15f5d38
 +          enum: [rdw]
 +    responses:
 +      '204':
-+        description: 删除成功，无内容
++        description: 删除成功。
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -2336,23 +2248,20 @@ index 0000000..15f5d38
 +        $ref: '#/components/responses/NotFound'
 +      '409':
 +        $ref: '#/components/responses/Conflict'
-+      '500':
-+        $ref: '#/components/responses/InternalError'
 +/ai/providers/{id}/key:
 +  post:
-+    tags: [AI 服务商]
-+    operationId: rotateAiProviderKey
-+    summary: 轮换 API Key
-+    description: "写入新密文并更新 last4，旧 Key 不可读出。写操作必须携带 X-Requested-With: rdw。"
++    tags: [AI]
++    operationId: aiRotateProviderKey
++    summary: 轮换 AI 服务商 API Key
++    security:
++      - cookieAuth: []
 +    parameters:
 +      - name: id
 +        in: path
 +        required: true
-+        description: 服务商 id
 +        schema:
 +          type: integer
 +          format: int64
-+          minimum: 1
 +      - name: X-Requested-With
 +        in: header
 +        required: true
@@ -2364,50 +2273,21 @@ index 0000000..15f5d38
 +      required: true
 +      content:
 +        application/json:
-+          schema:
++          schema: &rotateAiProviderKeyRequest
 +            type: object
 +            required: [apiKey]
 +            properties:
 +              apiKey:
 +                type: string
-+                format: password
 +                minLength: 1
++                maxLength: 2048
++                format: password
 +    responses:
 +      '200':
-+        description: 轮换成功
++        description: 轮换成功。
 +        content:
 +          application/json:
-+            schema:
-+              type: object
-+              required: [id, name, protocol, baseUrl, apiKey, timeoutMs, retries, enabled, createdAt, updatedAt]
-+              properties:
-+                id:
-+                  type: integer
-+                  format: int64
-+                name:
-+                  type: string
-+                protocol:
-+                  type: string
-+                  enum: [openai, anthropic]
-+                baseUrl:
-+                  type: string
-+                  format: uri
-+                apiKey:
-+                  type: string
-+                  description: API Key 掩码，格式 ****last4
-+                  example: "****abcd"
-+                timeoutMs:
-+                  type: integer
-+                retries:
-+                  type: integer
-+                enabled:
-+                  type: boolean
-+                createdAt:
-+                  type: string
-+                  format: date-time
-+                updatedAt:
-+                  type: string
-+                  format: date-time
++            schema: *aiProvider
 +      '400':
 +        $ref: '#/components/responses/BadRequest'
 +      '401':
@@ -2416,23 +2296,21 @@ index 0000000..15f5d38
 +        $ref: '#/components/responses/Forbidden'
 +      '404':
 +        $ref: '#/components/responses/NotFound'
-+      '500':
-+        $ref: '#/components/responses/InternalError'
 +/ai/providers/{id}/test:
 +  post:
-+    tags: [AI 服务商]
-+    operationId: testAiProvider
-+    summary: 测试服务商连接
-+    description: "仅拥有 settings.ai 权限用户可调用；结果写审计，审计不含 Key 或提示词全文。测试连接仅验证网络可达性与 HTTP 2xx 响应，不携带 API Key。写操作必须携带 X-Requested-With: rdw。"
++    tags: [AI]
++    operationId: aiTestProviderConnection
++    summary: 测试 AI 服务商连接
++    description: 仅拥有 settings.ai 权限的用户可调用；结果写入审计。
++    security:
++      - cookieAuth: []
 +    parameters:
 +      - name: id
 +        in: path
 +        required: true
-+        description: 服务商 id
 +        schema:
 +          type: integer
 +          format: int64
-+          minimum: 1
 +      - name: X-Requested-With
 +        in: header
 +        required: true
@@ -2449,10 +2327,10 @@ index 0000000..15f5d38
 +            additionalProperties: false
 +    responses:
 +      '200':
-+        description: 测试结果
++        description: 连接测试结果；失败时 error 为可展示中文错误片段。
 +        content:
 +          application/json:
-+            schema:
++            schema: &testAiProviderResponse
 +              type: object
 +              required: [ok, latencyMs]
 +              properties:
@@ -2460,6 +2338,7 @@ index 0000000..15f5d38
 +                  type: boolean
 +                latencyMs:
 +                  type: integer
++                  minimum: 0
 +                error:
 +                  type: string
 +      '400':
@@ -2470,13 +2349,11 @@ index 0000000..15f5d38
 +        $ref: '#/components/responses/Forbidden'
 +      '404':
 +        $ref: '#/components/responses/NotFound'
-+      '500':
-+        $ref: '#/components/responses/InternalError'
 diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index eaacb4d..dc6ad32 100644
+index eaacb4d..77572c9 100644
 --- a/packages/shared/src/api-types.gen.ts
 +++ b/packages/shared/src/api-types.gen.ts
-@@ -4,6 +4,94 @@
+@@ -4,6 +4,82 @@
   */
  
  export interface paths {
@@ -2487,17 +2364,11 @@ index eaacb4d..dc6ad32 100644
 +            path?: never;
 +            cookie?: never;
 +        };
-+        /**
-+         * 服务商列表
-+         * @description 返回 AI 服务商列表，API Key 永远返回掩码 ****last4；未配置 Key 时为 ****。
-+         */
-+        get: operations["listAiProviders"];
++        /** 查询 AI 服务商列表 */
++        get: operations["aiListProviders"];
 +        put?: never;
-+        /**
-+         * 创建服务商
-+         * @description 创建 AI 服务商并加密保存 API Key。写操作必须携带 X-Requested-With: rdw。
-+         */
-+        post: operations["createAiProvider"];
++        /** 创建 AI 服务商 */
++        post: operations["aiCreateProvider"];
 +        delete?: never;
 +        options?: never;
 +        head?: never;
@@ -2515,17 +2386,14 @@ index eaacb4d..dc6ad32 100644
 +        put?: never;
 +        post?: never;
 +        /**
-+         * 删除服务商
-+         * @description 仅当无 ai_model 引用时可物理删除。写操作必须携带 X-Requested-With: rdw。
++         * 删除 AI 服务商
++         * @description 仅当该服务商未被 ai_model 引用时可删除。
 +         */
-+        delete: operations["deleteAiProvider"];
++        delete: operations["aiDeleteProvider"];
 +        options?: never;
 +        head?: never;
-+        /**
-+         * 更新服务商
-+         * @description 更新非敏感字段。写操作必须携带 X-Requested-With: rdw。
-+         */
-+        patch: operations["updateAiProvider"];
++        /** 更新 AI 服务商 */
++        patch: operations["aiUpdateProvider"];
 +        trace?: never;
 +    };
 +    "/ai/providers/{id}/key": {
@@ -2537,11 +2405,8 @@ index eaacb4d..dc6ad32 100644
 +        };
 +        get?: never;
 +        put?: never;
-+        /**
-+         * 轮换 API Key
-+         * @description 写入新密文并更新 last4，旧 Key 不可读出。写操作必须携带 X-Requested-With: rdw。
-+         */
-+        post: operations["rotateAiProviderKey"];
++        /** 轮换 AI 服务商 API Key */
++        post: operations["aiRotateProviderKey"];
 +        delete?: never;
 +        options?: never;
 +        head?: never;
@@ -2558,10 +2423,10 @@ index eaacb4d..dc6ad32 100644
 +        get?: never;
 +        put?: never;
 +        /**
-+         * 测试服务商连接
-+         * @description 仅拥有 settings.ai 权限用户可调用；结果写审计，审计不含 Key 或提示词全文。测试连接仅验证网络可达性与 HTTP 2xx 响应，不携带 API Key。写操作必须携带 X-Requested-With: rdw。
++         * 测试 AI 服务商连接
++         * @description 仅拥有 settings.ai 权限的用户可调用；结果写入审计。
 +         */
-+        post: operations["testAiProvider"];
++        post: operations["aiTestProviderConnection"];
 +        delete?: never;
 +        options?: never;
 +        head?: never;
@@ -2571,11 +2436,11 @@ index eaacb4d..dc6ad32 100644
      "/auth/login": {
          parameters: {
              query?: never;
-@@ -206,6 +294,310 @@ export interface components {
+@@ -206,6 +282,304 @@ export interface components {
  }
  export type $defs = Record<string, never>;
  export interface operations {
-+    listAiProviders: {
++    aiListProviders: {
 +        parameters: {
 +            query?: never;
 +            header?: never;
@@ -2584,41 +2449,45 @@ index eaacb4d..dc6ad32 100644
 +        };
 +        requestBody?: never;
 +        responses: {
-+            /** @description 服务商列表 */
++            /** @description 服务商列表；apiKey 永远为掩码。 */
 +            200: {
 +                headers: {
 +                    [name: string]: unknown;
 +                };
 +                content: {
 +                    "application/json": {
-+                        /** Format: int64 */
-+                        id: number;
-+                        name: string;
-+                        /** @enum {string} */
-+                        protocol: "openai" | "anthropic";
-+                        /** Format: uri */
-+                        baseUrl: string;
-+                        /**
-+                         * @description API Key 掩码，格式 ****last4；未配置时为 ****
-+                         * @example ****abcd
-+                         */
-+                        apiKey: string;
-+                        timeoutMs: number;
-+                        retries: number;
-+                        enabled: boolean;
-+                        /** Format: date-time */
-+                        createdAt: string;
-+                        /** Format: date-time */
-+                        updatedAt: string;
-+                    }[];
++                        items: {
++                            /** Format: int64 */
++                            id: number;
++                            name: string;
++                            /** @enum {string} */
++                            protocol: "openai" | "anthropic";
++                            /** Format: uri */
++                            baseUrl: string;
++                            /**
++                             * @description 永远为掩码，例如 ****abcd；未配置 Key 时为 ****。
++                             * @example ****abcd
++                             */
++                            apiKey: string;
++                            timeoutMs: number;
++                            retries: number;
++                            enabled: boolean;
++                            /** Format: date-time */
++                            createdAt: string;
++                            /** Format: date-time */
++                            updatedAt: string;
++                        }[];
++                        page: number;
++                        pageSize: number;
++                        total: number;
++                    };
 +                };
 +            };
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
-+            500: components["responses"]["InternalError"];
 +        };
 +    };
-+    createAiProvider: {
++    aiCreateProvider: {
 +        parameters: {
 +            query?: never;
 +            header: {
@@ -2636,7 +2505,7 @@ index eaacb4d..dc6ad32 100644
 +                     * @default openai
 +                     * @enum {string}
 +                     */
-+                    protocol?: "openai" | "anthropic";
++                    protocol: "openai" | "anthropic";
 +                    /** Format: uri */
 +                    baseUrl: string;
 +                    /** Format: password */
@@ -2651,7 +2520,7 @@ index eaacb4d..dc6ad32 100644
 +            };
 +        };
 +        responses: {
-+            /** @description 创建成功，返回服务商资源（API Key 为掩码） */
++            /** @description 创建成功；返回掩码后的服务商。 */
 +            201: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -2666,7 +2535,7 @@ index eaacb4d..dc6ad32 100644
 +                        /** Format: uri */
 +                        baseUrl: string;
 +                        /**
-+                         * @description API Key 掩码，格式 ****last4
++                         * @description 永远为掩码，例如 ****abcd；未配置 Key 时为 ****。
 +                         * @example ****abcd
 +                         */
 +                        apiKey: string;
@@ -2684,10 +2553,9 @@ index eaacb4d..dc6ad32 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            409: components["responses"]["Conflict"];
-+            500: components["responses"]["InternalError"];
 +        };
 +    };
-+    deleteAiProvider: {
++    aiDeleteProvider: {
 +        parameters: {
 +            query?: never;
 +            header: {
@@ -2695,14 +2563,13 @@ index eaacb4d..dc6ad32 100644
 +                "X-Requested-With": "rdw";
 +            };
 +            path: {
-+                /** @description 服务商 id */
 +                id: number;
 +            };
 +            cookie?: never;
 +        };
 +        requestBody?: never;
 +        responses: {
-+            /** @description 删除成功，无内容 */
++            /** @description 删除成功。 */
 +            204: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -2714,10 +2581,9 @@ index eaacb4d..dc6ad32 100644
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
 +            409: components["responses"]["Conflict"];
-+            500: components["responses"]["InternalError"];
 +        };
 +    };
-+    updateAiProvider: {
++    aiUpdateProvider: {
 +        parameters: {
 +            query?: never;
 +            header: {
@@ -2725,7 +2591,6 @@ index eaacb4d..dc6ad32 100644
 +                "X-Requested-With": "rdw";
 +            };
 +            path: {
-+                /** @description 服务商 id */
 +                id: number;
 +            };
 +            cookie?: never;
@@ -2745,7 +2610,7 @@ index eaacb4d..dc6ad32 100644
 +            };
 +        };
 +        responses: {
-+            /** @description 更新成功 */
++            /** @description 更新成功。 */
 +            200: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -2760,7 +2625,7 @@ index eaacb4d..dc6ad32 100644
 +                        /** Format: uri */
 +                        baseUrl: string;
 +                        /**
-+                         * @description API Key 掩码，格式 ****last4
++                         * @description 永远为掩码，例如 ****abcd；未配置 Key 时为 ****。
 +                         * @example ****abcd
 +                         */
 +                        apiKey: string;
@@ -2778,11 +2643,9 @@ index eaacb4d..dc6ad32 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            409: components["responses"]["Conflict"];
-+            500: components["responses"]["InternalError"];
 +        };
 +    };
-+    rotateAiProviderKey: {
++    aiRotateProviderKey: {
 +        parameters: {
 +            query?: never;
 +            header: {
@@ -2790,7 +2653,6 @@ index eaacb4d..dc6ad32 100644
 +                "X-Requested-With": "rdw";
 +            };
 +            path: {
-+                /** @description 服务商 id */
 +                id: number;
 +            };
 +            cookie?: never;
@@ -2804,7 +2666,7 @@ index eaacb4d..dc6ad32 100644
 +            };
 +        };
 +        responses: {
-+            /** @description 轮换成功 */
++            /** @description 轮换成功。 */
 +            200: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -2819,7 +2681,7 @@ index eaacb4d..dc6ad32 100644
 +                        /** Format: uri */
 +                        baseUrl: string;
 +                        /**
-+                         * @description API Key 掩码，格式 ****last4
++                         * @description 永远为掩码，例如 ****abcd；未配置 Key 时为 ****。
 +                         * @example ****abcd
 +                         */
 +                        apiKey: string;
@@ -2837,10 +2699,9 @@ index eaacb4d..dc6ad32 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            500: components["responses"]["InternalError"];
 +        };
 +    };
-+    testAiProvider: {
++    aiTestProviderConnection: {
 +        parameters: {
 +            query?: never;
 +            header: {
@@ -2848,7 +2709,6 @@ index eaacb4d..dc6ad32 100644
 +                "X-Requested-With": "rdw";
 +            };
 +            path: {
-+                /** @description 服务商 id */
 +                id: number;
 +            };
 +            cookie?: never;
@@ -2859,7 +2719,7 @@ index eaacb4d..dc6ad32 100644
 +            };
 +        };
 +        responses: {
-+            /** @description 测试结果 */
++            /** @description 连接测试结果；失败时 error 为可展示中文错误片段。 */
 +            200: {
 +                headers: {
 +                    [name: string]: unknown;
@@ -2876,7 +2736,6 @@ index eaacb4d..dc6ad32 100644
 +            401: components["responses"]["Unauthorized"];
 +            403: components["responses"]["Forbidden"];
 +            404: components["responses"]["NotFound"];
-+            500: components["responses"]["InternalError"];
 +        };
 +    };
      authLogin: {
