@@ -240,6 +240,80 @@ rd-workbench/
 
 ---
 
+## 7.x 权限码表（用户 12/12 授权总管自定；种子 TK-33 以此为准）
+
+- 编码格式 `模块.动作`：与需求 R-ROLE-07/08/12 已写定的 `role.manage`、`score.view.*`、`content.request.*` 及已合入的 `packages/shared/src/permissions/resolve.ts` 保持一致，故用点号而不用冒号。
+- 角色 code 以 `packages/shared/src/enums.ts` 的 ROLE_CODES 为准：工=engineer、组=group_leader、经=manager、B=boss、销=sales_ops。BOSS 恒拥有全部权限（R-ROLE-02/12）；community.view 对 BOSS 只是不默认显示菜单（Q20），权限仍拥有。
+- menu_key/action_key 取原型 key（pages.md §5）；manual_code 存本表 code（手册未单列的按本表）。
+- 不可个人授予：role.manage、config.admin、score.view.*；score.adjust 个人授予仅限组长/经理/BOSS（R-ROLE-07）。
+
+| 权限码 | 中文名 | 原型 menu/action | engineer | group_leader | manager | boss | sales_ops | 敏感 | 依据 |
+|---|---|---|---|---|---|---|---|---|---|
+| `workbench.view` | 工作台 | workbench/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | pages P-02 |
+| `mywork.view` | 我的计划与任务 | mywork/view | ✓ | ✓ | ✓ | ✓ |  | 否 | R-ROLE-01，P-03 |
+| `suggestions.view` | 工作建议 | suggestions/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | §18，P-06 |
+| `task.create` | 新建任务 | new-task/create |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，pages 注①（工程师自建需确认，默认不给） |
+| `team_plan.view` | 组内/团队计划与任务 | team-plan/view |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，P-19 |
+| `plan.lock` | 编制/锁定月度计划 | team-plan/lock |  |  | ✓ | ✓ |  | 否 | §3.1 表（经理编制/锁定计划），§7 |
+| `team.manage` | 团队管理 | team-admin/view |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，P-20 |
+| `cycle.approve` | 审批周期变更 | team-plan/cycle-approve |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，R-ROLE-23 |
+| `cycle.adjust` | 直接调整任务周期 | team-plan/cycle-adjust |  |  | ✓ | ✓ |  | 否 | §3.1 表（经理审批/直接调整、BOSS 直接调整） |
+| `acceptance.review` | 验收/抽查 | acceptance/review |  | ✓ | ✓ | ✓ |  | 否 | R-ROLE-20~24，P-21 |
+| `settlement.view` | 结算中心 | settlement/view |  |  | ✓ | ✓ |  | 否 | §3.1 表（组长不能发布结算），P-22 |
+| `settlement.publish` | 发布结算 | settlement/publish |  |  | ✓ | ✓ |  | 是 | §3.1 表，R-ACC-06 |
+| `settlement.unlock` | 解锁结算 | settlement/unlock |  |  |  | ✓ |  | 是 | §3.1 表（BOSS 解锁结算） |
+| `anomaly.view` | 异常看板 | anomalies/view |  | ✓ | ✓ | ✓ |  | 否 | §17，P-23 |
+| `anomaly.record` | 记录异常 | anomalies/record |  |  | ✓ | ✓ |  | 否 | §3.1 表（经理异常记录） |
+| `appeal.view` | 申诉与调分（入口） | appeals/view | ✓ | ✓ | ✓ | ✓ |  | 否 | §17，P-16 |
+| `appeal.handle` | 处理申诉 | appeals/appeal-handle |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，pages §5 |
+| `project.view` | 项目 | projects/view | ✓ | ✓ | ✓ | ✓ |  | 否 | §6，P-07 |
+| `project.create` | 新建项目 | projects/project-create |  |  | ✓ | ✓ |  | 否 | pages §5（经理项目全套） |
+| `project.edit` | 编辑项目 | projects/project-edit |  |  | ✓ | ✓ |  | 否 | pages §5 |
+| `project.delete` | 删除项目（软删） | projects/project-delete |  |  | ✓ | ✓ |  | 否 | pages §5 |
+| `project.review` | 项目评审 | projects/project-review |  |  | ✓ | ✓ |  | 否 | pages §5 |
+| `project.task` | 项目内任务 | projects/project-task |  | ✓ | ✓ | ✓ |  | 否 | pages §5（组长含 project-task） |
+| `project.member` | 项目成员 | projects/project-member |  |  | ✓ | ✓ |  | 否 | pages §5 |
+| `project.milestone` | 项目里程碑 | projects/project-milestone |  |  | ✓ | ✓ |  | 否 | pages §5 |
+| `project.risk` | 项目风险 | projects/project-risk |  | ✓ | ✓ | ✓ |  | 否 | pages §5（组长含 project-risk） |
+| `project.archive` | 项目归档 | projects/project-archive |  |  | ✓ | ✓ |  | 否 | pages §5 |
+| `content.pool.view` | 内容团队池 | content-pool/view | ✓ | ✓ | ✓ | ✓ |  | 否 | §10，P-09 |
+| `community.view` | 我的社区 | community/view | ✓ | ✓ | ✓ | ✓ |  | 否 | §11，Q20（BOSS 默认不显示，可授权） |
+| `support.view` | 支持中心/我提交的支持单 | support/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | §9，P-12/P-13 |
+| `support.create` | 提交支持单 | support/support-create | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | §3.1 表（销售提交支持单），pages §5 |
+| `support.delete` | 删除支持单 | support/support-delete |  | ✓ | ✓ | ✓ | ✓ | 否 | pages §5（销售含删除） |
+| `support.evaluate` | 支持单评估 | support/support-evaluate |  | ✓ | ✓ | ✓ |  | 否 | pages §5 |
+| `support.review` | 支持单审核 | support/support-review |  | ✓ | ✓ | ✓ |  | 否 | pages §5 |
+| `support.assign` | 支持单指派 | support/support-assign |  | ✓ | ✓ | ✓ |  | 否 | pages §5 |
+| `support.claim` | 支持单认领 | support/support-claim | ✓ | ✓ | ✓ | ✓ |  | 否 | pages §5（工程师含 support-claim） |
+| `content.request.view` | 内容需求 | content-demand/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | §10，P-10 |
+| `content.request.create` | 提交内容需求 | content-demand/content-demand-create |  | ✓ | ✓ | ✓ | ✓ | 否 | §3.1 表（销售提交内容需求） |
+| `content.request.delete` | 删除内容需求 | content-demand/content-demand-delete |  | ✓ | ✓ | ✓ | ✓ | 否 | pages §5 |
+| `content.request.review` | 内容需求评估 | content-demand/content-demand-evaluate |  |  | ✓ | ✓ |  | 否 | R-ROLE-12（评估=研发经理） |
+| `content.request.approve` | 内容需求审核 | content-demand/content-demand-review |  | ✓ | ✓ | ✓ |  | 否 | pages §5 |
+| `content.request.assign` | 内容需求指派 | content-demand/content-demand-assign |  | ✓ | ✓ | ✓ |  | 否 | R-ROLE-12（指派=经理/组长） |
+| `content.request.claim` | 内容需求认领 | content-demand/content-demand-claim | ✓ | ✓ | ✓ | ✓ |  | 否 | R-ROLE-12（认领=工程师/组长/经理） |
+| `overview.view` | 经营总览 | overview/view |  |  |  | ✓ |  | 否 | P-25（BOSS 固定） |
+| `report.view` | 报表 | reports/view |  |  | ✓ | ✓ |  | 否 | P-24 |
+| `settings.view` | 系统设置 | settings/view |  |  |  | ✓ |  | 否 | P-26~44（仅 BOSS） |
+| `config.admin` | 规则/参数/工作类型配置 | settings/config-admin |  |  |  | ✓ |  | 是 | R-ROLE-07（不可个人授予），R-CFG-12 |
+| `user.manage` | 用户管理 | settings/user-manage |  |  |  | ✓ |  | 是 | §3.1 表（BOSS 管理用户），R-ROLE-10 |
+| `points.view` | 我的积分与结算 | points/view | ✓ | ✓ | ✓ | ✓ |  | 否 | R-ROLE-01，P-15 |
+| `notification.view` | 消息中心 | notification-center/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | P-17 |
+| `profile.view` | 个人中心 | profile/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | P-18 |
+| `score.self` | 个人分数明细（仅本人） | field/score.self | ✓ | ✓ | ✓ | ✓ |  | 是 | §3.3 |
+| `score.team` | 团队分数汇总 | field/score.team |  | ✓ | ✓ | ✓ |  | 是 | §3.3 |
+| `score.view.group` | 查看本组个人分数 | field/score.view.group |  | ✓ |  | ✓ |  | 是 | R-ROLE-08（不可个人授予） |
+| `score.view.team` | 查看团队个人分数 | field/score.view.team |  |  | ✓ | ✓ |  | 是 | R-ROLE-08（不可个人授予） |
+| `score.view.all` | 查看全部个人分数 | field/score.view.all |  |  |  | ✓ |  | 是 | R-ROLE-08（仅 BOSS） |
+| `score.adjust` | 调分 | field/score.adjust |  |  | ✓ | ✓ |  | 是 | R-ROLE-09（组长默认无） |
+| `export.personal` | 导出个人数据 | field/export.personal | ✓ | ✓ | ✓ | ✓ | ✓ | 是 | §3.3 |
+| `export.team` | 导出团队数据 | field/export.team |  |  | ✓ | ✓ |  | 是 | §3.3 |
+| `audit.view` | 查看审计日志 | field/audit.view |  |  |  | ✓ |  | 是 | §3.3（仅 BOSS） |
+| `role.manage` | 角色与权限管理 | field/role.manage |  |  |  | ✓ |  | 是 | R-ROLE-07，§3.3（仅 BOSS） |
+| `backup.restore` | 备份恢复 | field/backup.restore |  |  |  | ✓ |  | 是 | §3.3（仅 BOSS） |
+| `settings.ai` | AI 设置 | field/settings.ai |  |  |  | ✓ |  | 是 | §3.3（仅 BOSS） |
+
+
 ## 8. 接口约定
 
 ### 8.1 契约（OpenAPI，ADR-0003）
