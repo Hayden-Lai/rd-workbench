@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-37 | blocked | DeepSeek 自审 | 3 | 初始化服务与命令基本实现，但 typecheck 与 build 失败，且存在占位种子函数、init gate 覆盖范围与 DoD 不一致等问题，需修复后才能合入。 | $0.3147 | seedDemo 中演示用户密码统一为 'Demo@123'，若演示环境被外部访问，存在弱密码风险。；isInitExemptPath 中 /api/settings/boss 路径为猜测值，若实际路由不同，BOSS 设置；seedInit 中 appliedAt 使用 this.clock.now().toISOString()，若 Clo；createBoss 中密码强度校验使用 valida |
+| TK-37 | blocked | DeepSeek 自审 | 1 | 测试与构建失败的直接根因是 RbacModule 被改成空壳并导入 InitModule，导致全局 PermissionService 缺失，AuthGuard 无法解析；同时 diff 中混入了大量编译产物 .js 文件与手改的 open | $0.2134 | INSERT_AUDIT_LOG_SQL 未插入 created_at/updated_at，依赖表默认值；若 audi；seedDemo 中演示用户密码统一为 Demo@123，虽符合密码策略，但属于硬编码密码；若未来密码策略变化需同步修改 |
 | TK-33 | done | DeepSeek 自审 | 0 | 权限种子数据与任务卡权限码表逐条一致，五角色默认矩阵、BOSS 专属权限及幂等 SQL 均符合 DoD，测试覆盖充分且四项检查通过。 | $0.0480 | — |
 | TK-31 | blocked | DeepSeek 自审 | 1 | 所有源码文件被包裹在 ```ts/```vue 代码围栏中，导致 lint/typecheck/test/build 全部失败；需移除围栏并修复相关类型/导入问题。 | $0.1080 | 任务详情菜单项 path 为 '/tasks/:id'，但侧栏点击该路径会导航到字面量 '/tasks/:id' 而非具；通知角标使用硬编码 unreadCount = 0，且未从 useNotificationStore 获取；任务卡要求若 |
 | TK-30c | blocked | DeepSeek 自审 | 1 | 组件仍同时绑定 @change 与 @blur 导致合法输入 emit 两次，且非法输入回退后 DOM 未同步，测试 5 项失败。 | $0.0244 | label 的 for/id 使用 `half-step-${label}`，若 label 含空格或特殊字符会生成无效 |
