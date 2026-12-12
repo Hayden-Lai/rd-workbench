@@ -1,106 +1,132 @@
 diff --git a/apps/web/src/components/form/HalfStepInput.spec.ts b/apps/web/src/components/form/HalfStepInput.spec.ts
 new file mode 100644
-index 0000000..bf7bcfa
+index 0000000..d66fe99
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.spec.ts
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,117 @@
 +import { describe, expect, it } from 'vitest';
 +import { mount } from '@vue/test-utils';
 +import HalfStepInput from './HalfStepInput.vue';
 +
 +describe('half step input', () => {
-+  it('合法输入 2.5 只 emit 一次 update:modelValue', async () => {
++  it('合法输入 2.5：change 后仅 emit 一次，blur 不重复提交', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
-+
 +    const input = wrapper.find('input');
++
 +    await input.setValue('2.5');
 +    await input.trigger('change');
 +    await input.trigger('blur');
 +
 +    const emitted = wrapper.emitted('update:modelValue');
-+    expect(emitted).toHaveLength(1);
-+    expect(emitted?.[0]).toEqual([2.5]);
++    expect(emitted).toBeDefined();
++    if (emitted) {
++      expect(emitted).toHaveLength(1);
++      expect(emitted[0]).toEqual([2.5]);
++    }
 +  });
 +
-+  it('非法输入 2.3 不 emit 且回退到原 modelValue', async () => {
++  it('非法输入 2.3：change 后回退且零 emit，错误提示可见', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
-+
 +    const input = wrapper.find('input');
++
 +    await input.setValue('2.3');
 +    await input.trigger('change');
 +    await input.trigger('blur');
 +
 +    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +    expect((input.element as HTMLInputElement).value).toBe('2');
-+    expect(wrapper.find('.field-error').text()).toBe('请输入 0.5 的整数倍');
++    const error = wrapper.find('.field-error');
++    expect(error.exists()).toBe(true);
++    expect(error.text()).toContain('请输入 0.5 的整数倍');
 +  });
 +
-+  it('越界输入 101 不 emit 且回退到原 modelValue', async () => {
++  it('越界输入 101：change 后回退且零 emit，范围错误提示可见', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
-+
 +    const input = wrapper.find('input');
++
 +    await input.setValue('101');
 +    await input.trigger('change');
++    await input.trigger('blur');
 +
 +    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +    expect((input.element as HTMLInputElement).value).toBe('2');
-+    expect(wrapper.find('.field-error').text()).toBe('请输入 0 到 100 之间的值');
++    const error = wrapper.find('.field-error');
++    expect(error.exists()).toBe(true);
++    expect(error.text()).toContain('请输入 0 到 100 之间的值');
 +  });
 +
-+  it('空字符串不 emit 且回退到原 modelValue', async () => {
++  it('空串输入：change 后回退且零 emit，错误提示为 0.5 倍数', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
-+
 +    const input = wrapper.find('input');
++
 +    await input.setValue('');
 +    await input.trigger('change');
++    await input.trigger('blur');
 +
 +    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +    expect((input.element as HTMLInputElement).value).toBe('2');
-+    expect(wrapper.find('.field-error').text()).toBe('请输入 0.5 的整数倍');
++    const error = wrapper.find('.field-error');
++    expect(error.exists()).toBe(true);
++    expect(error.text()).toContain('请输入 0.5 的整数倍');
 +  });
 +
-+  it('输入与当前 modelValue 相同不 emit', async () => {
++  it('非数字输入 abc：change 后回退且零 emit，错误提示为 0.5 倍数', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
-+
 +    const input = wrapper.find('input');
-+    await input.setValue('2');
++
++    await input.setValue('abc');
 +    await input.trigger('change');
++    await input.trigger('blur');
 +
 +    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-+    expect(wrapper.find('.field-error').exists()).toBe(false);
++    expect((input.element as HTMLInputElement).value).toBe('2');
++    const error = wrapper.find('.field-error');
++    expect(error.exists()).toBe(true);
++    expect(error.text()).toContain('请输入 0.5 的整数倍');
 +  });
 +
-+  it('回车不额外提交', async () => {
++  it('输入与当前 modelValue 相同：零次 emit', async () => {
 +    const wrapper = mount(HalfStepInput, {
 +      props: { modelValue: 2 },
 +    });
-+
 +    const input = wrapper.find('input');
-+    await input.setValue('2.5');
++
++    await input.setValue('2');
 +    await input.trigger('change');
++    await input.trigger('blur');
++
++    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
++    expect((input.element as HTMLInputElement).value).toBe('2');
++  });
++
++  it('回车 keyup 不触发提交', async () => {
++    const wrapper = mount(HalfStepInput, {
++      props: { modelValue: 2 },
++    });
++    const input = wrapper.find('input');
++
++    await input.setValue('2.5');
 +    await input.trigger('keyup', { key: 'Enter' });
 +
-+    const emitted = wrapper.emitted('update:modelValue');
-+    expect(emitted).toHaveLength(1);
-+    expect(emitted?.[0]).toEqual([2.5]);
++    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 +  });
 +});
 diff --git a/apps/web/src/components/form/HalfStepInput.vue b/apps/web/src/components/form/HalfStepInput.vue
 new file mode 100644
-index 0000000..579446b
+index 0000000..9d783b7
 --- /dev/null
 +++ b/apps/web/src/components/form/HalfStepInput.vue
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,140 @@
 +<script setup lang="ts">
 +import { ref, watch } from 'vue';
 +
@@ -114,7 +140,6 @@ index 0000000..579446b
 +    error?: string;
 +  }>(),
 +  {
-+    label: '',
 +    min: 0,
 +    max: 100,
 +    disabled: false,
@@ -136,109 +161,109 @@ index 0000000..579446b
 +  },
 +);
 +
++function setInvalid(target: HTMLInputElement, message: string) {
++  text.value = String(props.modelValue);
++  target.value = String(props.modelValue);
++  innerError.value = message;
++}
++
 +function commit(event: Event) {
 +  const target = event.target as HTMLInputElement;
 +  const raw = target.value.trim();
 +
-+  // 空字符串视为非法，避免 Number('') 得到 0 被误判为合法
 +  if (raw === '') {
-+    text.value = String(props.modelValue);
-+    target.value = String(props.modelValue);
-+    innerError.value = '请输入 0.5 的整数倍';
++    setInvalid(target, '请输入 0.5 的整数倍');
 +    return;
 +  }
 +
 +  const value = Number(raw);
-+  const isFiniteNumber = Number.isFinite(value);
-+  const inRange = isFiniteNumber && value >= props.min && value <= props.max;
-+  const isHalfStep = isFiniteNumber && Number.isInteger(value * 2);
++  const isStepValid = Number.isInteger(value * 2);
++  const isInRange = value >= props.min && value <= props.max;
 +
-+  if (isFiniteNumber && inRange && isHalfStep) {
-+    innerError.value = '';
-+    if (value !== props.modelValue) {
-+      emit('update:modelValue', value);
-+    }
-+    text.value = String(value);
++  if (!Number.isFinite(value) || !isStepValid) {
++    setInvalid(target, '请输入 0.5 的整数倍');
 +    return;
 +  }
 +
-+  // 非法输入：回退到上一个合法值，不 emit
-+  text.value = String(props.modelValue);
-+  target.value = String(props.modelValue);
++  if (!isInRange) {
++    setInvalid(target, `请输入 ${props.min} 到 ${props.max} 之间的值`);
++    return;
++  }
 +
-+  if (!isFiniteNumber || !isHalfStep) {
-+    innerError.value = '请输入 0.5 的整数倍';
-+  } else {
-+    innerError.value = `请输入 ${props.min} 到 ${props.max} 之间的值`;
++  innerError.value = '';
++  text.value = String(value);
++  target.value = String(value);
++
++  if (value !== props.modelValue) {
++    emit('update:modelValue', value);
 +  }
 +}
 +</script>
 +
 +<template>
-+  <label class="field">
-+    <span v-if="label" class="field-label">{{ label }}</span>
++  <label class="half-step-input" :class="{ 'half-step-input--invalid': Boolean(innerError || error) }">
++    <span v-if="label" class="half-step-input__label">{{ label }}</span>
 +    <input
 +      type="number"
 +      step="0.5"
-+      class="field-input"
-+      :class="{ 'field-input--error': innerError || error }"
++      class="half-step-input__control"
 +      :value="text"
-+      :min="min"
-+      :max="max"
-+      :disabled="disabled"
++      :min="props.min"
++      :max="props.max"
++      :disabled="props.disabled"
++      :aria-invalid="Boolean(innerError || error)"
 +      @input="text = ($event.target as HTMLInputElement).value"
 +      @change="commit"
 +    />
-+    <p v-if="innerError || error" class="field-error" role="alert">
-+      {{ innerError || error }}
-+    </p>
++    <p v-if="innerError || error" class="field-error" role="alert">{{ innerError || error }}</p>
 +  </label>
 +</template>
 +
 +<style scoped>
-+.field {
-+  display: flex;
++.half-step-input {
++  display: inline-flex;
 +  flex-direction: column;
 +  gap: 6px;
++  min-width: 160px;
 +}
 +
-+.field-label {
++.half-step-input__label {
 +  font-size: 12px;
-+  color: var(--fg-2);
-+  font-weight: 500;
++  color: var(--muted);
 +}
 +
-+.field-input {
-+  height: 38px;
-+  padding: 0 12px;
-+  border: 1px solid var(--border-strong);
++.half-step-input__control {
++  height: 34px;
++  padding: 0 10px;
++  border: 1px solid var(--border);
 +  border-radius: var(--r-md);
 +  background: var(--surface);
 +  color: var(--fg);
 +  font-size: 13px;
++  line-height: 1.4;
 +  transition:
 +    border-color var(--motion) var(--ease),
 +    box-shadow var(--motion) var(--ease);
 +}
 +
-+.field-input:focus {
++.half-step-input__control:focus {
 +  outline: none;
 +  border-color: var(--accent);
-+  box-shadow: var(--focus);
++  box-shadow: var(--focus-ring);
 +}
 +
-+.field-input:disabled {
++.half-step-input__control:disabled {
 +  opacity: 0.5;
 +  cursor: not-allowed;
 +}
 +
-+.field-input--error {
++.half-step-input--invalid .half-step-input__control {
 +  border-color: var(--danger-border);
 +}
 +
 +.field-error {
-+  font-size: 11.5px;
++  font-size: 11px;
 +  color: var(--state-danger);
-+  line-height: 1.5;
++  line-height: 1.4;
 +}
 +</style>

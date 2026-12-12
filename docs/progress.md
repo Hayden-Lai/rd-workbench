@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| TK-30c | blocked | DeepSeek 自审 | 2 | 组件仍同时绑定 @change 和 @blur 导致合法输入 emit 两次，且非法输入回退后 DOM 未同步，测试 5 项失败。 | $0.0543 | — |
+| TK-30c | blocked | DeepSeek 自审 | 2 | HalfStepInput.vue 模板仍同时绑定 @change 和 @blur 提交，导致合法输入 emit 两次、非法输入错误提示被第二次 commit 清空，6 个测试失败；需按最新诊断删除 @blur 提交。 | $0.0965 | setInvalid 中同时写 text.value 和 target.value 属于冗余同步；在删除 @blur 后 |
 | TK-23 | done | DeepSeek 自审 | 0 | TK-23 实时分数四层引擎实现符合总管第二次诊断后的规格，DoD 全部满足，四项检查与指定测试均通过，无 P0/P1 问题。 | $0.0582 | RealtimeInput.currentMonth 字段在实现中未被使用，但规格要求保留该字段；当前实现不依赖它，属于；computeTaskShare 中跨月任务在 acceptanceResult 为 fail 且 status 为 p |
 | TK-91 | blocked | DeepSeek 自审 | 2 | DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。 | $0.2807 | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
