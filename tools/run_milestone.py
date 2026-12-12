@@ -27,6 +27,15 @@ def deps_of(t):
     return [x for x in dict.fromkeys(d) if x != t["id"]]
 
 
+def run_one(tid):
+    try:
+        r = subprocess.run([sys.executable, "tools/run_task.py", tid], capture_output=True, text=True, timeout=5400)
+        last = (r.stdout.strip().splitlines() or [""])[-1]
+        return json.loads(last)
+    except Exception as e:
+        return {"status": "crashed", "rework": "?", "cost_usd": 0, "last": {"summary": "运行异常：%s" % str(e)[:80]}}
+
+
 tasks = load()
 specs = {}
 for f in sorted(Path("tools/specs").glob("m*.json")):
@@ -57,13 +66,16 @@ for t in order:
     dirty = [l for l in sh("git status --porcelain -uall").stdout.splitlines() if not any(x in l for x in ("docs/cost-ledger", "docs/reviews", "docs/progress.md", "docs/tasks.json"))]
     if dirty:  # 上一个任务异常退出留下的残渣，回到上次提交
         sh("git reset -q --hard HEAD && git clean -fdq"); print("  （清理了异常残留 %d 项）" % len(dirty), flush=True)
-    try:
-        r = subprocess.run([sys.executable, "tools/run_task.py", tid], capture_output=True, text=True, timeout=5400)
-        last = (r.stdout.strip().splitlines() or [""])[-1]
-        d = json.loads(last)
-    except Exception as e:
-        d = {"status": "crashed", "rework": "?", "cost_usd": 0, "last": {"summary": "运行异常：%s" % str(e)[:80]}}
+    d = run_one(tid)
     total += d.get("cost_usd", 0) or 0
+    if d["status"] != "done":
+        # 失败后自动诊断一次（v4-pro thinking 读报告+补丁+需求，写修复说明进规格），再给 2 次编写
+        e = sh("%s tools/escalate.py %s" % (sys.executable, tid), 900)
+        if e.returncode == 0:
+            print("  %s 已诊断：%s" % (tid, e.stdout.strip()[-150:]), flush=True)
+            sh("git add tools/specs docs/reviews docs/cost-ledger && git commit -qm 'chore(specs): %s 失败诊断写入规格'" % tid)
+            d = run_one(tid)
+            total += d.get("cost_usd", 0) or 0
     if d["status"] == "done":
         merged += 1
         print("%s DONE  rw%s $%.3f %s" % (tid, d["rework"], d["cost_usd"], d.get("commit", "")), flush=True)

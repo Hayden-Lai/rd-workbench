@@ -228,7 +228,8 @@ def main():
         else:
             feedback = "测试文件已先行写好并锁定（只读，见上方现有文件）。只输出实现文件，使这些测试全部通过；不要输出任何测试文件。"
     # 第 0 轮为首次编写，第 1..MAX_REWORK 轮为返工，即「最多返工 3 轮」= 最多 4 次编写；用完仍未通过则保持 final="blocked"
-    for rnd in range(0, MAX_REWORK + 1):
+    maxr = int(spec.get("max_rework", MAX_REWORK))
+    for rnd in range(0, maxr + 1):
         rounds = rnd
         violations = []
         if not manual or rnd > 0:
