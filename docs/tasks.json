@@ -1707,7 +1707,9 @@
    }
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0
  },
  {
   "id": "TK-42",
