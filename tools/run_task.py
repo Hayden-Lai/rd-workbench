@@ -15,7 +15,8 @@ import ds_client, guard  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
 MAX_REWORK = 3
-CHECKS = [("lint", "pnpm -s run lint"), ("typecheck", "pnpm -s run typecheck"), ("test", "pnpm -s run test"), ("build", "pnpm -s run build")]
+# 注意：不能加 pnpm -s（--silent）：它会吞掉 pnpm -r 子任务的 tsc/vue-tsc 报错，导致写手与审核员看不到真实错误
+CHECKS = [("lint", "pnpm run lint"), ("typecheck", "pnpm run typecheck"), ("test", "pnpm run test"), ("build", "pnpm run build")]
 CTX_CAP = 40000
 
 
@@ -91,6 +92,15 @@ def parse_output(text):
         except json.JSONDecodeError:
             meta = {"status": "BAD_META"}
     files = re.findall(r'<<<\s*FILE\s+path\s*=\s*["\']([^"\']+)["\'][^>]*>>>[ \t]*\r?\n(.*?)\r?\n?<<<\s*END\s*>>>', text, re.S)
+    if not files or text.rstrip().count("<<<FILE") > len(files):  # 兜底：最后一块缺 <<<END>>>
+        starts = list(re.finditer(r'<<<\s*FILE\s+path\s*=\s*["\']([^"\']+)["\'][^>]*>>>[ \t]*\r?\n', text))
+        got = {f[0] for f in files}
+        for i, m0 in enumerate(starts):
+            if m0.group(1) in got:
+                continue
+            end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+            body = re.sub(r"\r?\n?<<<\s*END\s*>>>\s*$", "", text[m0.end():end].rstrip())
+            files.append((m0.group(1), body))
     out = []
     for path, body in files:  # 写手偶尔把文件内容包在代码围栏里，剥掉
         b = body.strip('\n')
@@ -112,6 +122,69 @@ def ctx_block(paths):
     return "\n\n".join(out)
 
 
+_DTS = {}
+
+
+def dts_digest():
+    """现有 apps/api/src 与 packages/shared/src 的 .d.ts 签名摘要（导出的类/函数/类型，无函数体）。写手靠它写出能通过 typecheck 的 import 与调用。"""
+    if "t" not in _DTS:
+        code, out = sh("node tools/dts_digest.mjs apps/api/src/", 300)
+        _DTS["t"] = out if code == 0 and out.strip() else ""
+        if len(_DTS["t"]) > 90000:
+            _DTS["t"] = _DTS["t"][:90000] + "\n…（签名清单截断）"
+    return _DTS["t"]
+
+
+GEN_DEFAULT = ["docs/api/openapi.yaml", "packages/shared/src/api-types.gen.ts", "pnpm-lock.yaml"]
+
+
+def scope_block(spec):
+    gen = [g for g in (spec.get("generated") or []) if not g.startswith("docs/cost-ledger") and not g.startswith("docs/reviews") and g not in ("docs/progress.md", "docs/tasks.json")]
+    gen = sorted(set(gen) | set(GEN_DEFAULT))
+    return ("## 文件范围（硬性规则）\n"
+            "- 可写（只有这些）：\n" + "\n".join("  - " + a for a in spec["allowed"]) + "\n"
+            "- 由流水线自动生成，**绝对不要输出**（你写了也会被覆盖，并被审核员记为违规）：\n" + "\n".join("  - " + g for g in gen) + "\n"
+            "  （接口契约只写 docs/api/paths/*.yaml；openapi.yaml 与 api-types.gen.ts 是它们的合并/生成产物。）\n"
+            "- 其余一切文件（含 packages/shared/**、apps/web/**、其他模块、已有测试、迁移、种子）都是**只读**。不要为了让代码通过而去改它们；\n"
+            "  需要的符号在只读代码里不存在时，先查下方签名清单确认；确实没有就在允许范围内自己实现最小版本并写进 concerns，不要改只读文件。\n"
+            "- 从 @rdw/shared 只能 import「packages/shared/src/index.ts 实际导出」的名字（见签名清单里该文件的内容），不要 import 子路径。\n"
+            "- 时间一律注入 Clock（apps/api/src/common/clock，见签名清单）；不要自建时钟类，不要 new Date()/Date.now()。")
+
+
+def add_context(spec, needs):
+    """NEEDS_CONTEXT：把写手点名的、仓库里存在的文件加入上下文；返回 (已加入, 不存在)。"""
+    got, missing = [], []
+    ctx = list(spec.get("context", []))
+    for n in needs[:30]:
+        n = str(n).strip().removeprefix("./")
+        if not n or ".." in n or n.startswith("/") or ".env" in Path(n).name or guard.ignored(n):
+            continue
+        files = [h for h in sorted(glob.glob(n, recursive=True)) if Path(h).is_file()]
+        if files:
+            for h in files[:20]:
+                if h not in ctx:
+                    ctx.insert(0, h)
+                got.append(h)
+        else:
+            missing.append(n)
+    spec["context"] = ctx
+    return got, missing
+
+
+def prepare_context(spec):
+    """把允许范围内已存在的文件放到上下文最前面（写手要在它们基础上改，不能看不到），再加 shared 入口与 app.module。"""
+    ctx = list(spec.get("context", []))
+    front = []
+    for pat in spec["allowed"]:
+        for h in sorted(glob.glob(pat, recursive=True)):
+            if Path(h).is_file() and not guard.ignored(h) and h not in front and not h.endswith((".gen.ts", "openapi.yaml")):
+                front.append(h)
+    for h in ("packages/shared/src/index.ts", "apps/api/src/app.module.ts"):
+        if Path(h).is_file() and h not in front and h not in ctx:
+            front.append(h)
+    spec["context"] = front + [c for c in ctx if c not in front]
+
+
 def system_prompt(spec):
     parts = [read("tools/prompts/system.md"), "## 项目根规则（AGENTS.md）\n" + (read("AGENTS.md") or "")]
     for a in spec.get("agents", []):
@@ -122,12 +195,15 @@ def system_prompt(spec):
 
 def task_prompt(spec, feedback, current):
     dod = "\n".join("- %s %s　〔验证：%s〕" % (d["id"], d["text"], d.get("verify", "")) for d in spec["dod"])
-    s = ["## 任务 %s %s" % (spec["id"], spec["title"]), "模型档位：%s" % spec["model"],
+    s = ["## 任务 %s %s" % (spec["id"], spec["title"]), "模型档位：%s" % spec["model"], scope_block(spec),
          "## 验收标准（DoD）\n" + dod + "\n通用：pnpm lint/typecheck/test/build 全绿；无 any/@ts-ignore；无密钥；SQL 参数化；写入范围外零改动。",
          "## 允许写入范围\n" + "\n".join("- " + p for p in spec["allowed"]),
          "## 具体要求\n" + spec.get("instructions", "")]
+    dg = dts_digest()
+    if dg:
+        s.append("## 现有代码签名清单（.d.ts，只读；类名、方法签名、导出名以此为准，不要凭记忆写）\n```ts\n" + dg + "\n```")
     if spec.get("context"):
-        s.append("## 参考资料与现有文件（只读）\n" + ctx_block(spec["context"]))
+        s.append("## 参考资料与现有文件（前面是允许范围内已存在的文件，可修改；其余只读）\n" + ctx_block(spec["context"]))
     if current:
         s.append("## 你上一轮写入、当前工作树中的文件（在此基础上修改，输出时仍给整文件）\n" + current)
     if feedback:
@@ -153,7 +229,7 @@ def run_checks(spec):
 def git_diff():
     # add -N（intent-to-add）后 git diff HEAD 会把新文件的完整内容也显示为新增，审核员能看到新文件
     sh("git add -A -N")
-    ex = "':!pnpm-lock.yaml' ':!docs/cost-ledger' ':!docs/reviews' ':!docs/progress.md' ':!docs/tasks.json'"
+    ex = "':!pnpm-lock.yaml' ':!docs/cost-ledger' ':!docs/reviews' ':!docs/progress.md' ':!docs/tasks.json' ':!docs/api/openapi.yaml' ':!packages/shared/src/api-types.gen.ts'"
     _, stat = sh("git diff HEAD --stat -- . " + ex)
     _, d = sh("git diff HEAD -- . " + ex)
     if len(d) > 150000:
@@ -167,7 +243,7 @@ def review(spec, diff, checks, rnd):
                          + ["## 方案摘要\n" + (read("docs/context/plan-core.md") or "")])
     chk = "\n".join("- %s：%s\n```\n%s\n```" % (c["name"], {True: "通过", False: "失败", None: "N/A"}[c["ok"]], c["out"][:4000] if c["ok"] is False else "") for c in checks)
     dod = "\n".join("- %s %s　〔验证：%s〕" % (d["id"], d["text"], d.get("verify", "")) for d in spec["dod"])
-    user = "## 任务 %s %s\n## DoD\n%s\n## 允许写入范围\n%s\n## 具体要求\n%s\n## 检查结果\n%s\n## diff\n```diff\n%s\n```\n请输出 json。" % (
+    user = "## 任务 %s %s\n## DoD\n%s\n## 允许写入范围\n%s\n## 具体要求\n%s\n## 检查结果\n%s\n## diff（docs/api/openapi.yaml、packages/shared/src/api-types.gen.ts 是流水线自动生成物，已从 diff 中排除，不要把它们判为违规）\n```diff\n%s\n```\n请输出 json。" % (
         spec["id"], spec["title"], dod, "\n".join(spec["allowed"]), spec.get("instructions", ""), chk, diff)
     content, rec = ds_client.call([{"role": "system", "content": sysmsg}, {"role": "user", "content": user}], "deepseek-v4-pro",
                                   task=spec["id"], round_no=rnd, role="reviewer", json_mode=True, max_tokens=8000)
@@ -221,6 +297,7 @@ def main():
         prev = next((x for x in json.loads(Path("docs/tasks.json").read_text(encoding="utf-8")) if x["id"] == tid), {})
         if prev.get("status") == "needs_changes":
             base_round = int(prev.get("reworkCount", 0)) + 1
+    prepare_context(spec)
     final, checks, rv, stat = "blocked", [], {}, ""
     locked = {}
     if spec.get("tdd_tests") and not manual:
@@ -240,14 +317,24 @@ def main():
         if not manual or rnd > 0:
             current = ctx_block(sorted(written)) if written else ""
             msgs = [{"role": "system", "content": system_prompt(spec)}, {"role": "user", "content": task_prompt(spec, feedback, current)}]
+            note = ""
             try:
-                text, rec = ds_client.call_full(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 64000), thinking=bool(spec.get("thinking")))
+                for attempt in range(3):  # NEEDS_CONTEXT：补上写手点名的文件后同轮重试，不算返工
+                    if attempt:
+                        msgs = [{"role": "system", "content": system_prompt(spec)}, {"role": "user", "content": task_prompt(spec, feedback, current) + note}]
+                    text, rec = ds_client.call_full(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 64000), thinking=bool(spec.get("thinking")))
+                    cost += rec["cost_usd"]
+                    meta, files = parse_output(text)
+                    if files or str(meta.get("status")) != "NEEDS_CONTEXT":
+                        break
+                    got, missing = add_context(spec, [str(x) for x in (meta.get("needs") or [])])
+                    note = ("\n\n## 补充（流水线）\n你上一次返回了 NEEDS_CONTEXT。已把你点名且存在的文件加入上方上下文：%s。%s现在必须直接输出文件块，不要再返回 NEEDS_CONTEXT；信息仍不足时按签名清单与合理假设实现，并在 concerns 里说明。"
+                            % ("、".join(got) or "（无）", ("以下路径在仓库中不存在，属于待新建文件，请在允许范围内自行创建：%s。" % "、".join(missing)) if missing else ""))
+                    history.append({"round": rnd, "note": "NEEDS_CONTEXT 已补文件并重试", "got": got[:10], "missing": missing[:10]})
             except Exception as e:
                 history.append({"round": rnd, "error": str(e)}); final = "blocked"; break
-            cost += rec["cost_usd"]
-            meta, files = parse_output(text)
             if not files:
-                feedback = "上一轮没有任何 <<<FILE>>> 块或格式错误。元信息：%s" % json.dumps(meta, ensure_ascii=False)[:500]
+                feedback = "上一轮没有任何 <<<FILE>>> 块或格式错误（必须直接输出 <<<FILE path=\"...\">>> 整文件 <<<END>>>）。元信息：%s" % json.dumps(meta, ensure_ascii=False)[:500]
                 history.append({"round": rnd, "error": "无文件块", "meta": meta}); continue
             for p, body in files:
                 p = p.strip().removeprefix("./")
@@ -355,6 +442,9 @@ def write_report(spec, final, rounds, history, checks, stat, files, cost, manual
         L += ["- `%s` %s → %s" % (f.get("file", ""), f.get("issue", ""), f.get("fix", "")) for f in fs] or ["- 无"]
     L += ["", "## 四项检查与额外检查（最后一轮）"]
     L += ["- %s：%s" % (c["name"], {True: "✅ 通过", False: "❌ 失败", None: "N/A"}[c["ok"]]) for c in checks]
+    bad = [c for c in checks if c["ok"] is False]
+    if bad:
+        L += ["", "## 失败检查的输出（最后一轮，摘要）"] + ["### %s\n```\n%s\n```" % (c["name"], c["out"][:3000]) for c in bad]
     L += ["", "## 各轮记录"]
     for h in history:
         L.append("- 第 %s 轮：%s" % (h.get("round"), json.dumps({k: v for k, v in h.items() if k not in ("findings", "round")}, ensure_ascii=False)[:600]))

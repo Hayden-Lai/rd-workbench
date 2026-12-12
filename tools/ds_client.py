@@ -7,7 +7,7 @@
 - 密钥只从环境变量 DEEPSEEK_API_KEY 读取；绝不打印、不写文件、不写日志；异常信息不回显请求内容
 - 每次调用追加一行到 docs/cost-ledger/ledger.csv（token 与估算费用）
 """
-import csv, json, os, re, sys, time, urllib.request, urllib.error
+import csv, http.client, json, os, re, sys, time, urllib.request, urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -45,7 +45,7 @@ def _ledger(rec):
 
 
 def call(messages, model="deepseek-flash", *, task="", round_no=0, role="writer",
-         json_mode=False, max_tokens=64000, retries=3, timeout=900, thinking=False):
+         json_mode=False, max_tokens=64000, retries=5, timeout=900, thinking=False):
     """返回 (content, rec)。rec 含 token 与费用。"""
     if model not in ALLOWED_MODELS:
         raise ValueError("不允许的模型名：" + model)
@@ -91,7 +91,7 @@ def call(messages, model="deepseek-flash", *, task="", round_no=0, role="writer"
                 pass
             if e.code in (400, 401, 403, 404, 422):
                 break
-        except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as e:
+        except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError, http.client.HTTPException, OSError, ValueError) as e:  # IncompleteRead 属于 HTTPException，此前未捕获，会直接把任务/审核判失败
             last = type(e).__name__
         time.sleep(3 * 2 ** attempt)
     raise RuntimeError("DeepSeek 调用失败：" + str(last))
