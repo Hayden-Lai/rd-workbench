@@ -47,6 +47,7 @@ try:
     j = json.loads(m.group(0))
 except Exception:
     print("诊断输出无法解析"); sys.exit(1)
+d = json.loads(f.read_text(encoding="utf-8")); s = d[tid]  # 调用期间规格文件可能被人工诊断改过：写回前重读，只合并本任务的改动
 s["instructions"] += "\n\n## 总管诊断（第 %d 次；前几次失败的根因与修复说明，与上文冲突时以最新一次为准）\n根因：%s\n%s" % (nesc + 1, j.get("root_cause", ""), j.get("fix_notes", ""))
 ex = [p for p in j.get("extra_allowed", []) if p.startswith(("apps/", "packages/", "docs/api/paths/")) and ".." not in p]
 s["allowed"] = sorted(set(s["allowed"]) | set(ex))
