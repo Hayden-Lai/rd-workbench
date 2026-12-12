@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TK-56 | blocked | DeepSeek 自审 | 3 | 通知模块核心功能与测试基本满足 DoD，但存在 typecheck/build 失败、OpenAPI 契约未定义 Notification schema、测试通过依赖运行时 ALTER TABLE 等 P0/P1 问题，需修复后重新审查。 | $0.1701 | TEMPLATES 硬编码在 service 中，任务卡要求从 NotificationTemplate 表（或种子数据；ListQuerySchema 使用 z.coerce.number() 会将非数字字符串（如 'abc'）转换为 Na |
 | TK-53 | done | DeepSeek 自审 | 0 | 迁移 0006 与测试符合 DoD，四项检查全绿，SQL 参数化、触发器不可变保护、索引与约束均按任务卡实现，无超范围改动。 | $0.0238 | 触发器函数中 batch 不存在时允许操作（防御性），但 settlement_row.batch_id 有外键约束 O；测试中 insertPeriod 使用 status='active'，但 period 表 CHECK 约束未在任务卡 |
 | TK-48 | blocked | DeepSeek 自审 | 1 | 核心功能与 DoD 基本满足，但存在越权写入他人任务附件、上传接口未强制 X-Requested-With、以及手改生成文件等 P0/P1 问题，需修复后合入。 | $0.2031 | sanitizeFilename 对空文件名返回 'file'，但未保留原扩展名，可能导致下载时无扩展名。；readUpload 中若出现多个文件，直接抛错但未消费完剩余 part，可能导致请求流未正确结束。 |
 | TK-43 | blocked | DeepSeek 自审 | 1 | 核心功能与测试通过，但 typecheck/build 失败、redocly lint 失败，且违规手改 docs/api/openapi.yaml 与 packages/shared/src/api-types.gen.ts（超出允许写入 | $0.2030 | isMonthLocked 使用字符串比较 lastMonthDay < today，依赖 YYYY-MM-DD 格式， |

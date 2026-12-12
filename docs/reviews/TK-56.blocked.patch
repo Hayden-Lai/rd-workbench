@@ -1,0 +1,1485 @@
+diff --git a/apps/api/src/modules/notifications/channels/in-app.channel.ts b/apps/api/src/modules/notifications/channels/in-app.channel.ts
+new file mode 100644
+index 0000000..73445c5
+--- /dev/null
++++ b/apps/api/src/modules/notifications/channels/in-app.channel.ts
+@@ -0,0 +1,40 @@
++import { Injectable } from '@nestjs/common';
++
++import { DbService } from '../../../db/db.service';
++import { NotificationRepository } from '../notification.repository';
++import type {
++  ChannelSendResult,
++  NotificationChannel,
++  NotificationEvent,
++} from '../notification.types';
++
++/**
++ * 站内通知渠道：写入 notification 表。
++ */
++@Injectable()
++export class InAppChannel implements NotificationChannel {
++  constructor(
++    private readonly db: DbService,
++    private readonly repository: NotificationRepository,
++  ) {}
++
++  async send(
++    event: NotificationEvent,
++    userId: number,
++    vars: Record<string, string>,
++  ): Promise<ChannelSendResult> {
++    const title = vars.title ?? event;
++    const body = vars.body ?? '';
++    const link = vars.link ?? null;
++
++    await this.repository.insert(this.db, {
++      userId,
++      event,
++      title,
++      body,
++      link,
++    });
++
++    return { status: 'sent' };
++  }
++}
+diff --git a/apps/api/src/modules/notifications/channels/wecom.channel.ts b/apps/api/src/modules/notifications/channels/wecom.channel.ts
+new file mode 100644
+index 0000000..860b9c8
+--- /dev/null
++++ b/apps/api/src/modules/notifications/channels/wecom.channel.ts
+@@ -0,0 +1,17 @@
++import { Injectable } from '@nestjs/common';
++
++import type {
++  ChannelSendResult,
++  NotificationChannel,
++} from '../notification.types';
++
++/**
++ * 企业微信渠道占位实现。
++ * 默认 disabled，调用时直接返回 disabled，不抛错、不写日志。
++ */
++@Injectable()
++export class WeComChannel implements NotificationChannel {
++  async send(): Promise<ChannelSendResult> {
++    return { status: 'disabled' };
++  }
++}
+diff --git a/apps/api/src/modules/notifications/notification.controller.ts b/apps/api/src/modules/notifications/notification.controller.ts
+new file mode 100644
+index 0000000..70d24b3
+--- /dev/null
++++ b/apps/api/src/modules/notifications/notification.controller.ts
+@@ -0,0 +1,105 @@
++import {
++  Controller,
++  Get,
++  HttpCode,
++  HttpStatus,
++  Param,
++  ParseIntPipe,
++  Post,
++  Query,
++  createParamDecorator,
++  type ExecutionContext,
++} from '@nestjs/common';
++import type { FastifyRequest } from 'fastify';
++import { z } from 'zod';
++
++import { AppError } from '../../common/errors/app-error';
++import { RequirePerm } from '../../common/decorators/require-perm.decorator';
++import { NotificationService } from './notification.service';
++
++const ListQuerySchema = z.object({
++  page: z.coerce.number().int().min(1).default(1),
++  pageSize: z.coerce.number().int().min(1).max(100).default(20),
++});
++
++interface RequestWithUser {
++  user?: { id: number };
++}
++
++export const CurrentUser = createParamDecorator(
++  (_data: unknown, context: ExecutionContext): number => {
++    const request = context
++      .switchToHttp()
++      .getRequest<FastifyRequest & RequestWithUser>();
++    const userId = request.user?.id;
++    if (!userId) {
++      throw new AppError('AUTH_UNAUTHENTICATED');
++    }
++    return userId;
++  },
++);
++
++/**
++ * 通知接口：站内通知列表、已读、全部已读、未读数。
++ * 所有路由要求 notification.view 权限。
++ */
++@Controller('notifications')
++@RequirePerm('notification.view')
++export class NotificationController {
++  constructor(private readonly notificationService: NotificationService) {}
++
++  @Get()
++  async list(
++    @CurrentUser() userId: number,
++    @Query() query: unknown,
++  ): Promise<{
++    items: Array<{
++      id: number;
++      event: string;
++      title: string;
++      body: string;
++      link: string | null;
++      readAt: string | null;
++      createdAt: string;
++    }>;
++    page: number;
++    pageSize: number;
++    total: number;
++  }> {
++    const parsed = ListQuerySchema.safeParse(query);
++    if (!parsed.success) {
++      throw new AppError('VALIDATION_FAILED');
++    }
++    return this.notificationService.list(
++      userId,
++      parsed.data.page,
++      parsed.data.pageSize,
++    );
++  }
++
++  @Post(':id/read')
++  @HttpCode(HttpStatus.NO_CONTENT)
++  async markRead(
++    @CurrentUser() userId: number,
++    @Param('id', ParseIntPipe) id: number,
++  ): Promise<void> {
++    const found = await this.notificationService.markRead(userId, id);
++    if (!found) {
++      throw new AppError('NOT_FOUND');
++    }
++  }
++
++  @Post('read-all')
++  @HttpCode(HttpStatus.NO_CONTENT)
++  async markAllRead(@CurrentUser() userId: number): Promise<void> {
++    await this.notificationService.markAllRead(userId);
++  }
++
++  @Get('unread-count')
++  async unreadCount(
++    @CurrentUser() userId: number,
++  ): Promise<{ count: number }> {
++    const count = await this.notificationService.unreadCount(userId);
++    return { count };
++  }
++}
+diff --git a/apps/api/src/modules/notifications/notification.repository.ts b/apps/api/src/modules/notifications/notification.repository.ts
+new file mode 100644
+index 0000000..c6db5d5
+--- /dev/null
++++ b/apps/api/src/modules/notifications/notification.repository.ts
+@@ -0,0 +1,230 @@
++import { Injectable } from '@nestjs/common';
++import type { QueryResultRow } from 'pg';
++
++import { AppError } from '../../common/errors/app-error';
++import { DbService } from '../../db/db.service';
++import type { Queryable } from '../../db/types';
++import type {
++  NotificationListItem,
++  NotificationListResult,
++  NotificationRow,
++  QuietHours,
++} from './notification.types';
++
++const INSERT_SQL = `
++  INSERT INTO notification (user_id, event, title, body, link)
++  VALUES ($1, $2, $3, $4, $5)
++  RETURNING id, user_id, event, title, body, link, read_at, created_at
++`;
++
++const LIST_SQL = `
++  SELECT id, event, title, body, link, read_at, created_at
++    FROM notification
++   WHERE user_id = $1
++   ORDER BY created_at DESC, id DESC
++   LIMIT $2 OFFSET $3
++`;
++
++const COUNT_SQL = `
++  SELECT count(*)::bigint AS total
++    FROM notification
++   WHERE user_id = $1
++`;
++
++const MARK_READ_SQL = `
++  UPDATE notification
++     SET read_at = $3, updated_at = $3
++   WHERE id = $1 AND user_id = $2
++`;
++
++const MARK_ALL_READ_SQL = `
++  UPDATE notification
++     SET read_at = $2, updated_at = $2
++   WHERE user_id = $1 AND read_at IS NULL
++`;
++
++const COUNT_UNREAD_SQL = `
++  SELECT count(*)::bigint AS total
++    FROM notification
++   WHERE user_id = $1 AND read_at IS NULL
++`;
++
++const FIND_RECENT_BY_EVENT_SQL = `
++  SELECT id
++    FROM notification
++   WHERE user_id = $1
++     AND event = $2
++     AND created_at > $3
++   LIMIT 1
++`;
++
++const FIND_QUIET_HOURS_SQL = `
++  SELECT notify_quiet_hours
++    FROM app_user
++   WHERE id = $1
++`;
++
++interface NotificationDbRow extends QueryResultRow {
++  id: number;
++  user_id: number;
++  event: string;
++  title: string;
++  body: string;
++  link: string | null;
++  read_at: string | null;
++  created_at: string;
++}
++
++interface CountRow extends QueryResultRow {
++  total: number;
++}
++
++interface IdRow extends QueryResultRow {
++  id: number;
++}
++
++interface QuietHoursRow extends QueryResultRow {
++  notify_quiet_hours: unknown;
++}
++
++function toListItem(row: NotificationDbRow): NotificationListItem {
++  return {
++    id: row.id,
++    event: row.event,
++    title: row.title,
++    body: row.body,
++    link: row.link,
++    readAt: row.read_at,
++    createdAt: row.created_at,
++  };
++}
++
++function parseQuietHours(value: unknown): QuietHours | null {
++  if (typeof value !== 'object' || value === null) {
++    return null;
++  }
++  const candidate = value as Record<string, unknown>;
++  if (typeof candidate.start !== 'string' || typeof candidate.end !== 'string') {
++    return null;
++  }
++  return { start: candidate.start, end: candidate.end };
++}
++
++/**
++ * 通知仓储：唯一接触 notification 表的地方。
++ * 所有方法强制 user_id 条件，保证仅本人可见。
++ */
++@Injectable()
++export class NotificationRepository {
++  constructor(private readonly db: DbService) {}
++
++  async insert(
++    q: Queryable,
++    row: {
++      userId: number;
++      event: string;
++      title: string;
++      body: string;
++      link?: string | null;
++    },
++  ): Promise<NotificationRow> {
++    const result = await q.query<NotificationDbRow>(INSERT_SQL, [
++      row.userId,
++      row.event,
++      row.title,
++      row.body,
++      row.link ?? null,
++    ]);
++    const inserted = result.rows[0];
++    if (!inserted) {
++      throw new AppError('INTERNAL_ERROR');
++    }
++    return {
++      id: inserted.id,
++      userId: inserted.user_id,
++      event: inserted.event,
++      title: inserted.title,
++      body: inserted.body,
++      link: inserted.link,
++      readAt: inserted.read_at,
++      createdAt: inserted.created_at,
++    };
++  }
++
++  async listByUser(
++    q: Queryable,
++    userId: number,
++    page: number,
++    pageSize: number,
++  ): Promise<NotificationListResult> {
++    const offset = (page - 1) * pageSize;
++    const [listResult, countResult] = await Promise.all([
++      q.query<NotificationDbRow>(LIST_SQL, [userId, pageSize, offset]),
++      q.query<CountRow>(COUNT_SQL, [userId]),
++    ]);
++
++    return {
++      items: listResult.rows.map(toListItem),
++      page,
++      pageSize,
++      total: countResult.rows[0]?.total ?? 0,
++    };
++  }
++
++  async markRead(
++    q: Queryable,
++    userId: number,
++    id: number,
++    readAt: Date,
++  ): Promise<number> {
++    const result = await q.query(MARK_READ_SQL, [
++      id,
++      userId,
++      readAt.toISOString(),
++    ]);
++    return result.rowCount ?? 0;
++  }
++
++  async markAllRead(
++    q: Queryable,
++    userId: number,
++    readAt: Date,
++  ): Promise<number> {
++    const result = await q.query(MARK_ALL_READ_SQL, [
++      userId,
++      readAt.toISOString(),
++    ]);
++    return result.rowCount ?? 0;
++  }
++
++  async countUnread(q: Queryable, userId: number): Promise<number> {
++    const result = await q.query<CountRow>(COUNT_UNREAD_SQL, [userId]);
++    return result.rows[0]?.total ?? 0;
++  }
++
++  async findRecentByEvent(
++    q: Queryable,
++    userId: number,
++    event: string,
++    since: Date,
++  ): Promise<boolean> {
++    const result = await q.query<IdRow>(FIND_RECENT_BY_EVENT_SQL, [
++      userId,
++      event,
++      since.toISOString(),
++    ]);
++    return result.rows.length > 0;
++  }
++
++  async findQuietHours(
++    q: Queryable,
++    userId: number,
++  ): Promise<QuietHours | null> {
++    const result = await q.query<QuietHoursRow>(FIND_QUIET_HOURS_SQL, [userId]);
++    const row = result.rows[0];
++    if (!row) {
++      return null;
++    }
++    return parseQuietHours(row.notify_quiet_hours);
++  }
++}
+diff --git a/apps/api/src/modules/notifications/notification.service.ts b/apps/api/src/modules/notifications/notification.service.ts
+new file mode 100644
+index 0000000..002c9ae
+--- /dev/null
++++ b/apps/api/src/modules/notifications/notification.service.ts
+@@ -0,0 +1,313 @@
++import { Injectable } from '@nestjs/common';
++
++import { Clock } from '../../common/clock/clock';
++import { DbService } from '../../db/db.service';
++import { InAppChannel } from './channels/in-app.channel';
++import { WeComChannel } from './channels/wecom.channel';
++import { NotificationRepository } from './notification.repository';
++import type {
++  ChannelSendResult,
++  NotificationEvent,
++  NotificationListResult,
++  NotificationTemplate,
++  QuietHours,
++} from './notification.types';
++
++const TEMPLATES: Record<NotificationEvent, NotificationTemplate> = {
++  'task.assigned': {
++    event: 'task.assigned',
++    title_tpl: '新任务分配',
++    body_tpl: '您有新任务「{{taskTitle}}」，截止日期 {{dueDate}}，请及时查看。',
++    channel: ['in_app', 'wecom'],
++    enabled: true,
++  },
++  'evidence.submitted': {
++    event: 'evidence.submitted',
++    title_tpl: '证据已提交',
++    body_tpl: '任务「{{taskTitle}}」的证据已提交，等待验收。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'acceptance.result': {
++    event: 'acceptance.result',
++    title_tpl: '验收结果',
++    body_tpl: '任务「{{taskTitle}}」验收结果：{{result}}。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'sla.due': {
++    event: 'sla.due',
++    title_tpl: 'SLA 即将到期',
++    body_tpl: '任务「{{taskTitle}}」的 SLA 将于 {{dueDate}} 到期。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'plan.changed': {
++    event: 'plan.changed',
++    title_tpl: '计划变更',
++    body_tpl: '{{month}} 月度计划已变更，请查看。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'settlement.published': {
++    event: 'settlement.published',
++    title_tpl: '结算已发布',
++    body_tpl: '{{month}} 月度结算已发布，请查看积分明细。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'weekly.digest': {
++    event: 'weekly.digest',
++    title_tpl: '每周摘要',
++    body_tpl: '本周摘要：{{digest}}',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'suggestion.reminder': {
++    event: 'suggestion.reminder',
++    title_tpl: '建议提醒',
++    body_tpl: '建议：{{suggestion}}',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'ticket.escalated': {
++    event: 'ticket.escalated',
++    title_tpl: '工单升级',
++    body_tpl: '工单「{{ticketNo}}」已升级，请及时处理。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'evidence.deadline': {
++    event: 'evidence.deadline',
++    title_tpl: '证据提交截止提醒',
++    body_tpl: '任务「{{taskTitle}}」的证据提交截止时间为 {{deadline}}。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'cycle.change.pending': {
++    event: 'cycle.change.pending',
++    title_tpl: '周期变更待审批',
++    body_tpl: '任务「{{taskTitle}}」提交了周期变更申请，请审批。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'cycle.change.result': {
++    event: 'cycle.change.result',
++    title_tpl: '周期变更结果',
++    body_tpl: '任务「{{taskTitle}}」的周期变更申请结果：{{result}}。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'cycle.change.timeout': {
++    event: 'cycle.change.timeout',
++    title_tpl: '周期变更审批超时',
++    body_tpl: '任务「{{taskTitle}}」的周期变更申请超过审批时限，已自动处理。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'appeal.adjust': {
++    event: 'appeal.adjust',
++    title_tpl: '申诉调整',
++    body_tpl: '{{month}} 月度结算申诉已调整，请查看。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'appeal.result': {
++    event: 'appeal.result',
++    title_tpl: '申诉结果',
++    body_tpl: '您的 {{month}} 月度结算申诉已处理，结果：{{result}}。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'score.adjusted': {
++    event: 'score.adjusted',
++    title_tpl: '积分调整',
++    body_tpl: '您的积分已调整，请查看明细。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'p0p1.alert': {
++    event: 'p0p1.alert',
++    title_tpl: 'P0/P1 告警',
++    body_tpl: '任务「{{taskTitle}}」触发 P0/P1 告警，请立即处理。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'anomaly.digest': {
++    event: 'anomaly.digest',
++    title_tpl: '异常摘要',
++    body_tpl: '异常摘要：{{digest}}',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'ai.suggestion.daily': {
++    event: 'ai.suggestion.daily',
++    title_tpl: '每日 AI 建议',
++    body_tpl: '今日建议：{{suggestion}}',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'ai.suggestion.failed': {
++    event: 'ai.suggestion.failed',
++    title_tpl: 'AI 建议生成失败',
++    body_tpl: 'AI 建议生成失败，请稍后重试。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++  'cd.reminder': {
++    event: 'cd.reminder',
++    title_tpl: '周期变更提醒',
++    body_tpl: '任务「{{taskTitle}}」存在待处理的周期变更，请关注。',
++    channel: ['in_app'],
++    enabled: true,
++  },
++};
++
++const QUIET_EXEMPT_EVENTS: ReadonlySet<NotificationEvent> = new Set([
++  'p0p1.alert',
++  'settlement.published',
++  'appeal.result',
++]);
++
++const DEDUP_EVENTS: ReadonlySet<NotificationEvent> = new Set([
++  'suggestion.reminder',
++  'ai.suggestion.daily',
++]);
++
++const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
++
++function renderTemplate(tpl: string, vars: Record<string, string>): string {
++  return tpl.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => {
++    return vars[key] ?? `{{${key}}}`;
++  });
++}
++
++function isInQuietHours(now: Date, quietHours: QuietHours): boolean {
++  // 使用 Asia/Shanghai 时区计算当前分钟数，避免部署环境时区差异
++  const shanghaiTime = new Date(
++    now.toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }),
++  );
++  const currentMinutes =
++    shanghaiTime.getHours() * 60 + shanghaiTime.getMinutes();
++
++  const parseMinutes = (hhmm: string): number => {
++    const match = /^(\d{2}):(\d{2})$/.exec(hhmm);
++    if (!match) {
++      return -1;
++    }
++    const hours = Number(match[1]);
++    const minutes = Number(match[2]);
++    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
++      return -1;
++    }
++    return hours * 60 + minutes;
++  };
++
++  const start = parseMinutes(quietHours.start);
++  const end = parseMinutes(quietHours.end);
++  if (start < 0 || end < 0) {
++    return false;
++  }
++
++  if (start === end) {
++    return false;
++  }
++
++  if (start < end) {
++    return currentMinutes >= start && currentMinutes < end;
++  }
++
++  // 跨午夜时段，如 22:00 - 08:00
++  return currentMinutes >= start || currentMinutes < end;
++}
++
++/**
++ * 通知服务：模板渲染、渠道分发、免打扰与去重规则。
++ */
++@Injectable()
++export class NotificationService {
++  constructor(
++    private readonly db: DbService,
++    private readonly repository: NotificationRepository,
++    private readonly inAppChannel: InAppChannel,
++    private readonly wecomChannel: WeComChannel,
++    private readonly clock: Clock,
++  ) {}
++
++  async send(
++    event: NotificationEvent,
++    userId: number,
++    vars: Record<string, string>,
++  ): Promise<ChannelSendResult> {
++    const template = TEMPLATES[event];
++    if (!template || !template.enabled) {
++      return { status: 'skipped' };
++    }
++
++    const now = this.clock.now();
++
++    // 同一建议 24 小时内不重复
++    if (DEDUP_EVENTS.has(event)) {
++      const since = new Date(now.getTime() - DEDUP_WINDOW_MS);
++      const hasRecent = await this.repository.findRecentByEvent(
++        this.db,
++        userId,
++        event,
++        since,
++      );
++      if (hasRecent) {
++        return { status: 'skipped' };
++      }
++    }
++
++    // 免打扰时段检查
++    if (!QUIET_EXEMPT_EVENTS.has(event)) {
++      const quietHours = await this.repository.findQuietHours(this.db, userId);
++      if (quietHours && isInQuietHours(now, quietHours)) {
++        return { status: 'skipped' };
++      }
++    }
++
++    const title = renderTemplate(template.title_tpl, vars);
++    const body = renderTemplate(template.body_tpl, vars);
++    const link = vars.link ?? null;
++
++    const inAppResult = await this.inAppChannel.send(event, userId, {
++      title,
++      body,
++      link: link ?? undefined,
++    });
++
++    if (template.channel.includes('wecom')) {
++      await this.wecomChannel.send();
++    }
++
++    return inAppResult;
++  }
++
++  async list(
++    userId: number,
++    page: number,
++    pageSize: number,
++  ): Promise<NotificationListResult> {
++    return this.repository.listByUser(this.db, userId, page, pageSize);
++  }
++
++  async markRead(userId: number, id: number): Promise<boolean> {
++    const affected = await this.repository.markRead(
++      this.db,
++      userId,
++      id,
++      this.clock.now(),
++    );
++    return affected > 0;
++  }
++
++  async markAllRead(userId: number): Promise<void> {
++    await this.repository.markAllRead(this.db, userId, this.clock.now());
++  }
++
++  async unreadCount(userId: number): Promise<number> {
++    return this.repository.countUnread(this.db, userId);
++  }
++}
+diff --git a/apps/api/src/modules/notifications/notification.types.ts b/apps/api/src/modules/notifications/notification.types.ts
+new file mode 100644
+index 0000000..8e400fd
+--- /dev/null
++++ b/apps/api/src/modules/notifications/notification.types.ts
+@@ -0,0 +1,85 @@
++/**
++ * 通知模块类型定义。
++ * NotificationEvent 取值与 requirements R-NOTIFY-01 及任务卡 TK-56 一致。
++ */
++
++export const NOTIFICATION_EVENTS = [
++  'task.assigned',
++  'evidence.submitted',
++  'acceptance.result',
++  'sla.due',
++  'plan.changed',
++  'settlement.published',
++  'weekly.digest',
++  'suggestion.reminder',
++  'ticket.escalated',
++  'evidence.deadline',
++  'cycle.change.pending',
++  'cycle.change.result',
++  'cycle.change.timeout',
++  'appeal.adjust',
++  'appeal.result',
++  'score.adjusted',
++  'p0p1.alert',
++  'anomaly.digest',
++  'ai.suggestion.daily',
++  'ai.suggestion.failed',
++  'cd.reminder',
++] as const;
++
++export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
++
++export type NotificationChannelName = 'in_app' | 'wecom';
++
++export interface ChannelSendResult {
++  status: 'sent' | 'disabled' | 'skipped';
++}
++
++export interface NotificationChannel {
++  send(
++    event: NotificationEvent,
++    userId: number,
++    vars: Record<string, string>,
++  ): Promise<ChannelSendResult>;
++}
++
++export interface NotificationTemplate {
++  event: NotificationEvent;
++  title_tpl: string;
++  body_tpl: string;
++  channel: NotificationChannelName[];
++  enabled: boolean;
++}
++
++export interface NotificationRow {
++  id: number;
++  userId: number;
++  event: string;
++  title: string;
++  body: string;
++  link: string | null;
++  readAt: string | null;
++  createdAt: string;
++}
++
++export interface NotificationListItem {
++  id: number;
++  event: string;
++  title: string;
++  body: string;
++  link: string | null;
++  readAt: string | null;
++  createdAt: string;
++}
++
++export interface NotificationListResult {
++  items: NotificationListItem[];
++  page: number;
++  pageSize: number;
++  total: number;
++}
++
++export interface QuietHours {
++  start: string;
++  end: string;
++}
+diff --git a/apps/api/src/modules/notifications/notifications.module.ts b/apps/api/src/modules/notifications/notifications.module.ts
+new file mode 100644
+index 0000000..1dfcb1b
+--- /dev/null
++++ b/apps/api/src/modules/notifications/notifications.module.ts
+@@ -0,0 +1,27 @@
++import { Module } from '@nestjs/common';
++
++import { Clock } from '../../common/clock/clock';
++import { InAppChannel } from './channels/in-app.channel';
++import { WeComChannel } from './channels/wecom.channel';
++import { NotificationController } from './notification.controller';
++import { NotificationRepository } from './notification.repository';
++import { NotificationService } from './notification.service';
++
++/**
++ * 通知模块：站内通知、渠道接口、企微占位、模板渲染。
++ */
++@Module({
++  controllers: [NotificationController],
++  providers: [
++    NotificationService,
++    NotificationRepository,
++    InAppChannel,
++    WeComChannel,
++    {
++      provide: Clock,
++      useValue: new Clock(),
++    },
++  ],
++  exports: [NotificationService],
++})
++export class NotificationsModule {}
+diff --git a/apps/api/test/notifications.spec.ts b/apps/api/test/notifications.spec.ts
+new file mode 100644
+index 0000000..bb29c83
+--- /dev/null
++++ b/apps/api/test/notifications.spec.ts
+@@ -0,0 +1,386 @@
++import '@fastify/jwt';
++
++import { randomBytes } from 'node:crypto';
++import { Controller, Get, Module } from '@nestjs/common';
++import { APP_GUARD } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { Test } from '@nestjs/testing';
++import type { FastifyInstance } from 'fastify';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++
++import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
++import { AuthGuard } from '../src/common/guards/auth.guard';
++import { DbModule } from '../src/db/db.module';
++import { DB_POOL } from '../src/db/db.tokens';
++import { AuthModule } from '../src/modules/auth/auth.module';
++import { hashPassword } from '../src/modules/auth/password';
++import { RbacModule } from '../src/modules/rbac/rbac.module';
++import { NotificationsModule } from '../src/modules/notifications/notifications.module';
++import { NotificationService } from '../src/modules/notifications/notification.service';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++interface IdRow {
++  id: number;
++}
++
++@Controller('probe')
++class ProbeController {
++  @Get('ping')
++  async ping(): Promise<{ ok: boolean }> {
++    return { ok: true };
++  }
++}
++
++@Module({
++  imports: [DbModule, RbacModule, AuthModule, NotificationsModule],
++  controllers: [ProbeController],
++  providers: [{ provide: APP_GUARD, useExisting: AuthGuard }],
++})
++class NotificationsTestModule {}
++
++const ENV_KEYS = ['DATABASE_URL', 'JWT_SECRET', 'APP_SECRET'] as const;
++type EnvKey = (typeof ENV_KEYS)[number];
++const savedEnv: Partial<Record<EnvKey, string | undefined>> = {};
++
++for (const key of ENV_KEYS) {
++  savedEnv[key] = process.env[key];
++}
++
++function restoreEnv(): void {
++  for (const key of ENV_KEYS) {
++    const saved = savedEnv[key];
++    if (saved === undefined) {
++      delete process.env[key];
++    } else {
++      process.env[key] = saved;
++    }
++  }
++}
++
++let db!: TestDatabase;
++let app!: NestFastifyApplication;
++let passwordHash = '';
++let userA!: { id: number; username: string };
++let userB!: { id: number; username: string };
++
++function getFastify(): FastifyInstance {
++  return app.getHttpAdapter().getInstance();
++}
++
++async function insertPermission(code: string): Promise<void> {
++  await db.pool.query(
++    'INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING',
++    [code],
++  );
++}
++
++async function insertRole(code: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO role (code, name, data_scope)
++     VALUES ($1, $2, 'self')
++     ON CONFLICT (code) DO NOTHING`,
++    [code, code],
++  );
++}
++
++async function grantRolePermission(
++  roleCode: string,
++  permissionCode: string,
++): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO role_permission (role_id, permission_id)
++     SELECT r.id, p.id
++       FROM role r
++       JOIN permission p ON p.code = $2
++      WHERE r.code = $1
++     ON CONFLICT DO NOTHING`,
++    [roleCode, permissionCode],
++  );
++}
++
++async function insertUser(
++  username: string,
++): Promise<{ id: number; username: string }> {
++  const result = await db.pool.query<IdRow>(
++    `INSERT INTO app_user (username, display_name, password_hash, token_version)
++     VALUES ($1, $2, $3, 1)
++     RETURNING id`,
++    [username, username, passwordHash],
++  );
++  const row = result.rows[0];
++  if (!row) {
++    throw new Error('插入测试用户失败');
++  }
++  return { id: row.id, username };
++}
++
++async function grantRoleToUser(userId: number, roleCode: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO user_role (user_id, role_id, is_primary)
++     SELECT $1, id, true
++       FROM role
++      WHERE code = $2
++     ON CONFLICT DO NOTHING`,
++    [userId, roleCode],
++  );
++}
++
++function cookieForUser(
++  userId: number,
++  username: string,
++  tokenVersion = 1,
++): string {
++  const fastify = getFastify();
++  const token = fastify.jwt.sign({ sub: userId, username, tv: tokenVersion });
++  return `rdw_session=${token}`;
++}
++
++async function setQuietHours(
++  userId: number,
++  quietHours: unknown,
++): Promise<void> {
++  await db.pool.query(
++    `ALTER TABLE app_user ADD COLUMN IF NOT EXISTS notify_quiet_hours jsonb`,
++  );
++  await db.pool.query(
++    `UPDATE app_user SET notify_quiet_hours = $1 WHERE id = $2`,
++    [JSON.stringify(quietHours), userId],
++  );
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  process.env.DATABASE_URL = db.url;
++  process.env.JWT_SECRET = randomBytes(32).toString('hex');
++  process.env.APP_SECRET = randomBytes(32).toString('hex');
++
++  passwordHash = await hashPassword('TestPass123');
++
++  const moduleRef = await Test.createTestingModule({
++    imports: [NotificationsTestModule],
++  })
++    .overrideProvider(DB_POOL)
++    .useValue(db.pool)
++    .compile();
++
++  app = moduleRef.createNestApplication<NestFastifyApplication>(
++    new FastifyAdapter({ genReqId: () => 'test-request-id' }),
++  );
++  app.setGlobalPrefix('api');
++  app.useGlobalFilters(new HttpExceptionFilter());
++  await app.init();
++
++  await insertPermission('notification.view');
++  await insertRole('notification_role');
++  await grantRolePermission('notification_role', 'notification.view');
++
++  userA = await insertUser('notify_user_a');
++  userB = await insertUser('notify_user_b');
++  await grantRoleToUser(userA.id, 'notification_role');
++  await grantRoleToUser(userB.id, 'notification_role');
++}, 120000);
++
++afterAll(async () => {
++  await app?.close();
++  await db?.drop();
++  restoreEnv();
++}, 120000);
++
++describe('notify inbox', () => {
++  it('发送通知后列表返回该通知，且仅本人可见', async () => {
++    const service = app.get(NotificationService);
++    await service.send('task.assigned', userA.id, {
++      taskTitle: '测试任务',
++      dueDate: '2026-12-31',
++    });
++
++    const resA = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications?page=1&pageSize=20',
++      headers: { cookie: cookieForUser(userA.id, userA.username) },
++    });
++    expect(resA.statusCode).toBe(200);
++    const bodyA = resA.json<{
++      items: Array<{ title: string; event: string }>;
++      total: number;
++    }>();
++    expect(bodyA.total).toBeGreaterThanOrEqual(1);
++    expect(bodyA.items.some((item) => item.event === 'task.assigned')).toBe(
++      true,
++    );
++
++    const resB = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications?page=1&pageSize=20',
++      headers: { cookie: cookieForUser(userB.id, userB.username) },
++    });
++    expect(resB.statusCode).toBe(200);
++    const bodyB = resB.json<{ items: unknown[]; total: number }>();
++    expect(bodyB.total).toBe(0);
++    expect(bodyB.items).toEqual([]);
++  });
++
++  it('标记已读后未读数减 1；标记他人通知返回 404', async () => {
++    const service = app.get(NotificationService);
++    await service.send('task.assigned', userA.id, {
++      taskTitle: '已读测试',
++      dueDate: '2026-12-31',
++    });
++
++    const listRes = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications?page=1&pageSize=20',
++      headers: { cookie: cookieForUser(userA.id, userA.username) },
++    });
++    const listBody = listRes.json<{
++      items: Array<{ id: number }>;
++    }>();
++    const notificationId = listBody.items[0]?.id;
++    expect(notificationId).toBeTypeOf('number');
++
++    const beforeRes = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications/unread-count',
++      headers: { cookie: cookieForUser(userA.id, userA.username) },
++    });
++    const beforeCount = beforeRes.json<{ count: number }>().count;
++
++    const markRes = await getFastify().inject({
++      method: 'POST',
++      url: `/api/notifications/${notificationId}/read`,
++      headers: {
++        cookie: cookieForUser(userA.id, userA.username),
++        'x-requested-with': 'rdw',
++      },
++    });
++    expect(markRes.statusCode).toBe(204);
++
++    const afterRes = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications/unread-count',
++      headers: { cookie: cookieForUser(userA.id, userA.username) },
++    });
++    const afterCount = afterRes.json<{ count: number }>().count;
++    expect(afterCount).toBe(beforeCount - 1);
++
++    const otherMarkRes = await getFastify().inject({
++      method: 'POST',
++      url: `/api/notifications/${notificationId}/read`,
++      headers: {
++        cookie: cookieForUser(userB.id, userB.username),
++        'x-requested-with': 'rdw',
++      },
++    });
++    expect(otherMarkRes.statusCode).toBe(404);
++  });
++
++  it('全部已读后未读数为 0', async () => {
++    const service = app.get(NotificationService);
++    await service.send('task.assigned', userA.id, {
++      taskTitle: '全部已读测试 1',
++      dueDate: '2026-12-31',
++    });
++    await service.send('task.assigned', userA.id, {
++      taskTitle: '全部已读测试 2',
++      dueDate: '2026-12-31',
++    });
++
++    const markAllRes = await getFastify().inject({
++      method: 'POST',
++      url: '/api/notifications/read-all',
++      headers: {
++        cookie: cookieForUser(userA.id, userA.username),
++        'x-requested-with': 'rdw',
++      },
++    });
++    expect(markAllRes.statusCode).toBe(204);
++
++    const countRes = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications/unread-count',
++      headers: { cookie: cookieForUser(userA.id, userA.username) },
++    });
++    expect(countRes.json<{ count: number }>().count).toBe(0);
++  });
++});
++
++describe('wecom disabled', () => {
++  it('模板 channel 含 wecom 时返回 disabled，不抛错，站内通知仍写入', async () => {
++    const service = app.get(NotificationService);
++
++    // 通过 service.send 发送 task.assigned（模板 channel 含 wecom），
++    // 站内通知仍写入，WeComChannel 返回 disabled 不抛错。
++    const sendResult = await service.send('task.assigned', userA.id, {
++      taskTitle: '企微占位测试',
++      dueDate: '2026-12-31',
++    });
++    expect(sendResult.status).toBe('sent');
++
++    const listRes = await getFastify().inject({
++      method: 'GET',
++      url: '/api/notifications?page=1&pageSize=20',
++      headers: { cookie: cookieForUser(userA.id, userA.username) },
++    });
++    const listBody = listRes.json<{
++      items: Array<{ title: string }>;
++    }>();
++    expect(listBody.items.some((item) => item.title === '新任务分配')).toBe(
++      true,
++    );
++  });
++});
++
++describe('notify rules', () => {
++  it('免打扰时段内普通事件跳过，P0/P1、结算发布、申诉结果不受限', async () => {
++    const service = app.get(NotificationService);
++
++    // 设置免打扰时段覆盖全天
++    await setQuietHours(userA.id, { start: '00:00', end: '23:59' });
++
++    const normalResult = await service.send('task.assigned', userA.id, {
++      taskTitle: '免打扰测试',
++      dueDate: '2026-12-31',
++    });
++    expect(normalResult.status).toBe('skipped');
++
++    const p0p1Result = await service.send('p0p1.alert', userA.id, {
++      taskTitle: 'P0 告警',
++    });
++    expect(p0p1Result.status).toBe('sent');
++
++    const settlementResult = await service.send(
++      'settlement.published',
++      userA.id,
++      {
++        month: '2026-12',
++      },
++    );
++    expect(settlementResult.status).toBe('sent');
++
++    const appealResult = await service.send('appeal.result', userA.id, {
++      month: '2026-12',
++      result: '通过',
++    });
++    expect(appealResult.status).toBe('sent');
++
++    // 清理免打扰设置
++    await setQuietHours(userA.id, null);
++  });
++
++  it('同一 suggestion.reminder 24 小时内重复发送第二次跳过', async () => {
++    const service = app.get(NotificationService);
++
++    const first = await service.send('suggestion.reminder', userA.id, {
++      suggestion: '建议内容',
++    });
++    expect(first.status).toBe('sent');
++
++    const second = await service.send('suggestion.reminder', userA.id, {
++      suggestion: '建议内容',
++    });
++    expect(second.status).toBe('skipped');
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index c594434..1dff6d6 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -261,6 +261,113 @@ paths:
+                     enum:
+                       - up
+                       - down
++  /notifications:
++    get:
++      tags:
++        - notifications
++      summary: 通知列表
++      description: 返回当前用户的通知分页列表，仅本人可见。
++      security:
++        - cookieAuth: []
++      parameters:
++        - $ref: "#/components/parameters/Page"
++        - $ref: "#/components/parameters/PageSize"
++      responses:
++        "200":
++          description: 通知分页列表
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - items
++                  - page
++                  - pageSize
++                  - total
++                properties:
++                  items:
++                    type: array
++                    items:
++                      $ref: "#/components/schemas/Notification"
++                  page:
++                    type: integer
++                    minimum: 1
++                  pageSize:
++                    type: integer
++                    minimum: 1
++                    maximum: 100
++                  total:
++                    type: integer
++                    minimum: 0
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++  /notifications/read-all:
++    post:
++      tags:
++        - notifications
++      summary: 全部标记已读
++      description: 将当前用户所有未读通知标记为已读。
++      security:
++        - cookieAuth: []
++      responses:
++        "204":
++          description: 已全部标记
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++  /notifications/unread-count:
++    get:
++      tags:
++        - notifications
++      summary: 未读通知数
++      description: 返回当前用户未读通知数量。
++      security:
++        - cookieAuth: []
++      responses:
++        "200":
++          description: 未读数
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - count
++                properties:
++                  count:
++                    type: integer
++                    minimum: 0
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++  /notifications/{id}/read:
++    post:
++      tags:
++        - notifications
++      summary: 标记通知已读
++      description: 标记指定通知为已读；通知不属于当前用户时返回 404。
++      security:
++        - cookieAuth: []
++      parameters:
++        - name: id
++          in: path
++          required: true
++          schema:
++            type: integer
++      responses:
++        "204":
++          description: 已标记
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          $ref: "#/components/responses/NotFound"
+ components:
+   securitySchemes:
+     cookieAuth:
+diff --git a/docs/api/paths/notifications.yaml b/docs/api/paths/notifications.yaml
+new file mode 100644
+index 0000000..c07dc4c
+--- /dev/null
++++ b/docs/api/paths/notifications.yaml
+@@ -0,0 +1,110 @@
++'/notifications':
++  get:
++    tags:
++      - notifications
++    summary: 通知列表
++    description: 返回当前用户的通知分页列表，仅本人可见。
++    security:
++      - cookieAuth: []
++    parameters:
++      - $ref: '#/components/parameters/Page'
++      - $ref: '#/components/parameters/PageSize'
++    responses:
++      '200':
++        description: 通知分页列表
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - items
++                - page
++                - pageSize
++                - total
++              properties:
++                items:
++                  type: array
++                  items:
++                    $ref: '#/components/schemas/Notification'
++                page:
++                  type: integer
++                  minimum: 1
++                pageSize:
++                  type: integer
++                  minimum: 1
++                  maximum: 100
++                total:
++                  type: integer
++                  minimum: 0
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++
++'/notifications/read-all':
++  post:
++    tags:
++      - notifications
++    summary: 全部标记已读
++    description: 将当前用户所有未读通知标记为已读。
++    security:
++      - cookieAuth: []
++    responses:
++      '204':
++        description: 已全部标记
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++
++'/notifications/unread-count':
++  get:
++    tags:
++      - notifications
++    summary: 未读通知数
++    description: 返回当前用户未读通知数量。
++    security:
++      - cookieAuth: []
++    responses:
++      '200':
++        description: 未读数
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - count
++              properties:
++                count:
++                  type: integer
++                  minimum: 0
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++
++'/notifications/{id}/read':
++  post:
++    tags:
++      - notifications
++    summary: 标记通知已读
++    description: 标记指定通知为已读；通知不属于当前用户时返回 404。
++    security:
++      - cookieAuth: []
++    parameters:
++      - name: id
++        in: path
++        required: true
++        schema:
++          type: integer
++    responses:
++      '204':
++        description: 已标记
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        $ref: '#/components/responses/NotFound'
