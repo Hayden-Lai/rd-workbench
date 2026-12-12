@@ -102,6 +102,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工作类型列表 */
+        get: operations["listWorkTypes"];
+        put?: never;
+        /** 创建工作类型 */
+        post: operations["createWorkType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 工作类型 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** 获取工作类型详情 */
+        get: operations["getWorkType"];
+        put?: never;
+        post?: never;
+        /** 删除工作类型 */
+        delete: operations["deleteWorkType"];
+        options?: never;
+        head?: never;
+        /** 修改工作类型 */
+        patch: operations["updateWorkType"];
+        trace?: never;
+    };
+    "/work-types/{id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 工作类型 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 启用或停用工作类型 */
+        patch: operations["setWorkTypeActive"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -422,6 +482,295 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    listWorkTypes: {
+        parameters: {
+            query?: {
+                /** @description 按类别精确筛选。 */
+                category?: string;
+                /** @description 按启用状态筛选。 */
+                isActive?: boolean;
+                /** @description 页码，从 1 起。 */
+                page?: components["parameters"]["Page"];
+                /** @description 每页条数，默认 20，最大 100。 */
+                pageSize?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: int64 */
+                            id: number;
+                            code: string;
+                            name: string;
+                            category: string;
+                            fixed_points: number;
+                            default_days: number;
+                            /** @enum {string} */
+                            accept_mode: "full" | "sample";
+                            is_system: boolean;
+                            is_active: boolean;
+                            description?: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                        }[];
+                        page: number;
+                        pageSize: number;
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createWorkType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    name: string;
+                    category: string;
+                    fixed_points: number;
+                    default_days: number;
+                    /** @enum {string} */
+                    accept_mode: "full" | "sample";
+                    description?: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        category: string;
+                        fixed_points: number;
+                        default_days: number;
+                        /** @enum {string} */
+                        accept_mode: "full" | "sample";
+                        is_system: boolean;
+                        is_active: boolean;
+                        description?: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getWorkType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 工作类型 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        category: string;
+                        fixed_points: number;
+                        default_days: number;
+                        /** @enum {string} */
+                        accept_mode: "full" | "sample";
+                        is_system: boolean;
+                        is_active: boolean;
+                        description?: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteWorkType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 工作类型 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功，无内容。 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    updateWorkType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 工作类型 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code?: string;
+                    name?: string;
+                    category?: string;
+                    fixed_points?: number;
+                    default_days?: number;
+                    /** @enum {string} */
+                    accept_mode?: "full" | "sample";
+                    description?: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        category: string;
+                        fixed_points: number;
+                        default_days: number;
+                        /** @enum {string} */
+                        accept_mode: "full" | "sample";
+                        is_system: boolean;
+                        is_active: boolean;
+                        description?: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    setWorkTypeActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 工作类型 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    isActive: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        category: string;
+                        fixed_points: number;
+                        default_days: number;
+                        /** @enum {string} */
+                        accept_mode: "full" | "sample";
+                        is_system: boolean;
+                        is_active: boolean;
+                        description?: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
 }

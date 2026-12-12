@@ -1718,7 +1718,7 @@
   "key": "worktypes",
   "title": "工作类型服务与 API",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-34",
    "TK-35",
@@ -1757,7 +1757,7 @@
   "cut": "",
   "reworkCount": 1,
   "review": "deepseek-self",
-  "costUSD": 0.0389
+  "costUSD": 0.2138
  },
  {
   "id": "TK-43",

@@ -1,0 +1,300 @@
+/work-types:
+  get:
+    operationId: listWorkTypes
+    tags:
+      - work-types
+    summary: 工作类型列表
+    parameters:
+      - name: category
+        in: query
+        required: false
+        description: 按类别精确筛选。
+        schema:
+          type: string
+      - name: isActive
+        in: query
+        required: false
+        description: 按启用状态筛选。
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, page, pageSize, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    &work_type_item
+                    type: object
+                    required:
+                      - id
+                      - code
+                      - name
+                      - category
+                      - fixed_points
+                      - default_days
+                      - accept_mode
+                      - is_system
+                      - is_active
+                      - created_at
+                      - updated_at
+                    properties:
+                      id:
+                        type: integer
+                        format: int64
+                      code:
+                        type: string
+                      name:
+                        type: string
+                      category:
+                        type: string
+                      fixed_points:
+                        type: number
+                      default_days:
+                        type: number
+                      accept_mode:
+                        type: string
+                        enum: [full, sample]
+                      is_system:
+                        type: boolean
+                      is_active:
+                        type: boolean
+                      description:
+                        type: [string, 'null']
+                      created_at:
+                        type: string
+                        format: date-time
+                      updated_at:
+                        type: string
+                        format: date-time
+                page:
+                  type: integer
+                  minimum: 1
+                pageSize:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                total:
+                  type: integer
+                  minimum: 0
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+  post:
+    operationId: createWorkType
+    tags:
+      - work-types
+    summary: 创建工作类型
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, name, category, fixed_points, default_days, accept_mode]
+            properties:
+              code:
+                type: string
+                minLength: 2
+                maxLength: 50
+                pattern: '^[A-Z0-9_]+$'
+              name:
+                type: string
+                minLength: 2
+                maxLength: 100
+              category:
+                type: string
+                minLength: 2
+                maxLength: 50
+              fixed_points:
+                type: number
+                minimum: 0
+                maximum: 1000
+              default_days:
+                type: number
+                minimum: 0.5
+                maximum: 100
+                multipleOf: 0.5
+              accept_mode:
+                type: string
+                enum: [full, sample]
+              description:
+                type: string
+                maxLength: 500
+              reason:
+                type: string
+                maxLength: 500
+    responses:
+      '201':
+        description: 创建成功
+        content:
+          application/json:
+            schema: *work_type_item
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+/work-types/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: 工作类型 ID。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  get:
+    operationId: getWorkType
+    tags:
+      - work-types
+    summary: 获取工作类型详情
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema: *work_type_item
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+  patch:
+    operationId: updateWorkType
+    tags:
+      - work-types
+    summary: 修改工作类型
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            minProperties: 1
+            properties:
+              code:
+                type: string
+                minLength: 2
+                maxLength: 50
+                pattern: '^[A-Z0-9_]+$'
+              name:
+                type: string
+                minLength: 2
+                maxLength: 100
+              category:
+                type: string
+                minLength: 2
+                maxLength: 50
+              fixed_points:
+                type: number
+                minimum: 0
+                maximum: 1000
+              default_days:
+                type: number
+                minimum: 0.5
+                maximum: 100
+                multipleOf: 0.5
+              accept_mode:
+                type: string
+                enum: [full, sample]
+              description:
+                type: string
+                maxLength: 500
+              reason:
+                type: string
+                maxLength: 500
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema: *work_type_item
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+  delete:
+    operationId: deleteWorkType
+    tags:
+      - work-types
+    summary: 删除工作类型
+    responses:
+      '204':
+        description: 删除成功，无内容。
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+/work-types/{id}/active:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: 工作类型 ID。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  patch:
+    operationId: setWorkTypeActive
+    tags:
+      - work-types
+    summary: 启用或停用工作类型
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [isActive]
+            properties:
+              isActive:
+                type: boolean
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema: *work_type_item
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'

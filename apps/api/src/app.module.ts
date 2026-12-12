@@ -6,9 +6,10 @@ import { AuthModule } from './modules/auth/auth.module';
 import { DbModule } from './db/db.module';
 import { HealthModule } from './health/health.module';
 import { RbacModule } from './modules/rbac/rbac.module';
+import { WorkTypesModule } from './modules/work-types/work-types.module';
 
 @Module({
-  imports: [DbModule, HealthModule, AuthModule, RbacModule],
+  imports: [DbModule, HealthModule, AuthModule, RbacModule, WorkTypesModule],
   // 全局默认拒绝：未标注 @Public 或 @RequirePerm 的路由一律 403
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
