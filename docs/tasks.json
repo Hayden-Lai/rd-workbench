@@ -2460,7 +2460,7 @@
   "key": "jobs_core",
   "title": "定时任务：自动锁定、验收自动通过、证据/变更/结算提醒",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-57",
    "TK-47",

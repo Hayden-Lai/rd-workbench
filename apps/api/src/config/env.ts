@@ -11,6 +11,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET 至少 16 个字符'),
   APP_SECRET: z.string().min(16, 'APP_SECRET 至少 16 个字符'),
   UPLOAD_DIR: z.string().default('/www/devman/uploads'),
+  JOBS_ENABLED: z.enum(['true', 'false']).default('true'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
