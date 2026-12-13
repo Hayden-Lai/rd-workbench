@@ -2791,7 +2791,7 @@
   "key": "w_team",
   "title": "P-19 计划与任务（团队/本组）页",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-59",

@@ -183,6 +183,32 @@ export function put<T>(path: string, options?: RequestOptions): Promise<T> {
   return request<T>('PUT', path, options);
 }
 
+/** multipart 上传：FormData 不设置 JSON Content-Type，其余错误处理与 request 一致。 */
+export async function postForm<T>(
+  path: string,
+  formData: FormData,
+): Promise<T> {
+  const response = await fetch(buildUrl(path), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'X-Requested-With': 'rdw' },
+    body: formData,
+  });
+
+  if (response.status === 401) {
+    onUnauthorized();
+    throw await parseErrorBody(response);
+  }
+  if (!response.ok) {
+    throw await parseErrorBody(response);
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const data: unknown = await response.json();
+  return data as T;
+}
+
 export function patch<T>(path: string, options?: RequestOptions): Promise<T> {
   return request<T>('PATCH', path, options);
 }
