@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './common/guards/auth.guard';
 
 import { AuthModule } from './modules/auth/auth.module';
+import { AcceptanceModule } from './modules/acceptance/acceptance.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { DbModule } from './db/db.module';
 import { EvidenceModule } from './modules/evidence/evidence.module';
@@ -27,6 +28,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     FilesModule,
     HealthModule,
     AuthModule,
+    AcceptanceModule,
     CalendarModule,
     InitModule,
     RbacModule,
