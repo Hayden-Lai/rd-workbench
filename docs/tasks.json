@@ -3796,7 +3796,7 @@
   "key": "jobs_sugg",
   "title": "定时任务：每日 09:00 建议生成、每周一摘要、每月 15 日 C/D 提醒",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-58",
    "TK-88"

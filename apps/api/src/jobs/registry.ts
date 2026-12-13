@@ -8,6 +8,12 @@ import {
   settlementOverdueReminderHandler,
   type JobDeps,
 } from './handlers';
+import {
+  cdReminderHandler,
+  dailySuggestionsHandler,
+  weeklyDigestHandler,
+  type SuggestionJobDeps,
+} from './handlers/suggestions/suggestion-jobs';
 
 /** 后续定时任务使用的队列名；本任务只定义常量。 */
 export const JOB_NAMES = {
@@ -85,6 +91,31 @@ export function coreJobDefinitions(deps: JobDeps): JobDefinition[] {
       cron: '0 10 * * *',
       handler: (now) =>
         settlementOverdueReminderHandler(now, deps).then(() => undefined),
+    },
+  ];
+}
+
+/** 建议/摘要/提醒任务定义；由装配方提供服务依赖。 */
+export function suggestionJobDefinitions(
+  deps: SuggestionJobDeps,
+): JobDefinition[] {
+  return [
+    {
+      name: JOB_NAMES.suggestionsDaily,
+      cron: '0 9 * * *',
+      handler: (now) =>
+        dailySuggestionsHandler(now, deps).then(() => undefined),
+    },
+    {
+      name: JOB_NAMES.digestWeekly,
+      cron: '0 9 * * 1',
+      handler: (now) =>
+        weeklyDigestHandler(now, deps).then(() => undefined),
+    },
+    {
+      name: JOB_NAMES.cdReminder,
+      cron: '0 9 15 * *',
+      handler: (now) => cdReminderHandler(now, deps).then(() => undefined),
     },
   ];
 }
