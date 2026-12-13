@@ -597,6 +597,330 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cycle-change/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 周期变更申请列表
+         * @description 按数据范围分页返回周期变更申请。
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 页码，从 1 起。 */
+                    page?: components["parameters"]["Page"];
+                    /** @description 每页条数，默认 20，最大 100。 */
+                    pageSize?: components["parameters"]["PageSize"];
+                    status?: "pending" | "approved" | "rejected";
+                    taskId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 申请列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                [key: string]: unknown;
+                            }[];
+                            page: number;
+                            pageSize: number;
+                            total: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * 创建周期变更申请
+         * @description 负责人为自己的任务申请变更，原因至少 20 字。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        taskId: number;
+                        reason: string;
+                        /** Format: date */
+                        newStartDate: string;
+                        /** Format: date */
+                        newDueDate: string;
+                        newPlanDays: number;
+                        newMonthAlloc?: {
+                            month: string;
+                            planDays: number;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description 已创建 */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cycle-change/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** 周期变更申请详情 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 申请详情 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cycle-change/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 批准周期变更
+         * @description 批准后重算各月人天与预分，写变更日志。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        decision: "approve";
+                        comment?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已批准 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cycle-change/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 驳回周期变更
+         * @description 驳回必须填写原因；驳回后任务不变。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        decision: "reject";
+                        comment: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已驳回 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cycle-change/direct-adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 上级直接调整周期
+         * @description 经理/BOSS 直接调整下属任务周期；自己的任务不可直调（BOSS 例外）。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        taskId: number;
+                        reason: string;
+                        /** Format: date */
+                        newStartDate: string;
+                        /** Format: date */
+                        newDueDate: string;
+                        newPlanDays: number;
+                        newMonthAlloc?: {
+                            month: string;
+                            planDays: number;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description 已调整 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks/{taskId}/evidence": {
         parameters: {
             query?: never;
@@ -2764,7 +3088,7 @@ export interface components {
          * @description 统一错误码枚举（单一来源，新增错误码必须先改本契约）。
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RULE_APPEAL_WINDOW_CLOSED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RULE_APPEAL_WINDOW_CLOSED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
         /** @description 统一错误体；message 为中文、可直接展示；details 可选。 */
         Error: {
             code: components["schemas"]["ErrorCode"];

@@ -2194,7 +2194,7 @@
   "key": "points",
   "title": "积分服务：按需推导月度积分与实时四层",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-46",
    "TK-50",

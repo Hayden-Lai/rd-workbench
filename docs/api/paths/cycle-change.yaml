@@ -1,0 +1,307 @@
+'/cycle-change/requests':
+  get:
+    summary: 周期变更申请列表
+    description: 按数据范围分页返回周期变更申请。
+    security:
+      - cookieAuth: []
+    parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+      - name: taskId
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+    responses:
+      '200':
+        description: 申请列表
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+                - page
+                - pageSize
+                - total
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                page:
+                  type: integer
+                pageSize:
+                  type: integer
+                total:
+                  type: integer
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+  post:
+    summary: 创建周期变更申请
+    description: 负责人为自己的任务申请变更，原因至少 20 字。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - taskId
+              - reason
+              - newStartDate
+              - newDueDate
+              - newPlanDays
+            properties:
+              taskId:
+                type: integer
+                minimum: 1
+              reason:
+                type: string
+                minLength: 1
+              newStartDate:
+                type: string
+                format: date
+              newDueDate:
+                type: string
+                format: date
+              newPlanDays:
+                type: number
+                minimum: 0.5
+              newMonthAlloc:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - month
+                    - planDays
+                  properties:
+                    month:
+                      type: string
+                      pattern: '^\d{4}-\d{2}$'
+                    planDays:
+                      type: number
+                      minimum: 0.5
+    responses:
+      '201':
+        description: 已创建
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/cycle-change/requests/{id}':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  get:
+    summary: 周期变更申请详情
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 申请详情
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/cycle-change/requests/{id}/approve':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 批准周期变更
+    description: 批准后重算各月人天与预分，写变更日志。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - decision
+            properties:
+              decision:
+                type: string
+                enum:
+                  - approve
+              comment:
+                type: string
+    responses:
+      '200':
+        description: 已批准
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/cycle-change/requests/{id}/reject':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 驳回周期变更
+    description: 驳回必须填写原因；驳回后任务不变。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - decision
+              - comment
+            properties:
+              decision:
+                type: string
+                enum:
+                  - reject
+              comment:
+                type: string
+                minLength: 1
+    responses:
+      '200':
+        description: 已驳回
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/cycle-change/direct-adjust':
+  post:
+    summary: 上级直接调整周期
+    description: 经理/BOSS 直接调整下属任务周期；自己的任务不可直调（BOSS 例外）。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - taskId
+              - reason
+              - newStartDate
+              - newDueDate
+              - newPlanDays
+            properties:
+              taskId:
+                type: integer
+                minimum: 1
+              reason:
+                type: string
+                minLength: 1
+              newStartDate:
+                type: string
+                format: date
+              newDueDate:
+                type: string
+                format: date
+              newPlanDays:
+                type: number
+                minimum: 0.5
+              newMonthAlloc:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - month
+                    - planDays
+                  properties:
+                    month:
+                      type: string
+                      pattern: '^\d{4}-\d{2}$'
+                    planDays:
+                      type: number
+                      minimum: 0.5
+    responses:
+      '200':
+        description: 已调整
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'

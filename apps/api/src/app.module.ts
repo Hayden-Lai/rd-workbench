@@ -5,6 +5,7 @@ import { AuthGuard } from './common/guards/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { AcceptanceModule } from './modules/acceptance/acceptance.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { CycleChangeModule } from './modules/cycle-change/cycle-change.module';
 import { DbModule } from './db/db.module';
 import { EvidenceModule } from './modules/evidence/evidence.module';
 import { FilesModule } from './modules/files/files.module';
@@ -30,6 +31,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     AuthModule,
     AcceptanceModule,
     CalendarModule,
+    CycleChangeModule,
     InitModule,
     RbacModule,
     RolesModule,
