@@ -3866,7 +3866,7 @@
   "key": "deploy",
   "title": "部署交付：nginx 配置、systemd 单元、安装/迁移/备份脚本、部署文档",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-04",
    "TK-06",

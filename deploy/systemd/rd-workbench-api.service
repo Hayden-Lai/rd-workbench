@@ -1,0 +1,22 @@
+# RD Workbench API 服务单元。
+# 目标机验证：systemd-analyze verify rd-workbench-api.service
+[Unit]
+Description=RD Workbench API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=rdworkbench
+Group=rdworkbench
+WorkingDirectory=/www/devman/api
+ExecStart=/usr/bin/node dist/src/main.js
+EnvironmentFile=/www/devman/api/.env
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
