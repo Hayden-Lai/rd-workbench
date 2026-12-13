@@ -59,6 +59,12 @@ export const menuItems: MenuItem[] = [
     permission: 'notification.view',
   },
   {
+    key: 'suggestions/view',
+    label: '工作建议',
+    path: '/suggestions',
+    permission: 'suggestions.view',
+  },
+  {
     key: 'support/view',
     label: '支持中心',
     path: '/support',

@@ -78,6 +78,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '消息中心', permission: 'notification.view' },
       },
       {
+        path: 'suggestions',
+        name: 'suggestions',
+        component: () => import('../views/SuggestionsView.vue'),
+        meta: { title: '工作建议', permission: 'suggestions.view' },
+      },
+      {
         path: 'support',
         name: 'support',
         component: () => import('../views/support/SupportListView.vue'),

@@ -3639,7 +3639,7 @@
   "key": "w_sugg",
   "title": "P-06 工作建议页",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-88"
