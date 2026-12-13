@@ -3310,6 +3310,217 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /support/tickets:
+    get:
+      summary: 支持单列表
+      description: 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                  - pageSize
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  total:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: 提交支持单
+      description: 销售提交支持单，必填客户、型号、版本、问题、复现、期望时间、联系人。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - customer
+                - model
+                - fw_version
+                - issue
+                - repro
+                - expected_at
+                - contact
+              properties:
+                customer:
+                  type: string
+                model:
+                  type: string
+                fw_version:
+                  type: string
+                issue:
+                  type: string
+                repro:
+                  type: string
+                expected_at:
+                  type: string
+                contact:
+                  type: string
+                priority:
+                  type: string
+                  enum:
+                    - P0
+                    - P1
+                    - P2
+                    - P3
+                tier:
+                  type: string
+                  enum:
+                    - S1
+                    - S2
+                    - S2L
+                    - project
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /support/tickets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      summary: 支持单详情
+      description: 销售仅能查看自己提交的单，响应不含内部评估、根因、分数等字段。
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: 详情
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /support/tickets/{id}/transition:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      summary: 支持单状态流转
+      description: 按状态机与权限流转，写事件与审计；关闭后 7 天内可重开。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - to
+              properties:
+                to:
+                  type: string
+                  enum:
+                    - pending_evaluation
+                    - claimed
+                    - processing
+                    - pending_rd_acceptance
+                    - pending_review
+                    - closed
+                    - cancelled
+                note:
+                  type: string
+      responses:
+        "200":
+          description: 流转后的支持单
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /support/tickets/{id}/events:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      summary: 支持单事件时间线
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: 事件列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /tasks/stale:
     get:
       summary: 待提醒任务
