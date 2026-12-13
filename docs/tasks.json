@@ -3353,7 +3353,7 @@
   "key": "w_users",
   "title": "P-27 用户管理页（含设置台外框）",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-38"
