@@ -12,6 +12,7 @@
 |---|---|---|---|---|---|---|
 | TK-56 | done | DeepSeek 自审 | 1 | TK-56 通知模块实现符合 DoD，四项检查与额外检查全绿，迁移、契约、测试均满足要求，无 P0/P1 问题。 | $0.1572 | resolveTemplate 中 channel 字段从数据库读取时仅支持 'wecom' 或 'in_app' 单值；findRecentByEvent 使用 created_at >= $3 - interval '24 hours'，；RequestWithUser 类型定义在 controller 内，若其他 controller 需要复用可提取到 c |
 | TK-48 | done | 总管修复+亲审（接管后） | 2 | 接管后修复：下载不再要求写头、上传缺头用 details.reason 判 422、非 owner 但有 task.create 可上传；补迁移 0010（stored_name text）与 0011（允许空附件）。15 个文件测试与四项检查全绿。 | $0.3115 | — |
+| TK-49 | done | 总管实现+亲审（接管后） | 0 | 新增 evidence 模块：50 字校验、支持单三项校验、版本递增、迟交标记、验收后锁定；补迁移 0013（attachment_ids/created_at/索引）与 2 个错误码。4 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -220,3 +221,4 @@
 - 12/13 15:40 TK-48 标记 done。诊断称 task.create 不存在，但 seeds 中确有该权限码，按真实种子保留；另发现 attachment.stored_name 在 0005 是 uuid、附件 size 要求 >0，与落盘相对路径/空文本文件冲突，补 0010、0011 两个迁移。
 - 12/13 16:00 TK-46 标记 done。规格要求 task.version 乐观锁，但 0005 表无 version 列，改用 PostgreSQL 系统列 xmin 做条件更新；task_change_log 补 type 列（0012）。
 - 12/13 16:20 TK-47 标记 done。新错误码 RULE_PLAN_VALIDATION_FAILED/RULE_PLAN_ALREADY_LOCKED/RULE_PLAN_OBJECTION_REASON_REQUIRED 同步 errors.ts 与 openapi.base；负荷率百分比不能先用 computeLoadRate 再转百分比，改为直接按 计划人天/标准容量×100 保留 1 位。
+- 12/13 16:35 TK-49 标记 done。规格要求新建 0009_evidence.sql，但 task_evidence 已在 0005 建表且 0009 已用于通知迁移；改为 0013 增量补 attachment_ids/created_at/updated_at 与索引。权限码无 task.evidence，按默认用 task.create。
