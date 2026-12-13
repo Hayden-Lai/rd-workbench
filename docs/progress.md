@@ -43,6 +43,7 @@
 | TK-80 | done | 总管实现+亲审（接管后） | 0 | 内容需求页：列表/筛选/分页、新建/评估/指派/认领/撤回/确认发布、权限与自审隐藏；content API 与 4 个子组件；4 个测试与四项检查全绿。 | — | — |
 | TK-81 | done | 总管实现+亲审（接管后） | 0 | 设置台外框 + 用户管理：分组导航、用户列表/创建/编辑/停用启用/重置密码、最后 BOSS 保护、一次性临时密码；users API 与 2 个弹窗；4 个测试与四项检查全绿。 | — | — |
 | TK-82 | done | 总管实现+亲审（接管后） | 0 | 角色与权限页：角色列表、权限矩阵、勾选功能自动补菜单、保存/恢复默认/新建/删除、BOSS 只读；roles API；3 个测试与四项检查全绿。 | — | — |
+| TK-83 | done | 总管实现+亲审（接管后） | 0 | 工作类型与分值页：按类别分组 19 项、默认类型仅启停、自定义类型增删改、新增弹窗、错误与权限态；work-types API 扩展；6 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -282,3 +283,4 @@
 - 12/14 02:00 TK-80 标记 done。任务卡接口路径与后端不一致，已按实际实现：/content 与 PATCH（非 /content/demands、PUT），并补 claim/assign/confirm；后端没有 DELETE /content/:id 与 confirm-publish，删除仅调用 del 但真实后端会 404，确认发布调用 /content/:id/confirm。页面尚未注册路由（router 不在 allowedPaths），当前不可达。表格用本地 table 以支持操作列；字段使用后端 camelCase。
 - 12/14 02:30 TK-81 标记 done。后端停用为 POST /users/:id/disable（必须传 reason），启用用 PATCH /users/:id {status:active}；重置密码响应是 temporary_password。创建用户后端要求 password，已补初始密码字段。设置导航按任务卡静态分组，AI 设置项待 TK-94 注册路由后再加。
 - 12/14 02:55 TK-82 标记 done。后端为 PATCH /roles/:id、POST /roles/:id/restore-default、DELETE /roles/:id；没有权限目录接口，权限元数据由角色并集 + 前端名称映射生成，菜单/动作 key 从权限码推导，自动补菜单覆盖 task.create→mywork.view 等映射与同前缀 view。BOSS 行按钮禁用并提示。
+- 12/14 03:20 TK-83 标记 done。为兼容既有 NewTaskView，listWorkTypes 仍返回数组（非任务卡分页对象），字段沿用 camelCase 并补可选 isSystem/isActive；启停调用 PATCH /work-types/:id/active（body isActive），编辑调用 PATCH /work-types/:id（snake 字段）。新增表单要求 code/category/name/分值/默认人天（0.5 步进）。
