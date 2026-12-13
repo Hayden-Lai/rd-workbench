@@ -1,4 +1,4 @@
-import { get } from './client';
+import { del, get, patch, post } from './client';
 
 export interface DodTemplateItem {
   deliverable: string;
@@ -15,6 +15,8 @@ export interface WorkType {
   defaultDays: number;
   acceptMode: string;
   dodTemplate: DodTemplateItem[];
+  isSystem?: boolean;
+  isActive?: boolean;
 }
 
 interface WorkTypeApiRow {
@@ -25,6 +27,8 @@ interface WorkTypeApiRow {
   fixed_points: number;
   default_days: number;
   accept_mode: string;
+  is_system?: boolean;
+  is_active?: boolean;
   dod_template?: Array<{
     deliverable?: string;
     criteria?: string;
@@ -54,6 +58,8 @@ function toWorkType(row: WorkTypeApiRow): WorkType {
       criteria: item.criteria ?? '',
       evidenceReq: item.evidence_req ?? item.evidenceReq ?? '',
     })),
+    isSystem: row.is_system ?? false,
+    isActive: row.is_active ?? true,
   };
 }
 
@@ -62,4 +68,65 @@ export async function listWorkTypes(): Promise<WorkType[]> {
     query: { page: 1, pageSize: 100 },
   });
   return response.items.map(toWorkType);
+}
+
+export interface CreateWorkTypeInput {
+  code: string;
+  category: string;
+  name: string;
+  fixedPoints: number;
+  defaultDays: number;
+  acceptMode: string;
+}
+
+export function createWorkType(data: CreateWorkTypeInput): Promise<WorkType> {
+  return post<WorkTypeApiRow>('/work-types', {
+    body: {
+      code: data.code,
+      category: data.category,
+      name: data.name,
+      fixed_points: data.fixedPoints,
+      default_days: data.defaultDays,
+      accept_mode: data.acceptMode,
+    },
+  }).then(toWorkType);
+}
+
+export interface UpdateWorkTypeInput {
+  name?: string;
+  fixedPoints?: number;
+  defaultDays?: number;
+  acceptMode?: string;
+  isActive?: boolean;
+}
+
+export async function updateWorkType(
+  id: number,
+  data: UpdateWorkTypeInput,
+): Promise<WorkType> {
+  if (data.isActive !== undefined) {
+    const updated = await patch<WorkTypeApiRow>(`/work-types/${id}/active`, {
+      body: { isActive: data.isActive },
+    });
+    return toWorkType(updated);
+  }
+  const updated = await patch<WorkTypeApiRow>(`/work-types/${id}`, {
+    body: {
+      ...(data.name !== undefined ? { name: data.name } : {}),
+      ...(data.fixedPoints !== undefined
+        ? { fixed_points: data.fixedPoints }
+        : {}),
+      ...(data.defaultDays !== undefined
+        ? { default_days: data.defaultDays }
+        : {}),
+      ...(data.acceptMode !== undefined
+        ? { accept_mode: data.acceptMode }
+        : {}),
+    },
+  });
+  return toWorkType(updated);
+}
+
+export function deleteWorkType(id: number): Promise<void> {
+  return del(`/work-types/${id}`);
 }
