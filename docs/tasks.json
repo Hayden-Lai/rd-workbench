@@ -2545,7 +2545,7 @@
   "key": "profile",
   "title": "个人中心 API：资料、改密码、通知偏好",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-14b",
    "TK-56"

@@ -8,6 +8,7 @@ import { AppealsModule } from './modules/appeals/appeals.module';
 import { BossModule } from './jobs/boss.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { CycleChangeModule } from './modules/cycle-change/cycle-change.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DbModule } from './db/db.module';
 import { EvidenceModule } from './modules/evidence/evidence.module';
 import { FilesModule } from './modules/files/files.module';
@@ -38,6 +39,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     BossModule,
     CalendarModule,
     CycleChangeModule,
+    DashboardModule,
     InitModule,
     RbacModule,
     RolesModule,

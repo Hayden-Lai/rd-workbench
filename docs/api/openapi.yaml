@@ -1153,6 +1153,136 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+  /dashboard/metrics:
+    get:
+      summary: 工作台指标卡
+      description: 按角色返回四张指标卡；销售只返回支持单/内容需求，不含分数、验收、结算字段。
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+      responses:
+        "200":
+          description: 指标卡
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - role
+                  - cards
+                properties:
+                  role:
+                    type: string
+                    enum:
+                      - engineer
+                      - group_leader
+                      - manager
+                      - boss
+                      - sales_ops
+                  cards:
+                    type: object
+                    additionalProperties:
+                      oneOf:
+                        - type: number
+                        - type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /dashboard/tasks:
+    get:
+      summary: 工作台任务列表
+      description: 数据范围内任务摘要；默认逾期→截止日→优先级排序。
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - due_date
+              - -due_date
+              - priority
+              - -priority
+              - created_at
+              - -created_at
+      responses:
+        "200":
+          description: 任务列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                  - pageSize
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  total:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /dashboard/team-load:
+    get:
+      summary: 团队负荷
+      description: 组长本组、经理团队、BOSS 全部；工程师/销售 403。
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+      responses:
+        "200":
+          description: 团队负荷数组
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /tasks/{taskId}/evidence:
     parameters:
       - name: taskId
