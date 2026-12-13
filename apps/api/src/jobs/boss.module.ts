@@ -13,7 +13,21 @@ import PgBoss from 'pg-boss';
 import { loadConfig } from '../config/env';
 import { DbModule } from '../db/db.module';
 import { DbService } from '../db/db.service';
-import { JobRegistry, registerSchedules } from './registry';
+import { AuditModule } from '../modules/audit/audit.module';
+import { AuditService } from '../modules/audit/audit.service';
+import {
+  NotificationsModule,
+} from '../modules/notifications/notifications.module';
+import { NotificationService } from '../modules/notifications/notification.service';
+import type { NotificationEvent } from '../modules/notifications/notification.types';
+import { SuggestionsModule } from '../modules/suggestions/suggestions.module';
+import { SuggestionsService } from '../modules/suggestions/suggestions.service';
+import {
+  JobRegistry,
+  coreJobDefinitions,
+  registerSchedules,
+  suggestionJobDefinitions,
+} from './registry';
 
 export const PGBOSS_INSTANCE = 'PGBOSS_INSTANCE';
 
@@ -39,6 +53,10 @@ export class BossLifecycle implements OnModuleInit, OnApplicationBootstrap, OnMo
   constructor(
     @Inject(PGBOSS_INSTANCE) private readonly boss: BossInstance,
     private readonly registry: JobRegistry,
+    private readonly db: DbService,
+    private readonly audit: AuditService,
+    private readonly suggestions: SuggestionsService,
+    private readonly notifications: NotificationService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -60,12 +78,52 @@ export class BossLifecycle implements OnModuleInit, OnApplicationBootstrap, OnMo
       return;
     }
     try {
+      this.registerDefinitions();
       await registerSchedules(this.boss, this.registry);
     } catch (error) {
       this.logger.error(
         `定时任务注册失败：${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  private registerDefinitions(): void {
+    if (this.registry.getAll().length > 0) {
+      return;
+    }
+    for (const definition of coreJobDefinitions({
+      db: this.db,
+      audit: this.audit,
+    })) {
+      this.registry.register(definition);
+    }
+    for (const definition of suggestionJobDefinitions({
+      listUserIds: () => this.listSuggestionUserIds(),
+      generate: (userId, month) =>
+        this.suggestions.getSuggestionsForUser(userId, month),
+      notify: async (userId, event, vars) => {
+        await this.notifications.send(
+          event as NotificationEvent,
+          userId,
+          vars,
+        );
+      },
+    })) {
+      this.registry.register(definition);
+    }
+  }
+
+  private async listSuggestionUserIds(): Promise<number[]> {
+    const result = await this.db.query<{ id: number }>(
+      `SELECT DISTINCT u.id
+         FROM app_user u
+         JOIN user_role ur ON ur.user_id = u.id
+         JOIN role_permission rp ON rp.role_id = ur.role_id
+         JOIN permission p ON p.id = rp.permission_id
+        WHERE u.status = 'active' AND p.code = 'suggestions.view'
+        ORDER BY u.id`,
+    );
+    return result.rows.map((row) => row.id);
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -84,7 +142,7 @@ export class BossLifecycle implements OnModuleInit, OnApplicationBootstrap, OnMo
 
 @Global()
 @Module({
-  imports: [DbModule],
+  imports: [DbModule, AuditModule, SuggestionsModule, NotificationsModule],
   providers: [
     JobRegistry,
     {

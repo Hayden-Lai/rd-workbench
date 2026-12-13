@@ -10,6 +10,24 @@ vi.mock('../api/dashboard', () => ({
 vi.mock('../api/points', () => ({
   getMyPoints: vi.fn(),
 }));
+vi.mock('echarts/core', () => ({
+  init: vi.fn(() => ({
+    setOption: vi.fn(),
+    showLoading: vi.fn(),
+    hideLoading: vi.fn(),
+    resize: vi.fn(),
+    dispose: vi.fn(),
+  })),
+  use: vi.fn(),
+  getInstanceByDom: vi.fn(),
+}));
+vi.mock('echarts/charts', () => ({ BarChart: {} }));
+vi.mock('echarts/components', () => ({
+  GridComponent: {},
+  LegendComponent: {},
+  TooltipComponent: {},
+}));
+vi.mock('echarts/renderers', () => ({ CanvasRenderer: {} }));
 
 import DashboardView from './DashboardView.vue';
 import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
@@ -39,6 +57,7 @@ const POINTS_DATA = {
   aRate: 100,
   aShare: 50,
   feedback: 'normal',
+  planCaps: { a: 20, b: 10, c: 10, d: 5 },
   realtime: {
     settled: 0,
     confirmed: 46,

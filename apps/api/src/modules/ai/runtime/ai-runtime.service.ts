@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { Clock } from '../../../common/clock/clock';
 import { DbService } from '../../../db/db.service';
@@ -43,6 +43,8 @@ const FALLBACK_REASON = 'AI 不可用，规则建议兜底';
 const PROMPT_VERSION = 'v1';
 const MIN_CONFIDENCE = 0.6;
 
+export const AI_RUNTIME_TIMEOUT_MS = 'AI_RUNTIME_TIMEOUT_MS';
+
 @Injectable()
 export class AiRuntimeService {
   constructor(
@@ -51,6 +53,8 @@ export class AiRuntimeService {
     private readonly suggestions: SuggestionsService,
     private readonly auditService: AuditService,
     @Inject(Clock) private readonly clock: Clock,
+    @Optional()
+    @Inject(AI_RUNTIME_TIMEOUT_MS)
     private readonly callTimeoutMs = 10000,
   ) {}
 

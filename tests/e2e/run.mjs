@@ -339,6 +339,8 @@ async function main() {
         .screenshot({ path: join(HERE, 'artifacts', `${test.name.replace(/\s+/g, '-')}.png`) })
         .catch(() => undefined);
     }
+    await page.context().clearCookies().catch(() => undefined);
+    await page.evaluate(() => localStorage.clear()).catch(() => undefined);
   }
   if (tests.length === 0) {
     console.error('没有匹配的 E2E 用例');

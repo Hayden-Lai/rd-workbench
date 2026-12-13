@@ -18,6 +18,9 @@ const TaskListCard = defineAsyncComponent(
 const RealtimeScoreCard = defineAsyncComponent(
   () => import('../components/dashboard/RealtimeScoreCard.vue'),
 );
+const StructureChart = defineAsyncComponent(
+  () => import('../components/charts/StructureChart.vue'),
+);
 
 const sessionStore = useSessionStore();
 const { hasPermission } = usePermission();
@@ -37,6 +40,16 @@ const role = computed(() => {
 });
 const canViewPoints = computed(() => hasPermission('points.view'));
 const showRealtime = computed(() => role.value !== 'sales_ops');
+const structureData = computed(() => {
+  const current = points.value;
+  if (!current) return [];
+  return [
+    { category: 'A' as const, actual: current.a, planned: current.planCaps?.a ?? 0 },
+    { category: 'B' as const, actual: current.b, planned: current.planCaps?.b ?? 0 },
+    { category: 'C' as const, actual: current.c, planned: current.planCaps?.c ?? 0 },
+    { category: 'D' as const, actual: current.d, planned: current.planCaps?.d ?? 0 },
+  ];
+});
 
 function errorMessage(cause: unknown): string {
   if (cause instanceof ApiError) {
@@ -114,6 +127,11 @@ onMounted(load);
           :realtime="points?.realtime ?? null"
         />
       </div>
+
+      <section v-if="showRealtime && points" class="dashboard-chart">
+        <h2>积分结构（A/B/C/D 实得 vs 计划）</h2>
+        <StructureChart :data="structureData" />
+      </section>
     </template>
   </section>
 </template>
@@ -141,5 +159,18 @@ onMounted(load);
   grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
   gap: 12px;
   align-items: start;
+}
+
+.dashboard-chart {
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.dashboard-chart h2 {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
 }
 </style>

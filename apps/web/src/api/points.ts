@@ -26,6 +26,7 @@ export interface MyPoints {
   aRate: number | null;
   aShare: number | null;
   feedback: string;
+  planCaps: { a: number; b: number; c: number; d: number };
   realtime: RealtimeScore;
   kpiRaw?: number;
   kpiCapped?: number;
@@ -59,6 +60,7 @@ interface PointsSummaryResponse {
   aCompletionRate: number;
   aShare: number;
   feedback: string;
+  planCaps: { a: number; b: number; c: number; d: number };
   realtime: Omit<RealtimeScore, 'estimatedTotal'>;
   kpi?: { raw: number; capped: number; score: number } | null;
   crossMonthItems?: CrossMonthItem[];
@@ -82,6 +84,7 @@ export async function getMyPoints(month?: string): Promise<MyPoints> {
     aRate: response.aCompletionRate,
     aShare: response.aShare,
     feedback: response.feedback,
+    planCaps: response.planCaps,
     realtime: {
       ...realtime,
       estimatedTotal:

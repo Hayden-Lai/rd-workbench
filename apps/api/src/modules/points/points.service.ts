@@ -46,6 +46,7 @@ export interface PointsSummary {
   aCompletionRate: number;
   aShare: number;
   feedback: 'normal' | 'attention';
+  planCaps: { a: number; b: number; c: number; d: number };
   realtime: PointsRealtime;
   kpi: { raw: number; capped: number; score: number } | null;
 }
@@ -110,6 +111,15 @@ export class PointsService {
     const aPlan = tasks
       .filter((task) => task.category === 'A')
       .reduce((total, task) => total + Number(task.fixed_points), 0);
+    const bPlan = tasks
+      .filter((task) => task.category === 'B')
+      .reduce((total, task) => total + Number(task.fixed_points), 0);
+    const cPlan = tasks
+      .filter((task) => task.category === 'C')
+      .reduce((total, task) => total + Number(task.fixed_points), 0);
+    const dPlan = tasks
+      .filter((task) => task.category === 'D')
+      .reduce((total, task) => total + Number(task.fixed_points), 0);
     const aTarget = this.extractATarget(params);
     const lowSupportMonth = this.isLowSupportMonth(params);
 
@@ -143,6 +153,7 @@ export class PointsService {
       aCompletionRate: aggregate.aRate,
       aShare: aggregate.aShare,
       feedback: aggregate.feedback,
+      planCaps: { a: aPlan, b: bPlan, c: cPlan, d: dPlan },
       realtime,
       kpi,
     };
