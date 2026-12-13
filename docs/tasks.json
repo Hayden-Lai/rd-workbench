@@ -3594,7 +3594,7 @@
   "key": "sugg_engine",
   "title": "建议规则引擎（11 条）与建议生成服务",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-21",
    "TK-19",

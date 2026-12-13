@@ -3865,6 +3865,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 当前用户工作建议
+         * @description 规则引擎生成，最多 3 条，按优先级降序。
+         */
+        get: {
+            parameters: {
+                query?: {
+                    month?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 建议列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                [key: string]: unknown;
+                            }[];
+                            page: number;
+                            pageSize: number;
+                            total: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suggestions/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 处理建议
+         * @description P0/P1（priority >= 90）不可忽略，返回 422 RULE_SUGGESTION_CANNOT_IGNORE。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "later" | "week" | "ignore";
+                    };
+                };
+            };
+            responses: {
+                /** @description 已处理 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/support/{id}/tier/evaluate": {
         parameters: {
             query?: never;
@@ -5347,7 +5454,7 @@ export interface components {
          * @description 统一错误码枚举（单一来源，新增错误码必须先改本契约）。
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_SUPPORT_EVIDENCE_REQUIRED" | "RULE_SUPPORT_CONFIRM_WINDOW_CLOSED" | "RULE_SUPPORT_REOPEN_WINDOW_CLOSED" | "RULE_SUPPORT_DUPLICATE" | "RULE_SUPPORT_ALREADY_CONVERTED" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_APPEAL_WINDOW_CLOSED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_SUPPORT_EVIDENCE_REQUIRED" | "RULE_SUPPORT_CONFIRM_WINDOW_CLOSED" | "RULE_SUPPORT_REOPEN_WINDOW_CLOSED" | "RULE_SUPPORT_DUPLICATE" | "RULE_SUPPORT_ALREADY_CONVERTED" | "RULE_SUGGESTION_CANNOT_IGNORE" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_APPEAL_WINDOW_CLOSED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
         /** @description 统一错误体；message 为中文、可直接展示；details 可选。 */
         Error: {
             code: components["schemas"]["ErrorCode"];

@@ -26,6 +26,7 @@ import { SettlementModule } from './modules/settlement/settlement.module';
 import { SupportModule } from './modules/support/core/support.module';
 import { ContentCoreModule } from './modules/content/core/content-core.module';
 import { ContentFlowModule } from './modules/content/flow/content-flow.module';
+import { SuggestionsModule } from './modules/suggestions/suggestions.module';
 import { TasksCrudModule } from './modules/tasks/crud/tasks-crud.module';
 import { TasksFlowModule } from './modules/tasks/flow/tasks-flow.module';
 import { UsersModule } from './modules/users/users.module';
@@ -51,6 +52,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     SupportModule,
     ContentFlowModule,
     ContentCoreModule,
+    SuggestionsModule,
     TasksFlowModule,
     TasksCrudModule,
     UsersModule,
