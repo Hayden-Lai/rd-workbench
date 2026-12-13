@@ -18,6 +18,7 @@
 | TK-52 | done | 总管实现+亲审（接管后） | 0 | 新增 points 模块：按任务/分摊/验收推导 A/B/C/D、总分、完成率、占比、两档反馈、实时四层与 KPI；不落账本表；纯规则复用 shared。5 个测试与四项检查全绿。 | — | — |
 | TK-54 | done | 总管实现+亲审（接管后） | 0 | 新增 settlement 模块：草稿快照、抽检阻断检查、发布锁定期间、BOSS 解锁、新版本保留原版本、查询；4 个测试与四项检查全绿。 | — | — |
 | TK-55 | done | 总管实现+亲审（接管后） | 0 | 新增 appeals 模块：创建（发布窗口校验）、列表数据范围、处理（自审禁止/组长无 score.adjust 转 escalated）、BOSS 覆盖；5 个测试与四项检查全绿。 | — | — |
+| TK-57 | done | 总管实现+亲审（接管后） | 0 | 新增 jobs 框架：BossModule（复用 DbService、pgboss schema、JOBS_ENABLED 开关、启动失败降级）、JobRegistry、幂等 registerSchedules 与 JOB_NAMES；4 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -232,3 +233,4 @@
 - 12/13 17:20 TK-52 标记 done。跨月任务按 task_month_alloc 的预分与验收月拆分：用 shared settleMonth 计算各月分数；可见性用角色数据范围，销售角色直接 403；KPI 角色不存在时返回 kpi=null。
 - 12/13 17:40 TK-54 标记 done。规格写的 PointsService.deriveMonthlyPoints 不存在，草稿改为逐个用户调用 PointsService.summary（含实时层）；经理数据范围外的用户不进草稿。发布时同时把 period.status 置为 locked，解锁回 active；发布后的 settlement_row 由既有触发器保护。
 - 12/13 17:55 TK-55 标记 done。appeal 表没有 reason/decided_at 列且状态 CHECK 只允许 open/processing/resolved/escalated/closed：reason 存入 target.reason，API 状态做映射（open→pending、resolved→sustained、closed→rejected、resolved+overridden→overridden），decided_at 取 updated_at。
+- 12/13 18:10 TK-57 标记 done。pg-boss 的 started 是私有字段，测试用 getSchedules() 可调用证明已启动；pg-boss 需要 executeSql 适配器，用 DbService.query 包装复用同一连接池。集成测试默认不启动 job（NODE_ENV=test 且未显式设置 JOBS_ENABLED 时关闭），jobs 测试显式 JOBS_ENABLED=true。
