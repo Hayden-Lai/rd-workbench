@@ -13,6 +13,7 @@
 | TK-56 | done | DeepSeek 自审 | 1 | TK-56 通知模块实现符合 DoD，四项检查与额外检查全绿，迁移、契约、测试均满足要求，无 P0/P1 问题。 | $0.1572 | resolveTemplate 中 channel 字段从数据库读取时仅支持 'wecom' 或 'in_app' 单值；findRecentByEvent 使用 created_at >= $3 - interval '24 hours'，；RequestWithUser 类型定义在 controller 内，若其他 controller 需要复用可提取到 c |
 | TK-48 | done | 总管修复+亲审（接管后） | 2 | 接管后修复：下载不再要求写头、上传缺头用 details.reason 判 422、非 owner 但有 task.create 可上传；补迁移 0010（stored_name text）与 0011（允许空附件）。15 个文件测试与四项检查全绿。 | $0.3115 | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
+| TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-43 | done | 总管复核+亲审（接管后） | 2 | 接管复核：路由顺序、批量 upsert、本地日期锁定判断、BOSS 角色判定、CSV 字段校验均已在 HEAD 修复；补接 CalendarModule 到 AppModule。8 个日历测试与四项检查全绿。 | $0.2062 | — |
 | TK-44 | done | 总管实现+亲审（接管后） | 0 | 新增 period 模块：按当月+次月日历计算计划确认/证据/验收/结算/申诉截止（Asia/Shanghai 18:00 → UTC），当前阶段按 Clock 判定；3 个测试覆盖时间线、当前期、节假日。 | — | — |
 | TK-42 | done | DeepSeek 自审 | 1 | TK-42 实现符合 DoD 与总管最新诊断要求，系统类型不可编辑/删除、自定义类型引用检查、快照测试通过原生 SQL 插入 task 行验证，四项检查及契约检查均通过。 | $0.2138 | WORK_TYPE_COLUMNS 中 description 硬编码为 NULL::text，未从 work_type；UpdateWorkTypeDto 包含 code 字段，但系统类型已禁止修改 code，自定义类型修改 code 时若 |
@@ -216,3 +217,4 @@
 - 12/13 15:20 TK-44 标记 done。注意：规格示例称调休月验收截止为 2027-01-06，但按“adjust_work 计入工作日”的规则，2027-01-02/04/05 为第 1/2/3 个工作日，实现与测试取 01-05；已在测试注释说明。
 - 12/13 15:30 TK-45 标记 done。任务编号并发用 advisory lock(hashtext(category)) + 唯一冲突重试；测试原用 task_boss 等自造角色码导致创建被拒，已改为生产角色码 boss/engineer/group_leader。
 - 12/13 15:40 TK-48 标记 done。诊断称 task.create 不存在，但 seeds 中确有该权限码，按真实种子保留；另发现 attachment.stored_name 在 0005 是 uuid、附件 size 要求 >0，与落盘相对路径/空文本文件冲突，补 0010、0011 两个迁移。
+- 12/13 16:00 TK-46 标记 done。规格要求 task.version 乐观锁，但 0005 表无 version 列，改用 PostgreSQL 系统列 xmin 做条件更新；task_change_log 补 type 列（0012）。
