@@ -3961,7 +3961,7 @@
   "key": "authz",
   "title": "全接口权限矩阵测试与安全扫描",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-38",
    "TK-39",
