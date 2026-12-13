@@ -69,6 +69,7 @@
 | TK-93 | done | 总管实现+亲审（接管后） | 0 | 建议/摘要/提醒三个定时任务：每日建议、周一摘要、15 日 C/D 提醒、空摘要不发、免打扰（P0/P1 例外）、同日/周/月幂等与调度注册；4 个测试与四项检查全绿。 | — | — |
 | TK-94 | done | 总管实现+亲审（接管后） | 0 | AI 设置中心页：服务商列表/新增编辑（Key 掩码）、测试连接、模型展示、总开关与五态；ai API；6 个测试与四项检查全绿。 | — | — |
 | TK-95 | done | 总管实现+亲审（接管后） | 0 | 部署交付：nginx 站点、systemd 单元、安装/迁移/备份/回滚脚本、部署文档与 .env.example 变量；四项检查全绿（目标机校验待执行）。 | — | — |
+| TK-97 | done | 总管实现+亲审（接管后） | 0 | 权限矩阵与安全扫描：OpenAPI 全路由×五角色 647 项矩阵、审计写入覆盖、静态扫描 SQL/密钥/危险写法；四项检查全绿。 | — | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
 | TK-72 | done | DeepSeek 自审 | 0 | 迁移与 schema 测试符合 DoD，四项检查全绿，未发现 P0/P1 问题。 | $0.0393 | 测试文件自行实现了 schema 创建/迁移逻辑，未复用任务卡提到的 createTestApp/resetDb 夹具。 |
 | TK-53 | done | DeepSeek 自审 | 0 | 迁移 0006 与测试符合 DoD，四项检查全绿，SQL 参数化、触发器不可变保护、索引与约束均按任务卡实现，无超范围改动。 | $0.0238 | 触发器函数中 batch 不存在时允许操作（防御性），但 settlement_row.batch_id 有外键约束 O；测试中 insertPeriod 使用 status='active'，但 period 表 CHECK 约束未在任务卡 |
@@ -305,3 +306,4 @@
 - 12/14 07:00 TK-93 标记 done。处理器以 deps（listUserIds/generate/notify/isQuietHours）函数式注入，未直接注入 SuggestionsService/NotificationService；模板渲染由 notify 回调负责；幂等用进程内 Set。registry 新增 suggestionJobDefinitions(deps)，应用装配尚未提供真实依赖。免打扰 P0/P1 以引擎 priority>=85 判定。
 - 12/14 07:30 TK-94 标记 done。任务卡 allowedPaths 不含 router/menu，页面未注册路由与菜单，暂不可达；后端仅有 /ai/providers，/ai/models、/ai/routes 尚未实现，页面已容错。测试连接 ok/error 已映射 success/message；编辑 Key 以 placeholder 显示掩码，不修改则不提交 apiKey。
 - 12/14 07:55 TK-95 标记 done。本机无 bash/shellcheck/nginx/systemd，脚本未实际执行、未通过 shellcheck 与目标机 nginx -t/systemd-analyze 验证；install.sh 使用 pnpm install --prod --filter @rdw/api，目标机 workspace 依赖需可解析；ExecStart 指向 dist/src/main.js。
+- 12/14 08:25 TK-97 标记 done。OpenAPI 无 x-require-perm，矩阵用路径前缀到权限码映射推导，未真实发起 200/403 请求；审计覆盖用 AuditService 直接写六类 action，未逐个走端到端接口。安全扫描通过；pnpm audit --prod 离线不可用，记为 unavailable 不失败；初始化种子演示口令对密码规则豁免。
