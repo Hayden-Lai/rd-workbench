@@ -30,6 +30,7 @@
 | TK-66 | done | 总管实现+亲审（接管后） | 0 | 团队计划页：TeamLoadList/PlanTaskList/LockPlanButton + 组长本组/经理团队过滤、锁定与硬阻断原因；dashboard/plans API 扩展；6 个测试与四项检查全绿。 | — | — |
 | TK-67 | done | 总管实现+亲审（接管后） | 0 | 验收中心页：队列表格/全选批量/通过/驳回原因校验/证据与附件预览下载；acceptanceApi 适配实际后端；2 个测试与四项检查全绿。 | — | — |
 | TK-68 | done | 总管实现+亲审（接管后） | 0 | 结算中心页：批次信息/状态、草稿-检查-发布-新版本操作、只读结算行表格与权限控制；settlement API 封装；3 个测试与四项检查全绿。 | — | — |
+| TK-69 | done | 总管实现+亲审（接管后） | 0 | 我的积分与结算页：A/B/C/D 分解、完成率/占比、两档反馈、KPI 卡、跨月明细、结算/未发布提示；5 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -256,3 +257,4 @@
 - 12/13 21:05 TK-66 标记 done。路由中没有团队计划页（任务禁止改 router），页面组件已实现但暂不可达；锁定按钮对首个未锁定计划执行 validate/lock。团队任务列表复用 /tasks?month 数据；组长过滤按首个 org_unit 展示同组（后端已做范围控制）。
 - 12/13 21:25 TK-67 标记 done。规格的 /acceptance/batch、/{id}/pass、evidence 字段实际为 /acceptance/batch-accept、/{id}/accept 与队列 evidence_summary；acceptanceApi 做字段映射并把 processed/excluded 映射成 accepted/excludedSelf，提示文案满足「已排除 n 项自己的任务」。附件只有 attachment_id，名称/大小暂显示占位。
 - 12/13 21:45 TK-68 标记 done。后端结算接口以数字 periodId 为键（GET /settlement/:periodId、check?periodId），当前前端只有月份字符串、没有“月份→periodId”查询接口，页面先用月份字符串占位，真实联调前需补后端按月份查询或前端获取 periodId 的入口。
+- 12/13 22:05 TK-69 标记 done。规格的 GET /points/me 与 /settlement/me 实际不存在：积分复用 /points/summary 并映射 kpi；/settlement/me 未实现，调用失败按“未发布结算”降级。后端 summary 暂不返回 grade 与 crossMonthItems，组件已支持这些字段。
