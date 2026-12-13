@@ -335,6 +335,184 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/{taskId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * 证据版本列表
+         * @description 按版本倒序返回任务全部证据。
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 证据列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * 提交任务证据
+         * @description 说明至少 50 字；支持单需含根因/动作/验证；提交后任务进入待验收。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                        links?: string[];
+                        attachmentIds?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description 提交成功 */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{taskId}/evidence/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** 指定版本证据 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: number;
+                    version: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 证据详情 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /**
+         * 修改证据生成新版本
+         * @description 验收前可修改，每次生成新版本；验收后返回 RULE_EVIDENCE_LOCKED。
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: number;
+                    version: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                        links?: string[];
+                        attachmentIds?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description 新版本 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files/upload": {
         parameters: {
             query?: never;
@@ -2324,7 +2502,7 @@ export interface components {
          * @description 统一错误码枚举（单一来源，新增错误码必须先改本契约）。
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RULE_APPEAL_WINDOW_CLOSED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RULE_APPEAL_WINDOW_CLOSED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
         /** @description 统一错误体；message 为中文、可直接展示；details 可选。 */
         Error: {
             code: components["schemas"]["ErrorCode"];

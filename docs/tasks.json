@@ -2093,7 +2093,7 @@
   "key": "accept",
   "title": "验收服务：队列、通过/驳回、批量、抽检、自动通过",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-49",
    "TK-25",

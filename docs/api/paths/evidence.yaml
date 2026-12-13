@@ -1,0 +1,152 @@
+'/tasks/{taskId}/evidence':
+  parameters:
+    - name: taskId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 提交任务证据
+    description: 说明至少 50 字；支持单需含根因/动作/验证；提交后任务进入待验收。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - text
+            properties:
+              text:
+                type: string
+                minLength: 1
+              links:
+                type: array
+                items:
+                  type: string
+              attachmentIds:
+                type: array
+                items:
+                  type: string
+    responses:
+      '201':
+        description: 提交成功
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+  get:
+    summary: 证据版本列表
+    description: 按版本倒序返回任务全部证据。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 证据列表
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/tasks/{taskId}/evidence/{version}':
+  parameters:
+    - name: taskId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    - name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  put:
+    summary: 修改证据生成新版本
+    description: 验收前可修改，每次生成新版本；验收后返回 RULE_EVIDENCE_LOCKED。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - text
+            properties:
+              text:
+                type: string
+              links:
+                type: array
+                items:
+                  type: string
+              attachmentIds:
+                type: array
+                items:
+                  type: string
+    responses:
+      '200':
+        description: 新版本
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+  get:
+    summary: 指定版本证据
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 证据详情
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
