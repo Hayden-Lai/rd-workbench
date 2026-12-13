@@ -3167,7 +3167,7 @@
   "key": "content_flow",
   "title": "内容需求服务 B：指派/认领（并发安全）/执行/发布/销售确认与 C 类计分",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-75",
    "TK-50"

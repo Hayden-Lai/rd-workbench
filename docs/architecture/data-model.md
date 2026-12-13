@@ -119,7 +119,7 @@
 
 - `support_ticket`：ticket_no、customer、model、fw_version、issue、repro、expected_at、contact、submitter_id、priority、tier S1/S2/S2L/project、status、assignee_id、root_cause、action、verification、confirmed_at、task_id；档位审批 `tier_status` 与转项目 `converted_to_project`（迁移 0016）。
 - `support_ticket_event`：支持单事件。
-- `content_demand`：demand_no、title、audience、expected_at、kind、refs、format、submitter_id、status、reviewer_id、claimer_id、task_id。
+- `content_demand`：demand_no、title、audience、expected_at、kind、refs、format、submitter_id、status、reviewer_id、claimer_id、task_id；迁移 0017 补充 `EXECUTING/PENDING_REVIEW/CONFIRMED/DONE` 状态与 `collaborator_id/collaborator_share` 协作分成字段。
 - `content_demand_event`：内容需求事件。
 - `content_topic`：团队池选题（P1 页面）。
 
