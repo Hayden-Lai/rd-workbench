@@ -16,7 +16,7 @@ import { AppError } from '../errors/app-error';
 
 type RequestWithId = { id?: string };
 type ResponseLike = {
-  status(statusCode: number): ResponseLike;
+  code(statusCode: number): ResponseLike;
   send(body: unknown): void;
 };
 
@@ -95,6 +95,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
       body.details = details;
     }
 
-    response.status(httpStatus).send(body);
+    response.code(httpStatus).send(body);
   }
 }

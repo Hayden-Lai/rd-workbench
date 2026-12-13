@@ -181,4 +181,12 @@ export async function createTestDatabase(): Promise<TestDatabase> {
  */
 export async function resetDb(pool: pg.Pool): Promise<void> {
   await pool.query(RESET_DB_SQL);
+  // 测试库默认视为“已初始化”，让初始化门禁放行业务接口；
+  // 专门测门禁的用例（init.spec）自己 TRUNCATE，不走本函数。
+  await pool.query(
+    `INSERT INTO system_setting (key, value)
+     VALUES ('init.completed', $1::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [JSON.stringify({ initialized: true, version: 'baseline', appliedAt: new Date(0).toISOString() })],
+  );
 }

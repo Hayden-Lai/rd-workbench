@@ -79,7 +79,7 @@ export class AuthHttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<FastifyRequest>();
 
     const body = this.toErrorBody(error, request);
-    response.status(this.mapErrorToStatus(body.code)).send(body);
+    response.code(this.mapErrorToStatus(body.code)).send(body);
   }
 
   private toErrorBody(error: AppError | ZodError, request: FastifyRequest): ErrorResponseBody {

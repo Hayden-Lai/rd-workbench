@@ -5,6 +5,7 @@ import { AuthGuard } from './common/guards/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { DbModule } from './db/db.module';
 import { HealthModule } from './health/health.module';
+import { InitModule } from './modules/init/init.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { WorkTypesModule } from './modules/work-types/work-types.module';
@@ -14,6 +15,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     DbModule,
     HealthModule,
     AuthModule,
+    InitModule,
     RbacModule,
     WorkTypesModule,
     NotificationsModule,

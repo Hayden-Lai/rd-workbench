@@ -1,4 +1,4 @@
-import { Inject, Module, OnModuleInit } from '@nestjs/common';
+import { Global, Inject, Module, OnModuleInit } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { FastifyInstance } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
@@ -11,6 +11,9 @@ import { AuthController, AuthHttpExceptionFilter } from './auth.controller';
 import { AuthRepository } from './auth.repository';
 import { AuthService } from './auth.service';
 
+// AuthService 需要被 init 守卫等模块注入；用全局模块避免
+// InitModule ↔ AuthModule 的模块级循环依赖。
+@Global()
 @Module({
   controllers: [AuthController],
   providers: [

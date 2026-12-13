@@ -352,6 +352,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/init/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询系统初始化状态 */
+        get: operations["initStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/init/seed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 初始化基础数据（幂等）
+         * @description 写操作必须携带请求头 `X-Requested-With: rdw`。
+         *     系统未初始化时公开用于引导初始化；已初始化后需要登录且具备 config.admin 权限。
+         *     重复执行不会产生重复数据。
+         */
+        post: operations["initSeed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/init/create-boss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 创建首个 BOSS 用户
+         * @description 系统未初始化时公开用于引导初始化，但服务层会进一步检查并返回 RULE_INIT_REQUIRED；
+         *     已初始化且不存在主 BOSS 时需登录并具备 config.admin 权限。
+         *     写操作必须携带请求头 `X-Requested-With: rdw`。
+         */
+        post: operations["initCreateBoss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/init/seed-demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 写入演示数据（仅非生产环境）
+         * @description 仅 NODE_ENV != production 时可用，所有演示用户为虚拟姓名。
+         *     需登录且具备 config.admin 权限。
+         *     写操作必须携带请求头 `X-Requested-With: rdw`。
+         */
+        post: operations["initSeedDemo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -810,6 +893,228 @@ export interface operations {
                         /** @enum {string} */
                         db: "up" | "down";
                     };
+                };
+            };
+        };
+    };
+    initStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 初始化状态；未初始化时 initialized=false。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        initialized: boolean;
+                        baseline?: {
+                            version?: string;
+                            /** Format: date-time */
+                            appliedAt?: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    initSeed: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 写操作防护头，固定值 rdw。 */
+                "X-Requested-With": "rdw";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 初始化完成；重复调用幂等返回 204。 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务规则不满足（RULE_*）。 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    initCreateBoss: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 写操作防护头，固定值 rdw。 */
+                "X-Requested-With": "rdw";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    username: string;
+                    /**
+                     * Format: password
+                     * @description 至少 8 位，且同时包含字母和数字。
+                     */
+                    password: string;
+                    displayName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 创建成功；返回不含密码哈希的用户信息。 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        username: string;
+                        displayName: string;
+                        mustChangePassword: boolean;
+                    };
+                };
+            };
+            /** @description 字段校验失败（VALIDATION_FAILED）。 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description 业务规则不满足，可能错误码：
+             *     - RULE_INIT_REQUIRED：系统尚未初始化或服务层初始化检查失败
+             *     - RULE_LAST_BOSS：已存在老板用户
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    initSeedDemo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 写操作防护头，固定值 rdw。 */
+                "X-Requested-With": "rdw";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 演示数据写入完成。 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 缺少 X-Requested-With 请求头（VALIDATION_FAILED）。 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 生产环境拒绝运行，错误码 RULE_INIT_REQUIRED。 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

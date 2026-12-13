@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import pg from 'pg';
 import { createApp } from '../../src/main';
 
 type InjectOptions = Exclude<Parameters<NestFastifyApplication['inject']>[0], string | undefined>;
@@ -57,13 +58,31 @@ function restoreEnv(snapshots: EnvSnapshot[]): void {
  * 设置测试所需环境变量（随机假密钥，避免硬编码），返回可注入请求的 app。
  * close() 会恢复原环境变量，避免测试间相互污染。
  */
-export async function createTestApp(options: { databaseUrl: string }): Promise<TestApp> {
+export async function createTestApp(options: {
+  databaseUrl: string;
+  /** 默认把库标记为已初始化，让初始化门禁放行业务接口；测门禁本身时传 false。 */
+  initialized?: boolean;
+}): Promise<TestApp> {
   const envSnapshots = captureEnv();
 
   process.env.DATABASE_URL = options.databaseUrl;
   process.env.JWT_SECRET = randomBytes(32).toString('hex');
   process.env.APP_SECRET = randomBytes(32).toString('hex');
   process.env.NODE_ENV = 'test';
+
+  if (options.initialized !== false) {
+    const pool = new pg.Pool({ connectionString: options.databaseUrl });
+    try {
+      await pool.query(
+        `INSERT INTO system_setting (key, value)
+         VALUES ('init.completed', $1::jsonb)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [JSON.stringify({ initialized: true, version: 'baseline', appliedAt: new Date(0).toISOString() })],
+      );
+    } finally {
+      await pool.end();
+    }
+  }
 
   let app: NestFastifyApplication;
   try {

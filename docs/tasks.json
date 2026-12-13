@@ -1481,7 +1481,7 @@
   "key": "init",
   "title": "初始化服务与命令：create-boss、seed:init（幂等）、seed:demo（仅开发）",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-33",
    "TK-35",
