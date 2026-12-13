@@ -57,6 +57,7 @@ beforeEach(() => {
   mockedCreate.mockResolvedValue({
     id: '7',
     ticketNo: 'ST-20261214-0007',
+    title: '设备无法启动',
     customer: '客户甲',
     model: 'M1',
     fwVersion: '1.0.0',

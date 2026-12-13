@@ -3281,7 +3281,7 @@
   "key": "w_support_detail",
   "title": "P-14 支持单详情页",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-78",
    "TK-49"

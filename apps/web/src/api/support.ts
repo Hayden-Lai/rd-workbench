@@ -15,6 +15,7 @@ export type SupportTicketTier = 'S1' | 'S2' | 'S2L' | 'PROJECT';
 export interface SupportTicket {
   id: string;
   ticketNo: string;
+  title: string;
   customer: string;
   model: string | null;
   fwVersion: string | null;
@@ -25,6 +26,14 @@ export interface SupportTicket {
   priority: SupportTicketPriority;
   tier: SupportTicketTier;
   status: SupportTicketStatus;
+  submitterId?: number;
+  assigneeId?: number | null;
+  rootCause?: string | null;
+  action?: string | null;
+  verification?: string | null;
+  isInternal?: boolean;
+  isDuplicate?: boolean;
+  confirmedAt?: string | null;
   submitterName: string;
   createdAt: string;
   updatedAt: string;
@@ -62,6 +71,7 @@ export interface SupportTicketListResponse {
 interface SupportTicketApiRow {
   id: number;
   ticketNo: string;
+  title?: string;
   customer: string;
   model: string | null;
   fwVersion: string | null;
@@ -72,6 +82,14 @@ interface SupportTicketApiRow {
   priority: string;
   tier: string;
   status: string;
+  submitterId?: number;
+  assigneeId?: number | null;
+  rootCause?: string | null;
+  action?: string | null;
+  verification?: string | null;
+  isInternal?: boolean;
+  isDuplicate?: boolean;
+  confirmedAt?: string | null;
   submitterName?: string;
   createdAt: string;
   updatedAt: string;
@@ -81,6 +99,7 @@ function toTicket(row: SupportTicketApiRow): SupportTicket {
   return {
     id: String(row.id),
     ticketNo: row.ticketNo,
+    title: row.title ?? row.issue,
     customer: row.customer,
     model: row.model,
     fwVersion: row.fwVersion,
@@ -91,6 +110,18 @@ function toTicket(row: SupportTicketApiRow): SupportTicket {
     priority: row.priority as SupportTicketPriority,
     tier: (row.tier === 'PROJECT' ? 'PROJECT' : row.tier) as SupportTicketTier,
     status: row.status as SupportTicketStatus,
+    ...(row.submitterId !== undefined ? { submitterId: row.submitterId } : {}),
+    ...(row.assigneeId !== undefined ? { assigneeId: row.assigneeId } : {}),
+    ...(row.rootCause !== undefined ? { rootCause: row.rootCause } : {}),
+    ...(row.action !== undefined ? { action: row.action } : {}),
+    ...(row.verification !== undefined
+      ? { verification: row.verification }
+      : {}),
+    ...(row.isInternal !== undefined ? { isInternal: row.isInternal } : {}),
+    ...(row.isDuplicate !== undefined
+      ? { isDuplicate: row.isDuplicate }
+      : {}),
+    ...(row.confirmedAt !== undefined ? { confirmedAt: row.confirmedAt } : {}),
     submitterName: row.submitterName ?? '',
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -135,4 +166,68 @@ export function createSupportTicket(
   input: CreateSupportTicketInput,
 ): Promise<SupportTicket> {
   return post<SupportTicket>('/support/tickets', { body: input });
+}
+
+export interface SupportEvent {
+  id: number;
+  ticketId: number;
+  eventType: string;
+  fromStatus: string | null;
+  toStatus: string;
+  operatorId: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export async function getSupportEvents(id: string): Promise<SupportEvent[]> {
+  const rows = await get<
+    Array<{
+      id: number;
+      ticketId: number;
+      eventType: string;
+      fromStatus: string | null;
+      toStatus: string;
+      operatorId: number;
+      note: string | null;
+      createdAt: string;
+    }>
+  >(`/support/tickets/${encodeURIComponent(id)}/events`);
+  return rows;
+}
+
+export function claimSupportTicket(id: string): Promise<unknown> {
+  return post(`/support/tickets/${encodeURIComponent(id)}/transition`, {
+    body: { to: 'claimed' },
+  });
+}
+
+export function startSupportTicket(id: string): Promise<unknown> {
+  return post(`/support/tickets/${encodeURIComponent(id)}/transition`, {
+    body: { to: 'processing' },
+  });
+}
+
+export function submitSupportAcceptance(
+  id: string,
+  evidence: { rootCause: string; action: string; verification: string },
+): Promise<unknown> {
+  return post(`/support/${encodeURIComponent(id)}/evidence`, {
+    body: {
+      root_cause: evidence.rootCause,
+      action: evidence.action,
+      verification: evidence.verification,
+    },
+  });
+}
+
+export function confirmSupportTicket(id: string): Promise<unknown> {
+  return post(`/support/${encodeURIComponent(id)}/confirm`, {
+    body: { confirmed: true },
+  });
+}
+
+export function reopenSupportTicket(id: string, reason: string): Promise<unknown> {
+  return post(`/support/${encodeURIComponent(id)}/reopen`, {
+    body: { reason },
+  });
 }
