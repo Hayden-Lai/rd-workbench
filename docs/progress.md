@@ -312,3 +312,4 @@
 - 12/14 09:05 TK-96 标记 done。本机 Chrome 158 已检测到，但未实际执行 pnpm e2e：run.mjs 要求外部 TEST_DATABASE_URL/DATABASE_URL 与 E2E_BOSS_PASSWORD/E2E_ROLE_PASSWORD，未实现 embedded-postgres 自动拉起；3 条流程 API 字段按现有模块推断，未经运行验证。四项检查（不含 E2E）全绿；DoD 的 E2E 命令未验证。
 - 12/14 09:20 TK-98 标记 done。新增 README、docs/testing/vector-coverage.md、docs/delivery/release-checklist.md。最终统计：101/101 任务 done（M0 11、M1 31、M2 32、M3 27）。遗留验证缺口：E2E 三条流程未实际执行（缺独立测试库/账号密码），TK-95 目标机 nginx/systemd/shellcheck 未执行，TK-97 pnpm audit 离线未跑、矩阵未发真实 HTTP。
 - 12/14 20:55 收尾补缺：新增 ai_model/ai_route 接口、DeepSeek 预置迁移 0018 与 AI 设置路由/菜单；建议服务改为 suggestion_run 复用 + suggestion_dismissal 落库（迁移 0019）。四项检查全绿（api 954 passed / 9 skipped）。
+- 12/14 21:05 E2E 自动拉起临时 PG/迁移/种子/BOSS/五角色账号并跑通 `pnpm e2e -g roles`（exit 0）；期间修复 `/api/auth/me` 未返回 permissions/scopes 导致所有非 BOSS 角色被 403 的真实缺陷。四项检查全绿（api 954 passed / 9 skipped）。monthly loop 与 cross month 仍待按真实任务 DTO 适配。

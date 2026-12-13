@@ -39,7 +39,11 @@ const CODE_VALIDATION_FAILED = asErrorCode('VALIDATION_FAILED');
 const CODE_DISABLED = asErrorCode('AUTH_DISABLED');
 const WRITE_HEADER_MESSAGE = '缺少 X-Requested-With 请求头';
 
-type AuthenticatedRequest = FastifyRequest & { user: SafeUser };
+type AuthenticatedRequest = FastifyRequest & {
+  user: SafeUser;
+  permissions?: string[];
+  scopes?: string[];
+};
 
 interface ErrorResponseBody {
   code: ErrorCode;
@@ -165,8 +169,18 @@ export class AuthController {
 
   @Get('me')
   @RequirePerm()
-  async me(@Req() request: AuthenticatedRequest): Promise<{ user: SafeUser }> {
-    return { user: request.user };
+  async me(@Req() request: AuthenticatedRequest): Promise<{
+    user: SafeUser;
+    roles: string[];
+    permissions: string[];
+    scopes: string[];
+  }> {
+    return {
+      user: request.user,
+      roles: [],
+      permissions: request.permissions ?? [],
+      scopes: request.scopes ?? [],
+    };
   }
 
   @Post('change-password')

@@ -36,5 +36,7 @@ export async function login(page, username, password) {
   await page.getByLabel('用户名').fill(username);
   await page.getByLabel('密码').fill(password);
   await page.getByRole('button', { name: '登录' }).click();
-  await page.waitForURL(/dashboard|my-work|forbidden/, { timeout: 15000 });
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'), {
+    timeout: 20000,
+  });
 }

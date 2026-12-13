@@ -82,13 +82,16 @@ describe('login ok', () => {
       headers: { cookie: readSessionCookie(login.headers) },
     });
     expect(me.statusCode).toBe(200);
-    expect(me.json()).toEqual({
+    expect(me.json()).toMatchObject({
       user: {
         id: body.user.id,
         username: USERNAME,
         displayName: DISPLAY_NAME,
         mustChangePassword: false,
       },
+      roles: expect.any(Array),
+      permissions: expect.any(Array),
+      scopes: expect.any(Array),
     });
   });
 });
