@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import ThemeSwitcher from '../components/base/ThemeSwitcher.vue';
 import { menuItems, type MenuItem } from '../config/menu';
 import { usePermission } from '../composables/usePermission';
 import { useSessionStore } from '../stores/session';
+import { getUnreadCount } from '../api/notifications';
 
 const route = useRoute();
 const router = useRouter();
@@ -18,8 +19,35 @@ const pageTitle = computed(() => {
 
 const userMenuOpen = ref(false);
 
-// TODO(TK-xx)：通知 store 就绪后从 useNotificationStore 获取未读数。
 const unreadCount = ref(0);
+const badgeText = computed(() =>
+  unreadCount.value > 99 ? '99+' : String(unreadCount.value),
+);
+
+let unreadTimer: ReturnType<typeof setInterval> | null = null;
+
+async function refreshUnread(): Promise<void> {
+  try {
+    const response = await getUnreadCount();
+    unreadCount.value = response.count;
+  } catch {
+    // 角标轮询失败不影响页面使用。
+  }
+}
+
+onMounted(async () => {
+  await refreshUnread();
+  unreadTimer = setInterval(() => {
+    void refreshUnread();
+  }, 30000);
+});
+
+onUnmounted(() => {
+  if (unreadTimer !== null) {
+    clearInterval(unreadTimer);
+    unreadTimer = null;
+  }
+});
 
 function canSee(item: MenuItem): boolean {
   if (item.hidden === true) {
@@ -94,7 +122,7 @@ async function handleLogout(): Promise<void> {
         <div class="app-shell__actions">
           <RouterLink to="/notifications" class="app-shell__icon-btn" aria-label="消息中心">
             <span class="app-shell__icon-dot" aria-hidden="true"></span>
-            <span class="app-shell__badge">{{ unreadCount }}</span>
+            <span v-if="unreadCount > 0" class="app-shell__badge">{{ badgeText }}</span>
           </RouterLink>
           <ThemeSwitcher />
           <div class="app-shell__user-menu">

@@ -1,11 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import type { Router } from 'vue-router';
 import AppShell from './AppShell.vue';
 import { createAppRouter } from '../router';
 import { useSessionStore } from '../stores/session';
+
+vi.mock('../api/notifications', () => ({
+  getUnreadCount: vi.fn(),
+}));
+
+import { getUnreadCount } from '../api/notifications';
+
+const mockedUnread = vi.mocked(getUnreadCount);
+
+beforeEach(() => {
+  mockedUnread.mockResolvedValue({ count: 3 });
+});
 
 const ALL_PERMISSIONS = [
   'workbench.view',
@@ -61,6 +73,7 @@ async function mountAppShell(permissions: string[]) {
 describe('topbar', () => {
   it('顶栏包含通知角标、主题切换、用户菜单', async () => {
     const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
+    await flushPromises();
 
     expect(wrapper.find('.app-shell__badge').exists()).toBe(true);
     expect(wrapper.find('.theme-switcher').exists()).toBe(true);
@@ -96,5 +109,24 @@ describe('sidebar', () => {
     expect(wrapper.find('a[href="/dashboard"]').exists()).toBe(true);
     expect(wrapper.find('a[href="/my-work"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('我的计划与任务');
+  });
+});
+
+describe('topbar notification badge', () => {
+  it('未读为 0 不显示，>0 显示数字，>99 显示 99+', async () => {
+    mockedUnread.mockResolvedValue({ count: 0 });
+    const zero = await mountAppShell(ALL_PERMISSIONS);
+    await flushPromises();
+    expect(zero.wrapper.find('.app-shell__badge').exists()).toBe(false);
+
+    mockedUnread.mockResolvedValue({ count: 5 });
+    const five = await mountAppShell(ALL_PERMISSIONS);
+    await flushPromises();
+    expect(five.wrapper.find('.app-shell__badge').text()).toBe('5');
+
+    mockedUnread.mockResolvedValue({ count: 120 });
+    const many = await mountAppShell(ALL_PERMISSIONS);
+    await flushPromises();
+    expect(many.wrapper.find('.app-shell__badge').text()).toBe('99+');
   });
 });
