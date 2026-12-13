@@ -2827,7 +2827,7 @@
   "key": "w_accept",
   "title": "P-21 验收中心页",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-50"

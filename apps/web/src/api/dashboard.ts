@@ -97,3 +97,41 @@ export async function getDashboard(month?: string): Promise<DashboardData> {
     })),
   };
 }
+
+export interface TeamLoad {
+  userId: number;
+  userName: string;
+  orgUnit: string;
+  capacity: number;
+  plannedDays: number;
+  loadRate: number;
+  wipCount: number;
+  overdueCount: number;
+}
+
+interface TeamLoadApiRow {
+  user_id: number;
+  user_name: string;
+  org_unit: string;
+  capacity: number;
+  planned_days: number;
+  load_rate: number;
+  wip_count: number;
+  overdue_count: number;
+}
+
+export async function getTeamLoad(month?: string): Promise<TeamLoad[]> {
+  const rows = await get<TeamLoadApiRow[]>('/dashboard/team-load', {
+    query: { month: month ?? currentMonth() },
+  });
+  return rows.map((row) => ({
+    userId: row.user_id,
+    userName: row.user_name,
+    orgUnit: row.org_unit,
+    capacity: row.capacity,
+    plannedDays: row.planned_days,
+    loadRate: row.load_rate,
+    wipCount: row.wip_count,
+    overdueCount: row.overdue_count,
+  }));
+}
