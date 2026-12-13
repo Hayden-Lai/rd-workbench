@@ -36,6 +36,7 @@
 | TK-73 | done | 总管实现+亲审（接管后） | 0 | 支持单核心：提单/列表/详情/状态机/事件时间线与审计；销售仅本人且有限字段；support.yaml 契约；3 个测试与四项检查全绿。 | — | — |
 | TK-74 | done | 总管实现+亲审（接管后） | 0 | 支持单档位：S1/S2/S2L 计分 3/7/13 与任务生成、证据三项、销售确认/重开窗口、去重、转项目 20 分、低支持月保底判定；14 个测试与四项检查全绿。 | — | — |
 | TK-75 | done | 总管实现+亲审（接管后） | 0 | 内容需求 A：提交/列表/详情/修改/撤回/评估入池；自审禁止与数据范围；事件/审计/通知；content.yaml 契约；5 个测试与四项检查全绿。 | — | — |
+| TK-76 | done | 总管实现+亲审（接管后） | 0 | 内容需求 B：并发认领/指派/执行/提交/发布/销售确认；C 类任务 100% 与 60/40 分成；2/5 工作日超时查询；content-flow.yaml；6 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -268,3 +269,4 @@
 - 12/13 23:10 TK-73 标记 done。DB 状态为大写（PENDING_EVAL/IN_PROGRESS/PENDING_DEV_ACCEPT/VOID 等），服务层做 API 小写状态映射；support_ticket_event 没有 event_type 列，created/status_changed 由 from_status 是否为空推导；ticket_no 用 ST-YYYYMMDD-XXXX + 唯一冲突重试。
 - 12/13 23:35 TK-74 标记 done。support_ticket 原表没有档位审批/转项目列，补迁移 0016 的 tier_status 与 converted_to_project；S2 审批通过才生成 B 类任务，S1/S2L 直接生成；去重按 customer+model+fw_version+规范化 issue 且已有未取消 B 任务判定；确认窗口按关闭事件 +3 工作日，重开按 confirmed_at +7 天。
 - 12/13 23:55 TK-75 标记 done。撤回落库状态为 WITHDRAWN（API withdrawn）；本任务数据范围只实现 self/all，related/group/team 暂按 self 处理；通知事件新增 content.reviewed 与默认模板（notifications 模块，超出任务卡 allowedPaths，已标注）。
+- 12/14 00:15 TK-76 标记 done。content_demand 原状态约束缺执行/发布/确认状态且无协作字段，补迁移 0017（EXECUTING/PENDING_REVIEW/CONFIRMED/DONE 与 collaborator_id/share）；认领按 status IN (POOLED,APPROVED) 条件更新；60/40 生成两条 C 类任务；超时查询以 updated_at 近似评估通过时间；发布要求关联任务全部 accepted。
