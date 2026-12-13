@@ -1,0 +1,272 @@
+'/plans/my':
+  get:
+    summary: 我的月度计划
+    description: 返回当前用户指定月份的计划详情、任务、负荷率与校验结果。
+    security:
+      - cookieAuth: []
+    parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+    responses:
+      '200':
+        description: 计划详情
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/plans/my/confirm':
+  post:
+    summary: 确认月度计划
+    description: 工程师确认计划，状态从 draft 变成 confirmed。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - month
+            properties:
+              month:
+                type: string
+                pattern: '^\d{4}-\d{2}$'
+    responses:
+      '200':
+        description: 已确认
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/plans/my/objection':
+  post:
+    summary: 提出计划异议
+    description: 工程师对月度计划提出异议，原因必填。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - month
+              - scope
+              - reason
+            properties:
+              month:
+                type: string
+                pattern: '^\d{4}-\d{2}$'
+              scope:
+                type: string
+                minLength: 1
+              reason:
+                type: string
+                minLength: 1
+    responses:
+      '201':
+        description: 异议已提交
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/plans/team':
+  get:
+    summary: 团队月度计划列表
+    description: 组长/经理/BOSS 按数据范围查看团队月度计划。
+    security:
+      - cookieAuth: []
+    parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+    responses:
+      '200':
+        description: 团队计划列表
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+
+'/plans/team/{planId}/resolve-objection':
+  parameters:
+    - name: planId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 处理计划异议
+    description: 经理处理异议；接受后计划回到 draft，拒绝则保持 confirmed。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - resolution
+              - accept
+              - reason
+            properties:
+              resolution:
+                type: string
+                minLength: 1
+              accept:
+                type: boolean
+              reason:
+                type: string
+                minLength: 1
+    responses:
+      '200':
+        description: 处理结果
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/plans/team/{planId}/lock':
+  parameters:
+    - name: planId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 锁定月度计划
+    description: 校验通过且计划已确认后锁定；有硬阻断返回 422。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 已锁定
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/plans/team/{planId}/validate':
+  parameters:
+    - name: planId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  get:
+    summary: 校验月度计划
+    description: 返回硬阻断、警告与提示列表。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 校验结果
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - hardBlocks
+                - warnings
+                - infos
+              properties:
+                hardBlocks:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                warnings:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                infos:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'

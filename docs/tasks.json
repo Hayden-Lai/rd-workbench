@@ -2046,7 +2046,7 @@
   "key": "evidence",
   "title": "证据提交与版本",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-46",
    "TK-48",
