@@ -3208,7 +3208,7 @@
   "key": "jobs_sales",
   "title": "定时任务（销售侧）：内容评估超时、支持确认超时",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-58",
    "TK-76",
