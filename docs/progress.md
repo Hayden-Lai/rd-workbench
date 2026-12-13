@@ -47,6 +47,7 @@
 | TK-84 | done | 总管实现+亲审（接管后） | 0 | 规则参数页：目标/窗口/抽检/跨月/缓冲/周期变更六组、窗口范围校验、修改原因与二次确认、下月生效提示；params API；4 个测试与四项检查全绿。 | — | — |
 | TK-85 | done | 总管实现+亲审（接管后） | 0 | 工作日历页：月份选择、7 列月视图、日期类型编辑、CSV 导入结果与错误行、加载/错误/空态；calendar API；4 个测试与四项检查全绿。 | — | — |
 | TK-86 | done | 总管实现+亲审（接管后） | 0 | 初始化模板页：未初始化向导、基线信息、恢复默认、BOSS 限定、幂等提示与五态；init API；5 个测试与四项检查全绿。 | — | — |
+| TK-87 | done | 总管实现+亲审（接管后） | 0 | ECharts 封装与 A/B/C/D 结构图：按需引入、resize/dispose、loading、空态与实得/计划双系列；8 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -290,3 +291,4 @@
 - 12/14 03:45 TK-84 标记 done。后端 GET /params 必须传 month 且返回扁平参数对象、PUT 返回 {versionNo,effectiveMonth}，前端 API 已适配（缺省用当前月，变更数组转换为 params 映射）。参数键用实际种子（evidence_deadline_days 等）；a/b/c_target 为对象，页面只读展示，不参与提交。后端原因最少 10 字，前端按 10 字校验。
 - 12/14 04:05 TK-85 标记 done。后端实际为 GET /calendar/months/:month（返回分页 items）与 POST /calendar/import（成功只返回 imported，CSV 错误以 VALIDATION_FAILED details 抛出），前端 API 已适配；页面据返回日期与自然月补齐 7 列。无任何已存日期时显示空态；CSV 错误列表展示依赖 import 结果结构。
 - 12/14 04:25 TK-86 标记 done。后端实际只有 GET /init/status（baseline.version/appliedAt）与 POST /init/seed（204），没有 run/reset；前端 runInit 与 resetBaseline 均调用 /init/seed 后重取状态，reset 的“生成新版本”无独立后端语义。initializedBy 后端未返回，页面显示「—」。页面作为 /settings/init 子路由直接渲染，不再重复包 SettingsLayout。
+- 12/14 04:45 TK-87 标记 done。只交付 EChart/StructureChart 组件，尚未接入 Dashboard；ECharts 按需引入 BarChart/Grid/Legend/Tooltip/CanvasRenderer，未配置硬编码颜色。测试 mock echarts/core 与按需模块，验证 init/dispose/setOption/showLoading 与空态、option 数据。
