@@ -59,6 +59,19 @@ export const menuItems: MenuItem[] = [
     permission: 'notification.view',
   },
   {
+    key: 'support/view',
+    label: '支持中心',
+    path: '/support',
+    permission: 'support.view',
+  },
+  {
+    key: 'support/new',
+    label: '新建支持单',
+    path: '/support/new',
+    permission: 'support.create',
+    hidden: true,
+  },
+  {
     key: 'profile',
     label: '个人中心',
     path: '/profile',

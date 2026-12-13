@@ -78,6 +78,24 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '消息中心', permission: 'notification.view' },
       },
       {
+        path: 'support',
+        name: 'support',
+        component: () => import('../views/support/SupportListView.vue'),
+        meta: { title: '支持中心', permission: 'support.view' },
+      },
+      {
+        path: 'support/new',
+        name: 'support-new',
+        component: () => import('../views/support/SupportNewView.vue'),
+        meta: { title: '新建支持单', permission: 'support.create' },
+      },
+      {
+        path: 'support/:id',
+        name: 'support-detail',
+        component: () => import('../views/support/SupportDetailView.vue'),
+        meta: { title: '支持单详情', permission: 'support.view' },
+      },
+      {
         path: 'profile',
         name: 'profile',
         component: () => import('../views/ProfileView.vue'),

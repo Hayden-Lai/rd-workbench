@@ -3244,7 +3244,7 @@
   "key": "w_support_list",
   "title": "P-12 支持中心页 + P-13 新建支持单页",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-73"
