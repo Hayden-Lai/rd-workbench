@@ -49,6 +49,7 @@
 | TK-86 | done | 总管实现+亲审（接管后） | 0 | 初始化模板页：未初始化向导、基线信息、恢复默认、BOSS 限定、幂等提示与五态；init API；5 个测试与四项检查全绿。 | — | — |
 | TK-87 | done | 总管实现+亲审（接管后） | 0 | ECharts 封装与 A/B/C/D 结构图：按需引入、resize/dispose、loading、空态与实得/计划双系列；8 个测试与四项检查全绿。 | — | — |
 | TK-88 | done | 总管实现+亲审（接管后） | 0 | 建议规则引擎 11 条（R1-R11）与建议服务/接口：触发/不触发、3 条上限与优先级、P0/P1 不可忽略、24 小时幂等与本人数据；25+2 个测试与四项检查全绿。 | — | — |
+| TK-89 | done | 总管实现+亲审（接管后） | 0 | 工作建议页：来源/规则/置信度、去处理/稍后/本周不再提示/忽略（P2/P3）、列表排序与空错加载态；suggestions API、路由与菜单；9 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -294,3 +295,4 @@
 - 12/14 04:25 TK-86 标记 done。后端实际只有 GET /init/status（baseline.version/appliedAt）与 POST /init/seed（204），没有 run/reset；前端 runInit 与 resetBaseline 均调用 /init/seed 后重取状态，reset 的“生成新版本”无独立后端语义。initializedBy 后端未返回，页面显示「—」。页面作为 /settings/init 子路由直接渲染，不再重复包 SettingsLayout。
 - 12/14 04:45 TK-87 标记 done。只交付 EChart/StructureChart 组件，尚未接入 Dashboard；ECharts 按需引入 BarChart/Grid/Legend/Tooltip/CanvasRenderer，未配置硬编码颜色。测试 mock echarts/core 与按需模块，验证 init/dispose/setOption/showLoading 与空态、option 数据。
 - 12/14 05:15 TK-88 标记 done。任务卡 R1-R11 与现有 seed 的 11 条（urgent_p0_p1 等）不一致且无 seed 文件，按任务卡实现。建议服务用内存 Map 做 24 小时缓存与忽略状态（未写 suggestion_run），积分/容量用任务表聚合近似，未复用 points 引擎；仅 personal 规则。新增 RULE_SUGGESTION_CANNOT_IGNORE 与 suggestions.yaml。
+- 12/14 05:35 TK-89 标记 done。后端建议为数字 priority（50-100）与 description，前端映射 P0-P3、置信度按 priority/100 推导；处理接口实际为 POST /suggestions/:id/dismiss（action later/week/ignore），goto 不发请求只跳转；AI 来源与 link 后端暂不返回。新增 /suggestions 路由与「工作建议」菜单。
