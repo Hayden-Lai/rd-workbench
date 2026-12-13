@@ -91,7 +91,7 @@ beforeAll(async () => {
   fastify = app.app.getHttpAdapter().getInstance() as FastifyInstance;
 
   await db.pool.query(
-    `INSERT INTO permission (code) VALUES ('task.create') ON CONFLICT (code) DO NOTHING`,
+      `INSERT INTO permission (code) VALUES ('task.evidence') ON CONFLICT (code) DO NOTHING`,
   );
   const role = await db.pool.query<IdRow>(
     `INSERT INTO role (code, name, description, data_scope, is_default, is_immutable, is_active)
@@ -101,7 +101,7 @@ beforeAll(async () => {
   const roleId = role.rows[0]!.id;
   await db.pool.query(
     `INSERT INTO role_permission (role_id, permission_id)
-     SELECT $1, id FROM permission WHERE code = 'task.create'`,
+        SELECT $1, id FROM permission WHERE code = 'task.evidence'`,
     [roleId],
   );
 

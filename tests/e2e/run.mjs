@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // E2E 运行器：自动拉起临时 PG、迁移/种子、创建账号、启动前后端并执行用例。
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -123,7 +123,11 @@ async function ensureAccounts(apiBase, password) {
     if (!response.ok && response.status !== 409) {
       throw new Error(`创建 ${code} 失败：${response.status} ${await response.text()}`);
     }
-    accounts[code] = { username, password };
+    let id;
+    if (response.ok) {
+      id = (await response.json()).id;
+    }
+    accounts[code] = { username, password, id };
   }
   return { accounts, roleIds };
 }
@@ -144,6 +148,75 @@ async function resetMustChangePassword(databaseUrl) {
         GROUP BY u.username`,
     );
     console.log('账号权限数：', JSON.stringify(permissions.rows));
+  } finally {
+    await client.end();
+  }
+}
+
+async function ensureTeam(apiBase, password, managerId, memberIds) {
+  const loginResponse = await fetch(`${apiBase}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-requested-with': 'rdw' },
+    body: JSON.stringify({ username: 'boss', password }),
+  });
+  const cookie = (loginResponse.headers.get('set-cookie') ?? '').split(';')[0];
+  const created = await fetch(`${apiBase}/api/org-units`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie,
+      'x-requested-with': 'rdw',
+    },
+    body: JSON.stringify({
+      type: 'team',
+      name: 'E2E Team',
+      leader_user_id: managerId,
+    }),
+  });
+  if (!created.ok) {
+    throw new Error(`创建团队失败：${created.status} ${await created.text()}`);
+  }
+  const team = await created.json();
+  for (const userId of [managerId, ...memberIds]) {
+    const assigned = await fetch(
+      `${apiBase}/api/org-units/${team.id}/assign-user`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie,
+          'x-requested-with': 'rdw',
+        },
+        body: JSON.stringify({ user_id: userId }),
+      },
+    );
+    if (!assigned.ok) {
+      throw new Error(`加入团队失败：${assigned.status} ${await assigned.text()}`);
+    }
+  }
+}
+
+async function loadPeriodIds(databaseUrl) {
+  const client = new PgClient({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    const ids = {};
+    for (const month of ['2026-12', '2027-01']) {
+      const result = await client.query(
+        `SELECT id FROM period WHERE month = $1 LIMIT 1`,
+        [month],
+      );
+      if (result.rows[0]) {
+        ids[month] = result.rows[0].id;
+        continue;
+      }
+      const created = await client.query(
+        `INSERT INTO period (month, status) VALUES ($1, 'active') RETURNING id`,
+        [month],
+      );
+      ids[month] = created.rows[0]?.id;
+    }
+    return ids;
   } finally {
     await client.end();
   }
@@ -230,7 +303,15 @@ async function main() {
 
   console.log('服务已就绪，创建账号');
   const { accounts, roleIds } = await ensureAccounts('http://127.0.0.1:3100', bossPassword);
+  await ensureTeam(
+    'http://127.0.0.1:3100',
+    bossPassword,
+    accounts.manager.id,
+    [accounts.engineer.id, accounts.group_leader.id],
+  );
   await resetMustChangePassword(databaseUrl);
+  const periodIds = await loadPeriodIds(databaseUrl);
+  if (!periodIds['2026-12']) throw new Error('测试库缺少 2026-12 期间');
   console.log('账号创建完成');
 
   browser = await launchBrowser({ headed });
@@ -241,6 +322,8 @@ async function main() {
     apiUrl: 'http://127.0.0.1:3100',
     accounts,
     roleIds,
+    periodId: periodIds['2026-12'],
+    periodIds,
   };
 
   const tests = await loadSpecs();
@@ -273,7 +356,15 @@ main()
   .finally(async () => {
     await browser?.close().catch(() => undefined);
     for (const child of children) {
-      if (!child.killed) child.kill();
+      if (!child.killed && child.pid) {
+        if (process.platform === 'win32') {
+          spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+            stdio: 'ignore',
+          });
+        } else {
+          child.kill('SIGTERM');
+        }
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
     await Promise.race([

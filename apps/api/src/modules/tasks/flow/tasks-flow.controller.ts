@@ -54,7 +54,7 @@ export class TasksFlowController {
   }
 
   @Post(':id/transition')
-  @RequirePerm('task.create')
+@RequirePerm('task.progress')
   @HttpCode(200)
   transition(
     @Param('id', new ZodValidationPipe(TaskIdParamSchema)) id: number,
@@ -65,7 +65,7 @@ export class TasksFlowController {
   }
 
   @Post(':id/block')
-  @RequirePerm('task.create')
+  @RequirePerm('task.progress')
   @HttpCode(200)
   block(
     @Param('id', new ZodValidationPipe(TaskIdParamSchema)) id: number,
@@ -81,7 +81,7 @@ export class TasksFlowController {
   }
 
   @Post(':id/progress')
-  @RequirePerm('task.create')
+  @RequirePerm('task.progress')
   @HttpCode(200)
   progress(
     @Param('id', new ZodValidationPipe(TaskIdParamSchema)) id: number,

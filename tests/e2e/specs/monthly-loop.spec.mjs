@@ -1,92 +1,87 @@
 import { login, logout, api } from '../helpers/api.mjs';
-import { unique } from '../helpers/fixtures.mjs';
-
-const BOSS = process.env.E2E_BOSS_USERNAME ?? 'boss';
-const PASSWORD = process.env.E2E_BOSS_PASSWORD ?? '';
+import { login as browserLogin } from '../helpers/browser.mjs';
 
 export const tests = [
   {
     name: 'monthly loop',
-    async fn({ page }) {
-      if (!PASSWORD) throw new Error('缺少 E2E_BOSS_PASSWORD');
-      await login(BOSS, PASSWORD);
-      const suffix = unique('e2e');
-      const manager = await api('/users', {
-        method: 'POST',
-        expect: 201,
-        body: {
-          username: `mgr_${suffix}`,
-          displayName: 'E2E 经理',
-          roleCode: 'manager',
-          password: `Pw_${suffix}!`,
-        },
-      });
-      const engineer = await api('/users', {
-        method: 'POST',
-        expect: 201,
-        body: {
-          username: `eng_${suffix}`,
-          displayName: 'E2E 工程师',
-          roleCode: 'engineer',
-          password: `Pw_${suffix}!`,
-        },
-      });
-      logout();
+    async fn({ page, accounts, periodId }) {
+      const manager = accounts.manager;
+      const engineer = accounts.engineer;
+      if (!manager?.id || !engineer?.id) throw new Error('缺少 E2E 账号 id');
 
-      await login(manager.username, `Pw_${suffix}!`);
-      const period = await api('/periods/current');
+      await login(manager.username, manager.password);
       const task = await api('/tasks', {
         method: 'POST',
         expect: 201,
         body: {
-          title: `E2E A 任务 ${suffix}`,
-          ownerId: engineer.id,
+          title: `E2E A 任务 ${Date.now()}`,
           category: 'A',
-          workTypeCode: 'DEV',
+          work_type_code: 'A_L',
           priority: 'P1',
-          periodId: period.id,
-          startDate: '2026-12-01',
-          dueDate: '2026-12-20',
-          planDays: 5,
-          fixedPoints: 20,
-          dod: [{ criterion: '完成实现并提交证据', required: true }],
+          owner_id: engineer.id,
+          start_date: '2026-12-01',
+          due_date: '2026-12-20',
+          plan_days: 5,
+          dod: [
+            {
+              name: '完成实现',
+              criteria: '功能可用且有测试',
+              evidence: '提交链接与测试结果',
+            },
+          ],
+          is_cross_month: false,
         },
       });
       logout();
 
-      await login(engineer.username, `Pw_${suffix}!`);
-      await api(`/plans/${period.id}/confirm`, { method: 'POST' });
+      await login(engineer.username, engineer.password);
+      await api('/plans/my/confirm', {
+        method: 'POST',
+        body: { month: '2026-12' },
+      });
+      await api(`/tasks/${task.id}/transition`, {
+        method: 'POST',
+        body: { to: 'todo' },
+      });
+      await api(`/tasks/${task.id}/transition`, {
+        method: 'POST',
+        body: { to: 'active' },
+      });
       await api(`/tasks/${task.id}/evidence`, {
         method: 'POST',
         body: {
-          description: '已完成实现并自测，证据说明超过五十个字，符合验收要求，包含代码提交与测试结果。',
+          text: '已完成实现并自测，证据说明超过五十个字，包含代码提交记录、单元测试结果、联调验证过程与验收说明，功能已按 DoD 要求全部完成，等待经理验收确认。',
         },
       });
       logout();
 
-      await login(manager.username, `Pw_${suffix}!`);
+      await login(manager.username, manager.password);
       await api(`/acceptance/${task.id}/accept`, {
         method: 'POST',
-        body: { comment: '验收通过' },
+        body: {},
       });
-      await api('/settlement/generate', {
+      await api('/settlement/draft', {
         method: 'POST',
-        body: { month: '2026-12' },
+        expect: 201,
+        body: { periodId },
       });
       await api('/settlement/publish', {
         method: 'POST',
-        body: { month: '2026-12' },
+        body: { periodId },
       });
       logout();
 
-      await login(engineer.username, `Pw_${suffix}!`);
-      const points = await api('/points?month=2026-12');
-      const total = points.items?.reduce(
-        (sum, item) => sum + Number(item.total ?? 0),
-        0,
-      );
-      if (total !== 20) throw new Error(`积分总分为 ${total}，期望 20`);
+      await login(engineer.username, engineer.password);
+      const summary = await api('/points/summary?month=2026-12');
+      if (Number(summary.totalPoints) !== 20) {
+        throw new Error(`积分总分为 ${summary.totalPoints}，期望 20`);
+      }
+      await browserLogin(page, engineer.username, engineer.password);
       await page.goto('/my-points');
+      await page.getByText('我的积分', { exact: false }).first().waitFor({
+        timeout: 15000,
+      });
+      logout();
     },
   },
 ];

@@ -22,9 +22,9 @@ import { EvidenceService } from './evidence.service';
 
 type AuthedRequest = FastifyRequest & { user: { id: number } };
 
-// 权限种子中没有独立的 task.evidence，任务写权限统一用 task.create。
+// 工程师可为自己任务提交证据；再按数据范围校验归属。
 @Controller('tasks')
-@RequirePerm('task.create')
+@RequirePerm('task.evidence')
 export class EvidenceController {
   constructor(private readonly evidenceService: EvidenceService) {}
 

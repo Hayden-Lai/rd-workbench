@@ -122,7 +122,7 @@ beforeAll(async () => {
   app = await createTestApp({ databaseUrl: db.url });
   fastify = app.app.getHttpAdapter().getInstance() as FastifyInstance;
 
-  for (const code of ['mywork.view', 'task.create', 'team_plan.view']) {
+    for (const code of ['mywork.view', 'task.progress', 'team_plan.view']) {
     await db.pool.query(
       `INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING`,
       [code],
@@ -135,7 +135,7 @@ beforeAll(async () => {
   const managerRole = await seedRole('manager', 'team');
   for (const roleId of [bossRole, engineerRole, groupLeaderRole, managerRole]) {
     await grant(roleId, 'mywork.view');
-    await grant(roleId, 'task.create');
+      await grant(roleId, 'task.progress');
   }
 
   const team1 = await db.pool.query<IdRow>(
