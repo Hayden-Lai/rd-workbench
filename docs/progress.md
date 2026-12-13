@@ -25,6 +25,7 @@
 | TK-61 | done | 总管实现+亲审（接管后） | 0 | 工作台页：RoleMetrics/TaskListCard/RealtimeScoreCard + DashboardView 五态；销售隐藏实时卡与分数；dashboard/points API 封装。3 个测试与四项检查全绿。 | — | — |
 | TK-62 | done | 总管实现+亲审（接管后） | 0 | 我的计划与任务页：TaskList/TaskBoard/PlanActions/LoadBar/WipHint + 月份切换与五态；tasks/plans API 封装。9 个测试与四项检查全绿。 | — | — |
 | TK-63 | done | 总管实现+亲审（接管后） | 0 | 新建任务页：DodEditor/MonthAlloc + 工作类型带出分值人天模板、跨月分摊校验、优先级 P0-P3 与提交禁用提示；5 个测试与四项检查全绿。 | — | — |
+| TK-64 | done | 总管实现+亲审（接管后） | 0 | 任务详情页：TaskHeader（状态/进度/跨月三段）+ StatusActions（按权限与状态显示操作）+ 详情加载/操作后刷新；6 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -246,3 +247,4 @@
 - 12/13 19:30 TK-61 标记 done。规格要求 GET /api/dashboard 与 /api/points/me，实际后端为 /dashboard/metrics + /dashboard/tasks 与 /points/summary；getDashboard 并行聚合两个接口、getMyPoints 映射 summary。路由懒加载导航测试对组件导入耗时敏感，工作台三个子组件改为 defineAsyncComponent + 数据接口动态 import，避免拖慢 /dashboard 导航。
 - 12/13 19:50 TK-62 标记 done。后端实际接口与规格差异：进度为 POST /tasks/:id/progress、阻塞 body 用 follow_up_date、解除阻塞/提交验收走 POST /tasks/:id/transition、异议需 scope 字段；API 封装已按实际接口适配。DataTable 无单元格插槽，任务表改为本地表格以保证状态标签与操作按钮。
 - 12/13 20:10 TK-63 标记 done。后端 work-types 接口当前要求 config.admin 且未返回 DoD 模板（dod_template 独立表无 API），前端按可选 dod_template 字段兼容；无模板时 DoD 为空、提交保持禁用。创建任务 body 的 dod 映射 name/criteria/evidence，跨月传 month_allocs。
+- 12/13 20:25 TK-64 标记 done。后端 GET /tasks/:id 目前不返回 month_allocs/blocked 字段，跨月三段仅在详情返回这些字段时展示；TaskHeader 已支持 crossMonth 入参并有独立测试。操作权限按后端实际 task.create（不是 task.edit）。
