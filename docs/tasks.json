@@ -2964,7 +2964,7 @@
   "key": "w_profile",
   "title": "P-18 个人中心页",
   "milestone": "M2",
-  "status": "done",
+  "status": "blocked",
   "dependsOn": [
    "TK-31",
    "TK-60"
