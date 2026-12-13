@@ -666,6 +666,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/periods/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 当前考核月与阶段
+         * @description 返回当前自然月、当前阶段、各阶段截止时间与服务器时间。
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 当前期间 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PeriodCurrentResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/periods/{month}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 考核月，格式 YYYY-MM。 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * 指定月份各阶段截止时间
+         * @description 按工作日历与规则参数计算计划确认、证据、验收、结算、申诉各阶段截止时间。
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 考核月，格式 YYYY-MM。 */
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 期间时间线 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PeriodTimeline"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -1592,6 +1681,35 @@ export interface components {
             leaderName?: string | null;
             /** Format: date-time */
             createdAt?: string;
+        };
+        /** @description 考核月各阶段截止时间（UTC ISO 8601）。 */
+        PeriodTimeline: {
+            month: string;
+            stages: {
+                /** Format: date-time */
+                plan_confirm: string;
+                /** Format: date-time */
+                plan_lock: string;
+                /** Format: date-time */
+                evidence_due: string;
+                /** Format: date-time */
+                acceptance_due: string;
+                /** Format: date-time */
+                settlement_due: string;
+                /** Format: date-time */
+                appeal_due: string;
+            };
+            /** @enum {string|null} */
+            currentStage: "plan_confirm" | "plan_lock" | "evidence_due" | "acceptance_due" | "settlement_due" | "appeal_due" | null;
+            isLocked: boolean;
+        };
+        PeriodCurrentResponse: {
+            month: string;
+            /** @enum {string|null} */
+            currentStage: "plan_confirm" | "plan_lock" | "evidence_due" | "acceptance_due" | "settlement_due" | "appeal_due" | null;
+            timeline: components["schemas"]["PeriodTimeline"];
+            /** Format: date-time */
+            now: string;
         };
     };
     responses: {

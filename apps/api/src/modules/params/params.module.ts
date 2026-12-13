@@ -16,5 +16,6 @@ import { ParamsService } from './params.service';
     ParamsRepository,
     { provide: Clock, useValue: clock },
   ],
+  exports: [ParamsService],
 })
 export class ParamsModule {}

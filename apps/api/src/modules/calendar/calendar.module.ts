@@ -18,6 +18,7 @@ import { CalendarService } from './calendar.service';
     CalendarRepository,
     { provide: Clock, useValue: clock },
   ],
+  exports: [CalendarService],
 })
 export class CalendarModule implements OnModuleInit {
   constructor(private readonly adapterHost: HttpAdapterHost) {}

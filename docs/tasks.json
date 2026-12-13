@@ -1852,7 +1852,7 @@
   "key": "tasks_crud",
   "title": "任务服务 A：创建/编辑/详情（快照、DoD 规则、生效后字段锁定）",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-40",
    "TK-16",

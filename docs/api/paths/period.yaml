@@ -1,0 +1,45 @@
+'/periods/current':
+  get:
+    summary: 当前考核月与阶段
+    description: 返回当前自然月、当前阶段、各阶段截止时间与服务器时间。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 当前期间
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodCurrentResponse'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+
+'/periods/{month}/timeline':
+  parameters:
+    - name: month
+      in: path
+      required: true
+      description: 考核月，格式 YYYY-MM。
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}$'
+  get:
+    summary: 指定月份各阶段截止时间
+    description: 按工作日历与规则参数计算计划确认、证据、验收、结算、申诉各阶段截止时间。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 期间时间线
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodTimeline'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'

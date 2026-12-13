@@ -118,3 +118,85 @@ schemas:
       createdAt:
         type: string
         format: date-time
+  PeriodTimeline:
+    type: object
+    description: 考核月各阶段截止时间（UTC ISO 8601）。
+    required:
+      - month
+      - stages
+      - currentStage
+      - isLocked
+    properties:
+      month:
+        type: string
+        pattern: '^\d{4}-\d{2}$'
+      stages:
+        type: object
+        required:
+          - plan_confirm
+          - plan_lock
+          - evidence_due
+          - acceptance_due
+          - settlement_due
+          - appeal_due
+        properties:
+          plan_confirm:
+            type: string
+            format: date-time
+          plan_lock:
+            type: string
+            format: date-time
+          evidence_due:
+            type: string
+            format: date-time
+          acceptance_due:
+            type: string
+            format: date-time
+          settlement_due:
+            type: string
+            format: date-time
+          appeal_due:
+            type: string
+            format: date-time
+      currentStage:
+        type:
+          - string
+          - 'null'
+        enum:
+          - plan_confirm
+          - plan_lock
+          - evidence_due
+          - acceptance_due
+          - settlement_due
+          - appeal_due
+          - null
+      isLocked:
+        type: boolean
+  PeriodCurrentResponse:
+    type: object
+    required:
+      - month
+      - currentStage
+      - timeline
+      - now
+    properties:
+      month:
+        type: string
+        pattern: '^\d{4}-\d{2}$'
+      currentStage:
+        type:
+          - string
+          - 'null'
+        enum:
+          - plan_confirm
+          - plan_lock
+          - evidence_due
+          - acceptance_due
+          - settlement_due
+          - appeal_due
+          - null
+      timeline:
+        $ref: '#/components/schemas/PeriodTimeline'
+      now:
+        type: string
+        format: date-time
