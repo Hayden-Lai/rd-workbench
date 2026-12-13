@@ -34,6 +34,7 @@
 | TK-70 | done | 总管实现+亲审（接管后） | 0 | 消息中心：列表/分页/单条已读/全部已读/30 秒未读轮询与 AppShell 顶栏角标（0 隐藏、99+）；notifications API 封装；6 个测试与四项检查全绿。 | — | — |
 | TK-71 | done | 总管实现+亲审（接管后） | 0 | 个人中心页：资料查看/编辑、改密码（强度提示/确认校验）、通知偏好（免打扰/渠道，企微未启用）；profile API 封装；2 个测试与四项检查全绿。 | — | — |
 | TK-73 | done | 总管实现+亲审（接管后） | 0 | 支持单核心：提单/列表/详情/状态机/事件时间线与审计；销售仅本人且有限字段；support.yaml 契约；3 个测试与四项检查全绿。 | — | — |
+| TK-74 | done | 总管实现+亲审（接管后） | 0 | 支持单档位：S1/S2/S2L 计分 3/7/13 与任务生成、证据三项、销售确认/重开窗口、去重、转项目 20 分、低支持月保底判定；14 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -264,3 +265,4 @@
 - 12/13 22:25 TK-70 标记 done。后端通知列表为 {items} + snake_case，API 层做 camel 映射；AppShell 顶栏角标改为真实 /notifications/unread-count 并 30 秒轮询，0 隐藏、>99 显示 99+。通知时间按 Asia/Shanghai 格式化。
 - 12/13 22:45 TK-71 标记 done。此前 TK-71 曾被误标 done（无实现），本轮已真实实现并恢复状态。后端改密码实际为 PUT /profile/password；没有独立 GET notification-prefs，前端从 GET /profile 的 notificationPrefs 读取。
 - 12/13 23:10 TK-73 标记 done。DB 状态为大写（PENDING_EVAL/IN_PROGRESS/PENDING_DEV_ACCEPT/VOID 等），服务层做 API 小写状态映射；support_ticket_event 没有 event_type 列，created/status_changed 由 from_status 是否为空推导；ticket_no 用 ST-YYYYMMDD-XXXX + 唯一冲突重试。
+- 12/13 23:35 TK-74 标记 done。support_ticket 原表没有档位审批/转项目列，补迁移 0016 的 tier_status 与 converted_to_project；S2 审批通过才生成 B 类任务，S1/S2L 直接生成；去重按 customer+model+fw_version+规范化 issue 且已有未取消 B 任务判定；确认窗口按关闭事件 +3 工作日，重开按 confirmed_at +7 天。
