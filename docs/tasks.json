@@ -3495,7 +3495,7 @@
   "key": "w_calendar",
   "title": "P-36 工作日历页",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-81",
    "TK-43"
