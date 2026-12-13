@@ -3913,7 +3913,7 @@
   "key": "e2e",
   "title": "E2E 框架与 3 条关键流程（headless Chrome）",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-67",
    "TK-68",
