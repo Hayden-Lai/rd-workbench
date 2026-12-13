@@ -4008,7 +4008,7 @@
   "key": "docs_final",
   "title": "交付文档与进度归档",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-95",
    "TK-96",
