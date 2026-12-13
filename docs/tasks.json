@@ -3460,7 +3460,7 @@
   "key": "w_params",
   "title": "P-34 规则参数页",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-81",
    "TK-41"
