@@ -2333,7 +2333,7 @@
   "key": "appeal",
   "title": "申诉与调分（最小后端）：结算申诉、调分、escalated 状态",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-54",
    "TK-15"

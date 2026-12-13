@@ -1,0 +1,234 @@
+'/settlement/draft':
+  post:
+    summary: 生成结算草稿
+    description: 按用户快照积分生成草稿批次；已发布期间返回 RULE_SETTLEMENT_PUBLISHED。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - periodId
+            properties:
+              periodId:
+                type: integer
+                minimum: 1
+    responses:
+      '201':
+        description: 草稿批次与行
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - batch
+                - rows
+              properties:
+                batch:
+                  $ref: '#/components/schemas/SettlementBatch'
+                rows:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SettlementRow'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/settlement/check':
+  get:
+    summary: 检查结算阻断
+    description: 存在未验收的抽检任务时阻断发布。
+    security:
+      - cookieAuth: []
+    parameters:
+      - name: periodId
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    responses:
+      '200':
+        description: 阻断状态
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - blocked
+              properties:
+                blocked:
+                  type: boolean
+                reason:
+                  type: string
+                unacceptedCount:
+                  type: integer
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/settlement/publish':
+  post:
+    summary: 发布结算
+    description: 仅经理/BOSS；发布后期间锁定为只读。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - periodId
+            properties:
+              periodId:
+                type: integer
+                minimum: 1
+    responses:
+      '200':
+        description: 已发布批次
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementBatch'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/settlement/unlock':
+  post:
+    summary: 解锁结算
+    description: 仅 BOSS；已发布批次回到草稿并解除期间锁定。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - periodId
+            properties:
+              periodId:
+                type: integer
+                minimum: 1
+    responses:
+      '200':
+        description: 已解锁批次
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementBatch'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/settlement/new-version':
+  post:
+    summary: 创建结算新版本
+    description: 已发布后修改走新版本，原批次保留。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - periodId
+            properties:
+              periodId:
+                type: integer
+                minimum: 1
+    responses:
+      '201':
+        description: 新草稿批次与行
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - batch
+                - rows
+              properties:
+                batch:
+                  $ref: '#/components/schemas/SettlementBatch'
+                rows:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SettlementRow'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/settlement/{periodId}':
+  parameters:
+    - name: periodId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  get:
+    summary: 查看结算
+    description: 返回最新批次与结算行。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 批次与行
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - batch
+                - rows
+              properties:
+                batch:
+                  $ref: '#/components/schemas/SettlementBatch'
+                rows:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SettlementRow'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'

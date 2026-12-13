@@ -217,3 +217,88 @@ schemas:
         type: number
       estimatedMax:
         type: number
+  SettlementBatch:
+    type: object
+    required:
+      - id
+      - periodId
+      - status
+      - version
+      - createdAt
+    properties:
+      id:
+        type: integer
+      periodId:
+        type: integer
+      status:
+        type: string
+        enum:
+          - draft
+          - published
+      version:
+        type: integer
+      publishedBy:
+        type:
+          - integer
+          - 'null'
+      publishedAt:
+        type:
+          - string
+          - 'null'
+        format: date-time
+      createdAt:
+        type: string
+        format: date-time
+  SettlementRow:
+    type: object
+    required:
+      - id
+      - batchId
+      - userId
+      - aPoints
+      - bPoints
+      - cPoints
+      - dPoints
+      - totalPoints
+      - aRate
+      - aShare
+      - feedback
+      - kpiRaw
+      - kpiCapped
+      - kpiScore
+      - ruleVersionNo
+      - detail
+    properties:
+      id:
+        type: integer
+      batchId:
+        type: integer
+      userId:
+        type: integer
+      aPoints:
+        type: number
+      bPoints:
+        type: number
+      cPoints:
+        type: number
+      dPoints:
+        type: number
+      totalPoints:
+        type: number
+      aRate:
+        type: number
+      aShare:
+        type: number
+      feedback:
+        type: string
+      kpiRaw:
+        type: number
+      kpiCapped:
+        type: number
+      kpiScore:
+        type: number
+      ruleVersionNo:
+        type: string
+      detail:
+        type: object
+        additionalProperties: true
