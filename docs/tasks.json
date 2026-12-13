@@ -2667,7 +2667,7 @@
   "key": "w_newtask",
   "title": "P-05 新建任务页（DoD 模板、跨月分摊、计划校验提示）",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-46",

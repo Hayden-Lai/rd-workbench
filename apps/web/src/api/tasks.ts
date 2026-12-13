@@ -1,0 +1,114 @@
+import { get, post } from './client';
+
+export interface Task {
+  id: number;
+  taskNo: string;
+  title: string;
+  status: string;
+  priority: string;
+  dueDate: string;
+  progress: number;
+  category: string;
+  planDays: number;
+  ownerName: string;
+  periodMonth: string;
+}
+
+interface TaskApiRow {
+  id: number;
+  task_no: string;
+  title: string;
+  status: string;
+  priority: string;
+  due_date: string;
+  progress: number;
+  category: string;
+  plan_days: number;
+  owner_name: string;
+  period_month: string;
+}
+
+interface TaskListResponse {
+  items: TaskApiRow[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface TaskListParams {
+  page?: number;
+  pageSize?: number;
+  sort?: string;
+  status?: string;
+  month?: string;
+}
+
+function toTask(row: TaskApiRow): Task {
+  return {
+    id: row.id,
+    taskNo: row.task_no,
+    title: row.title,
+    status: row.status,
+    priority: row.priority,
+    dueDate: row.due_date,
+    progress: row.progress,
+    category: row.category,
+    planDays: row.plan_days,
+    ownerName: row.owner_name,
+    periodMonth: row.period_month,
+  };
+}
+
+export async function listMyTasks(
+  params: TaskListParams = {},
+): Promise<{ items: Task[]; page: number; pageSize: number; total: number }> {
+  const response = await get<TaskListResponse>('/tasks', {
+    query: {
+      owner: 'me',
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+      sort: params.sort ?? '-due_date',
+      status: params.status,
+      month: params.month,
+    },
+  });
+  return {
+    items: response.items.map(toTask),
+    page: response.page,
+    pageSize: response.pageSize,
+    total: response.total,
+  };
+}
+
+export async function getTask(id: string): Promise<Task> {
+  const row = await get<TaskApiRow>(`/tasks/${encodeURIComponent(id)}`);
+  return toTask(row);
+}
+
+export function updateProgress(id: string, progress: number): Promise<Task> {
+  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/progress`, {
+    body: { progress },
+  }).then(toTask);
+}
+
+export function blockTask(
+  id: string,
+  reason: string,
+  followUpDate: string,
+): Promise<Task> {
+  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/block`, {
+    body: { reason, follow_up_date: followUpDate },
+  }).then(toTask);
+}
+
+export function unblockTask(id: string): Promise<Task> {
+  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
+    body: { to: 'active' },
+  }).then(toTask);
+}
+
+export function submitForAcceptance(id: string): Promise<Task> {
+  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
+    body: { to: 'pending' },
+  }).then(toTask);
+}
