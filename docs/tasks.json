@@ -1531,7 +1531,7 @@
   "key": "users",
   "title": "用户管理 API：列表/创建/编辑/停用/重置密码/角色/KPI 绑定",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-15",
    "TK-17",

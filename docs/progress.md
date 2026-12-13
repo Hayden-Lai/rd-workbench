@@ -17,6 +17,7 @@
 | TK-42 | done | DeepSeek 自审 | 1 | TK-42 实现符合 DoD 与总管最新诊断要求，系统类型不可编辑/删除、自定义类型引用检查、快照测试通过原生 SQL 插入 task 行验证，四项检查及契约检查均通过。 | $0.2138 | WORK_TYPE_COLUMNS 中 description 硬编码为 NULL::text，未从 work_type；UpdateWorkTypeDto 包含 code 字段，但系统类型已禁止修改 code，自定义类型修改 code 时若 |
 | TK-41 | blocked | DeepSeek 自审 | 2 | 实现基本符合 DoD，但存在测试与实现不一致（默认值断言）、审计 before 快照语义偏差、以及若干契约/健壮性问题，需修复后合入。 | $0.2619 | ParamsObjectSchema 使用 .catchall(z.unknown()) 允许未知键，但 OpenAPI；测试中直接使用 new Date() 计算当前月，与业务代码禁止 new Date() 的规则不一致（测试代码可豁免，但 |
 | TK-39 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：错误码同步 openapi.base、默认矩阵改用 shared、仅改权限时校验最后 BOSS、活跃 BOSS 权限取并集、事务内传 Queryable、移除手写 X-Requested-With；10 个角色测试与四项检查全绿。 | $0.2990 | — |
+| TK-38 | done | 总管实现+亲审（接管后） | 0 | 新建 users 模块：用户列表/创建/详情/编辑/停用/重置密码与组织最小接口；5 组 DoD 测试、契约 40 条路由一致，四项检查全绿。 | — | — |
 | TK-37 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：种子迁入 src（消除 TS6059）、seedKpiRoles/seedSuggestionRules 事务内实现、createBoss 锁 boss 行、InitModule 去 AuthModule 依赖、初始化门禁改 Fastify onRequest 钩子；四个 DoD 与四项检查全绿。 | $0.3432 | — |
 | TK-32 | done | DeepSeek 自审 | 0 | TK-32 登录页实现符合 DoD，四项检查全部通过，测试覆盖了扫码区灰显、错误提示、remember 参数与无预填内容，代码分层与安全约束均满足。 | $0.0889 | login action 中先调用 loginApi 获取基础 user，再调用 getMeApi 获取完整信息，若 g；AUTH_MUST_CHANGE_PASSWORD 仅提示「首次登录需修改密码」，未跳转改密页（任务卡允许路由未实现时仅 |
 | TK-31 | done | DeepSeek 自审 | 2 | TK-31 应用外壳实现符合 DoD，前端包级四项检查全部通过，权限码已按后端种子映射修正，测试使用真实路由且覆盖守卫、顶栏、侧栏与 403 页。 | $0.2482 | MenuItem 接口额外增加了 hidden 字段，任务卡未要求，但用于隐藏任务详情菜单，属于合理扩展。；ROLE_CODES 硬编码角色码列表，与后端种子可能不同步；建议从 @rdw/shared 导入 RoleCode 枚；通知角标未读数暂时硬编码为 0，待通知 store 就绪后接入。 |
@@ -208,3 +209,4 @@
 - 12/13 14:20 接管后修复测试基线（PG locale、类型解析、过期迁移断言、通知模块接线、0009 迁移），TK-30c 标记 done；四项检查全绿（api 140 passed / 8 skipped）。
 - 12/13 14:45 TK-37 标记 done。接管时发现 TK-35 工作类型种子与需求 §5.1 不一致（出现 A_D/A_I/W4 等需求外类型、C 只有 4 类），按需求改为 A3+B3+C12+D1 共 19 类；17 个 DoD 模板映射到存在的类型。
 - 12/13 14:50 TK-39 标记 done。另修复 BOSS 通配权限（*）未被 service/初始化守卫识别的问题；AppShell 退出用例改为 vi.waitFor，消除高负载下的偶发失败。
+- 12/13 15:05 TK-38 标记 done（M1 全部完成）。新增 `apps/api/src/modules/users/`、`docs/api/paths/users.yaml` 与 5 组测试；组织接口复用 user.manage 权限（权限种子无独立 org.manage）。

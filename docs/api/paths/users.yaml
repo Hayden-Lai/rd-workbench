@@ -1,0 +1,444 @@
+'/users':
+  get:
+    summary: 用户列表
+    description: 分页返回用户列表，可按状态、角色、组织、关键字筛选。仅 BOSS 可用。
+    parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - active
+            - disabled
+      - name: role
+        in: query
+        required: false
+        description: 角色 code。
+        schema:
+          type: string
+      - name: org
+        in: query
+        required: false
+        description: 组织单元 id。
+        schema:
+          type: integer
+      - name: keyword
+        in: query
+        required: false
+        description: 按用户名/姓名/邮箱模糊匹配。
+        schema:
+          type: string
+          maxLength: 64
+    responses:
+      '200':
+        description: 用户列表
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+                - page
+                - pageSize
+                - total
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/UserSummary'
+                page:
+                  type: integer
+                  minimum: 1
+                pageSize:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                total:
+                  type: integer
+                  minimum: 0
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+  post:
+    summary: 创建用户
+    description: 创建用户并绑定主角色/附加角色/KPI 角色/组织。密码首次登录需修改。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - username
+              - display_name
+              - password
+              - primary_role_id
+            properties:
+              username:
+                type: string
+                pattern: '^[a-z][a-z0-9._-]{2,63}$'
+              display_name:
+                type: string
+                minLength: 1
+                maxLength: 64
+              email:
+                type: string
+                format: email
+                maxLength: 128
+              phone:
+                type: string
+                maxLength: 32
+              password:
+                type: string
+                minLength: 8
+                maxLength: 256
+              primary_role_id:
+                type: integer
+                minimum: 1
+              kpi_role_id:
+                type: integer
+                minimum: 1
+              org_unit_id:
+                type: integer
+                minimum: 1
+              wecom_userid:
+                type: string
+                maxLength: 128
+              additional_role_ids:
+                type: array
+                items:
+                  type: integer
+                  minimum: 1
+    responses:
+      '201':
+        description: 创建成功
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/users/{id}':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: 用户 id。
+      schema:
+        type: integer
+        minimum: 1
+  get:
+    summary: 用户详情
+    description: 返回用户资料、角色、KPI 角色与组织信息。
+    responses:
+      '200':
+        description: 用户详情
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+  patch:
+    summary: 编辑用户
+    description: 编辑用户资料、角色、KPI、组织与状态；用户名不可修改。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              display_name:
+                type: string
+                minLength: 1
+                maxLength: 64
+              email:
+                type: string
+                format: email
+                maxLength: 128
+              phone:
+                type: string
+                maxLength: 32
+              primary_role_id:
+                type: integer
+                minimum: 1
+              kpi_role_id:
+                type:
+                  - integer
+                  - 'null'
+              org_unit_id:
+                type:
+                  - integer
+                  - 'null'
+              wecom_userid:
+                type:
+                  - string
+                  - 'null'
+              additional_role_ids:
+                type: array
+                items:
+                  type: integer
+                  minimum: 1
+              status:
+                type: string
+                enum:
+                  - active
+                  - disabled
+    responses:
+      '200':
+        description: 修改成功
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/users/{id}/disable':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 停用用户
+    description: 停用用户并使其现有会话失效；不能停用自己或最后一个 BOSS。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - reason
+            properties:
+              reason:
+                type: string
+                minLength: 1
+                maxLength: 200
+    responses:
+      '200':
+        description: 已停用
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/users/{id}/reset-password':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 重置密码
+    description: 生成一次性临时密码并强制下次登录修改；旧会话立即失效。
+    responses:
+      '200':
+        description: 重置成功，返回一次性临时密码
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - temporary_password
+              properties:
+                temporary_password:
+                  type: string
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/org-units':
+  get:
+    summary: 组织单元列表
+    description: 返回团队/组的扁平列表，含负责人信息。
+    responses:
+      '200':
+        description: 组织列表
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/OrgUnit'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+  post:
+    summary: 创建组织单元
+    description: 创建团队（顶级）或组（必须挂在团队下）。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - type
+              - name
+            properties:
+              type:
+                type: string
+                enum:
+                  - team
+                  - group
+              name:
+                type: string
+                minLength: 1
+                maxLength: 64
+              parent_id:
+                type: integer
+                minimum: 1
+              leader_user_id:
+                type: integer
+                minimum: 1
+    responses:
+      '201':
+        description: 创建成功
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgUnit'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/org-units/{id}':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  patch:
+    summary: 编辑组织单元
+    description: 修改组织名称或负责人。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 64
+              leader_user_id:
+                type:
+                  - integer
+                  - 'null'
+    responses:
+      '200':
+        description: 修改成功
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgUnit'
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/org-units/{id}/assign-user':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 将用户归入组织单元
+    description: 更新用户的组织归属。
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - user_id
+            properties:
+              user_id:
+                type: integer
+                minimum: 1
+    responses:
+      '204':
+        description: 已归入
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'

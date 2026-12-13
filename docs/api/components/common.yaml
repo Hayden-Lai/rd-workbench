@@ -1,4 +1,120 @@
-# 通用组件补充（可选）。base 已包含核心组件；后续任务可在此目录新增 *.yaml，
-# 每个文件是一个部分 components 对象（如 { schemas: {...} }），由合并脚本深合并。
-# 本文件当前留空占位，保持目录结构稳定。
-{}
+schemas:
+  UserSummary:
+    type: object
+    description: 用户列表项（不含角色明细）。
+    required:
+      - id
+      - username
+      - displayName
+      - status
+      - mustChangePassword
+    properties:
+      id:
+        type: integer
+      username:
+        type: string
+      displayName:
+        type: string
+      email:
+        type:
+          - string
+          - 'null'
+      phone:
+        type:
+          - string
+          - 'null'
+      status:
+        type: string
+        enum:
+          - active
+          - disabled
+      primaryRoleId:
+        type:
+          - integer
+          - 'null'
+      primaryRoleCode:
+        type:
+          - string
+          - 'null'
+      kpiRoleId:
+        type:
+          - integer
+          - 'null'
+      kpiRoleCode:
+        type:
+          - string
+          - 'null'
+      orgUnitId:
+        type:
+          - integer
+          - 'null'
+      orgUnitName:
+        type:
+          - string
+          - 'null'
+      wecomUserid:
+        type:
+          - string
+          - 'null'
+      mustChangePassword:
+        type: boolean
+      createdAt:
+        type: string
+        format: date-time
+  UserDetail:
+    allOf:
+      - $ref: '#/components/schemas/UserSummary'
+      - type: object
+        required:
+          - roles
+        properties:
+          roles:
+            type: array
+            items:
+              type: object
+              required:
+                - id
+                - code
+                - name
+                - isPrimary
+              properties:
+                id:
+                  type: integer
+                code:
+                  type: string
+                name:
+                  type: string
+                isPrimary:
+                  type: boolean
+  OrgUnit:
+    type: object
+    description: 组织单元（团队/组）。
+    required:
+      - id
+      - type
+      - name
+    properties:
+      id:
+        type: integer
+      type:
+        type: string
+        enum:
+          - team
+          - group
+      name:
+        type: string
+      parentId:
+        type:
+          - integer
+          - 'null'
+      leaderUserId:
+        type:
+          - integer
+          - 'null'
+      leaderName:
+        type:
+          - string
+          - 'null'
+      createdAt:
+        type: string
+        format: date-time
