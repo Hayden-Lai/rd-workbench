@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import type { Pinia } from 'pinia';
+import type { RoleCode } from '@rdw/shared';
+
+vi.mock('../api/dashboard', () => ({
+  getDashboard: vi.fn(),
+}));
+vi.mock('../api/points', () => ({
+  getMyPoints: vi.fn(),
+}));
+
+import DashboardView from './DashboardView.vue';
+import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
+import { getDashboard } from '../api/dashboard';
+import { getMyPoints } from '../api/points';
+import { useSessionStore } from '../stores/session';
+
+const mockedDashboard = vi.mocked(getDashboard);
+const mockedPoints = vi.mocked(getMyPoints);
+
+const DASHBOARD_DATA = {
+  metrics: [
+    { key: 'monthTasks', label: '本月任务', value: 3 },
+    { key: 'completed', label: '本月完成', value: 1 },
+    { key: 'points', label: '本月积分', value: 10, unit: '分' },
+    { key: 'pendingAcceptance', label: '待验收', value: 1 },
+  ],
+  tasks: [],
+};
+
+const POINTS_DATA = {
+  a: 10,
+  b: 7,
+  c: 8,
+  d: 3,
+  total: 28,
+  aRate: 100,
+  aShare: 50,
+  feedback: 'normal',
+  realtime: {
+    settled: 0,
+    confirmed: 46,
+    pending: 5,
+    estimatedMax: 0,
+    estimatedTotal: 51,
+  },
+};
+
+const SALES_DATA = {
+  metrics: [
+    { key: 'supportTickets', label: '我的支持单', value: 1 },
+    { key: 'pendingConfirm', label: '待确认', value: 1 },
+    { key: 'contentDemands', label: '我的内容需求', value: 1 },
+    { key: 'pendingProcess', label: '待处理', value: 1 },
+  ],
+  tasks: [],
+};
+
+function mountAs(roles: RoleCode[], permissions: string[]) {
+  const pinia: Pinia = createPinia();
+  setActivePinia(pinia);
+  const store = useSessionStore();
+  store.$patch({ roles, permissions });
+  return mount(DashboardView, { global: { plugins: [pinia] } });
+}
+
+async function settle(): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedDashboard.mockResolvedValue(DASHBOARD_DATA);
+  mockedPoints.mockResolvedValue(POINTS_DATA);
+});
+
+describe('dashboard roles', () => {
+  it('工程师/经理/BOSS 渲染实时四层卡，销售不渲染', async () => {
+    const roles: RoleCode[] = ['engineer', 'group_leader', 'manager', 'boss'];
+    for (const role of roles) {
+      const wrapper = mountAs([role], ['workbench.view', 'points.view']);
+      await settle();
+      expect(wrapper.find('[data-testid="realtime-score"]').exists()).toBe(true);
+      wrapper.unmount();
+    }
+
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    const sales = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+    expect(sales.find('[data-testid="realtime-score"]').exists()).toBe(false);
+    expect(sales.text()).toContain('我的支持单');
+    expect(sales.text()).not.toContain('本月积分');
+  });
+});
+
+describe('realtime card', () => {
+  it('显示四层、预计上限与过程参考文案', () => {
+    const wrapper = mount(RealtimeScoreCard, {
+      props: { realtime: POINTS_DATA.realtime },
+    });
+    const text = wrapper.text();
+    expect(text).toContain('已结算');
+    expect(text).toContain('已确认');
+    expect(text).toContain('待确认');
+    expect(text).toContain('最多可再得');
+    expect(text).toContain('预计上限');
+    expect(text).toContain('过程参考，以结算为准');
+  });
+});

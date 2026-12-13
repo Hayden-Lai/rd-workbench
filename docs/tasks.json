@@ -2624,7 +2624,7 @@
   "key": "w_mywork",
   "title": "P-03 我的计划与任务页",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-47",
