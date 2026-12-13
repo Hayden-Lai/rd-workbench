@@ -14,6 +14,7 @@
 | TK-48 | done | 总管修复+亲审（接管后） | 2 | 接管后修复：下载不再要求写头、上传缺头用 details.reason 判 422、非 owner 但有 task.create 可上传；补迁移 0010（stored_name text）与 0011（允许空附件）。15 个文件测试与四项检查全绿。 | $0.3115 | — |
 | TK-49 | done | 总管实现+亲审（接管后） | 0 | 新增 evidence 模块：50 字校验、支持单三项校验、版本递增、迟交标记、验收后锁定；补迁移 0013（attachment_ids/created_at/索引）与 2 个错误码。4 个测试与四项检查全绿。 | — | — |
 | TK-50 | done | 总管实现+亲审（接管后） | 0 | 新增 acceptance 模块：队列按数据范围排除自己、通过/驳回/批量通过/自动通过；全验不自动通过；补迁移 0014（auto_pass 允许无审核人）与 RULE_REASON_REQUIRED。5 个测试与四项检查全绿。 | — | — |
+| TK-51 | done | 总管实现+亲审（接管后） | 0 | 新增 cycle-change 模块：申请/审批/驳回/上级直调/列表详情/超时查询；审批人按角色选择、自审拒绝、第 4 次上限、批准重算 D_m 并写变更日志；新增 3 个错误码。4 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -224,3 +225,4 @@
 - 12/13 16:20 TK-47 标记 done。新错误码 RULE_PLAN_VALIDATION_FAILED/RULE_PLAN_ALREADY_LOCKED/RULE_PLAN_OBJECTION_REASON_REQUIRED 同步 errors.ts 与 openapi.base；负荷率百分比不能先用 computeLoadRate 再转百分比，改为直接按 计划人天/标准容量×100 保留 1 位。
 - 12/13 16:35 TK-49 标记 done。规格要求新建 0009_evidence.sql，但 task_evidence 已在 0005 建表且 0009 已用于通知迁移；改为 0013 增量补 attachment_ids/created_at/updated_at 与索引。权限码无 task.evidence，按默认用 task.create。
 - 12/13 16:50 TK-50 标记 done。auto_pass 无人工审核人，acceptance.reviewer_id 改为可空并加 CHECK（仅 auto_pass 可空），补迁移 0014；新增 RULE_REASON_REQUIRED 错误码。
+- 12/13 17:00 TK-51 标记 done。shared 的 cycle-change 引擎把 isEffective 作为“生效后负责人不可自改”，但 R-CYCLE-11 明确负责人可申请，故请求校验传 isEffective=false；审批人先按角色找同组织活跃用户，找不到返回 RULE_CYCLE_APPROVER_INVALID；pendingOverdue 用本地向前推 2 个工作日（addWorkdays 不支持负数）。新增 RULE_CYCLE_EXTENSION_TOO_LONG/RULE_CYCLE_APPROVER_INVALID/RULE_CYCLE_SELF_ADJUST。
