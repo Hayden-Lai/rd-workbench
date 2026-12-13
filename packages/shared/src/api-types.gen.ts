@@ -3185,6 +3185,382 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/support/{id}/tier/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 支持单档位评估
+         * @description S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 评估结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/{id}/tier/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * S2 档位审批
+         * @description 仅经理/BOSS；通过生成 B 类任务，拒绝回到待评估。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @default true */
+                        approve?: boolean;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 审批结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交支持单证据
+         * @description 根因、动作、验证三项均必填；提交后进入待研发验收。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        root_cause: string;
+                        action: string;
+                        verification: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已提交 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 销售确认关闭
+         * @description 已在关闭后 3 个工作日内；超时返回窗口关闭。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @default true */
+                        confirmed?: boolean;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已确认 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 销售重开支持单
+         * @description 确认后 7 天内可重开，回到处理中并写事件。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已重开 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/{id}/convert-to-project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 项目支持转 A 类任务
+         * @description 生成 20 分 A 类任务，原 B 类任务取消，原单只保留确认。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 转换结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/low-support-month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 低支持月保底判定
+         * @description 返回用户该月 B 类支持单计分总和与是否需保底 5 分。
+         */
+        get: {
+            parameters: {
+                query: {
+                    userId: number;
+                    month: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 判定数据 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            userId: number;
+                            month: string;
+                            total: number;
+                            belowMinimum: boolean;
+                            needsFloor: boolean;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/support/tickets": {
         parameters: {
             query?: never;
@@ -4291,7 +4667,7 @@ export interface components {
          * @description 统一错误码枚举（单一来源，新增错误码必须先改本契约）。
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_APPEAL_WINDOW_CLOSED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_SUPPORT_EVIDENCE_REQUIRED" | "RULE_SUPPORT_CONFIRM_WINDOW_CLOSED" | "RULE_SUPPORT_REOPEN_WINDOW_CLOSED" | "RULE_SUPPORT_DUPLICATE" | "RULE_SUPPORT_ALREADY_CONVERTED" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_APPEAL_WINDOW_CLOSED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
         /** @description 统一错误体；message 为中文、可直接展示；details 可选。 */
         Error: {
             code: components["schemas"]["ErrorCode"];

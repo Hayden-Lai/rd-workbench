@@ -3075,7 +3075,7 @@
   "key": "support_tier",
   "title": "支持单服务 B：档位计分、证据三项、销售确认/重开、去重",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-73",
    "TK-50",

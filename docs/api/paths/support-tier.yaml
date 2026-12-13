@@ -1,0 +1,284 @@
+'/support/{id}/tier/evaluate':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 支持单档位评估
+    description: S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 评估结果
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/support/{id}/tier/approve':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: S2 档位审批
+    description: 仅经理/BOSS；通过生成 B 类任务，拒绝回到待评估。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              approve:
+                type: boolean
+                default: true
+              reason:
+                type: string
+    responses:
+      '200':
+        description: 审批结果
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/support/{id}/evidence':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 提交支持单证据
+    description: 根因、动作、验证三项均必填；提交后进入待研发验收。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - root_cause
+              - action
+              - verification
+            properties:
+              root_cause:
+                type: string
+              action:
+                type: string
+              verification:
+                type: string
+    responses:
+      '200':
+        description: 已提交
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/support/{id}/confirm':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 销售确认关闭
+    description: 已在关闭后 3 个工作日内；超时返回窗口关闭。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              confirmed:
+                type: boolean
+                default: true
+              reason:
+                type: string
+    responses:
+      '200':
+        description: 已确认
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/support/{id}/reopen':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 销售重开支持单
+    description: 确认后 7 天内可重开，回到处理中并写事件。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - reason
+            properties:
+              reason:
+                type: string
+                minLength: 1
+    responses:
+      '200':
+        description: 已重开
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/support/{id}/convert-to-project':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 项目支持转 A 类任务
+    description: 生成 20 分 A 类任务，原 B 类任务取消，原单只保留确认。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 转换结果
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+'/support/low-support-month':
+  get:
+    summary: 低支持月保底判定
+    description: 返回用户该月 B 类支持单计分总和与是否需保底 5 分。
+    security:
+      - cookieAuth: []
+    parameters:
+      - name: userId
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+    responses:
+      '200':
+        description: 判定数据
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - month
+                - total
+                - belowMinimum
+                - needsFloor
+              properties:
+                userId:
+                  type: integer
+                month:
+                  type: string
+                total:
+                  type: number
+                belowMinimum:
+                  type: boolean
+                needsFloor:
+                  type: boolean
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
