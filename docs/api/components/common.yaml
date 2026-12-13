@@ -302,3 +302,58 @@ schemas:
       detail:
         type: object
         additionalProperties: true
+  Appeal:
+    type: object
+    required:
+      - id
+      - type
+      - applicant_id
+      - target
+      - reason
+      - status
+      - escalated
+      - created_at
+    properties:
+      id:
+        type: integer
+      type:
+        type: string
+        enum:
+          - settlement
+          - acceptance
+          - score_adjust
+          - calculation
+          - procedure
+      applicant_id:
+        type: integer
+      target:
+        type: object
+        additionalProperties: true
+      reason:
+        type: string
+      status:
+        type: string
+        enum:
+          - pending
+          - escalated
+          - sustained
+          - rejected
+          - overridden
+      handler_id:
+        type:
+          - integer
+          - 'null'
+      result:
+        type:
+          - string
+          - 'null'
+      escalated:
+        type: boolean
+      created_at:
+        type: string
+        format: date-time
+      decided_at:
+        type:
+          - string
+          - 'null'
+        format: date-time

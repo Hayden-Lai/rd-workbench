@@ -266,6 +266,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 申诉列表
+         * @description 按数据范围过滤（self/group/team/all）。
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 页码，从 1 起。 */
+                    page?: components["parameters"]["Page"];
+                    /** @description 每页条数，默认 20，最大 100。 */
+                    pageSize?: components["parameters"]["PageSize"];
+                    status?: "pending" | "escalated" | "sustained" | "rejected" | "overridden";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 申诉列表 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Appeal"][];
+                            page: number;
+                            pageSize: number;
+                            total: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * 创建申诉
+         * @description 仅已发布结算可申诉；发布后 3 个工作日内有效，天数取规则参数。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        type: "settlement" | "acceptance" | "score_adjust" | "calculation" | "procedure";
+                        target: {
+                            [key: string]: unknown;
+                        };
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已创建 */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Appeal"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appeals/{id}/handle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 处理申诉
+         * @description 申诉人不能处理自己的申诉；组长无 score.adjust 时建议调分转 escalated。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "sustain" | "reject";
+                        result: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 处理结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Appeal"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appeals/{id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * BOSS 覆盖申诉结果
+         * @description 仅 BOSS；覆盖后状态为 overridden。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        result: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 覆盖结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Appeal"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -3505,7 +3705,7 @@ export interface components {
          * @description 统一错误码枚举（单一来源，新增错误码必须先改本契约）。
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RULE_APPEAL_WINDOW_CLOSED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_LOCKED" | "AUTH_PASSWORD_WEAK" | "AUTH_MUST_CHANGE_PASSWORD" | "PERM_FORBIDDEN" | "PERM_SCOPE_DENIED" | "PERM_SELF_REVIEW" | "NOT_FOUND" | "CONFLICT_DUPLICATE" | "CONFLICT_CLAIMED" | "CONFLICT_VERSION" | "CONFLICT_ROLE_IN_USE" | "CONFLICT_ROLE_HAS_HISTORY" | "FILE_TOO_LARGE" | "FILE_TYPE_NOT_ALLOWED" | "RULE_DOD_REQUIRED" | "RULE_EVIDENCE_TOO_SHORT" | "RULE_EVIDENCE_INCOMPLETE" | "RULE_EVIDENCE_LOCKED" | "RULE_REASON_REQUIRED" | "RULE_CYCLE_REASON_TOO_SHORT" | "RULE_CYCLE_LIMIT_REACHED" | "RULE_CYCLE_LOCKED" | "RULE_CYCLE_EXTENSION_TOO_LONG" | "RULE_CYCLE_APPROVER_INVALID" | "RULE_CYCLE_SELF_ADJUST" | "RULE_TASK_STATE_INVALID" | "RULE_PERIOD_LOCKED" | "RULE_SETTLEMENT_PUBLISHED" | "RULE_APPEAL_WINDOW_CLOSED" | "RULE_LAST_BOSS" | "RULE_ROLE_IMMUTABLE" | "RULE_PLAN_NOT_CONFIRMED" | "RULE_PLAN_VALIDATION_FAILED" | "RULE_PLAN_ALREADY_LOCKED" | "RULE_PLAN_OBJECTION_REASON_REQUIRED" | "RULE_INIT_REQUIRED" | "RATE_LIMITED" | "AI_DISABLED" | "AI_PROVIDER_ERROR" | "INTERNAL_ERROR";
         /** @description 统一错误体；message 为中文、可直接展示；details 可选。 */
         Error: {
             code: components["schemas"]["ErrorCode"];
@@ -3628,6 +3828,25 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
+        };
+        Appeal: {
+            id: number;
+            /** @enum {string} */
+            type: "settlement" | "acceptance" | "score_adjust" | "calculation" | "procedure";
+            applicant_id: number;
+            target: {
+                [key: string]: unknown;
+            };
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "escalated" | "sustained" | "rejected" | "overridden";
+            handler_id?: number | null;
+            result?: string | null;
+            escalated: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
         };
     };
     responses: {

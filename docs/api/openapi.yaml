@@ -215,6 +215,188 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+  /appeals:
+    get:
+      summary: 申诉列表
+      description: 按数据范围过滤（self/group/team/all）。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - escalated
+              - sustained
+              - rejected
+              - overridden
+      responses:
+        "200":
+          description: 申诉列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                  - pageSize
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Appeal"
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  total:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: 创建申诉
+      description: 仅已发布结算可申诉；发布后 3 个工作日内有效，天数取规则参数。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - type
+                - target
+                - reason
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - settlement
+                    - acceptance
+                    - score_adjust
+                    - calculation
+                    - procedure
+                target:
+                  type: object
+                  additionalProperties: true
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /appeals/{id}/handle:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      summary: 处理申诉
+      description: 申诉人不能处理自己的申诉；组长无 score.adjust 时建议调分转 escalated。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - action
+                - result
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - sustain
+                    - reject
+                result:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: 处理结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /appeals/{id}/override:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      summary: BOSS 覆盖申诉结果
+      description: 仅 BOSS；覆盖后状态为 overridden。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - result
+              properties:
+                result:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: 覆盖结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /auth/login:
     post:
       tags:
@@ -4277,6 +4459,7 @@ components:
         - RULE_TASK_STATE_INVALID
         - RULE_PERIOD_LOCKED
         - RULE_SETTLEMENT_PUBLISHED
+        - RULE_APPEAL_WINDOW_CLOSED
         - RULE_LAST_BOSS
         - RULE_ROLE_IMMUTABLE
         - RULE_PLAN_NOT_CONFIRMED
@@ -4284,7 +4467,6 @@ components:
         - RULE_PLAN_ALREADY_LOCKED
         - RULE_PLAN_OBJECTION_REASON_REQUIRED
         - RULE_INIT_REQUIRED
-        - RULE_APPEAL_WINDOW_CLOSED
         - RATE_LIMITED
         - AI_DISABLED
         - AI_PROVIDER_ERROR
@@ -4627,6 +4809,61 @@ components:
         detail:
           type: object
           additionalProperties: true
+    Appeal:
+      type: object
+      required:
+        - id
+        - type
+        - applicant_id
+        - target
+        - reason
+        - status
+        - escalated
+        - created_at
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum:
+            - settlement
+            - acceptance
+            - score_adjust
+            - calculation
+            - procedure
+        applicant_id:
+          type: integer
+        target:
+          type: object
+          additionalProperties: true
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - escalated
+            - sustained
+            - rejected
+            - overridden
+        handler_id:
+          type:
+            - integer
+            - "null"
+        result:
+          type:
+            - string
+            - "null"
+        escalated:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+            - string
+            - "null"
+          format: date-time
   parameters:
     Page:
       name: page

@@ -2418,7 +2418,7 @@
   "key": "jobs_boss",
   "title": "pg-boss 集成：启动、独立 schema、调度注册、幂等执行框架",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-56",
    "TK-18",

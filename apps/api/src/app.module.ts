@@ -4,6 +4,7 @@ import { AuthGuard } from './common/guards/auth.guard';
 
 import { AuthModule } from './modules/auth/auth.module';
 import { AcceptanceModule } from './modules/acceptance/acceptance.module';
+import { AppealsModule } from './modules/appeals/appeals.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { CycleChangeModule } from './modules/cycle-change/cycle-change.module';
 import { DbModule } from './db/db.module';
@@ -32,6 +33,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     HealthModule,
     AuthModule,
     AcceptanceModule,
+    AppealsModule,
     CalendarModule,
     CycleChangeModule,
     InitModule,
