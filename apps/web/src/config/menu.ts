@@ -22,6 +22,12 @@ export const menuItems: MenuItem[] = [
     permission: 'mywork.view',
   },
   {
+    key: 'team-plan',
+    label: '团队计划',
+    path: '/team-plan',
+    permission: 'team_plan.view',
+  },
+  {
     key: 'task-create',
     label: '新建任务',
     path: '/tasks/new',
@@ -69,6 +75,12 @@ export const menuItems: MenuItem[] = [
     label: '支持中心',
     path: '/support',
     permission: 'support.view',
+  },
+  {
+    key: 'content-demand',
+    label: '内容需求',
+    path: '/content-demand',
+    permission: 'content.request.view',
   },
   {
     key: 'support/new',

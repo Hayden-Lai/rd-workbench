@@ -42,6 +42,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '我的计划与任务', permission: 'mywork.view' },
       },
       {
+        path: 'team-plan',
+        name: 'team-plan',
+        component: () => import('../views/TeamPlanView.vue'),
+        meta: { title: '团队计划', permission: 'team_plan.view' },
+      },
+      {
         path: 'tasks/new',
         name: 'task-new',
         component: () => import('../views/NewTaskView.vue'),
@@ -100,6 +106,12 @@ export const routes: RouteRecordRaw[] = [
         name: 'support-detail',
         component: () => import('../views/support/SupportDetailView.vue'),
         meta: { title: '支持单详情', permission: 'support.view' },
+      },
+      {
+        path: 'content-demand',
+        name: 'content-demand',
+        component: () => import('../views/ContentDemandView.vue'),
+        meta: { title: '内容需求', permission: 'content.request.view' },
       },
       {
         path: 'profile',

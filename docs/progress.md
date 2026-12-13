@@ -314,3 +314,4 @@
 - 12/14 20:55 收尾补缺：新增 ai_model/ai_route 接口、DeepSeek 预置迁移 0018 与 AI 设置路由/菜单；建议服务改为 suggestion_run 复用 + suggestion_dismissal 落库（迁移 0019）。四项检查全绿（api 954 passed / 9 skipped）。
 - 12/14 21:05 E2E 自动拉起临时 PG/迁移/种子/BOSS/五角色账号并跑通 `pnpm e2e -g roles`（exit 0）；期间修复 `/api/auth/me` 未返回 permissions/scopes 导致所有非 BOSS 角色被 403 的真实缺陷。四项检查全绿（api 954 passed / 9 skipped）。monthly loop 与 cross month 仍待按真实任务 DTO 适配。
 - 12/14 21:20 三条 E2E 全部实跑通过（`pnpm e2e` exit 0：cross month、monthly loop、roles）。补齐 task.evidence/task.progress 权限并修正证据、流转、阻塞/进度接口鉴权，使工程师可提交本人证据并推进任务；E2E 自动建团队/账号、独立端口 3100/5174、Windows 进程树清理。四项检查全绿（api 954 passed / 9 skipped）。
+- 12/14 00:58 接上「团队计划」(/team-plan, team_plan.view) 与「内容需求」(/content-demand, content.request.view) 路由和菜单，BOSS 实测两页正常渲染；四项检查全绿（api 954 passed / 9 skipped）。
