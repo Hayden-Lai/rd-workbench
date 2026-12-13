@@ -1810,7 +1810,7 @@
   "key": "period",
   "title": "期间服务：由日历+参数计算各阶段时间线与当前阶段",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-41",
    "TK-43",
