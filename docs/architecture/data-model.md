@@ -68,7 +68,7 @@
 - `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool；unique(task_id, month)。
 - `task_change_log`：task_id、changed_by、before jsonb、after jsonb、reason、created_at。
 - `task_evidence`：task_id、version、text、links jsonb、submitted_at、is_late；unique(task_id, version)。
-- `attachment`：owner_type、owner_id、stored_name uuid、original_name、mime、size、sha256、uploaded_by、created_at。
+- `attachment`：owner_type、owner_id、stored_name（相对路径 text，迁移 0010 由 uuid 改为 text）、original_name、mime、size、sha256、uploaded_by、created_at。
 - `acceptance`：task_id、reviewer_id、result pass/fail/auto_pass、reason、mode full/sample、decided_at、is_self_review_exception；unique(task_id)。
 - `cycle_change_request`：task_id、applicant_id、approver_id、before jsonb、after jsonb、reason、status pending/approved/rejected、count_no、decided_at。
 - `notification`：user_id、event、title、body、link、read_at、created_at、updated_at（迁移 0009 补齐 updated_at）。

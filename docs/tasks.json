@@ -1996,7 +1996,7 @@
   "key": "files",
   "title": "文件服务：上传/下载/鉴权/白名单/uuid 落盘",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-40",
    "TK-15",

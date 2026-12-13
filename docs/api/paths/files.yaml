@@ -1,0 +1,115 @@
+/files/upload:
+  post:
+    summary: 上传任务附件
+    operationId: uploadFile
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required:
+              - file
+              - owner_type
+              - owner_id
+            properties:
+              file:
+                type: string
+                format: binary
+              owner_type:
+                type: string
+                enum:
+                  - task
+              owner_id:
+                type: integer
+    responses:
+      '201':
+        description: 上传成功
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - original_name
+                - stored_name
+                - mime
+                - size
+                - sha256
+                - owner_type
+                - owner_id
+                - uploaded_by
+                - created_at
+              properties:
+                id:
+                  type: integer
+                original_name:
+                  type: string
+                stored_name:
+                  type: string
+                mime:
+                  type: string
+                size:
+                  type: integer
+                sha256:
+                  type: string
+                owner_type:
+                  type: string
+                owner_id:
+                  type: integer
+                uploaded_by:
+                  type: integer
+                created_at:
+                  type: string
+                  format: date-time
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '413':
+        description: 文件大小超出限制
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '415':
+        description: 文件类型不允许
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '422':
+        description: 写操作缺少 X-Requested-With 请求头
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+
+/files/{id}/download:
+  get:
+    summary: 下载任务附件
+    operationId: downloadFile
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    responses:
+      '200':
+        description: 文件内容
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'

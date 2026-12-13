@@ -5,6 +5,7 @@ import { AuthGuard } from './common/guards/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { DbModule } from './db/db.module';
+import { FilesModule } from './modules/files/files.module';
 import { HealthModule } from './health/health.module';
 import { InitModule } from './modules/init/init.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -19,6 +20,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
 @Module({
   imports: [
     DbModule,
+    FilesModule,
     HealthModule,
     AuthModule,
     CalendarModule,

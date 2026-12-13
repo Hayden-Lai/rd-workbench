@@ -10,7 +10,7 @@ const envSchema = z.object({
     .regex(/^postgres(ql)?:\/\//, 'DATABASE_URL 必须是 PostgreSQL 连接串'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET 至少 16 个字符'),
   APP_SECRET: z.string().min(16, 'APP_SECRET 至少 16 个字符'),
-  UPLOAD_DIR: z.string().default('./.data/uploads'),
+  UPLOAD_DIR: z.string().default('/www/devman/uploads'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
