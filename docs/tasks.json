@@ -2933,7 +2933,7 @@
   "key": "w_notify",
   "title": "P-17 消息中心页 + 顶栏角标",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-56"
