@@ -51,7 +51,10 @@ export class InitEndpointGuard implements CanActivate {
     const user = await this.authenticate(request);
     const effective = await this.permissionService.getEffectivePermissions(user.id);
 
-    if (!effective.permissions.includes('config.admin')) {
+    if (
+      !effective.permissions.includes('*') &&
+      !effective.permissions.includes('config.admin')
+    ) {
       throw new AppError('PERM_FORBIDDEN', '需要 config.admin 权限');
     }
 

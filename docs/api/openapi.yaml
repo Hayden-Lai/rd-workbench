@@ -839,6 +839,406 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /roles:
+    get:
+      summary: 角色列表
+      description: 返回角色列表，包含角色基本信息与权限 code 数组。需要角色管理权限。
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 角色列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                  - pageSize
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - code
+                        - name
+                        - dataScope
+                        - isDefault
+                        - isImmutable
+                        - isActive
+                        - permissions
+                      properties:
+                        id:
+                          type: integer
+                        code:
+                          type: string
+                        name:
+                          type: string
+                        description:
+                          type:
+                            - string
+                            - "null"
+                        dataScope:
+                          type: string
+                          enum:
+                            - self
+                            - group
+                            - team
+                            - related
+                            - all
+                        isDefault:
+                          type: boolean
+                        isImmutable:
+                          type: boolean
+                        isActive:
+                          type: boolean
+                        permissions:
+                          type: array
+                          items:
+                            type: string
+                  page:
+                    type: integer
+                    minimum: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                  total:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: 创建自定义角色
+      description: 创建自定义角色。BOSS 角色受保护，其他默认角色由现有种子管理。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - code
+                - name
+                - dataScope
+                - permissions
+              properties:
+                code:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_.]*$
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 50
+                description:
+                  type: string
+                  maxLength: 200
+                dataScope:
+                  type: string
+                  enum:
+                    - self
+                    - group
+                    - team
+                    - related
+                    - all
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - code
+                  - name
+                  - dataScope
+                  - isDefault
+                  - isImmutable
+                  - isActive
+                  - permissions
+                properties:
+                  id:
+                    type: integer
+                  code:
+                    type: string
+                  name:
+                    type: string
+                  description:
+                    type:
+                      - string
+                      - "null"
+                  dataScope:
+                    type: string
+                    enum:
+                      - self
+                      - group
+                      - team
+                      - related
+                      - all
+                  isDefault:
+                    type: boolean
+                  isImmutable:
+                    type: boolean
+                  isActive:
+                    type: boolean
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /roles/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 角色 id。
+        schema:
+          type: integer
+    get:
+      summary: 角色详情
+      description: 返回单个角色详情，包含权限 code 数组。
+      responses:
+        "200":
+          description: 角色详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - code
+                  - name
+                  - dataScope
+                  - isDefault
+                  - isImmutable
+                  - isActive
+                  - permissions
+                properties:
+                  id:
+                    type: integer
+                  code:
+                    type: string
+                  name:
+                    type: string
+                  description:
+                    type:
+                      - string
+                      - "null"
+                  dataScope:
+                    type: string
+                    enum:
+                      - self
+                      - group
+                      - team
+                      - related
+                      - all
+                  isDefault:
+                    type: boolean
+                  isImmutable:
+                    type: boolean
+                  isActive:
+                    type: boolean
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      summary: 修改角色
+      description: 修改角色名称、描述、数据范围或权限。BOSS 角色返回 RULE_ROLE_IMMUTABLE。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 50
+                description:
+                  type: string
+                  maxLength: 200
+                dataScope:
+                  type: string
+                  enum:
+                    - self
+                    - group
+                    - team
+                    - related
+                    - all
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - code
+                  - name
+                  - dataScope
+                  - isDefault
+                  - isImmutable
+                  - isActive
+                  - permissions
+                properties:
+                  id:
+                    type: integer
+                  code:
+                    type: string
+                  name:
+                    type: string
+                  description:
+                    type:
+                      - string
+                      - "null"
+                  dataScope:
+                    type: string
+                    enum:
+                      - self
+                      - group
+                      - team
+                      - related
+                      - all
+                  isDefault:
+                    type: boolean
+                  isImmutable:
+                    type: boolean
+                  isActive:
+                    type: boolean
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      summary: 删除或停用自定义角色
+      description: 删除自定义角色；有在岗用户返回 409，有历史数据或用户引用时停用角色，默认角色与 BOSS 不可删除。
+      responses:
+        "204":
+          description: 已删除或已停用。
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /roles/{id}/restore-default:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 角色 id。
+        schema:
+          type: integer
+    post:
+      summary: 恢复默认角色权限
+      description: 恢复默认角色的默认权限，仅 is_default=true 且非 BOSS 的角色可用。
+      responses:
+        "200":
+          description: 恢复成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - code
+                  - name
+                  - dataScope
+                  - isDefault
+                  - isImmutable
+                  - isActive
+                  - permissions
+                properties:
+                  id:
+                    type: integer
+                  code:
+                    type: string
+                  name:
+                    type: string
+                  description:
+                    type:
+                      - string
+                      - "null"
+                  dataScope:
+                    type: string
+                    enum:
+                      - self
+                      - group
+                      - team
+                      - related
+                      - all
+                  isDefault:
+                    type: boolean
+                  isImmutable:
+                    type: boolean
+                  isActive:
+                    type: boolean
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
   /work-types:
     get:
       operationId: listWorkTypes
@@ -1180,6 +1580,8 @@ components:
         - CONFLICT_DUPLICATE
         - CONFLICT_CLAIMED
         - CONFLICT_VERSION
+        - CONFLICT_ROLE_IN_USE
+        - CONFLICT_ROLE_HAS_HISTORY
         - FILE_TOO_LARGE
         - FILE_TYPE_NOT_ALLOWED
         - RULE_DOD_REQUIRED

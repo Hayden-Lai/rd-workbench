@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module';
 import { InitModule } from './modules/init/init.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { RbacModule } from './modules/rbac/rbac.module';
+import { RolesModule } from './modules/roles/roles.module';
 import { WorkTypesModule } from './modules/work-types/work-types.module';
 
 @Module({
@@ -17,6 +18,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     AuthModule,
     InitModule,
     RbacModule,
+    RolesModule,
     WorkTypesModule,
     NotificationsModule,
   ],

@@ -1584,7 +1584,7 @@
   "key": "roles",
   "title": "角色与权限 API：矩阵读取/修改/恢复默认/自定义角色",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-15",
    "TK-17",

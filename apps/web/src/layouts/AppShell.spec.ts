@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import type { Router } from 'vue-router';
@@ -31,15 +31,13 @@ function buildUser() {
 }
 
 async function waitForPath(router: Router, path: string): Promise<void> {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    if (router.currentRoute.value.path === path) {
-      return;
-    }
-    await flushPromises();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  await router.isReady();
-  expect(router.currentRoute.value.path).toBe(path);
+  // 路由跳转是异步守卫链；高负载下固定轮询次数会偶发失败，改用 waitFor。
+  await vi.waitFor(
+    () => {
+      expect(router.currentRoute.value.path).toBe(path);
+    },
+    { timeout: 3000, interval: 20 },
+  );
 }
 
 async function mountAppShell(permissions: string[]) {
