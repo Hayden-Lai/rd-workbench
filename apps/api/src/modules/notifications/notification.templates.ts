@@ -148,4 +148,11 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
     channel: 'in_app',
     enabled: true,
   },
+  {
+    event: 'content.reviewed',
+    title_tpl: '内容需求评估结果',
+    body_tpl: '内容需求「{{title}}」评估结果：{{result}}。{{reason}}',
+    channel: 'in_app',
+    enabled: true,
+  },
 ];

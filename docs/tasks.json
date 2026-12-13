@@ -3122,7 +3122,7 @@
   "key": "content",
   "title": "内容需求服务 A：提交/撤回/评估/入池/权限码",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-72",
    "TK-46",

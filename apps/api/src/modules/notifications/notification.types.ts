@@ -20,6 +20,7 @@ export const NOTIFICATION_EVENTS = [
   'ai.suggestion.daily',
   'ai.suggestion.failed',
   'cd.reminder',
+  'content.reviewed',
 ] as const;
 
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];

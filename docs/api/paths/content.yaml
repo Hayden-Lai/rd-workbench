@@ -1,0 +1,230 @@
+'/content':
+  get:
+    summary: 内容需求列表
+    description: self 范围仅返回本人提交；all 返回全部。
+    security:
+      - cookieAuth: []
+    parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [draft, submitted, pooled, rejected, withdrawn]
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [ARTICLE, VIDEO, TUTORIAL, CASE_STUDY, WHITEPAPER, OTHER]
+      - name: submitter
+        in: query
+        schema:
+          type: integer
+    responses:
+      '200':
+        description: 列表
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, page, pageSize, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                page:
+                  type: integer
+                pageSize:
+                  type: integer
+                total:
+                  type: integer
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+  post:
+    summary: 提交内容需求
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [title, audience, expectedAt, kind, format]
+            properties:
+              title:
+                type: string
+              audience:
+                type: string
+              expectedAt:
+                type: string
+                format: date
+              kind:
+                type: string
+                enum: [ARTICLE, VIDEO, TUTORIAL, CASE_STUDY, WHITEPAPER, OTHER]
+              refs:
+                type: array
+                items:
+                  type: string
+              format:
+                type: string
+    responses:
+      '201':
+        description: 已提交
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+
+'/content/{id}':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  get:
+    summary: 内容需求详情
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 详情
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+  patch:
+    summary: 修改内容需求
+    description: 仅提交人，评估前（draft/submitted）可改。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              title:
+                type: string
+              audience:
+                type: string
+              expectedAt:
+                type: string
+                format: date
+              kind:
+                type: string
+              refs:
+                type: array
+                items:
+                  type: string
+              format:
+                type: string
+    responses:
+      '200':
+        description: 已修改
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/content/{id}/withdraw':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 撤回内容需求
+    description: 仅提交人，评估前可撤回。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 已撤回
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
+'/content/{id}/review':
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  post:
+    summary: 评估内容需求
+    description: 提交人不能评估自己的需求；通过入池，拒绝标记 rejected。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result, reason]
+            properties:
+              result:
+                type: string
+                enum: [approve, reject]
+              reason:
+                type: string
+    responses:
+      '200':
+        description: 评估结果
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
