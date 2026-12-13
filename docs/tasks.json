@@ -3831,7 +3831,7 @@
   "key": "w_ai",
   "title": "P-39 AI 设置中心页（精简版）",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-81",
    "TK-91"
