@@ -3756,7 +3756,7 @@
   "key": "ai_fallback",
   "title": "AI 通道 B：调用封装、功能开关默认关、回退规则、提示词安全",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-91",
    "TK-88"
