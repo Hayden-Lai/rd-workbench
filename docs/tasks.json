@@ -3317,7 +3317,7 @@
   "key": "w_content",
   "title": "P-10 内容需求页",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-75"
