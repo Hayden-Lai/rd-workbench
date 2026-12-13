@@ -3560,7 +3560,7 @@
   "key": "chart",
   "title": "工作台 A/B/C/D 结构图（ECharts）",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-61"
   ],
