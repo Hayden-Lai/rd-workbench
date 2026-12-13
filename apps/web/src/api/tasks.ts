@@ -112,3 +112,46 @@ export function submitForAcceptance(id: string): Promise<Task> {
     body: { to: 'pending' },
   }).then(toTask);
 }
+
+export interface CreateTaskInput {
+  title: string;
+  category: string;
+  workTypeCode: string;
+  priority: string;
+  ownerId: number;
+  startDate: string;
+  dueDate: string;
+  planDays: number;
+  dod: Array<{ deliverable: string; criteria: string; evidenceReq: string }>;
+  isCrossMonth: boolean;
+  monthAllocs?: Array<{ month: string; planDays: number }>;
+}
+
+export function createTask(input: CreateTaskInput): Promise<Task> {
+  return post<TaskApiRow>('/tasks', {
+    body: {
+      title: input.title,
+      category: input.category,
+      work_type_code: input.workTypeCode,
+      priority: input.priority,
+      owner_id: input.ownerId,
+      start_date: input.startDate,
+      due_date: input.dueDate,
+      plan_days: input.planDays,
+      dod: input.dod.map((item) => ({
+        name: item.deliverable,
+        criteria: item.criteria,
+        evidence: item.evidenceReq,
+      })),
+      is_cross_month: input.isCrossMonth,
+      ...(input.monthAllocs
+        ? {
+            month_allocs: input.monthAllocs.map((item) => ({
+              month: item.month,
+              plan_days: item.planDays,
+            })),
+          }
+        : {}),
+    },
+  }).then(toTask);
+}

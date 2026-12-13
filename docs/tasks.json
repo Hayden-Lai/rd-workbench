@@ -2710,7 +2710,7 @@
   "key": "w_task",
   "title": "P-04 任务详情页：查看、状态流转、进度、阻塞",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-46"
