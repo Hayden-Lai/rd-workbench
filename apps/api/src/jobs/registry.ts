@@ -1,5 +1,14 @@
 import type PgBoss from 'pg-boss';
 
+import {
+  acceptanceAutoPassHandler,
+  cycleTimeoutReminderHandler,
+  evidenceReminderHandler,
+  planAutoLockHandler,
+  settlementOverdueReminderHandler,
+  type JobDeps,
+} from './handlers';
+
 /** 后续定时任务使用的队列名；本任务只定义常量。 */
 export const JOB_NAMES = {
   planAutoLock: 'plan.autoLock',
@@ -46,6 +55,38 @@ export class JobRegistry {
   get(name: string): JobDefinition | undefined {
     return this.jobs.get(name);
   }
+}
+
+/** 核心定时任务定义；供应用装配或测试直接注册。 */
+export function coreJobDefinitions(deps: JobDeps): JobDefinition[] {
+  return [
+    {
+      name: JOB_NAMES.planAutoLock,
+      cron: '0 18 * * *',
+      handler: (now) => planAutoLockHandler(now, deps).then(() => undefined),
+    },
+    {
+      name: JOB_NAMES.acceptanceAutoPass,
+      cron: '0 18 * * *',
+      handler: (now) => acceptanceAutoPassHandler(now, deps).then(() => undefined),
+    },
+    {
+      name: JOB_NAMES.evidenceReminder,
+      cron: '0 9 * * *',
+      handler: (now) => evidenceReminderHandler(now, deps).then(() => undefined),
+    },
+    {
+      name: JOB_NAMES.cycleTimeout,
+      cron: '0 10 * * *',
+      handler: (now) => cycleTimeoutReminderHandler(now, deps).then(() => undefined),
+    },
+    {
+      name: JOB_NAMES.settlementOverdue,
+      cron: '0 10 * * *',
+      handler: (now) =>
+        settlementOverdueReminderHandler(now, deps).then(() => undefined),
+    },
+  ];
 }
 
 const CRON_TIMEZONE = 'Asia/Shanghai';

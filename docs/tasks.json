@@ -2503,7 +2503,7 @@
   "key": "dash",
   "title": "工作台与团队视图 API",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-52",
    "TK-46",
