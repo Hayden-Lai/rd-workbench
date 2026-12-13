@@ -1916,6 +1916,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/points/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 月度积分汇总
+         * @description 按任务/分摊/验收数据实时推导 A/B/C/D、总分、完成率、占比、反馈与实时四层；不落账本表。
+         */
+        get: {
+            parameters: {
+                query: {
+                    month: string;
+                    /** @description 仅组长/经理/BOSS 可查他人；销售角色禁止。 */
+                    userId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 积分汇总 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            month: string;
+                            userId: number;
+                            aPoints: number;
+                            bPoints: number;
+                            cPoints: number;
+                            dPoints: number;
+                            totalPoints: number;
+                            aCompletionRate: number;
+                            aShare: number;
+                            /** @enum {string} */
+                            feedback: "normal" | "attention";
+                            realtime: components["schemas"]["PointsRealtime"];
+                            kpi?: {
+                                raw?: number;
+                                capped?: number;
+                                score?: number;
+                            } | null;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/points/realtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 实时四层积分
+         * @description 返回已结算/已确认/待确认/预计上限四层，过程参考，以结算为准。
+         */
+        get: {
+            parameters: {
+                query: {
+                    month: string;
+                    userId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 实时四层 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            month: string;
+                            userId: number;
+                            realtime: components["schemas"]["PointsRealtime"];
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -3172,6 +3287,13 @@ export interface components {
             timeline: components["schemas"]["PeriodTimeline"];
             /** Format: date-time */
             now: string;
+        };
+        /** @description 实时分数四层；过程参考，以结算为准。 */
+        PointsRealtime: {
+            settled: number;
+            confirmed: number;
+            pending: number;
+            estimatedMax: number;
         };
     };
     responses: {

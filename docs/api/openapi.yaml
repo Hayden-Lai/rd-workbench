@@ -2096,6 +2096,135 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /points/summary:
+    get:
+      summary: 月度积分汇总
+      description: 按任务/分摊/验收数据实时推导 A/B/C/D、总分、完成率、占比、反馈与实时四层；不落账本表。
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+        - name: userId
+          in: query
+          required: false
+          description: 仅组长/经理/BOSS 可查他人；销售角色禁止。
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 积分汇总
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - month
+                  - userId
+                  - aPoints
+                  - bPoints
+                  - cPoints
+                  - dPoints
+                  - totalPoints
+                  - aCompletionRate
+                  - aShare
+                  - feedback
+                  - realtime
+                properties:
+                  month:
+                    type: string
+                  userId:
+                    type: integer
+                  aPoints:
+                    type: number
+                  bPoints:
+                    type: number
+                  cPoints:
+                    type: number
+                  dPoints:
+                    type: number
+                  totalPoints:
+                    type: number
+                  aCompletionRate:
+                    type: number
+                  aShare:
+                    type: number
+                  feedback:
+                    type: string
+                    enum:
+                      - normal
+                      - attention
+                  realtime:
+                    $ref: "#/components/schemas/PointsRealtime"
+                  kpi:
+                    type:
+                      - object
+                      - "null"
+                    properties:
+                      raw:
+                        type: number
+                      capped:
+                        type: number
+                      score:
+                        type: number
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /points/realtime:
+    get:
+      summary: 实时四层积分
+      description: 返回已结算/已确认/待确认/预计上限四层，过程参考，以结算为准。
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 实时四层
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - month
+                  - userId
+                  - realtime
+                properties:
+                  month:
+                    type: string
+                  userId:
+                    type: integer
+                  realtime:
+                    $ref: "#/components/schemas/PointsRealtime"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /roles:
     get:
       summary: 角色列表
@@ -4167,6 +4296,23 @@ components:
         now:
           type: string
           format: date-time
+    PointsRealtime:
+      type: object
+      description: 实时分数四层；过程参考，以结算为准。
+      required:
+        - settled
+        - confirmed
+        - pending
+        - estimatedMax
+      properties:
+        settled:
+          type: number
+        confirmed:
+          type: number
+        pending:
+          type: number
+        estimatedMax:
+          type: number
   parameters:
     Page:
       name: page

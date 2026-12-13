@@ -2285,7 +2285,7 @@
   "key": "settle",
   "title": "结算服务：生成草稿/异常检查/发布/新版本",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-52",
    "TK-53",

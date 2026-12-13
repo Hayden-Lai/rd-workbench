@@ -200,3 +200,20 @@ schemas:
       now:
         type: string
         format: date-time
+  PointsRealtime:
+    type: object
+    description: 实时分数四层；过程参考，以结算为准。
+    required:
+      - settled
+      - confirmed
+      - pending
+      - estimatedMax
+    properties:
+      settled:
+        type: number
+      confirmed:
+        type: number
+      pending:
+        type: number
+      estimatedMax:
+        type: number

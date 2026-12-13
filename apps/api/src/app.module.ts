@@ -15,6 +15,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ParamsModule } from './modules/params/params.module';
 import { PeriodModule } from './modules/period/period.module';
 import { PlansModule } from './modules/plans/plans.module';
+import { PointsModule } from './modules/points/points.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { TasksCrudModule } from './modules/tasks/crud/tasks-crud.module';
@@ -41,6 +42,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     ParamsModule,
     PeriodModule,
     PlansModule,
+    PointsModule,
     WorkTypesModule,
     NotificationsModule,
   ],
