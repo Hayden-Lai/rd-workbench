@@ -2862,7 +2862,7 @@
   "key": "w_settle",
   "title": "P-22 结算中心页",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-54"

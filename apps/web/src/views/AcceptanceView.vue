@@ -1,10 +1,258 @@
 <script setup lang="ts">
-// TODO(P-24)
+import { computed, onMounted, ref } from 'vue';
+import BaseButton from '../components/base/BaseButton.vue';
+import BaseEmpty from '../components/base/BaseEmpty.vue';
+import BaseError from '../components/base/BaseError.vue';
+import BaseLoading from '../components/base/BaseLoading.vue';
+import AcceptanceQueueTable from '../components/acceptance/AcceptanceQueueTable.vue';
+import RejectDialog from '../components/acceptance/RejectDialog.vue';
+import EvidenceDialog from '../components/acceptance/EvidenceDialog.vue';
+import {
+  batchPass,
+  getEvidence,
+  getQueue,
+  passTask,
+  rejectTask,
+  type AcceptanceAttachment,
+  type AcceptanceQueueItem,
+} from '../components/acceptance/acceptanceApi';
+import { ApiError } from '../api/client';
+import { usePermission } from '../composables/usePermission';
+
+const { hasPermission } = usePermission();
+const canReview = computed(() => hasPermission('acceptance.review'));
+
+const items = ref<AcceptanceQueueItem[]>([]);
+const selectedIds = ref<string[]>([]);
+const loading = ref(false);
+const error = ref('');
+const status = ref('pending');
+const search = ref('');
+const notice = ref('');
+const actionError = ref('');
+
+const rejectVisible = ref(false);
+const rejectTarget = ref<AcceptanceQueueItem | null>(null);
+const evidenceVisible = ref(false);
+const evidenceData = ref<{
+  text: string;
+  version: number;
+  attachments: AcceptanceAttachment[];
+} | null>(null);
+
+const visibleItems = computed(() => {
+  const keyword = search.value.trim().toLowerCase();
+  if (!keyword) return items.value;
+  return items.value.filter(
+    (item) =>
+      item.taskNo.toLowerCase().includes(keyword) ||
+      item.title.toLowerCase().includes(keyword),
+  );
+});
+
+function messageOf(cause: unknown): string {
+  return cause instanceof ApiError ? cause.message : '操作失败，请稍后重试';
+}
+
+async function load(): Promise<void> {
+  if (!canReview.value) return;
+  loading.value = true;
+  error.value = '';
+  try {
+    const response = await getQueue({ status: status.value, page: 1, pageSize: 100 });
+    items.value = response.items;
+    selectedIds.value = [];
+  } catch (cause) {
+    error.value = messageOf(cause);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handlePass(taskId: string): Promise<void> {
+  actionError.value = '';
+  try {
+    await passTask(taskId);
+    notice.value = '已通过 1 项';
+    await load();
+  } catch (cause) {
+    actionError.value = messageOf(cause);
+  }
+}
+
+async function handleBatch(): Promise<void> {
+  if (selectedIds.value.length === 0) return;
+  actionError.value = '';
+  try {
+    const result = await batchPass(selectedIds.value);
+    notice.value = `已通过 ${result.accepted} 项，已排除 ${result.excludedSelf} 项自己的任务`;
+    await load();
+  } catch (cause) {
+    actionError.value = messageOf(cause);
+  }
+}
+
+function openReject(taskId: string): void {
+  rejectTarget.value = visibleItems.value.find((item) => item.taskId === taskId) ?? null;
+  rejectVisible.value = true;
+}
+
+async function confirmReject(reason: string): Promise<void> {
+  if (!rejectTarget.value) return;
+  actionError.value = '';
+  try {
+    await rejectTask(rejectTarget.value.taskId, reason);
+    rejectVisible.value = false;
+    notice.value = '已驳回 1 项';
+    await load();
+  } catch (cause) {
+    actionError.value = messageOf(cause);
+  }
+}
+
+async function openEvidence(taskId: string): Promise<void> {
+  actionError.value = '';
+  try {
+    evidenceData.value = await getEvidence(taskId);
+    evidenceVisible.value = true;
+  } catch (cause) {
+    actionError.value = messageOf(cause);
+  }
+}
+
+onMounted(load);
 </script>
 
 <template>
-  <section class="page-placeholder">
-    <h1>验收中心</h1>
-    <p>TODO P-24 待实现</p>
+  <section class="acceptance-view">
+    <header class="acceptance-head">
+      <div>
+        <h1>验收中心</h1>
+        <p class="acceptance-subtitle">审核待验收任务，查看证据并通过或驳回</p>
+      </div>
+    </header>
+
+    <BaseEmpty
+      v-if="!canReview"
+      description="没有验收权限，无法访问验收中心"
+    />
+
+    <template v-else>
+      <div class="acceptance-toolbar">
+        <label class="acceptance-filter">
+          <span>状态</span>
+          <select v-model="status" @change="load">
+            <option value="pending">待验收</option>
+            <option value="accepted">已通过</option>
+            <option value="rejected">已驳回</option>
+          </select>
+        </label>
+        <input
+          v-model="search"
+          class="acceptance-search"
+          type="search"
+          placeholder="按任务编号或标题搜索"
+        />
+        <BaseButton
+          type="button"
+          variant="primary"
+          size="sm"
+          :disabled="selectedIds.length === 0"
+          @click="handleBatch"
+        >
+          批量通过{{ selectedIds.length > 0 ? `（${selectedIds.length}）` : '' }}
+        </BaseButton>
+      </div>
+
+      <p v-if="notice" class="acceptance-notice">{{ notice }}</p>
+      <p v-if="actionError" class="acceptance-error" role="alert">{{ actionError }}</p>
+
+      <BaseLoading v-if="loading" size="lg" text="验收队列加载中..." />
+      <BaseError v-else-if="error" retryable :description="error" @retry="load" />
+      <AcceptanceQueueTable
+        v-else
+        :items="visibleItems"
+        :selected-ids="selectedIds"
+        @pass="handlePass"
+        @reject="openReject"
+        @view-evidence="openEvidence"
+        @selection-change="selectedIds = $event"
+      />
+    </template>
+
+    <RejectDialog
+      :visible="rejectVisible"
+      :task-title="rejectTarget?.title ?? ''"
+      @confirm="confirmReject"
+      @cancel="rejectVisible = false"
+    />
+    <EvidenceDialog v-model:visible="evidenceVisible" :evidence="evidenceData" />
   </section>
 </template>
+
+<style scoped>
+.acceptance-view {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.acceptance-head h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.acceptance-subtitle {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.acceptance-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.acceptance-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.acceptance-filter select,
+.acceptance-search {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 11.5px;
+}
+
+.acceptance-search {
+  min-width: 220px;
+}
+
+.acceptance-notice {
+  padding: 7px 10px;
+  border: 1px solid var(--success-border);
+  border-radius: var(--r-md);
+  background: var(--success-soft);
+  color: var(--state-success);
+  font-size: 11px;
+}
+
+.acceptance-error {
+  padding: 7px 10px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--state-danger);
+  font-size: 11px;
+}
+</style>
