@@ -152,6 +152,12 @@ export const routes: RouteRecordRaw[] = [
             component: () => import('../views/settings/InitView.vue'),
             meta: { title: '初始化', permission: 'config.admin' },
           },
+          {
+            path: 'ai',
+            name: 'settings-ai',
+            component: () => import('../views/settings/AiSettingsView.vue'),
+            meta: { title: 'AI 设置', permission: 'settings.ai' },
+          },
         ],
       },
     ],

@@ -124,6 +124,12 @@ export const menuItems: MenuItem[] = [
         path: '/settings/init',
         permission: 'config.admin',
       },
+      {
+        key: 'settings-ai',
+        label: 'AI 设置',
+        path: '/settings/ai',
+        permission: 'settings.ai',
+      },
     ],
   },
 ];
