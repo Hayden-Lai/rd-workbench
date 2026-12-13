@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import pg from 'pg';
 import { runMigrations } from '../scripts/migrate';
@@ -165,7 +166,8 @@ describe.skipIf(!hasDb)('schema identity constraints', () => {
 
     await pool.query('INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)', [userId, roleId]);
     await expect(pool.query('DELETE FROM role WHERE id = $1', [roleId])).rejects.toThrow(
-      /violates foreign key constraint/,
+      // PG18 的 RESTRICT 报错文案为 "violates RESTRICT setting of foreign key constraint"
+      /violates (?:RESTRICT setting of )?foreign key constraint/,
     );
   });
 });
@@ -188,21 +190,22 @@ describe.skipIf(!hasDb)('migrate', () => {
   });
 
   it('空库执行迁移后再次执行迁移为 no-op，且 schema_migration 记录正确', async () => {
+    const allFiles = (await readdir(realMigrationsDir))
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+
     const first = await runMigrations(pool, realMigrationsDir);
-    expect(first.applied).toEqual(['0001_baseline.sql', '0002_identity.sql']);
+    expect(first.applied).toEqual(allFiles);
     expect(first.skipped).toEqual([]);
 
     const records = await pool.query<{ version: string }>(
       'SELECT version FROM schema_migration ORDER BY version',
     );
-    expect(records.rows.map((row) => row.version)).toEqual([
-      '0001_baseline.sql',
-      '0002_identity.sql',
-    ]);
+    expect(records.rows.map((row) => row.version)).toEqual(allFiles);
 
     const second = await runMigrations(pool, realMigrationsDir);
     expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(['0001_baseline.sql', '0002_identity.sql']);
+    expect(second.skipped).toEqual(allFiles);
   });
 });
 

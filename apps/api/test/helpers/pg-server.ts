@@ -43,7 +43,10 @@ export async function startTestPgServer(): Promise<TestPgServer> {
     return { url: existing, stop: async () => undefined };
   }
 
-  const databaseDir = await mkdtemp(join(tmpdir(), 'rdw-pg-'));
+  // Windows 下系统临时目录常带受限 ACL，initdb 无法 chmod；允许用
+  // RDW_TEST_PG_BASE_DIR 指定工作区内的目录（Linux 上默认仍是系统临时目录）。
+  const baseDir = process.env.RDW_TEST_PG_BASE_DIR ?? tmpdir();
+  const databaseDir = await mkdtemp(join(baseDir, 'rdw-pg-'));
   const port = await getFreePort();
   const password = randomBytes(16).toString('hex');
 
@@ -53,6 +56,9 @@ export async function startTestPgServer(): Promise<TestPgServer> {
     user: 'postgres',
     password,
     persistent: false,
+    // 固定 C locale 与 UTF8：避免 Windows 中文系统 locale 下
+    // initdb 找不到文本检索配置而失败。
+    initdbFlags: ['--locale=C', '--encoding=UTF8'],
   });
 
   try {

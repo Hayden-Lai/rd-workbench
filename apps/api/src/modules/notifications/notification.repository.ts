@@ -50,7 +50,7 @@ const FIND_RECENT_BY_EVENT_SQL = `
       FROM notification
      WHERE user_id = $1
        AND event = $2
-       AND created_at >= $3 - interval '24 hours'
+       AND created_at >= $3::timestamptz - interval '24 hours'
   ) AS exists
 `;
 

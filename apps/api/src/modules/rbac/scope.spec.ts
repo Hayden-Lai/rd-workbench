@@ -136,10 +136,13 @@ describe('assertNotSelfReview', () => {
     expect(audit).toHaveBeenCalledWith('BOSS 例外自审');
   });
 
-  it('自审且 BOSS 但未提供 audit 时不抛错', () => {
-    expect(() =>
+  it('自审且 BOSS 但未提供 audit 时抛 PERM_SELF_REVIEW', () => {
+    // BOSS 例外必须留审计；没有审计回调就不放行（AGENTS 业务红线）。
+    const error = captureAppError(() =>
       assertNotSelfReview(7, 7, { isBoss: true }),
-    ).not.toThrow();
+    );
+
+    expect(error.code).toBe('PERM_SELF_REVIEW');
   });
 });
 
@@ -155,4 +158,3 @@ describe('TK-16 总管补充', () => {
     expect(() => assertNotSelfReview(1, 1, { isBoss: true })).toThrow();
   });
 });
-

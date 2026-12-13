@@ -110,8 +110,12 @@ async function insertRow(
   return id as number;
 }
 
+let publishedFixtureSeq = 0;
+
 async function createPublishedFixture(pool: pg.Pool): Promise<SettlementFixture> {
-  const periodId = await insertPeriod(pool, '2026-12');
+  // 同一 schema 内会被多个用例调用，月份必须唯一，否则 period.month 冲突。
+  const month = `2199-${String(++publishedFixtureSeq).padStart(2, '0')}`;
+  const periodId = await insertPeriod(pool, month);
   const userId = await insertUser(pool, `published_user_${randomBytes(4).toString('hex')}`);
   const batchId = await insertBatch(pool, periodId, 'published');
   const rowId = await insertRow(pool, batchId, userId);

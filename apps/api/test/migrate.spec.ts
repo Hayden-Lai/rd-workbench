@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -57,18 +57,22 @@ describe.skipIf(!hasDb)('migrate idempotent', () => {
   it('空库执行后有 schema_migration 记录，第二次 applied 为空', async () => {
     const pool = schemaPool(schema);
     try {
+      const allFiles = (await readdir(realMigrationsDir))
+        .filter((name) => name.endsWith('.sql'))
+        .sort();
+
       const first = await runMigrations(pool, realMigrationsDir);
-      expect(first.applied).toEqual(['0001_baseline.sql']);
+      expect(first.applied).toEqual(allFiles);
       expect(first.skipped).toEqual([]);
 
       const countResult = await pool.query<{ count: number }>(
         'SELECT count(*)::int AS count FROM schema_migration',
       );
-      expect(countResult.rows[0]?.count).toBe(1);
+      expect(countResult.rows[0]?.count).toBe(allFiles.length);
 
       const second = await runMigrations(pool, realMigrationsDir);
       expect(second.applied).toEqual([]);
-      expect(second.skipped).toEqual(['0001_baseline.sql']);
+      expect(second.skipped).toEqual(allFiles);
     } finally {
       await pool.end();
     }

@@ -290,7 +290,7 @@ describe('work type delete', () => {
     const res = await testApp.inject({
       method: 'DELETE',
       url: `/api/work-types/${workType.id}`,
-      headers: authHeaders(boss),
+      headers: readHeaders(boss),
     });
 
     expect(res.statusCode).toBe(422);
@@ -334,7 +334,7 @@ describe('work type delete', () => {
     const res = await testApp.inject({
       method: 'DELETE',
       url: `/api/work-types/${workType.id}`,
-      headers: authHeaders(boss),
+      headers: readHeaders(boss),
     });
 
     expect(res.statusCode).toBe(204);
@@ -363,7 +363,7 @@ describe('work type delete', () => {
     const res = await testApp.inject({
       method: 'DELETE',
       url: `/api/work-types/${workType.id}`,
-      headers: authHeaders(boss),
+      headers: readHeaders(boss),
     });
 
     expect(res.statusCode).toBe(422);
