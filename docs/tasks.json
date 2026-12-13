@@ -2897,7 +2897,7 @@
   "key": "w_points",
   "title": "P-15 我的积分与结算页",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-52",
