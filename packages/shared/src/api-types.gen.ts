@@ -1070,6 +1070,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建任务 */
+        post: operations["createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** 获取任务详情 */
+        get: operations["getTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 编辑任务 */
+        patch: operations["updateTask"];
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -2341,6 +2379,296 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    createTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    /** @enum {string} */
+                    category: "A" | "B" | "C" | "D" | "W4";
+                    work_type_code: string;
+                    /** @enum {string} */
+                    priority: "P0" | "P1" | "P2" | "P3";
+                    /** Format: int64 */
+                    owner_id: number;
+                    /** Format: date */
+                    start_date: string;
+                    /** Format: date */
+                    due_date: string;
+                    plan_days: number;
+                    /** @description 完成定义；缺少字段返回 VALIDATION_FAILED；A 类任务为空且无默认模板则返回 RULE_DOD_REQUIRED。 */
+                    dod: {
+                        name: string;
+                        criteria: string;
+                        evidence: string;
+                    }[];
+                    /** @default false */
+                    is_cross_month?: boolean;
+                    /** @description 跨月任务各月计划人天；仅 is_cross_month=true 时必填，合计须等于 plan_days。 */
+                    month_allocs?: {
+                        month: string;
+                        plan_days: number;
+                    }[];
+                    /** Format: int64 */
+                    project_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        task_no: string;
+                        title: string;
+                        /** Format: int64 */
+                        owner_id: number;
+                        /** Format: int64 */
+                        project_id?: number | null;
+                        /** @enum {string} */
+                        category: "A" | "B" | "C" | "D" | "W4";
+                        work_type_code: string;
+                        work_type_snapshot: {
+                            [key: string]: unknown;
+                        };
+                        fixed_points: number;
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "draft" | "todo" | "active" | "blocked" | "pending" | "accepted" | "rejected" | "cancelled" | "closed";
+                        /** Format: date */
+                        start_date: string;
+                        /** Format: date */
+                        due_date: string;
+                        plan_days: number;
+                        progress: number;
+                        dod_snapshot: Record<string, never> | unknown[];
+                        is_cross_month: boolean;
+                        is_sampled: boolean;
+                        source_type?: string | null;
+                        /** Format: int64 */
+                        source_id?: number | null;
+                        /** Format: int64 */
+                        created_by: number;
+                        /** Format: int64 */
+                        period_id: number;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        month_allocs: {
+                            month: string;
+                            plan_days: number;
+                            prepaid_points: number;
+                            settled: boolean;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        task_no: string;
+                        title: string;
+                        /** Format: int64 */
+                        owner_id: number;
+                        /** Format: int64 */
+                        project_id?: number | null;
+                        /** @enum {string} */
+                        category: "A" | "B" | "C" | "D" | "W4";
+                        work_type_code: string;
+                        work_type_snapshot: {
+                            [key: string]: unknown;
+                        };
+                        fixed_points: number;
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "draft" | "todo" | "active" | "blocked" | "pending" | "accepted" | "rejected" | "cancelled" | "closed";
+                        /** Format: date */
+                        start_date: string;
+                        /** Format: date */
+                        due_date: string;
+                        plan_days: number;
+                        progress: number;
+                        dod_snapshot: Record<string, never> | unknown[];
+                        is_cross_month: boolean;
+                        is_sampled: boolean;
+                        source_type?: string | null;
+                        /** Format: int64 */
+                        source_id?: number | null;
+                        /** Format: int64 */
+                        created_by: number;
+                        /** Format: int64 */
+                        period_id: number;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        month_allocs: {
+                            month: string;
+                            plan_days: number;
+                            prepaid_points: number;
+                            settled: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 任务 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @enum {string} */
+                    priority?: "P0" | "P1" | "P2" | "P3";
+                    progress?: number;
+                    dod?: {
+                        name: string;
+                        criteria: string;
+                        evidence: string;
+                    }[];
+                    /** Format: int64 */
+                    project_id?: number | null;
+                    /**
+                     * Format: int64
+                     * @description 不可修改，提交将返回 RULE_TASK_STATE_INVALID。
+                     */
+                    owner_id?: number;
+                    /**
+                     * Format: date
+                     * @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+                     */
+                    start_date?: string;
+                    /**
+                     * Format: date
+                     * @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+                     */
+                    due_date?: string;
+                    /** @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。 */
+                    plan_days?: number;
+                    /** @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。 */
+                    is_cross_month?: boolean;
+                    /** @description 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。 */
+                    month_allocs?: {
+                        month: string;
+                        plan_days: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        task_no: string;
+                        title: string;
+                        /** Format: int64 */
+                        owner_id: number;
+                        /** Format: int64 */
+                        project_id?: number | null;
+                        /** @enum {string} */
+                        category: "A" | "B" | "C" | "D" | "W4";
+                        work_type_code: string;
+                        work_type_snapshot: {
+                            [key: string]: unknown;
+                        };
+                        fixed_points: number;
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "draft" | "todo" | "active" | "blocked" | "pending" | "accepted" | "rejected" | "cancelled" | "closed";
+                        /** Format: date */
+                        start_date: string;
+                        /** Format: date */
+                        due_date: string;
+                        plan_days: number;
+                        progress: number;
+                        dod_snapshot: Record<string, never> | unknown[];
+                        is_cross_month: boolean;
+                        is_sampled: boolean;
+                        source_type?: string | null;
+                        /** Format: int64 */
+                        source_id?: number | null;
+                        /** Format: int64 */
+                        created_by: number;
+                        /** Format: int64 */
+                        period_id: number;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** Format: date-time */
+                        updated_at: string;
+                        month_allocs: {
+                            month: string;
+                            plan_days: number;
+                            prepaid_points: number;
+                            settled: boolean;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     listWorkTypes: {

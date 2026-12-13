@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|---|
 | TK-56 | done | DeepSeek 自审 | 1 | TK-56 通知模块实现符合 DoD，四项检查与额外检查全绿，迁移、契约、测试均满足要求，无 P0/P1 问题。 | $0.1572 | resolveTemplate 中 channel 字段从数据库读取时仅支持 'wecom' 或 'in_app' 单值；findRecentByEvent 使用 created_at >= $3 - interval '24 hours'，；RequestWithUser 类型定义在 controller 内，若其他 controller 需要复用可提取到 c |
 | TK-48 | blocked | DeepSeek 自审 | 2 | typecheck/build 因 files.controller.ts:112 的 unknown 类型赋值失败，且 TASK_WRITE_PERMISSION_CODES 仍使用不存在的权限码 task.create，违反最新诊断要求 | $0.3115 | assertTaskAccess 对每个 scope 执行一次 SQL 查询，多 scope 用户可能产生多次查询，性能 |
-| TK-45 | blocked | DeepSeek 自审 | 2 | 核心 DoD 基本满足，但存在数据范围越权（group/team 范围未包含自身）、任务编号并发控制不可靠（count+1 在 advisory lock 下仍可能重复）、以及若干契约/校验不一致问题，需修复后合入。 | $0.3504 | TASK_SCOPE_COLUMNS 中 groupCol 和 teamCol 都映射到 owner_id，但 buil；create 方法中 periodId 查询使用 dto.start_date.slice(0, 7) 获取月份，但未校；测试 'task no unique' 仅创建 20 个并发任务，未覆盖任务卡要求的 100 个并发场景，且未验证序号递 |
+| TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-43 | done | 总管复核+亲审（接管后） | 2 | 接管复核：路由顺序、批量 upsert、本地日期锁定判断、BOSS 角色判定、CSV 字段校验均已在 HEAD 修复；补接 CalendarModule 到 AppModule。8 个日历测试与四项检查全绿。 | $0.2062 | — |
 | TK-44 | done | 总管实现+亲审（接管后） | 0 | 新增 period 模块：按当月+次月日历计算计划确认/证据/验收/结算/申诉截止（Asia/Shanghai 18:00 → UTC），当前阶段按 Clock 判定；3 个测试覆盖时间线、当前期、节假日。 | — | — |
 | TK-42 | done | DeepSeek 自审 | 1 | TK-42 实现符合 DoD 与总管最新诊断要求，系统类型不可编辑/删除、自定义类型引用检查、快照测试通过原生 SQL 插入 task 行验证，四项检查及契约检查均通过。 | $0.2138 | WORK_TYPE_COLUMNS 中 description 硬编码为 NULL::text，未从 work_type；UpdateWorkTypeDto 包含 code 字段，但系统类型已禁止修改 code，自定义类型修改 code 时若 |
@@ -214,3 +214,4 @@
 - 12/13 15:05 TK-41 标记 done。变更：params 模块接入 AppModule；为满足 seeds 单一来源，API build 的 rootDir 改为 apps/api 根，启动入口改为 dist/src/main.js；AppError 增加可选 httpStatus，仅 params 契约使用 422。
 - 12/13 15:10 TK-43 标记 done。该任务代码已在 HEAD，但任务状态仍为 blocked；复核诊断 10 条后确认已全部落实，仅补 AppModule 接线。
 - 12/13 15:20 TK-44 标记 done。注意：规格示例称调休月验收截止为 2027-01-06，但按“adjust_work 计入工作日”的规则，2027-01-02/04/05 为第 1/2/3 个工作日，实现与测试取 01-05；已在测试注释说明。
+- 12/13 15:30 TK-45 标记 done。任务编号并发用 advisory lock(hashtext(category)) + 唯一冲突重试；测试原用 task_boss 等自造角色码导致创建被拒，已改为生产角色码 boss/engineer/group_leader。

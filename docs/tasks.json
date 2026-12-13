@@ -1904,7 +1904,7 @@
   "key": "tasks",
   "title": "任务服务 B：状态机、列表（数据范围）、阻塞与滞更新查询",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-45"
   ],

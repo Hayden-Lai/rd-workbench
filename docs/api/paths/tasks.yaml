@@ -1,0 +1,324 @@
+/tasks:
+  post:
+    operationId: createTask
+    tags:
+      - tasks
+    summary: 创建任务
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - title
+              - category
+              - work_type_code
+              - priority
+              - owner_id
+              - start_date
+              - due_date
+              - plan_days
+              - dod
+            properties:
+              title:
+                type: string
+                minLength: 1
+                maxLength: 200
+              category:
+                type: string
+                enum: [A, B, C, D, W4]
+              work_type_code:
+                type: string
+                minLength: 1
+                maxLength: 50
+              priority:
+                type: string
+                enum: [P0, P1, P2, P3]
+              owner_id:
+                type: integer
+                format: int64
+                minimum: 1
+              start_date:
+                type: string
+                format: date
+              due_date:
+                type: string
+                format: date
+              plan_days:
+                type: number
+                minimum: 0.5
+                multipleOf: 0.5
+              dod:
+                type: array
+                description: 完成定义；缺少字段返回 VALIDATION_FAILED；A 类任务为空且无默认模板则返回 RULE_DOD_REQUIRED。
+                items:
+                  type: object
+                  required: [name, criteria, evidence]
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                    criteria:
+                      type: string
+                    evidence:
+                      type: string
+              is_cross_month:
+                type: boolean
+                default: false
+              month_allocs:
+                type: array
+                description: 跨月任务各月计划人天；仅 is_cross_month=true 时必填，合计须等于 plan_days。
+                items:
+                  type: object
+                  required: [month, plan_days]
+                  properties:
+                    month:
+                      type: string
+                      pattern: '^\d{4}-\d{2}$'
+                    plan_days:
+                      type: number
+                      minimum: 0.5
+                      multipleOf: 0.5
+              project_id:
+                type: [integer, 'null']
+                format: int64
+                minimum: 1
+    responses:
+      '201':
+        description: 创建成功
+        content:
+          application/json:
+            schema:
+              &task_detail
+              type: object
+              required:
+                - id
+                - task_no
+                - title
+                - owner_id
+                - category
+                - work_type_code
+                - work_type_snapshot
+                - fixed_points
+                - priority
+                - status
+                - start_date
+                - due_date
+                - plan_days
+                - progress
+                - dod_snapshot
+                - is_cross_month
+                - is_sampled
+                - created_by
+                - period_id
+                - created_at
+                - updated_at
+                - month_allocs
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                task_no:
+                  type: string
+                title:
+                  type: string
+                owner_id:
+                  type: integer
+                  format: int64
+                project_id:
+                  type: [integer, 'null']
+                  format: int64
+                category:
+                  type: string
+                  enum: [A, B, C, D, W4]
+                work_type_code:
+                  type: string
+                work_type_snapshot:
+                  type: object
+                  additionalProperties: true
+                fixed_points:
+                  type: number
+                priority:
+                  type: string
+                  enum: [P0, P1, P2, P3]
+                status:
+                  type: string
+                  enum: [draft, todo, active, blocked, pending, accepted, rejected, cancelled, closed]
+                start_date:
+                  type: string
+                  format: date
+                due_date:
+                  type: string
+                  format: date
+                plan_days:
+                  type: number
+                progress:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                dod_snapshot:
+                  type: [object, array]
+                is_cross_month:
+                  type: boolean
+                is_sampled:
+                  type: boolean
+                source_type:
+                  type: [string, 'null']
+                source_id:
+                  type: [integer, 'null']
+                  format: int64
+                created_by:
+                  type: integer
+                  format: int64
+                period_id:
+                  type: integer
+                  format: int64
+                created_at:
+                  type: string
+                  format: date-time
+                updated_at:
+                  type: string
+                  format: date-time
+                month_allocs:
+                  type: array
+                  items:
+                    type: object
+                    required: [month, plan_days, prepaid_points, settled]
+                    properties:
+                      month:
+                        type: string
+                      plan_days:
+                        type: number
+                      prepaid_points:
+                        type: number
+                      settled:
+                        type: boolean
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'
+
+/tasks/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: 任务 ID。
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  get:
+    operationId: getTask
+    tags:
+      - tasks
+    summary: 获取任务详情
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema: *task_detail
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+  patch:
+    operationId: updateTask
+    tags:
+      - tasks
+    summary: 编辑任务
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            minProperties: 1
+            properties:
+              title:
+                type: string
+                minLength: 1
+                maxLength: 200
+              priority:
+                type: string
+                enum: [P0, P1, P2, P3]
+              progress:
+                type: integer
+                minimum: 0
+                maximum: 100
+              dod:
+                type: array
+                items:
+                  type: object
+                  required: [name, criteria, evidence]
+                  properties:
+                    name:
+                      type: string
+                    criteria:
+                      type: string
+                    evidence:
+                      type: string
+              project_id:
+                type: [integer, 'null']
+                format: int64
+                minimum: 1
+              owner_id:
+                type: integer
+                format: int64
+                description: 不可修改，提交将返回 RULE_TASK_STATE_INVALID。
+              start_date:
+                type: string
+                format: date
+                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+              due_date:
+                type: string
+                format: date
+                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+              plan_days:
+                type: number
+                minimum: 0.5
+                multipleOf: 0.5
+                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+              is_cross_month:
+                type: boolean
+                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+              month_allocs:
+                type: array
+                description: 任务生效后锁定，提交将返回 RULE_TASK_STATE_INVALID。
+                items:
+                  type: object
+                  required: [month, plan_days]
+                  properties:
+                    month:
+                      type: string
+                      pattern: '^\d{4}-\d{2}$'
+                    plan_days:
+                      type: number
+                      minimum: 0.5
+                      multipleOf: 0.5
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema: *task_detail
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        $ref: '#/components/responses/UnprocessableEntity'

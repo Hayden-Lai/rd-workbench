@@ -12,6 +12,7 @@ import { ParamsModule } from './modules/params/params.module';
 import { PeriodModule } from './modules/period/period.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { TasksCrudModule } from './modules/tasks/crud/tasks-crud.module';
 import { UsersModule } from './modules/users/users.module';
 import { WorkTypesModule } from './modules/work-types/work-types.module';
 
@@ -24,6 +25,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     InitModule,
     RbacModule,
     RolesModule,
+    TasksCrudModule,
     UsersModule,
     ParamsModule,
     PeriodModule,
