@@ -67,6 +67,7 @@
 | TK-91 | done | 总管实现+亲审（接管后） | 0 | AI 服务商配置：CRUD、AES-256-GCM Key 只写不读、SSRF（HTTPS/内网/IPv6/DNS）、测试连接与审计；ai.yaml 契约；7 个测试与四项检查全绿。 | — | — |
 | TK-92 | done | 总管实现+亲审（接管后） | 0 | AI 通道 B：ai.enabled 默认关、规则兜底、超时/非法/低置信度回退、提示词注入隔离与脱敏、inputHash/promptVersion/审计与 suggestion_run；7 个测试与四项检查全绿。 | — | — |
 | TK-93 | done | 总管实现+亲审（接管后） | 0 | 建议/摘要/提醒三个定时任务：每日建议、周一摘要、15 日 C/D 提醒、空摘要不发、免打扰（P0/P1 例外）、同日/周/月幂等与调度注册；4 个测试与四项检查全绿。 | — | — |
+| TK-94 | done | 总管实现+亲审（接管后） | 0 | AI 设置中心页：服务商列表/新增编辑（Key 掩码）、测试连接、模型展示、总开关与五态；ai API；6 个测试与四项检查全绿。 | — | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
 | TK-72 | done | DeepSeek 自审 | 0 | 迁移与 schema 测试符合 DoD，四项检查全绿，未发现 P0/P1 问题。 | $0.0393 | 测试文件自行实现了 schema 创建/迁移逻辑，未复用任务卡提到的 createTestApp/resetDb 夹具。 |
 | TK-53 | done | DeepSeek 自审 | 0 | 迁移 0006 与测试符合 DoD，四项检查全绿，SQL 参数化、触发器不可变保护、索引与约束均按任务卡实现，无超范围改动。 | $0.0238 | 触发器函数中 batch 不存在时允许操作（防御性），但 settlement_row.batch_id 有外键约束 O；测试中 insertPeriod 使用 status='active'，但 period 表 CHECK 约束未在任务卡 |
@@ -301,3 +302,4 @@
 - 12/14 06:05 TK-91 标记 done。按诊断修正：SSRF 失败统一抛 AppError VALIDATION_FAILED（HTTP 400），不引入 AI_SSRF_FORBIDDEN；validateBaseUrl(baseUrl, lookup) 无 allowInsecure 旁路，IPv6 拒绝 ::1/::、fe80::/10、fc00::/7 与 IPv4 映射内网；创建时校验 enabled 且 Key 空白；ai.yaml 只维护 paths 并内联 schema，未手改 openapi.yaml。测试连接用全局 fetch（测试 stub），只请求 baseUrl、不读取/发送 Key；未实现预置 DeepSeek 种子（测试直接插入预置行验证未配置 Key 不可启用）。
 - 12/14 06:30 TK-92 标记 done。因 TK-91 只写不读 Key，本服务无法向真实 provider 发认证请求，测试用本地 HTTP mock 验证回退；暂无 AI 成功路径鉴权调用。规则建议复用 SuggestionsService.getSuggestionsForUser；suggestion_run 直接 INSERT。AiRuntimeModule 未注册进 AppModule（任务卡限新增文件）。
 - 12/14 07:00 TK-93 标记 done。处理器以 deps（listUserIds/generate/notify/isQuietHours）函数式注入，未直接注入 SuggestionsService/NotificationService；模板渲染由 notify 回调负责；幂等用进程内 Set。registry 新增 suggestionJobDefinitions(deps)，应用装配尚未提供真实依赖。免打扰 P0/P1 以引擎 priority>=85 判定。
+- 12/14 07:30 TK-94 标记 done。任务卡 allowedPaths 不含 router/menu，页面未注册路由与菜单，暂不可达；后端仅有 /ai/providers，/ai/models、/ai/routes 尚未实现，页面已容错。测试连接 ok/error 已映射 success/message；编辑 Key 以 placeholder 显示掩码，不修改则不提交 apiKey。
