@@ -33,16 +33,34 @@ const TASKS_SQL = `
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-interface CacheEntry {
-  at: number;
-  suggestions: Suggestion[];
-}
+const LATEST_RUN_SQL = `
+  SELECT output
+    FROM suggestion_run
+   WHERE user_id = $1 AND source = 'rule' AND created_at >= $2
+   ORDER BY id DESC
+   LIMIT 1
+`;
+
+const INSERT_RUN_SQL = `
+  INSERT INTO suggestion_run
+    (user_id, rule_ids, source, prompt_version, input_hash, output,
+     fallback_reason, created_at, updated_at)
+  VALUES ($1, $2::jsonb, 'rule', 'v1', $3, $4::jsonb, NULL, $5, $5)
+`;
+
+const DISMISSED_SQL = `
+  SELECT suggestion_id FROM suggestion_dismissal WHERE user_id = $1
+`;
+
+const UPSERT_DISMISSAL_SQL = `
+  INSERT INTO suggestion_dismissal (user_id, suggestion_id, action, created_at, updated_at)
+  VALUES ($1, $2, $3, $4, $4)
+  ON CONFLICT (user_id, suggestion_id)
+  DO UPDATE SET action = EXCLUDED.action, updated_at = EXCLUDED.updated_at
+`;
 
 @Injectable()
 export class SuggestionsService {
-  private readonly cache = new Map<string, CacheEntry>();
-  private readonly dismissed = new Map<string, Set<string>>();
-
   constructor(
     private readonly db: DbService,
     @Inject(Clock) private readonly clock: Clock,
@@ -52,11 +70,14 @@ export class SuggestionsService {
     userId: number,
     month: string,
   ): Promise<Suggestion[]> {
-    const key = `${userId}:${month}`;
-    const cached = this.cache.get(key);
     const now = this.clock.now();
-    if (cached && now.getTime() - cached.at < CACHE_TTL_MS) {
-      return this.visible(userId, cached.suggestions);
+    const latest = await this.db.query<{ output: Suggestion[] | null }>(
+      LATEST_RUN_SQL,
+      [userId, new Date(now.getTime() - CACHE_TTL_MS)],
+    );
+    const cached = latest.rows[0]?.output;
+    if (Array.isArray(cached) && cached.length > 0) {
+      return this.visible(userId, cached);
     }
     const rows = await this.db.query<TaskRow>(TASKS_SQL, [userId, month]);
     const today = now.toISOString().slice(0, 10);
@@ -125,7 +146,13 @@ export class SuggestionsService {
       PRESET_SUGGESTION_RULES,
       now,
     );
-    this.cache.set(key, { at: now.getTime(), suggestions });
+    await this.db.query(INSERT_RUN_SQL, [
+      userId,
+      JSON.stringify(suggestions.map((item) => item.ruleCode)),
+      `suggestions:${month}`,
+      JSON.stringify(suggestions),
+      now,
+    ]);
     return this.visible(userId, suggestions);
   }
 
@@ -135,9 +162,7 @@ export class SuggestionsService {
     action: 'later' | 'week' | 'ignore',
   ): Promise<{ ok: boolean }> {
     const month = suggestionId.split('-').slice(0, 2).join('-');
-    const suggestions =
-      this.cache.get(`${userId}:${month}`)?.suggestions ??
-      (await this.getSuggestionsForUser(userId, month));
+    const suggestions = await this.getSuggestionsForUser(userId, month);
     const target = suggestions.find((item) => item.id === suggestionId);
     if (!target) {
       throw new AppError('NOT_FOUND', '建议不存在');
@@ -145,15 +170,24 @@ export class SuggestionsService {
     if (action === 'ignore' && target.priority >= 90) {
       throw new AppError('RULE_SUGGESTION_CANNOT_IGNORE');
     }
-    const set = this.dismissed.get(String(userId)) ?? new Set<string>();
-    set.add(suggestionId);
-    this.dismissed.set(String(userId), set);
+    await this.db.query(UPSERT_DISMISSAL_SQL, [
+      userId,
+      suggestionId,
+      action,
+      this.clock.now(),
+    ]);
     return { ok: true };
   }
 
-  private visible(userId: number, suggestions: Suggestion[]): Suggestion[] {
-    const set = this.dismissed.get(String(userId));
-    if (!set) return suggestions;
-    return suggestions.filter((item) => !set.has(item.id));
+  private async visible(
+    userId: number,
+    suggestions: Suggestion[],
+  ): Promise<Suggestion[]> {
+    const result = await this.db.query<{ suggestion_id: string }>(
+      DISMISSED_SQL,
+      [userId],
+    );
+    const dismissed = new Set(result.rows.map((row) => row.suggestion_id));
+    return suggestions.filter((item) => !dismissed.has(item.id));
   }
 }
