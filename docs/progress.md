@@ -41,6 +41,7 @@
 | TK-78 | done | 总管实现+亲审（接管后） | 0 | 支持中心与新建支持单：销售/研发页签、筛选分页、状态优先级档位标签、必填与日期校验、提交跳详情；support API、路由与菜单；8 个测试与四项检查全绿。 | — | — |
 | TK-79 | done | 总管实现+亲审（接管后） | 0 | 支持单详情：信息/内部评估/事件时间线/按角色状态操作；销售字段脱敏；support API 补事件与操作函数；3 个测试与四项检查全绿。 | — | — |
 | TK-80 | done | 总管实现+亲审（接管后） | 0 | 内容需求页：列表/筛选/分页、新建/评估/指派/认领/撤回/确认发布、权限与自审隐藏；content API 与 4 个子组件；4 个测试与四项检查全绿。 | — | — |
+| TK-81 | done | 总管实现+亲审（接管后） | 0 | 设置台外框 + 用户管理：分组导航、用户列表/创建/编辑/停用启用/重置密码、最后 BOSS 保护、一次性临时密码；users API 与 2 个弹窗；4 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -278,3 +279,4 @@
 - 12/14 01:05 TK-78 标记 done。后端列表只支持 page/pageSize/status，keyword/priority/tier/scope 前端透传但后端忽略（销售范围由后端角色数据范围决定）；列表无 submitter_name，提交人暂显示「—」。为满足 /support/:id 路由先补 SupportDetailView 占位页（超出 allowedPaths，TK-79 替换）。销售端只请求本人范围且不渲染任何分数列。
 - 12/14 01:30 TK-79 标记 done。任务卡只允许 3 个文件，但 api/support.ts 缺事件/操作函数，已扩展 getSupportEvents/claim/start/submitSupportAcceptance/confirm/reopen（超出 allowedPaths）。后端支持单无 title 字段，前端用 issue 兜底；详情响应不返回 submitterId/confirmedAt，重开窗口由后端校验；重开原因暂用固定文案「销售申请重开」。证据三项只读展示，填写表单待后续任务。
 - 12/14 02:00 TK-80 标记 done。任务卡接口路径与后端不一致，已按实际实现：/content 与 PATCH（非 /content/demands、PUT），并补 claim/assign/confirm；后端没有 DELETE /content/:id 与 confirm-publish，删除仅调用 del 但真实后端会 404，确认发布调用 /content/:id/confirm。页面尚未注册路由（router 不在 allowedPaths），当前不可达。表格用本地 table 以支持操作列；字段使用后端 camelCase。
+- 12/14 02:30 TK-81 标记 done。后端停用为 POST /users/:id/disable（必须传 reason），启用用 PATCH /users/:id {status:active}；重置密码响应是 temporary_password。创建用户后端要求 password，已补初始密码字段。设置导航按任务卡静态分组，AI 设置项待 TK-94 注册路由后再加。
