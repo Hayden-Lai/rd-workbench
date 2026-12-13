@@ -2746,7 +2746,7 @@
   "key": "w_task2",
   "title": "P-04 任务详情：证据提交/附件上传/周期变更申请对话框",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-64",
    "TK-49",
