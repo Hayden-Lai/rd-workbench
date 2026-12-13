@@ -1949,7 +1949,7 @@
   "key": "plans",
   "title": "月度计划服务：草稿/确认/异议/锁定/超时自动锁定",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-46",
    "TK-44",

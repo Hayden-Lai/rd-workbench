@@ -66,7 +66,7 @@
 - `plan_objection`：plan_id、scope、reason、resolution、resolved_by。
 - `task`：task_no unique、title、owner_id、project_id null、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status draft/todo/active/blocked/pending/accepted/rejected/cancelled/closed、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id。
 - `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool；unique(task_id, month)。
-- `task_change_log`：task_id、changed_by、before jsonb、after jsonb、reason、created_at。
+- `task_change_log`：task_id、changed_by、type（迁移 0012 增加）、before jsonb、after jsonb、reason、created_at。
 - `task_evidence`：task_id、version、text、links jsonb、submitted_at、is_late；unique(task_id, version)。
 - `attachment`：owner_type、owner_id、stored_name（相对路径 text，迁移 0010 由 uuid 改为 text）、original_name、mime、size、sha256、uploaded_by、created_at。
 - `acceptance`：task_id、reviewer_id、result pass/fail/auto_pass、reason、mode full/sample、decided_at、is_self_review_exception；unique(task_id)。
