@@ -38,6 +38,7 @@
 | TK-75 | done | 总管实现+亲审（接管后） | 0 | 内容需求 A：提交/列表/详情/修改/撤回/评估入池；自审禁止与数据范围；事件/审计/通知；content.yaml 契约；5 个测试与四项检查全绿。 | — | — |
 | TK-76 | done | 总管实现+亲审（接管后） | 0 | 内容需求 B：并发认领/指派/执行/提交/发布/销售确认；C 类任务 100% 与 60/40 分成；2/5 工作日超时查询；content-flow.yaml；6 个测试与四项检查全绿。 | — | — |
 | TK-77 | done | 总管实现+亲审（接管后） | 0 | 销售侧定时任务：内容评估 2/5 工作日提醒与升级 BOSS、支持单确认超时提醒、通知表幂等；3 个测试与四项检查全绿。 | — | — |
+| TK-78 | done | 总管实现+亲审（接管后） | 0 | 支持中心与新建支持单：销售/研发页签、筛选分页、状态优先级档位标签、必填与日期校验、提交跳详情；support API、路由与菜单；8 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -272,3 +273,4 @@
 - 12/13 23:55 TK-75 标记 done。撤回落库状态为 WITHDRAWN（API withdrawn）；本任务数据范围只实现 self/all，related/group/team 暂按 self 处理；通知事件新增 content.reviewed 与默认模板（notifications 模块，超出任务卡 allowedPaths，已标注）。
 - 12/14 00:15 TK-76 标记 done。content_demand 原状态约束缺执行/发布/确认状态且无协作字段，补迁移 0017（EXECUTING/PENDING_REVIEW/CONFIRMED/DONE 与 collaborator_id/share）；认领按 status IN (POOLED,APPROVED) 条件更新；60/40 生成两条 C 类任务；超时查询以 updated_at 近似评估通过时间；发布要求关联任务全部 accepted。
 - 12/14 00:35 TK-77 标记 done。规格的状态名与实际库不一致：内容评估超时按 status IN (POOLED,APPROVED) 且 reviewer_id 非空；支持确认超时按 status=CLOSED 且 confirmed_at 为空（库中无 pending_sales_confirm）。handler 以可注入 notify 的纯函数导出，未注册到 jobs registry（allowedPaths 不含）；幂等按 notification(user_id,event,link) 判定。
+- 12/14 01:05 TK-78 标记 done。后端列表只支持 page/pageSize/status，keyword/priority/tier/scope 前端透传但后端忽略（销售范围由后端角色数据范围决定）；列表无 submitter_name，提交人暂显示「—」。为满足 /support/:id 路由先补 SupportDetailView 占位页（超出 allowedPaths，TK-79 替换）。销售端只请求本人范围且不渲染任何分数列。
