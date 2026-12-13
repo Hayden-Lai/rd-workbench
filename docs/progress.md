@@ -20,7 +20,7 @@
 | TK-37 | blocked | DeepSeek 自审 | 2 | 四项检查与 DoD 测试均通过，但存在两个 P0：seedInit 中 seedKpiRoles/seedSuggestionRules 未接收 Queryable 参数（违反规格且与事务边界不符），以及 InitModule 导入 Aut | $0.3432 | seedDemo 中先调用 seedInit()，再在事务中检查 demo.seeded。若 seedInit 已初始化；INIT_PATHS 使用精确路径匹配，但未包含 /api/init（无尾斜杠）的变体。normalizePath 已处 |
 | TK-32 | done | DeepSeek 自审 | 0 | TK-32 登录页实现符合 DoD，四项检查全部通过，测试覆盖了扫码区灰显、错误提示、remember 参数与无预填内容，代码分层与安全约束均满足。 | $0.0889 | login action 中先调用 loginApi 获取基础 user，再调用 getMeApi 获取完整信息，若 g；AUTH_MUST_CHANGE_PASSWORD 仅提示「首次登录需修改密码」，未跳转改密页（任务卡允许路由未实现时仅 |
 | TK-31 | done | DeepSeek 自审 | 2 | TK-31 应用外壳实现符合 DoD，前端包级四项检查全部通过，权限码已按后端种子映射修正，测试使用真实路由且覆盖守卫、顶栏、侧栏与 403 页。 | $0.2482 | MenuItem 接口额外增加了 hidden 字段，任务卡未要求，但用于隐藏任务详情菜单，属于合理扩展。；ROLE_CODES 硬编码角色码列表，与后端种子可能不同步；建议从 @rdw/shared 导入 RoleCode 枚；通知角标未读数暂时硬编码为 0，待通知 store 就绪后接入。 |
-| TK-30c | blocked | DeepSeek 自审 | 2 | HalfStepInput.vue 模板仍同时绑定 @change 和 @blur 提交，导致合法输入 emit 两次、非法输入错误提示被第二次 commit 清空，6 个测试失败；需按最新诊断删除 @blur 提交。 | $0.0965 | setInvalid 中同时写 text.value 和 target.value 属于冗余同步；在删除 @blur 后 |
+| TK-30c | done | 总管修复+亲审（接管后） | 2 | 接管后查明根因：VTU 的 setValue 同时派发 input 与 change，导致测试重复提交；改为显式 input 后 change，组件保留 @change 单次提交。四项检查全绿。 | $0.0965 | — |
 | TK-23 | done | DeepSeek 自审 | 0 | TK-23 实时分数四层引擎实现符合总管第二次诊断后的规格，DoD 全部满足，四项检查与指定测试均通过，无 P0/P1 问题。 | $0.0582 | RealtimeInput.currentMonth 字段在实现中未被使用，但规格要求保留该字段；当前实现不依赖它，属于；computeTaskShare 中跨月任务在 acceptanceResult 为 fail 且 status 为 p |
 | TK-91 | blocked | DeepSeek 自审 | 2 | DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。 | $0.2807 | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
@@ -202,3 +202,7 @@
 - DeepSeek 累计费用：$12.360
 
 **当前状态**（12-13 04:03，Asia/Shanghai）：done 45 / blocked 56；进程：run_retry.sh(pid 1243281)、run_passes.sh(pid 1642100)、milestone M2、任务 TK-57；日志 docs/runs/（*-retry.log → *-pass N.log），run_passes.sh 在 retry 结束后逐层补跑直到无新合入。
+
+## 接管记录（12/13）
+
+- 12/13 14:20 接管后修复测试基线（PG locale、类型解析、过期迁移断言、通知模块接线、0009 迁移），TK-30c 标记 done；四项检查全绿（api 140 passed / 8 skipped）。

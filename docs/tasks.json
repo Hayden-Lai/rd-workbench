@@ -4110,7 +4110,7 @@
   "key": "web_base2",
   "title": "基础组件 B-3：0.5 步进数字输入",
   "milestone": "M1",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-29"
   ],
