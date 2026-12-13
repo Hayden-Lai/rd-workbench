@@ -22,6 +22,7 @@
 | TK-58 | done | 总管实现+亲审（接管后） | 0 | 新增 jobs/handlers：计划自动锁定、验收自动通过、证据 3/1 天提醒、周期变更超时提醒、结算超期提醒；通知 event+link 去重幂等；coreJobDefinitions 提供 5 条 cron。5 个测试与四项检查全绿。 | — | — |
 | TK-59 | done | 总管实现+亲审（接管后） | 0 | 新增 dashboard 模块：角色指标卡（工程师/经理/BOSS/销售）、任务列表（逾期→截止→优先级）、团队负荷（容量/计划人天/负荷率/WIP/逾期）；销售脱敏键集合；4 个测试与四项检查全绿。 | — | — |
 | TK-60 | done | 总管实现+亲审（接管后） | 0 | 新增 profile 模块：资料读写、改密码（改后 tokenVersion 失效旧会话）、通知偏好；补迁移 0015 notification_prefs、契约与脱敏；3 个测试与四项检查全绿。 | — | — |
+| TK-61 | done | 总管实现+亲审（接管后） | 0 | 工作台页：RoleMetrics/TaskListCard/RealtimeScoreCard + DashboardView 五态；销售隐藏实时卡与分数；dashboard/points API 封装。3 个测试与四项检查全绿。 | — | — |
 | TK-45 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：group/team 数据范围区分、dod 必填、hashtext 锁 + 23505 重试、跨月 80% 上限测试；测试角色码改为生产码并挂全局异常过滤器。13 个任务 CRUD 测试与四项检查全绿。 | $0.3504 | — |
 | TK-46 | done | 总管实现+亲审（接管后） | 0 | 新增 tasks/flow：状态机、分页列表（数据范围）、阻塞/进度/待提醒、取消预分冲销标记；乐观锁用 xmin（表无 version 列），补迁移 0012 change_log.type。5 个测试与四项检查全绿。 | — | — |
 | TK-47 | done | 总管实现+亲审（接管后） | 0 | 新增 plans 模块：我的计划/确认/异议、团队列表/处理异议/锁定/校验、autoLockOverdue；负荷率按 21 个工作日标准容量 19.0 计算；新增 3 个计划错误码。5 个测试与四项检查全绿。 | — | — |
@@ -240,3 +241,4 @@
 - 12/13 18:30 TK-58 标记 done。monthly_plan.locked_by 是 app_user 外键，不能写 system，系统锁定用 locked_by=NULL + auto_locked=true + 审计 reason「超时自动锁定」；handler 签名加 JobDeps 第二参数（测试传应用内 DbService/AuditService），cron 定义由 coreJobDefinitions 提供、由后续装配调用 registerSchedules。
 - 12/13 18:50 TK-59 标记 done。经理/BOSS 的团队积分为可见用户逐个调用 PointsService.summary 求和（销售等角色跳过）；团队负荷容量取当月日历工作日 computeCapacity，缺失时回退 21 个工作日；销售 tasks 目前按 self 范围返回（相关任务视图待支持/内容模块接线后补）。
 - 12/13 19:10 TK-60 标记 done。app_user 原有结构没有 notification_prefs，补迁移 0015；shared 默认 AUTH_INVALID_CREDENTIALS/AUTH_PASSWORD_WEAK 为 401，按契约用 AppError 的 httpStatus 覆盖为 422；密码哈希/校验直接复用 auth/password.ts，未额外导入 AuthModule。
+- 12/13 19:30 TK-61 标记 done。规格要求 GET /api/dashboard 与 /api/points/me，实际后端为 /dashboard/metrics + /dashboard/tasks 与 /points/summary；getDashboard 并行聚合两个接口、getMyPoints 映射 summary。路由懒加载导航测试对组件导入耗时敏感，工作台三个子组件改为 defineAsyncComponent + 数据接口动态 import，避免拖慢 /dashboard 导航。
