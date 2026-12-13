@@ -36,7 +36,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let details: unknown;
 
     if (exception instanceof AppError) {
-      httpStatus = ERROR_HTTP_STATUS[exception.code];
+      httpStatus = exception.httpStatus ?? ERROR_HTTP_STATUS[exception.code];
       code = exception.code;
       message = exception.message;
       details = exception.details;

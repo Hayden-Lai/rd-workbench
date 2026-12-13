@@ -15,7 +15,7 @@
 | TK-45 | blocked | DeepSeek 自审 | 2 | 核心 DoD 基本满足，但存在数据范围越权（group/team 范围未包含自身）、任务编号并发控制不可靠（count+1 在 advisory lock 下仍可能重复）、以及若干契约/校验不一致问题，需修复后合入。 | $0.3504 | TASK_SCOPE_COLUMNS 中 groupCol 和 teamCol 都映射到 owner_id，但 buil；create 方法中 periodId 查询使用 dto.start_date.slice(0, 7) 获取月份，但未校；测试 'task no unique' 仅创建 20 个并发任务，未覆盖任务卡要求的 100 个并发场景，且未验证序号递 |
 | TK-43 | done | DeepSeek 自审 | 2 | TK-43 实现符合 DoD，路径冲突、BOSS 判定、批量插入、时区比较、multipart 注册等历史根因均已修复；四项检查与 calendar 专项测试、redocly、contract-routes 全部通过。 | $0.2062 | generateYear 的并发检查与插入不在同一事务内：countByYear 在事务外执行，两个并发请求可能同时通过；isMonthLocked 依赖该月已有日历数据（findMaxDay 为空时返回 false），若某月完全无数据则不会；import 接口未显式限制文件大小/类型（multipart 注册时限制了 5MB 和 1 个文件，但未校验 MIME |
 | TK-42 | done | DeepSeek 自审 | 1 | TK-42 实现符合 DoD 与总管最新诊断要求，系统类型不可编辑/删除、自定义类型引用检查、快照测试通过原生 SQL 插入 task 行验证，四项检查及契约检查均通过。 | $0.2138 | WORK_TYPE_COLUMNS 中 description 硬编码为 NULL::text，未从 work_type；UpdateWorkTypeDto 包含 code 字段，但系统类型已禁止修改 code，自定义类型修改 code 时若 |
-| TK-41 | blocked | DeepSeek 自审 | 2 | 实现基本符合 DoD，但存在测试与实现不一致（默认值断言）、审计 before 快照语义偏差、以及若干契约/健壮性问题，需修复后合入。 | $0.2619 | ParamsObjectSchema 使用 .catchall(z.unknown()) 允许未知键，但 OpenAPI；测试中直接使用 new Date() 计算当前月，与业务代码禁止 new Date() 的规则不一致（测试代码可豁免，但 |
+| TK-41 | done | 总管修复+亲审（接管后） | 2 | 接管后修复：默认值唯一来源 seeds/params、DTO 与契约对齐、422 校验语义（AppError 支持状态覆盖）、审计 target_id 核对、测试去掉硬编码 BOSS 角色；9 个参数测试与四项检查全绿。 | $0.2619 | — |
 | TK-39 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：错误码同步 openapi.base、默认矩阵改用 shared、仅改权限时校验最后 BOSS、活跃 BOSS 权限取并集、事务内传 Queryable、移除手写 X-Requested-With；10 个角色测试与四项检查全绿。 | $0.2990 | — |
 | TK-38 | done | 总管实现+亲审（接管后） | 0 | 新建 users 模块：用户列表/创建/详情/编辑/停用/重置密码与组织最小接口；5 组 DoD 测试、契约 40 条路由一致，四项检查全绿。 | — | — |
 | TK-37 | done | 总管修复+亲审（接管后） | 2 | 接管后按诊断修复：种子迁入 src（消除 TS6059）、seedKpiRoles/seedSuggestionRules 事务内实现、createBoss 锁 boss 行、InitModule 去 AuthModule 依赖、初始化门禁改 Fastify onRequest 钩子；四个 DoD 与四项检查全绿。 | $0.3432 | — |
@@ -210,3 +210,4 @@
 - 12/13 14:45 TK-37 标记 done。接管时发现 TK-35 工作类型种子与需求 §5.1 不一致（出现 A_D/A_I/W4 等需求外类型、C 只有 4 类），按需求改为 A3+B3+C12+D1 共 19 类；17 个 DoD 模板映射到存在的类型。
 - 12/13 14:50 TK-39 标记 done。另修复 BOSS 通配权限（*）未被 service/初始化守卫识别的问题；AppShell 退出用例改为 vi.waitFor，消除高负载下的偶发失败。
 - 12/13 15:05 TK-38 标记 done（M1 全部完成）。新增 `apps/api/src/modules/users/`、`docs/api/paths/users.yaml` 与 5 组测试；组织接口复用 user.manage 权限（权限种子无独立 org.manage）。
+- 12/13 15:05 TK-41 标记 done。变更：params 模块接入 AppModule；为满足 seeds 单一来源，API build 的 rootDir 改为 apps/api 根，启动入口改为 dist/src/main.js；AppError 增加可选 httpStatus，仅 params 契约使用 422。

@@ -515,6 +515,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询指定月生效参数 */
+        get: {
+            parameters: {
+                query: {
+                    /** @description 考核月，格式 YYYY-MM */
+                    month: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 该月生效参数对象 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                422: components["responses"]["BadRequest"];
+                500: components["responses"]["InternalError"];
+            };
+        };
+        /** 修改规则参数（默认下一考核月生效） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                        /** @enum {boolean} */
+                        confirm: true;
+                        effectiveMonth?: string;
+                        params: {
+                            evidence_deadline_workday?: number;
+                            acceptance_window_workdays?: number;
+                            settlement_window_workdays?: number;
+                            appeal_window_workdays?: number;
+                            cycle_change_review_workdays?: number;
+                            settlement_overdue_workdays?: number;
+                            content_eval_remind_workdays?: number;
+                            content_eval_escalate_workdays?: number;
+                            support_confirm_workdays?: number;
+                            sample_rate?: number;
+                            cross_month_cap?: number;
+                            buffer_rate?: number;
+                            attention_rate?: number;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description 修改成功，返回新版本号与生效月 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            versionNo: number;
+                            effectiveMonth: string;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                422: components["responses"]["BadRequest"];
+                500: components["responses"]["InternalError"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/params/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询参数历史 */
+        get: {
+            parameters: {
+                query: {
+                    /** @description 参数 key */
+                    key: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 参数历史 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                effective_month: string;
+                                value: {
+                                    [key: string]: unknown;
+                                };
+                                version_no: number | null;
+                                /** Format: date-time */
+                                created_at: string;
+                            }[];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                422: components["responses"]["BadRequest"];
+                500: components["responses"]["InternalError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;

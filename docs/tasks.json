@@ -1672,7 +1672,7 @@
   "key": "params",
   "title": "规则参数服务与 API（RuleVersion、下月生效、二次确认、审计）",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-34",
    "TK-35",

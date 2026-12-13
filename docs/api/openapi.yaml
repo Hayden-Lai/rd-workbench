@@ -839,6 +839,183 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /params:
+    get:
+      summary: 查询指定月生效参数
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: 考核月，格式 YYYY-MM
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}$
+      responses:
+        "200":
+          description: 该月生效参数对象
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      summary: 修改规则参数（默认下一考核月生效）
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+                - confirm
+                - params
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                confirm:
+                  type: boolean
+                  enum:
+                    - true
+                effectiveMonth:
+                  type: string
+                  pattern: ^\d{4}-\d{2}$
+                params:
+                  type: object
+                  minProperties: 1
+                  properties:
+                    evidence_deadline_workday:
+                      type: integer
+                      minimum: 1
+                    acceptance_window_workdays:
+                      type: integer
+                      minimum: 1
+                    settlement_window_workdays:
+                      type: integer
+                      minimum: 1
+                    appeal_window_workdays:
+                      type: integer
+                      minimum: 1
+                    cycle_change_review_workdays:
+                      type: integer
+                      minimum: 1
+                    settlement_overdue_workdays:
+                      type: integer
+                      minimum: 1
+                    content_eval_remind_workdays:
+                      type: integer
+                      minimum: 1
+                    content_eval_escalate_workdays:
+                      type: integer
+                      minimum: 1
+                    support_confirm_workdays:
+                      type: integer
+                      minimum: 1
+                    sample_rate:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    cross_month_cap:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    buffer_rate:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    attention_rate:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                  additionalProperties: true
+      responses:
+        "200":
+          description: 修改成功，返回新版本号与生效月
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - versionNo
+                  - effectiveMonth
+                properties:
+                  versionNo:
+                    type: integer
+                  effectiveMonth:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /params/history:
+    get:
+      summary: 查询参数历史
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: key
+          in: query
+          required: true
+          description: 参数 key
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 参数历史
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - effective_month
+                        - value
+                        - version_no
+                        - created_at
+                      properties:
+                        effective_month:
+                          type: string
+                        value:
+                          type: object
+                          additionalProperties: true
+                        version_no:
+                          type:
+                            - integer
+                            - "null"
+                        created_at:
+                          type: string
+                          format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /roles:
     get:
       summary: 角色列表
