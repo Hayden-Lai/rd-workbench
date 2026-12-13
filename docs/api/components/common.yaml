@@ -357,3 +357,75 @@ schemas:
           - string
           - 'null'
         format: date-time
+  NotificationPrefs:
+    type: object
+    required:
+      - quietHoursEnabled
+      - channels
+    properties:
+      quietHoursEnabled:
+        type: boolean
+      quietStart:
+        type:
+          - string
+          - 'null'
+      quietEnd:
+        type:
+          - string
+          - 'null'
+      channels:
+        type: object
+        required:
+          - inApp
+          - wecom
+        properties:
+          inApp:
+            type: boolean
+          wecom:
+            type: boolean
+  Profile:
+    type: object
+    required:
+      - id
+      - username
+      - displayName
+      - status
+      - mustChangePassword
+      - notificationPrefs
+    properties:
+      id:
+        type: integer
+      username:
+        type: string
+      displayName:
+        type: string
+      email:
+        type:
+          - string
+          - 'null'
+      phone:
+        type:
+          - string
+          - 'null'
+      primaryRoleId:
+        type:
+          - integer
+          - 'null'
+      kpiRoleId:
+        type:
+          - integer
+          - 'null'
+      orgUnitId:
+        type:
+          - integer
+          - 'null'
+      wecomUserid:
+        type:
+          - string
+          - 'null'
+      status:
+        type: string
+      mustChangePassword:
+        type: boolean
+      notificationPrefs:
+        $ref: '#/components/schemas/NotificationPrefs'

@@ -2581,7 +2581,7 @@
   "key": "w_dash",
   "title": "P-02 工作台页（四角色指标卡+任务列表+实时四层卡）",
   "milestone": "M2",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-31",
    "TK-59",

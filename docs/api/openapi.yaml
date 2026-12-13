@@ -2537,6 +2537,150 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /profile:
+    get:
+      summary: 当前用户资料
+      description: 不返回密码哈希、tokenVersion、失败次数、锁定时间等敏感字段。
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: 资料
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    patch:
+      summary: 更新当前用户资料
+      description: 仅允许 displayName、email、phone，至少一个字段。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                  minLength: 1
+                  maxLength: 20
+      responses:
+        "200":
+          description: 更新后的资料
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: 邮箱冲突
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /profile/password:
+    put:
+      summary: 修改密码
+      description: 校验旧密码；新密码 ≥8 位且含字母和数字；成功后 tokenVersion 递增。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - oldPassword
+                - newPassword
+              properties:
+                oldPassword:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                newPassword:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        "204":
+          description: 已修改
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /profile/notification-prefs:
+    put:
+      summary: 保存通知偏好
+      description: 免打扰时段与站内/企微渠道。
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - quietHoursEnabled
+                - quietStart
+                - quietEnd
+                - channels
+              properties:
+                quietHoursEnabled:
+                  type: boolean
+                quietStart:
+                  type:
+                    - string
+                    - "null"
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                quietEnd:
+                  type:
+                    - string
+                    - "null"
+                  pattern: ^([01]\d|2[0-3]):[0-5]\d$
+                channels:
+                  type: object
+                  required:
+                    - inApp
+                    - wecom
+                  properties:
+                    inApp:
+                      type: boolean
+                    wecom:
+                      type: boolean
+      responses:
+        "200":
+          description: 保存后的偏好
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPrefs"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /roles:
     get:
       summary: 角色列表
@@ -4994,6 +5138,78 @@ components:
             - string
             - "null"
           format: date-time
+    NotificationPrefs:
+      type: object
+      required:
+        - quietHoursEnabled
+        - channels
+      properties:
+        quietHoursEnabled:
+          type: boolean
+        quietStart:
+          type:
+            - string
+            - "null"
+        quietEnd:
+          type:
+            - string
+            - "null"
+        channels:
+          type: object
+          required:
+            - inApp
+            - wecom
+          properties:
+            inApp:
+              type: boolean
+            wecom:
+              type: boolean
+    Profile:
+      type: object
+      required:
+        - id
+        - username
+        - displayName
+        - status
+        - mustChangePassword
+        - notificationPrefs
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        displayName:
+          type: string
+        email:
+          type:
+            - string
+            - "null"
+        phone:
+          type:
+            - string
+            - "null"
+        primaryRoleId:
+          type:
+            - integer
+            - "null"
+        kpiRoleId:
+          type:
+            - integer
+            - "null"
+        orgUnitId:
+          type:
+            - integer
+            - "null"
+        wecomUserid:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+        mustChangePassword:
+          type: boolean
+        notificationPrefs:
+          $ref: "#/components/schemas/NotificationPrefs"
   parameters:
     Page:
       name: page

@@ -16,7 +16,7 @@
 
 ### 2.1 身份与权限（迁移 0002）
 
-- `app_user`：username(unique)、display_name、email、phone、password_hash、status(active/disabled)、primary_role_id、kpi_role_id、org_unit_id、wecom_userid(预留)、token_version、failed_login_count、locked_until、must_change_password、assess_adjust(jsonb，新人/请假/免考核)。
+- `app_user`：username(unique)、display_name、email、phone、password_hash、status(active/disabled)、primary_role_id、kpi_role_id、org_unit_id、wecom_userid(预留)、token_version、failed_login_count、locked_until、must_change_password、assess_adjust(jsonb，新人/请假/免考核)、notification_prefs(jsonb，迁移 0015，免打扰时段与渠道)。
 - `role`：code(unique)、name、description、data_scope(self/group/team/related/all)、is_default、is_immutable、is_active。
 - `permission`：code(unique)、menu_key、action_key、manual_code(手册权限码别名)、group_name、sensitive。
 - `role_permission`：(role_id, permission_id)，unique(role_id, permission_id)。
