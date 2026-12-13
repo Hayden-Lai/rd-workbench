@@ -64,7 +64,7 @@
 | TK-31 | done | DeepSeek 自审 | 2 | TK-31 应用外壳实现符合 DoD，前端包级四项检查全部通过，权限码已按后端种子映射修正，测试使用真实路由且覆盖守卫、顶栏、侧栏与 403 页。 | $0.2482 | MenuItem 接口额外增加了 hidden 字段，任务卡未要求，但用于隐藏任务详情菜单，属于合理扩展。；ROLE_CODES 硬编码角色码列表，与后端种子可能不同步；建议从 @rdw/shared 导入 RoleCode 枚；通知角标未读数暂时硬编码为 0，待通知 store 就绪后接入。 |
 | TK-30c | done | 总管修复+亲审（接管后） | 2 | 接管后查明根因：VTU 的 setValue 同时派发 input 与 change，导致测试重复提交；改为显式 input 后 change，组件保留 @change 单次提交。四项检查全绿。 | $0.0965 | — |
 | TK-23 | done | DeepSeek 自审 | 0 | TK-23 实时分数四层引擎实现符合总管第二次诊断后的规格，DoD 全部满足，四项检查与指定测试均通过，无 P0/P1 问题。 | $0.0582 | RealtimeInput.currentMonth 字段在实现中未被使用，但规格要求保留该字段；当前实现不依赖它，属于；computeTaskShare 中跨月任务在 acceptanceResult 为 fail 且 status 为 p |
-| TK-91 | blocked | DeepSeek 自审 | 2 | DoD 四项均有测试覆盖且通过，但 typecheck 失败（测试文件 import type http 却作为值使用），必须修复后才能合入。 | $0.2807 | — |
+| TK-91 | done | 总管实现+亲审（接管后） | 0 | AI 服务商配置：CRUD、AES-256-GCM Key 只写不读、SSRF（HTTPS/内网/IPv6/DNS）、测试连接与审计；ai.yaml 契约；7 个测试与四项检查全绿。 | — | — |
 | TK-90 | done | DeepSeek 自审 | 0 | 迁移 0008 与 schema 测试符合 DoD，四项检查全绿，写入范围外零改动，无明文 Key 列。 | $0.0309 | 两个 describe 各自创建独立 schema 并重复执行全部迁移，测试时间略长；可合并为一个 describe 或 |
 | TK-72 | done | DeepSeek 自审 | 0 | 迁移与 schema 测试符合 DoD，四项检查全绿，未发现 P0/P1 问题。 | $0.0393 | 测试文件自行实现了 schema 创建/迁移逻辑，未复用任务卡提到的 createTestApp/resetDb 夹具。 |
 | TK-53 | done | DeepSeek 自审 | 0 | 迁移 0006 与测试符合 DoD，四项检查全绿，SQL 参数化、触发器不可变保护、索引与约束均按任务卡实现，无超范围改动。 | $0.0238 | 触发器函数中 batch 不存在时允许操作（防御性），但 settlement_row.batch_id 有外键约束 O；测试中 insertPeriod 使用 status='active'，但 period 表 CHECK 约束未在任务卡 |
@@ -296,3 +296,4 @@
 - 12/14 04:45 TK-87 标记 done。只交付 EChart/StructureChart 组件，尚未接入 Dashboard；ECharts 按需引入 BarChart/Grid/Legend/Tooltip/CanvasRenderer，未配置硬编码颜色。测试 mock echarts/core 与按需模块，验证 init/dispose/setOption/showLoading 与空态、option 数据。
 - 12/14 05:15 TK-88 标记 done。任务卡 R1-R11 与现有 seed 的 11 条（urgent_p0_p1 等）不一致且无 seed 文件，按任务卡实现。建议服务用内存 Map 做 24 小时缓存与忽略状态（未写 suggestion_run），积分/容量用任务表聚合近似，未复用 points 引擎；仅 personal 规则。新增 RULE_SUGGESTION_CANNOT_IGNORE 与 suggestions.yaml。
 - 12/14 05:35 TK-89 标记 done。后端建议为数字 priority（50-100）与 description，前端映射 P0-P3、置信度按 priority/100 推导；处理接口实际为 POST /suggestions/:id/dismiss（action later/week/ignore），goto 不发请求只跳转；AI 来源与 link 后端暂不返回。新增 /suggestions 路由与「工作建议」菜单。
+- 12/14 06:05 TK-91 标记 done。按诊断修正：SSRF 失败统一抛 AppError VALIDATION_FAILED（HTTP 400），不引入 AI_SSRF_FORBIDDEN；validateBaseUrl(baseUrl, lookup) 无 allowInsecure 旁路，IPv6 拒绝 ::1/::、fe80::/10、fc00::/7 与 IPv4 映射内网；创建时校验 enabled 且 Key 空白；ai.yaml 只维护 paths 并内联 schema，未手改 openapi.yaml。测试连接用全局 fetch（测试 stub），只请求 baseUrl、不读取/发送 Key；未实现预置 DeepSeek 种子（测试直接插入预置行验证未配置 Key 不可启用）。

@@ -3706,7 +3706,7 @@
   "key": "ai",
   "title": "AI 通道 A：服务商配置、Key 加密只写不读、测试连接、SSRF 防护",
   "milestone": "M3",
-  "status": "blocked",
+  "status": "done",
   "dependsOn": [
    "TK-90",
    "TK-17",
