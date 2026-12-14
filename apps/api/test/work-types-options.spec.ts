@@ -170,6 +170,33 @@ async function insertWorkType(
   );
 }
 
+async function insertDodTemplate(
+  pool: TestDatabase['pool'],
+  options: {
+    workTypeCode: string;
+    name?: string;
+    deliverables?: string[];
+    criteria?: string[];
+    evidenceReq?: string[];
+    isDefault?: boolean;
+  },
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO dod_template
+       (work_type_code, name, deliverables, criteria, evidence_req, is_default)
+     VALUES
+       ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)`,
+    [
+      options.workTypeCode,
+      options.name ?? `${options.workTypeCode} 默认 DoD`,
+      JSON.stringify(options.deliverables ?? ['交付物']),
+      JSON.stringify(options.criteria ?? ['验收标准']),
+      JSON.stringify(options.evidenceReq ?? ['证据要求']),
+      options.isDefault ?? true,
+    ],
+  );
+}
+
 describe('work type options', () => {
   it('只有 task.create 的工程师调用 200，且只返回 active 工作类型', async () => {
     const engineer = await seedEngineer(db.pool);
@@ -207,6 +234,41 @@ describe('work type options', () => {
       expect(item).not.toHaveProperty('created_at');
       expect(item).not.toHaveProperty('updated_at');
     }
+  });
+
+  it('options 返回 dod_template 表中的默认 DoD，且不再引用 work_type.dod_template 列', async () => {
+    const engineer = await seedEngineer(db.pool);
+    await insertWorkType(db.pool, { code: 'OPT_DOD_A', category: 'A' });
+    await insertDodTemplate(db.pool, {
+      workTypeCode: 'OPT_DOD_A',
+      deliverables: ['需求说明', '可运行系统'],
+      criteria: ['需求覆盖率≥85%'],
+      evidenceReq: ['需求说明链接', '演示截图'],
+      isDefault: true,
+    });
+
+    const res = await testApp.inject({
+      method: 'GET',
+      url: '/api/work-types/options',
+      headers: readHeaders(engineer),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{ items: WorkTypeOptionItem[] }>();
+    const item = body.items.find((entry) => entry.code === 'OPT_DOD_A');
+    expect(item).toBeDefined();
+    expect(item?.dod_template).toEqual([
+      {
+        deliverable: '需求说明',
+        criteria: '需求覆盖率≥85%',
+        evidence_req: '需求说明链接',
+      },
+      {
+        deliverable: '可运行系统',
+        criteria: '需求覆盖率≥85%',
+        evidence_req: '演示截图',
+      },
+    ]);
   });
 
   it('无 task.create 的用户调用 403', async () => {

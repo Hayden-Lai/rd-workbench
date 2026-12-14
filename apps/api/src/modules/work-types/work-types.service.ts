@@ -84,7 +84,11 @@ export class WorkTypesService {
         fixed_points: item.fixed_points,
         default_days: item.default_days,
         accept_mode: item.accept_mode,
-        dod_template: item.dod_template,
+        dod_template: this.zipDodTemplate(
+          item.deliverables,
+          item.criteria,
+          item.evidence_req,
+        ),
       })),
     };
   }
@@ -250,5 +254,36 @@ export class WorkTypesService {
         q,
       );
     });
+  }
+
+  private zipDodTemplate(
+    deliverables: string[],
+    criteria: string[],
+    evidenceReq: string[],
+  ): Array<{
+    deliverable: string;
+    criteria: string;
+    evidence_req: string;
+  }> {
+    const length = Math.min(deliverables.length, criteria.length, evidenceReq.length);
+    const result: Array<{
+      deliverable: string;
+      criteria: string;
+      evidence_req: string;
+    }> = [];
+    for (let index = 0; index < length; index += 1) {
+      const deliverable = deliverables[index];
+      const criterion = criteria[index];
+      const evidence = evidenceReq[index];
+      if (deliverable === undefined || criterion === undefined || evidence === undefined) {
+        continue;
+      }
+      result.push({
+        deliverable,
+        criteria: criterion,
+        evidence_req: evidence,
+      });
+    }
+    return result;
   }
 }

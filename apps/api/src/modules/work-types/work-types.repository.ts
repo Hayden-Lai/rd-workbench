@@ -92,17 +92,28 @@ const COUNT_SQL = `
 `;
 
 const LIST_ACTIVE_OPTIONS_SQL = `
-  SELECT id,
-         code,
-         category,
-         name,
-         fixed_points,
-         default_days,
-         accept_mode,
-         COALESCE(dod_template, '[]'::jsonb) AS dod_template
-    FROM work_type
-   WHERE is_active = true
-   ORDER BY code ASC
+  SELECT wt.id,
+         wt.code,
+         wt.category,
+         wt.name,
+         wt.fixed_points,
+         wt.default_days,
+         wt.accept_mode,
+         COALESCE(dt.deliverables, '[]'::jsonb) AS deliverables,
+         COALESCE(dt.criteria, '[]'::jsonb) AS criteria,
+         COALESCE(dt.evidence_req, '[]'::jsonb) AS evidence_req
+    FROM work_type wt
+    LEFT JOIN LATERAL (
+      SELECT dt.deliverables,
+             dt.criteria,
+             dt.evidence_req
+        FROM dod_template dt
+       WHERE dt.work_type_code = wt.code
+       ORDER BY dt.is_default DESC, dt.id ASC
+       LIMIT 1
+    ) dt ON true
+   WHERE wt.is_active = true
+   ORDER BY wt.code ASC
 `;
 
 const INSERT_SQL = `
@@ -150,11 +161,9 @@ export interface WorkTypeOptionRecord {
   fixed_points: number;
   default_days: number;
   accept_mode: AcceptanceMode;
-  dod_template: Array<{
-    deliverable: string;
-    criteria: string;
-    evidence_req: string;
-  }>;
+  deliverables: string[];
+  criteria: string[];
+  evidence_req: string[];
 }
 
 @Injectable()

@@ -4587,7 +4587,7 @@
   "key": "fx-11",
   "title": "修复 /work-types/options：从 dod_template 表取默认模板（冒烟 column does not exist）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4604,6 +4604,8 @@
    "apps/api/test/work-types-options.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.044
  }
 ]
