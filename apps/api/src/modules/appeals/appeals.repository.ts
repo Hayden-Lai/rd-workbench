@@ -62,7 +62,7 @@ const UPDATE_APPEAL_SQL = `
          result = $4,
          escalated = $5,
          updated_at = $6,
-         decided_at = $6
+         decided_at = CASE WHEN $2::text IN ('resolved','closed') THEN $6::timestamptz ELSE decided_at END
    WHERE id = $1
 `;
 

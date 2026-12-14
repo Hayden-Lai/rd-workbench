@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-15 | done | DeepSeek 自审 | 0 | FX-15 修复了 UPDATE_APPEAL_SQL 中 decided_at 在非终结状态被错误写入的问题，测试覆盖了升级、后续处理、BOSS override 三种场景，DoD 全部满足。 | $0.0438 | — |
 | FX-26 | done | DeepSeek 自审 | 0 | 四个脚本入口统一调用 loadEnvFile，package.json 增加别名，README 命令与地址已更正，DoD 满足且四项检查通过。 | $0.0460 | 生产部署段落中 pnpm --filter @rdw/api seed-init 等命令在部署目录 /www/devma |
 | FX-23 | blocked | DeepSeek 自审 | 3 | 核心功能（开始按钮、证据提交、权限判断）基本实现且测试通过，但存在一个 P0 级缺陷：runAction 在 action 失败时仍会调用 load()，导致失败后状态被刷新，与任务要求「中途失败显示后端 message 并刷新详情」不符； | $0.2487 | loadEvidence 函数在 catch 块中静默将 evidence 置为空数组，未向用户提示证据列表加载失败，可；onStartTask 中 draft 状态连续调用两次 transitionTask，若第一次成功第二次失败，任务会停 |
 | FX-24 | blocked | DeepSeek 自审 | 3 | UI 操作与证据表单基本实现，但 evaluateTier 未传档位参数、SupportActions 中 select 未渲染、测试未覆盖档位选择，且存在若干与后端契约/规则不一致的问题。 | $0.2949 | submitSupportAcceptance 作为 submitSupportEvidence 的别名保留，但任务要求；evidence 表单的 watch 逻辑在 status 为 processing 时用 ticket.rootCau |

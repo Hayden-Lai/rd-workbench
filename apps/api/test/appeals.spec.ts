@@ -349,3 +349,76 @@ describe('appeal columns', () => {
     expect(item?.reason).toBe('旧数据申诉原因兼容测试');
   });
 });
+
+describe('appeal decided_at', () => {
+  it('组长无 score.adjust 处理 score_adjust 申诉后 decided_at 为空', async () => {
+    const appeal = await createAppeal(
+      engineerId,
+      ENGINEER,
+      periodDecId,
+      'score_adjust',
+    );
+
+    await inject('POST', `/api/appeals/${appeal.id}/handle`, leaderId, LEADER, {
+      action: 'sustain',
+      result: '建议加 2 分',
+    });
+
+    const row = await db.pool.query<{ status: string; decided_at: Date | null }>(
+      'SELECT status, decided_at FROM appeal WHERE id = $1',
+      [appeal.id],
+    );
+    expect(row.rows[0]?.status).toBe('escalated');
+    expect(row.rows[0]?.decided_at).toBeNull();
+  });
+
+  it('有权限者随后处理同一申诉后 decided_at 非空', async () => {
+    const appeal = await createAppeal(
+      engineerId,
+      ENGINEER,
+      periodDecId,
+      'score_adjust',
+    );
+
+    await inject('POST', `/api/appeals/${appeal.id}/handle`, leaderId, LEADER, {
+      action: 'sustain',
+      result: '建议加 2 分',
+    });
+
+    const handled = await inject(
+      'POST',
+      `/api/appeals/${appeal.id}/handle`,
+      managerId,
+      MANAGER,
+      { action: 'sustain', result: '同意申诉' },
+    );
+    expect(handled.statusCode).toBe(200);
+    expect(handled.json<{ status: string }>().status).toBe('sustained');
+
+    const row = await db.pool.query<{ decided_at: Date | null }>(
+      'SELECT decided_at FROM appeal WHERE id = $1',
+      [appeal.id],
+    );
+    expect(row.rows[0]?.decided_at).not.toBeNull();
+  });
+
+  it('BOSS override 后 decided_at 非空', async () => {
+    const appeal = await createAppeal(engineerId, ENGINEER, periodDecId);
+
+    const overridden = await inject(
+      'POST',
+      `/api/appeals/${appeal.id}/override`,
+      bossId,
+      BOSS,
+      { result: '复核后改判成立' },
+    );
+    expect(overridden.statusCode).toBe(200);
+    expect(overridden.json<{ status: string }>().status).toBe('overridden');
+
+    const row = await db.pool.query<{ decided_at: Date | null }>(
+      'SELECT decided_at FROM appeal WHERE id = $1',
+      [appeal.id],
+    );
+    expect(row.rows[0]?.decided_at).not.toBeNull();
+  });
+});
