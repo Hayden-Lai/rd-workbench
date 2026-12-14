@@ -4383,7 +4383,7 @@
   "key": "fx-05",
   "title": "种子收口（缩小版）：seeds/ 只 re-export seed-data.ts，补 kpi-roles/suggestion-rules，加种子数量测试",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4408,7 +4408,7 @@
   "cut": "",
   "reworkCount": 0,
   "review": "deepseek-self",
-  "costUSD": 0.3803
+  "costUSD": 0.0581
  },
  {
   "id": "FX-06",

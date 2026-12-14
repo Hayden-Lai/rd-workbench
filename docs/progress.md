@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-05 | done | DeepSeek 自审 | 0 | FX-05 种子收口实现符合 DoD：三个 re-export 文件只做转发，seed-data.ts 与旧 seeds 文件零改动，测试覆盖行数、代码一致性、幂等与引用同一性，四项检查全绿。 | $0.0581 | TRUNCATE 表清单硬编码，若未来 seed-data.ts 新增种子表，测试不会自动覆盖，需手动同步。 |
 | FX-14 | blocked | DeepSeek 自审 | 3 | 删除接口实现基本符合 DoD，但测试文件使用了不存在的测试辅助 API，导致 typecheck 失败；redocly lint 报错需确认是否为本任务引入。 | $0.1348 | 删除前先写审计再删除，若审计写入失败则删除不执行，符合事务要求；但审计 before 使用 this.view(dema |
 | FX-07 | done | DeepSeek 自审 | 1 | FX-07 内容需求数据范围实现符合规格：范围定义、工作队列例外、空成员退化 self 均正确，测试覆盖完整且全部通过。 | $0.2559 | isDemandInContentScope 函数未被任何代码引用，属于死代码；findByIdVisible 中 allowSubmittedReview 例外未校验调用方是否持有 content. |
 | FX-21 | done | DeepSeek 自审 | 1 | FX-21 实现符合 DoD：新增 GET /tasks/owner-options 按数据范围返回启用用户且不泄露敏感字段，路由未被 /tasks/:id 吞掉，POST /tasks 越权校验保持生效，契约已同步，四项检查全绿。 | $0.1836 | listOwnerOptions 中 group/team 分支使用 `scopeCtx.groupIds ?? sco；三个 owner-options SQL 常量存在大量重复（SELECT 列、JOIN、GROUP BY、ORDER B |
@@ -19,7 +20,6 @@
 | FX-17 | done | DeepSeek 自审 | 0 | DoD 全部满足，后端 schema 用 .default({}) 正确处理空体，前端 accept 发送 {}，测试覆盖空体/非法体/前端请求体，四项检查全绿。 | $0.0533 | 测试中新增的 vi.mock('../../api/client') 与 vi.mock('./acceptanceAp |
 | FX-16 | done | DeepSeek 自审 | 0 | DoD 已满足：登录与 /auth/me 均返回真实启用角色 code 列表，前端 session.roles 正确写入，契约已同步，测试覆盖完整且四项检查通过。 | $0.0623 | 测试中 carolId 变量被赋值但未使用（仅用于插入用户，后续未引用），存在轻微冗余。；LoginResponse.roles 定义为可选（roles?: string[]），但后端契约已将其设为必填（req |
 | FX-13 | blocked | DeepSeek 自审 | 3 | 筛选逻辑与参数化基本正确，但测试文件引用了不存在的 helpers 导致 typecheck 失败，且测试未真正验证数据范围过滤（所有用户均为提交人，无法证明越权单被排除）。 | $0.2083 | tier 的 transform 中，非 PROJECT 的值统一转大写后直接 pipe 到 enum，若输入为 's2；keyword 的 ILIKE 模式中，escapeLike 对 % _ \ 做了转义，但 ESCAPE '\' 在 S |
-| FX-05 | blocked | DeepSeek 自审 | 3 | 种子单一来源主体已实现，但 DoD 模板数据被擅自改写且与原始 seed-data.ts 不一致，违反「以 seed-data.ts 为准」的硬性要求；测试虽通过但断言的是被改写后的错误数据。 | $0.3803 | 测试文件直接 new pg.Pool 并手动执行迁移，未复用现有测试辅助（createTestDatabase/crea |
 | FX-12 | done | DeepSeek 自审 | 0 | ForbiddenView.spec.ts 的 waitForPath 已改为按时间等待（最长 5000ms，每次 flushPromises + setTimeout(20)），与 LoginView.spec.ts 一致，连跑 3 次通 | $0.0137 | — |
 | FX-09 | done | DeepSeek 自审 | 0 | FX-09 仅修改 points.spec.ts，新增 describe('estimated rate') 并包含封顶与按比例两例，满足 D1 且未超范围；四项检查及定向测试均通过。 | $0.0213 | — |
 | FX-08 | done | DeepSeek 自审 | 1 | FX-08 迁移、代码、契约与测试均符合 DoD，四项检查及 appeal 相关测试通过，未发现 P0/P1 问题。 | $0.1463 | 将 $ref: '#/components/schemas/Appeal' 替换为内联对象，导致同一响应结构在多个路径重 |
