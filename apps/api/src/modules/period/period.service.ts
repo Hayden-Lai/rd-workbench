@@ -1,10 +1,27 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 
 import { AppError } from '../../common/errors/app-error';
 import { Clock } from '../../common/clock/clock';
+import { DbService } from '../../db/db.service';
+import { AuditService } from '../audit/audit.service';
 import { CalendarService } from '../calendar/calendar.service';
 import type { CalendarDayRecord, CalendarKind } from '../calendar/calendar.repository';
 import { ParamsService } from '../params/params.service';
+import { PeriodMonthParamSchema } from './period.dto';
+import {
+  PeriodRepository,
+  type EnsurePeriodResult,
+  type PeriodRow,
+} from './period.repository';
+import {
+  shanghaiMonthAndNext,
+  shouldEnsureOnBoot,
+} from './period.utils';
 import type {
   PeriodCurrentResponse,
   PeriodStage,
@@ -57,11 +74,14 @@ function numberParam(
 }
 
 @Injectable()
-export class PeriodService {
+export class PeriodService implements OnApplicationBootstrap {
   constructor(
     private readonly paramsService: ParamsService,
     private readonly calendarService: CalendarService,
     @Inject(Clock) private readonly clock: Clock,
+    @Optional() private readonly db: DbService | null,
+    @Optional() private readonly auditService: AuditService | null,
+    @Optional() private readonly periodRepository: PeriodRepository | null,
   ) {}
 
   async getTimeline(month: string): Promise<PeriodTimeline> {
@@ -87,6 +107,88 @@ export class PeriodService {
       timeline,
       now: now.toISOString(),
     };
+  }
+
+  async findByMonth(month: string): Promise<PeriodRow | null> {
+    const parsed = PeriodMonthParamSchema.parse(month);
+    const infra = this.requireInfra();
+    return infra.repository.findByMonth(infra.db, parsed);
+  }
+
+  async ensurePeriod(
+    month: string,
+    actorId?: number | null,
+  ): Promise<EnsurePeriodResult> {
+    const parsed = PeriodMonthParamSchema.parse(month);
+    const infra = this.requireInfra();
+
+    return infra.db.tx(async (q) => {
+      const result = await infra.repository.ensurePeriodRow(q, parsed);
+
+      if (result.created) {
+        await infra.audit.write(
+          {
+            actorId: actorId ?? null,
+            action: 'period.create',
+            targetType: 'period',
+            targetId: String(result.id),
+            after: { month: parsed, status: result.status },
+            reason: '创建期间',
+          },
+          q,
+        );
+      }
+
+      return result;
+    });
+  }
+
+  async ensureCurrentAndNextMonth(now?: Date): Promise<{
+    month: string;
+    next: string;
+    created: number;
+  }> {
+    const value = now ?? this.clock.now();
+    const { month, next } = shanghaiMonthAndNext(value);
+    const infra = this.requireInfra();
+    let created = 0;
+
+    await infra.db.tx(async (q) => {
+      for (const item of [month, next]) {
+        const result = await infra.repository.ensurePeriodRow(q, item);
+        if (result.created) {
+          created += 1;
+          await infra.audit.write(
+            {
+              actorId: null,
+              action: 'period.create',
+              targetType: 'period',
+              targetId: String(result.id),
+              after: { month: item, status: result.status },
+              reason: '系统自动创建期间',
+            },
+            q,
+          );
+        }
+      }
+    });
+
+    return { month, next, created };
+  }
+
+  async onApplicationBootstrap(): Promise<void> {
+    if (!this.db || !this.auditService || !this.periodRepository) {
+      return;
+    }
+    if (!shouldEnsureOnBoot(process.env)) {
+      return;
+    }
+
+    try {
+      await this.ensureCurrentAndNextMonth();
+    } catch (error) {
+      console.error('启动确保当前与下月期间失败：', error);
+    }
   }
 
   /**
@@ -145,6 +247,21 @@ export class PeriodService {
       stages,
       currentStage,
       isLocked: currentStage === null,
+    };
+  }
+
+  private requireInfra(): {
+    db: DbService;
+    audit: AuditService;
+    repository: PeriodRepository;
+  } {
+    if (!this.db || !this.auditService || !this.periodRepository) {
+      throw new Error('期间服务数据库依赖未初始化');
+    }
+    return {
+      db: this.db,
+      audit: this.auditService,
+      repository: this.periodRepository,
     };
   }
 

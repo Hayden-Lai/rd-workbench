@@ -16,6 +16,107 @@
       '403':
         $ref: '#/components/responses/Forbidden'
 
+'/periods':
+  post:
+    summary: 创建期间
+    description: 创建指定月份的期间；期间已存在时幂等返回现有记录，created=false。
+    security:
+      - cookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - month
+            properties:
+              month:
+                type: string
+                pattern: '^\d{4}-\d{2}$'
+    responses:
+      '201':
+        description: 创建或返回期间
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - month
+                - status
+                - created
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                month:
+                  type: string
+                  pattern: '^\d{4}-\d{2}$'
+                status:
+                  type: string
+                  enum:
+                    - draft
+                    - active
+                    - locked
+                    - closed
+                created:
+                  type: boolean
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+
+'/periods/{month}':
+  parameters:
+    - name: month
+      in: path
+      required: true
+      description: 考核月，格式 YYYY-MM。
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}$'
+  get:
+    summary: 查询期间
+    description: 按月份查询期间主键与状态。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 期间信息
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - month
+                - status
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                month:
+                  type: string
+                  pattern: '^\d{4}-\d{2}$'
+                status:
+                  type: string
+                  enum:
+                    - draft
+                    - active
+                    - locked
+                    - closed
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+
 '/periods/{month}/timeline':
   parameters:
     - name: month

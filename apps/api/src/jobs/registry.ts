@@ -4,6 +4,7 @@ import {
   acceptanceAutoPassHandler,
   cycleTimeoutReminderHandler,
   evidenceReminderHandler,
+  periodEnsureHandler,
   planAutoLockHandler,
   settlementOverdueReminderHandler,
   type JobDeps,
@@ -22,6 +23,7 @@ export const JOB_NAMES = {
   evidenceReminder: 'evidence.reminder',
   cycleTimeout: 'cycle.timeout',
   settlementOverdue: 'settlement.overdue',
+  periodEnsure: 'period.ensure',
   contentOverdue: 'content.overdue',
   supportConfirm: 'support.confirm',
   suggestionsDaily: 'suggestions.daily',
@@ -66,6 +68,11 @@ export class JobRegistry {
 /** 核心定时任务定义；供应用装配或测试直接注册。 */
 export function coreJobDefinitions(deps: JobDeps): JobDefinition[] {
   return [
+    {
+      name: JOB_NAMES.periodEnsure,
+      cron: '5 0 1 * *',
+      handler: (now) => periodEnsureHandler(now, deps).then(() => undefined),
+    },
     {
       name: JOB_NAMES.planAutoLock,
       cron: '0 18 * * *',

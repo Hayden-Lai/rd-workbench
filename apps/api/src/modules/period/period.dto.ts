@@ -9,3 +9,9 @@ export const PeriodMonthParamSchema = z
   }, '月份必须在 01–12 之间');
 
 export type PeriodMonthParam = z.infer<typeof PeriodMonthParamSchema>;
+
+export const PeriodCreateBodySchema = z.object({
+  month: PeriodMonthParamSchema,
+});
+
+export type PeriodCreateBody = z.infer<typeof PeriodCreateBodySchema>;
