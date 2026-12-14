@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-09 | done | DeepSeek 自审 | 0 | FX-09 仅修改 points.spec.ts，新增 describe('estimated rate') 并包含封顶与按比例两例，满足 D1 且未超范围；四项检查及定向测试均通过。 | $0.0213 | — |
 | FX-08 | done | DeepSeek 自审 | 1 | FX-08 迁移、代码、契约与测试均符合 DoD，四项检查及 appeal 相关测试通过，未发现 P0/P1 问题。 | $0.1463 | 将 $ref: '#/components/schemas/Appeal' 替换为内联对象，导致同一响应结构在多个路径重 |
 | FX-07 | blocked | DeepSeek 自审 | 3 | 范围解析与单条可见性校验已按 tasks-crud 模式实现，测试覆盖了主要场景，但存在 group/team 范围 SQL 语义错误、related 范围与任务卡要求不符、以及测试未覆盖 flow 单条校验等 P0/P1 问题。 | $0.3418 | DIRECT_GROUP_USER_IDS_SQL 和 TEAM_USER_IDS_SQL 在 content-core |
 | FX-06 | done | DeepSeek 自审 | 0 | FX-06 按要求删除了 HTTP create-boss、将 seed 改为登录+config.admin 保护、status 公开且只含允许字段，测试覆盖 DoD 场景，四项检查与 openapi/redocly 均通过。 | $0.0802 | InitEndpointGuard 现在仅用于 status 和 seed-demo，但 status 分支直接 ret |

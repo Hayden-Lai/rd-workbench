@@ -73,8 +73,12 @@ describe('feedback 两档', () => {
   });
 });
 
-describe('预计 A 完成率', () => {
-  it('封顶 100%', () => {
+describe('estimated rate', () => {
+  it('APlan 远超 ATarget 时封顶 100%', () => {
     expect(aggregatePoints({ ...ok, APlan: 60 }).estimatedARate).toBe(100);
+  });
+
+  it('APlan < ATarget 时按比例计算，不封顶', () => {
+    expect(aggregatePoints({ ...ok, APlan: 30, ATarget: 60 }).estimatedARate).toBe(50);
   });
 });

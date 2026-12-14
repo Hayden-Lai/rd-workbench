@@ -4543,7 +4543,7 @@
   "key": "fx-09",
   "title": "补 TK-21 DoD：estimated rate 测试名",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4558,7 +4558,9 @@
    "packages/shared/src/engine/points.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0213
  },
  {
   "id": "FX-10",
