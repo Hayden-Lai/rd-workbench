@@ -4499,5 +4499,27 @@
   ],
   "cut": "",
   "reworkCount": 0
+ },
+ {
+  "id": "FX-00",
+  "key": "fx-00",
+  "title": "修复 LoginView.spec remember 用例的时序不稳定",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "LoginView.spec 连续运行稳定通过",
+    "verify": "for i in 1 2 3; do pnpm --filter @rdw/web exec vitest run src/views/LoginView.spec.ts || exit 1; done"
+   }
+  ],
+  "allowedPaths": [
+   "apps/web/src/views/LoginView.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
  }
 ]

@@ -5,13 +5,13 @@
   "thinking": true,
   "sensitive": "权限",
   "allowed": [
-   "apps/api/src/modules/period/**",
-   "apps/api/src/jobs/registry.ts",
    "apps/api/src/jobs/boss.module.ts",
-   "apps/api/src/jobs/handlers/period-ensure.handler.ts",
    "apps/api/src/jobs/handlers/index.ts",
-   "docs/api/paths/period.yaml",
-   "apps/api/test/period-ensure.spec.ts"
+   "apps/api/src/jobs/handlers/period-ensure.handler.ts",
+   "apps/api/src/jobs/registry.ts",
+   "apps/api/src/modules/period/**",
+   "apps/api/test/period-ensure.spec.ts",
+   "docs/api/paths/period.yaml"
   ],
   "context": [
    "apps/api/AGENTS.md",
@@ -34,7 +34,7 @@
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景（总管诊断）：全仓库没有任何 INSERT INTO period，period 表永远是空的，新建任务（tasks-crud findPeriodIdByMonth）、月度计划、结算都依赖 period 行，因此核心闭环在新库上无法开始。e2e 是直接往库里插 period 绕过的。本任务补上周期创建入口。\n\n表结构（0005_plan_task.sql，只读，不新建迁移）：period(id bigint identity, month varchar(7) unique, status text check in ('draft','active','locked','closed'), timeline jsonb default '{}', created_at, updated_at)。\n\n1. PeriodService 新增 ensurePeriod(month: string, q?: Queryable): Promise<{ id: number; month: string; status: string; created: boolean }>。用 INSERT INTO period (month, status) VALUES ($1,'active') ON CONFLICT (month) DO NOTHING RETURNING id, month, status；若没返回行再 SELECT。必须参数化 SQL，幂等，并发安全。month 用现有 PeriodMonthParamSchema 校验（YYYY-MM）。SQL 放在 period 模块内新建的 period.repository.ts（PeriodService 已有依赖不变，可新增注入 DbService；按 tasks-crud.repository.ts 的 Queryable 写法）。新建时写一条审计（AuditService，动作名 period.create，actor 为调用者或 null 表示系统）。\n2. 新增 PeriodService.findByMonth(month) 返回 { id, month, status } 或 null。\n3. 控制器（PeriodController，路由前缀 periods，类级 @RequirePerm('workbench.view') 不变）：\n   - GET /api/periods/:month → 返回 { id, month, status }，不存在时 AppError('NOT_FOUND','期间不存在')。注意路由顺序：'current' 必须在 ':month' 之前声明，':month/timeline' 保持不变。\n   - POST /api/periods  body { month: 'YYYY-MM' }，方法级 @RequirePerm('config.admin')，@HttpCode(201)，返回 ensurePeriod 结果（已存在也返回 201 且 created=false）。\n4. 启动时：PeriodModule 实现 OnApplicationBootstrap（或在 PeriodService 中），启动后确保「上海时区当前月」和「下个月」两个 period 存在；失败只记录 console.error 不让应用崩溃。测试环境（process.env.NODE_ENV==='test' 或 VITEST）下跳过，避免影响现有测试。\n5. 定时任务：在 jobs/handlers 新增 period-ensure.handler.ts（periodEnsureHandler(now, deps: JobDeps)：按上海时区确保 now 所在月与下月 period 存在，用 deps.db 直接执行同样的幂等 INSERT），在 handlers/index.ts 导出，在 registry.ts 的 JOB_NAMES 增加 periodEnsure: 'period.ensure'，并在 coreJobDefinitions 里加 cron '5 0 1 * *'（每月 1 日 00:05，时区已由 registerSchedules 统一设为 Asia/Shanghai）。boss.module.ts 只在需要时改动。\n6. docs/api/paths/period.yaml 增加两个接口（GET /periods/{month}、POST /periods），沿用文件里现有的写法与错误响应引用；不要手改 docs/api/openapi.yaml 和 api-types.gen.ts（由 post_cmds 生成）。\n7. 测试 apps/api/test/period-ensure.spec.ts（按 period.spec.ts 现有的测试库/应用启动方式）：describe 名含 'period ensure'：(a) POST 两次同一月份只产生一行，第二次 created=false；(b) 没有 config.admin 的用户 POST 返回 403 PERM_FORBIDDEN；(c) GET /api/periods/2027-03 不存在 404，创建后返回 id；(d) periodEnsureHandler 以 now=2026-12-31T17:00:00Z（上海 2027-01-01 01:00）调用后 2027-01 与 2027-02 存在。\n禁止：改迁移、改其他模块、硬编码密钥、字符串拼接 SQL。",
+  "instructions": "背景（总管诊断）：全仓库没有任何 INSERT INTO period，period 表永远是空的，新建任务（tasks-crud findPeriodIdByMonth）、月度计划、结算都依赖 period 行，因此核心闭环在新库上无法开始。e2e 是直接往库里插 period 绕过的。本任务补上周期创建入口。\n\n表结构（0005_plan_task.sql，只读，不新建迁移）：period(id bigint identity, month varchar(7) unique, status text check in ('draft','active','locked','closed'), timeline jsonb default '{}', created_at, updated_at)。\n\n1. PeriodService 新增 ensurePeriod(month: string, q?: Queryable): Promise<{ id: number; month: string; status: string; created: boolean }>。用 INSERT INTO period (month, status) VALUES ($1,'active') ON CONFLICT (month) DO NOTHING RETURNING id, month, status；若没返回行再 SELECT。必须参数化 SQL，幂等，并发安全。month 用现有 PeriodMonthParamSchema 校验（YYYY-MM）。SQL 放在 period 模块内新建的 period.repository.ts（PeriodService 已有依赖不变，可新增注入 DbService；按 tasks-crud.repository.ts 的 Queryable 写法）。新建时写一条审计（AuditService，动作名 period.create，actor 为调用者或 null 表示系统）。\n2. 新增 PeriodService.findByMonth(month) 返回 { id, month, status } 或 null。\n3. 控制器（PeriodController，路由前缀 periods，类级 @RequirePerm('workbench.view') 不变）：\n   - GET /api/periods/:month → 返回 { id, month, status }，不存在时 AppError('NOT_FOUND','期间不存在')。注意路由顺序：'current' 必须在 ':month' 之前声明，':month/timeline' 保持不变。\n   - POST /api/periods  body { month: 'YYYY-MM' }，方法级 @RequirePerm('config.admin')，@HttpCode(201)，返回 ensurePeriod 结果（已存在也返回 201 且 created=false）。\n4. 启动时：PeriodModule 实现 OnApplicationBootstrap（或在 PeriodService 中），启动后确保「上海时区当前月」和「下个月」两个 period 存在；失败只记录 console.error 不让应用崩溃。测试环境（process.env.NODE_ENV==='test' 或 VITEST）下跳过，避免影响现有测试。\n5. 定时任务：在 jobs/handlers 新增 period-ensure.handler.ts（periodEnsureHandler(now, deps: JobDeps)：按上海时区确保 now 所在月与下月 period 存在，用 deps.db 直接执行同样的幂等 INSERT），在 handlers/index.ts 导出，在 registry.ts 的 JOB_NAMES 增加 periodEnsure: 'period.ensure'，并在 coreJobDefinitions 里加 cron '5 0 1 * *'（每月 1 日 00:05，时区已由 registerSchedules 统一设为 Asia/Shanghai）。boss.module.ts 只在需要时改动。\n6. docs/api/paths/period.yaml 增加两个接口（GET /periods/{month}、POST /periods），沿用文件里现有的写法与错误响应引用；不要手改 docs/api/openapi.yaml 和 api-types.gen.ts（由 post_cmds 生成）。\n7. 测试 apps/api/test/period-ensure.spec.ts（按 period.spec.ts 现有的测试库/应用启动方式）：describe 名含 'period ensure'：(a) POST 两次同一月份只产生一行，第二次 created=false；(b) 没有 config.admin 的用户 POST 返回 403 PERM_FORBIDDEN；(c) GET /api/periods/2027-03 不存在 404，创建后返回 id；(d) periodEnsureHandler 以 now=2026-12-31T17:00:00Z（上海 2027-01-01 01:00）调用后 2027-01 与 2027-02 存在。\n禁止：改迁移、改其他模块、硬编码密钥、字符串拼接 SQL。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）的具体问题，必须逐条解决：\n1. typecheck 失败：apps/api/test/period-ensure.spec.ts 第 123 行用了 import.meta.url，apps/api 编译为 CommonJS（TS1470 禁止）。不要用 import.meta；改用 __dirname 或 process.cwd()，更好的做法是不读迁移文件，沿用 period.spec.ts 现有的测试库/应用启动方式。\n2. 定时任务 handler 不要重复实现 SQL 与月份计算：在 period.repository.ts 导出 ensurePeriodRow(q: Queryable, month)，在 period 模块内导出纯函数 shanghaiMonthAndNext(now)；PeriodService 与 period-ensure.handler.ts 都调用它们（handler 用 deps.db 作为 Queryable）。repository 仍是唯一写 SQL 的地方。\n3. ensurePeriod 去掉无用的 _q 参数；ensureCurrentAndNextMonth 在同一个 db.tx 内确保两个月。\n4. 启动时的测试环境判断：抽成纯函数 shouldEnsureOnBoot(env: NodeJS.ProcessEnv): boolean（NODE_ENV 为 test 或存在 VITEST 时返回 false）。这是规格要求的做法，审核时视为符合要求。\n5. apps/web LoginView.spec.ts 的 remember 用例失败是既有的时序不稳定，与本任务无关，已由总管另开 FX-00 修复并先合入；本任务不要改 web 文件。",
   "dod": [
    {
     "id": "D1",
@@ -81,7 +81,9 @@
   "commit": "feat(api): 周期创建入口（POST/GET periods、启动确保、每月定时任务）",
   "install": false,
   "checks": true,
-  "max_rework": 3
+  "max_rework": 2,
+  "escalated": true,
+  "escalations": 1
  },
  "FX-02": {
   "title": "工程师可读工作类型：新增 GET /work-types/options（task.create）并接到新建任务页",
@@ -570,5 +572,44 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "FX-00": {
+  "title": "修复 LoginView.spec remember 用例的时序不稳定",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "",
+  "allowed": [
+   "apps/web/src/views/LoginView.spec.ts"
+  ],
+  "context": [
+   "apps/web/src/views/LoginView.spec.ts",
+   "apps/web/src/views/LoginView.vue",
+   "apps/web/src/router/index.ts"
+  ],
+  "instructions": "背景（总管诊断）：apps/web/src/views/LoginView.spec.ts 的两个 remember 用例在机器负载稍高时稳定失败（expected '/login' to be '/dashboard'），单独连跑 3 次失败 3 次，与业务改动无关，阻塞了其他任务的全量 test。原因：waitForPath 只循环 30 次 flushPromises + setTimeout(0)，而登录成功后跳转 /dashboard 需要先完成 getMe 与路由守卫，再动态 import 懒加载的 DashboardView（含 ECharts），耗时超过 30 个宏任务。\n\n要求：只改测试文件。把 waitForPath 改为按时间等待：最长 5000ms，每次 flushPromises 后 await new Promise(r => setTimeout(r, 20))，到点仍未到达再断言（或使用 vitest 的 vi.waitFor(() => expect(...).toBe(path), { timeout: 5000, interval: 20 })）。不要改断言语义，不要删用例，不要改 LoginView.vue 和路由。保证 6 个用例全部通过。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "LoginView.spec 连续运行稳定通过",
+    "verify": "for i in 1 2 3; do pnpm --filter @rdw/web exec vitest run src/views/LoginView.spec.ts || exit 1; done"
+   }
+  ],
+  "extra_checks": [
+   [
+    "loginview x3",
+    "cd apps/web && for i in 1 2 3; do npx vitest run src/views/LoginView.spec.ts || exit 1; done"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "test(web): LoginView remember 用例改为按时间等待跳转",
+  "install": false,
+  "checks": true,
+  "max_rework": 2
  }
 }
