@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-14 | blocked | DeepSeek 自审 | 3 | 删除接口实现基本符合 DoD，但测试文件使用了不存在的测试辅助 API，导致 typecheck 失败；redocly lint 报错需确认是否为本任务引入。 | $0.1348 | 删除前先写审计再删除，若审计写入失败则删除不执行，符合事务要求；但审计 before 使用 this.view(dema |
 | FX-07 | done | DeepSeek 自审 | 1 | FX-07 内容需求数据范围实现符合规格：范围定义、工作队列例外、空成员退化 self 均正确，测试覆盖完整且全部通过。 | $0.2559 | isDemandInContentScope 函数未被任何代码引用，属于死代码；findByIdVisible 中 allowSubmittedReview 例外未校验调用方是否持有 content. |
 | FX-21 | done | DeepSeek 自审 | 1 | FX-21 实现符合 DoD：新增 GET /tasks/owner-options 按数据范围返回启用用户且不泄露敏感字段，路由未被 /tasks/:id 吞掉，POST /tasks 越权校验保持生效，契约已同步，四项检查全绿。 | $0.1836 | listOwnerOptions 中 group/team 分支使用 `scopeCtx.groupIds ?? sco；三个 owner-options SQL 常量存在大量重复（SELECT 列、JOIN、GROUP BY、ORDER B |
 | FX-20 | done | DeepSeek 自审 | 0 | DoD 已满足：锁定目标改为第一个已确认且无硬阻塞的计划，按钮显示成员姓名，阻塞原因列表展示，测试覆盖目标选择与全阻塞禁用场景，四项检查通过。 | $0.0516 | blockingItems 使用 flatMap 将每个计划的 hardBlocks 映射为 `${userName}： |

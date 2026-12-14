@@ -1,0 +1,337 @@
+diff --git a/apps/api/src/modules/content/core/content-core.controller.ts b/apps/api/src/modules/content/core/content-core.controller.ts
+index a243b02..f169387 100644
+--- a/apps/api/src/modules/content/core/content-core.controller.ts
++++ b/apps/api/src/modules/content/core/content-core.controller.ts
+@@ -1,6 +1,7 @@
+ import {
+   Body,
+   Controller,
++  Delete,
+   Get,
+   HttpCode,
+   Param,
+@@ -77,6 +78,16 @@ export class ContentCoreController {
+     return this.service.update(request.user, id, body);
+   }
+ 
++  @Delete(':id')
++  @RequirePerm('content.request.delete')
++  @HttpCode(204)
++  remove(
++    @Param('id', new ZodValidationPipe(ContentIdParamSchema)) id: number,
++    @Req() request: AuthedRequest,
++  ) {
++    return this.service.remove(request.user, id);
++  }
++
+   @Post(':id/withdraw')
+   @RequirePerm('content.request.create')
+   @HttpCode(200)
+diff --git a/apps/api/src/modules/content/core/content-core.repository.ts b/apps/api/src/modules/content/core/content-core.repository.ts
+index dfea360..15f7cf5 100644
+--- a/apps/api/src/modules/content/core/content-core.repository.ts
++++ b/apps/api/src/modules/content/core/content-core.repository.ts
+@@ -27,6 +27,10 @@ export interface ContentDemandRow {
+   updated_at: Date;
+ }
+ 
++export interface ContentDemandDeleteRow extends ContentDemandRow {
++  task_id: number | null;
++}
++
+ export interface ContentEventRow {
+   id: number;
+   demand_id: number;
+@@ -43,6 +47,10 @@ const COLUMNS = `
+   review_result, review_reason, version, created_at, updated_at
+ `;
+ 
++const DELETE_COLUMNS = `
++  ${COLUMNS}, task_id
++`;
++
+ const INSERT_SQL = `
+   INSERT INTO content_demand
+     (demand_no, title, audience, expected_at, kind, refs, format,
+@@ -82,6 +90,8 @@ const UPDATE_STATUS_SQL = `
+    RETURNING ${COLUMNS}
+ `;
+ 
++const DELETE_SQL = `DELETE FROM content_demand WHERE id = $1`;
++
+ const INSERT_EVENT_SQL = `
+   INSERT INTO content_demand_event
+     (demand_id, from_status, to_status, actor_id, comment, created_at)
+@@ -154,6 +164,24 @@ export class ContentCoreRepository {
+     return result.rows[0] ?? null;
+   }
+ 
++  async findForDelete(
++    q: Queryable,
++    id: number,
++    ctx: ContentScopeContext,
++  ): Promise<ContentDemandDeleteRow | null> {
++    const scope = buildContentScopeClause(ctx, 2);
++    const sql = `SELECT ${DELETE_COLUMNS} FROM content_demand WHERE id = $1 AND ${scope.sql}`;
++    const result = await q.query<ContentDemandDeleteRow>(sql, [
++      id,
++      ...scope.params,
++    ]);
++    return result.rows[0] ?? null;
++  }
++
++  async deleteById(q: Queryable, id: number): Promise<void> {
++    await q.query(DELETE_SQL, [id]);
++  }
++
+   async list(
+     q: Queryable,
+     ctx: ContentScopeContext,
+diff --git a/apps/api/src/modules/content/core/content-core.service.ts b/apps/api/src/modules/content/core/content-core.service.ts
+index 284e2e4..8f987fa 100644
+--- a/apps/api/src/modules/content/core/content-core.service.ts
++++ b/apps/api/src/modules/content/core/content-core.service.ts
+@@ -43,6 +43,13 @@ const API_TO_DB: Record<string, string> = {
+   withdrawn: 'WITHDRAWN',
+ };
+ 
++const DELETABLE_STATUSES = new Set([
++  'DRAFT',
++  'SUBMITTED',
++  'WITHDRAWN',
++  'REJECTED',
++]);
++
+ function shanghaiDate(now: Date): string {
+   return new Date(now.getTime() + 8 * 60 * 60 * 1000)
+     .toISOString()
+@@ -214,6 +221,39 @@ export class ContentCoreService {
+     });
+   }
+ 
++  async remove(actor: Actor, id: number): Promise<void> {
++    await this.db.tx(async (q) => {
++      const ctx = await this.resolveContentScope(actor.id, q);
++      const demand = await this.repository.findForDelete(q, id, ctx);
++      if (!demand) {
++        throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
++      }
++      if (demand.task_id !== null) {
++        throw new AppError(
++          'RULE_TASK_STATE_INVALID',
++          '需求已进入处理流程，不能删除',
++        );
++      }
++      if (!DELETABLE_STATUSES.has(demand.status)) {
++        throw new AppError(
++          'RULE_TASK_STATE_INVALID',
++          '需求已进入处理流程，不能删除',
++        );
++      }
++      await this.auditService.write(
++        {
++          actorId: actor.id,
++          action: 'content.request.delete',
++          targetType: 'content_demand',
++          targetId: String(id),
++          before: this.view(demand),
++        },
++        q,
++      );
++      await this.repository.deleteById(q, id);
++    });
++  }
++
+   async withdraw(
+     actor: Actor,
+     id: number,
+diff --git a/apps/api/test/content-delete.spec.ts b/apps/api/test/content-delete.spec.ts
+new file mode 100644
+index 0000000..404ba6c
+--- /dev/null
++++ b/apps/api/test/content-delete.spec.ts
+@@ -0,0 +1,130 @@
++import { describe, it, expect, beforeAll, afterAll } from 'vitest';
++import { createTestApp, type TestApp } from './helpers/test-app';
++import { createTestDb, type TestDb } from './helpers/test-db';
++
++describe('content delete', () => {
++  let app: TestApp;
++  let db: TestDb;
++
++  beforeAll(async () => {
++    db = await createTestDb();
++    app = await createTestApp(db);
++  });
++
++  afterAll(async () => {
++    await app?.close();
++    await db?.close();
++  });
++
++  it('草稿可删且写审计', async () => {
++    const boss = await app.createUserWithRole('boss');
++    const demand = await app
++      .as(boss)
++      .post('/api/content', {
++        title: '待删除草稿',
++        audience: '研发部',
++        expectedAt: '2026-12-31',
++        kind: 'ARTICLE',
++        refs: [],
++        format: '文章',
++      })
++      .expect(201);
++
++    await app.as(boss).delete(`/api/content/${demand.body.id}`).expect(204);
++
++    await app.as(boss).get(`/api/content/${demand.body.id}`).expect(404);
++
++    const audit = await db.query(
++      `SELECT * FROM audit_log WHERE action = 'content.request.delete' AND target_id = $1`,
++      [String(demand.body.id)],
++    );
++    expect(audit.rows.length).toBe(1);
++    expect(audit.rows[0]?.actor_id).toBe(boss.id);
++  });
++
++  it('已指派不可删', async () => {
++    const boss = await app.createUserWithRole('boss');
++    const engineer = await app.createUserWithRole('engineer');
++    const demand = await app
++      .as(boss)
++      .post('/api/content', {
++        title: '已指派需求',
++        audience: '研发部',
++        expectedAt: '2026-12-31',
++        kind: 'ARTICLE',
++        refs: [],
++        format: '文章',
++      })
++      .expect(201);
++
++    await db.query(
++      `UPDATE content_demand SET status = 'ASSIGNED', claimer_id = $1 WHERE id = $2`,
++      [engineer.id, demand.body.id],
++    );
++
++    await app
++      .as(boss)
++      .delete(`/api/content/${demand.body.id}`)
++      .expect(422)
++      .expect((res) => {
++        expect(res.body.code).toBe('RULE_TASK_STATE_INVALID');
++      });
++  });
++
++  it('无 content.request.delete 403', async () => {
++    const boss = await app.createUserWithRole('boss');
++    const engineer = await app.createUserWithRole('engineer');
++    const demand = await app
++      .as(boss)
++      .post('/api/content', {
++        title: '无权限删除',
++        audience: '研发部',
++        expectedAt: '2026-12-31',
++        kind: 'ARTICLE',
++        refs: [],
++        format: '文章',
++      })
++      .expect(201);
++
++    await app.as(engineer).delete(`/api/content/${demand.body.id}`).expect(403);
++  });
++
++  it('范围外 404', async () => {
++    const engineerA = await app.createUserWithRole('engineer');
++    const engineerB = await app.createUserWithRole('engineer');
++    const demand = await app
++      .as(engineerA)
++      .post('/api/content', {
++        title: '范围外需求',
++        audience: '研发部',
++        expectedAt: '2026-12-31',
++        kind: 'ARTICLE',
++        refs: [],
++        format: '文章',
++      })
++      .expect(201);
++
++    await app
++      .as(engineerB)
++      .delete(`/api/content/${demand.body.id}`)
++      .expect(404);
++  });
++
++  it('删除后详情 404', async () => {
++    const boss = await app.createUserWithRole('boss');
++    const demand = await app
++      .as(boss)
++      .post('/api/content', {
++        title: '删除后详情',
++        audience: '研发部',
++        expectedAt: '2026-12-31',
++        kind: 'ARTICLE',
++        refs: [],
++        format: '文章',
++      })
++      .expect(201);
++
++    await app.as(boss).delete(`/api/content/${demand.body.id}`).expect(204);
++    await app.as(boss).get(`/api/content/${demand.body.id}`).expect(404);
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index 159b201..49e474b 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -1731,6 +1731,22 @@ paths:
+           $ref: "#/components/responses/Forbidden"
+         "404":
+           $ref: "#/components/responses/NotFound"
++    delete:
++      summary: 删除内容需求
++      description: 仅可删除 draft/submitted/withdrawn/rejected 状态且未关联任务的需求。
++      security:
++        - cookieAuth: []
++      responses:
++        "204":
++          description: 已删除
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          $ref: "#/components/responses/NotFound"
++        "422":
++          $ref: "#/components/responses/RuleViolation"
+   /content/{id}/withdraw:
+     parameters:
+       - name: id
+diff --git a/docs/api/paths/content.yaml b/docs/api/paths/content.yaml
+index f14f1f9..6d1c071 100644
+--- a/docs/api/paths/content.yaml
++++ b/docs/api/paths/content.yaml
+@@ -157,6 +157,22 @@
+         $ref: '#/components/responses/Forbidden'
+       '404':
+         $ref: '#/components/responses/NotFound'
++  delete:
++    summary: 删除内容需求
++    description: 仅可删除 draft/submitted/withdrawn/rejected 状态且未关联任务的需求。
++    security:
++      - cookieAuth: []
++    responses:
++      '204':
++        description: 已删除
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        $ref: '#/components/responses/NotFound'
++      '422':
++        $ref: '#/components/responses/RuleViolation'
+ 
+ '/content/{id}/withdraw':
+   parameters:

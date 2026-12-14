@@ -4670,7 +4670,7 @@
   "key": "fx-14",
   "title": "TK-80 内容需求删除接口",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4688,7 +4688,9 @@
    "apps/web/src/api/content.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.1348
  },
  {
   "id": "FX-15",
