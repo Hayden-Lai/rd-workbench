@@ -3,27 +3,42 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h } from 'vue';
 
-vi.mock('./acceptanceApi', () => ({
-  getQueue: vi.fn(),
-  batchPass: vi.fn(),
-  passTask: vi.fn(),
-  rejectTask: vi.fn(),
-  getEvidence: vi.fn(),
-  downloadAttachment: vi.fn(),
-}));
+vi.mock('../../api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/client')>();
+  return {
+    ...actual,
+    get: vi.fn(),
+    post: vi.fn(),
+  };
+});
+
+vi.mock('./acceptanceApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./acceptanceApi')>();
+  return {
+    ...actual,
+    getQueue: vi.fn(),
+    batchPass: vi.fn(),
+    rejectTask: vi.fn(),
+    getEvidence: vi.fn(),
+    downloadAttachment: vi.fn(),
+  };
+});
 
 import AcceptanceView from '../../views/AcceptanceView.vue';
 import {
   batchPass,
   getQueue,
+  passTask,
   rejectTask,
 } from './acceptanceApi';
+import { post } from '../../api/client';
 import type { AcceptanceQueueItem } from './acceptanceApi';
 import { useSessionStore } from '../../stores/session';
 
 const mockedQueue = vi.mocked(getQueue);
 const mockedBatch = vi.mocked(batchPass);
 const mockedReject = vi.mocked(rejectTask);
+const mockedPost = vi.mocked(post);
 
 const ITEMS: AcceptanceQueueItem[] = [
   {
@@ -86,6 +101,7 @@ beforeEach(() => {
     excludedSelfTaskIds: [],
   });
   mockedReject.mockResolvedValue(undefined);
+  mockedPost.mockResolvedValue(undefined);
 });
 
 describe('batch exclude notice', () => {
@@ -127,5 +143,12 @@ describe('reject reason', () => {
     await confirm?.trigger('click');
     await flushPromises();
     expect(mockedReject).toHaveBeenCalledWith('1', '证据不足，请补充');
+  });
+});
+
+describe('acceptance api request body', () => {
+  it('accept 请求体为 {}', async () => {
+    await passTask('1');
+    expect(mockedPost).toHaveBeenCalledWith('/acceptance/1/accept', { body: {} });
   });
 });

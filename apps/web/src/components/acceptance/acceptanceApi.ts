@@ -101,7 +101,9 @@ export async function batchPass(taskIds: string[]): Promise<{
 }
 
 export function passTask(taskId: string): Promise<unknown> {
-  return post<unknown>(`/acceptance/${encodeURIComponent(taskId)}/accept`);
+  return post<unknown>(`/acceptance/${encodeURIComponent(taskId)}/accept`, {
+    body: {},
+  });
 }
 
 export function rejectTask(taskId: string, reason: string): Promise<unknown> {

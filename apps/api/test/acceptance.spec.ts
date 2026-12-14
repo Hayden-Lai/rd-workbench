@@ -25,6 +25,12 @@ let taskAutoId!: number;
 let taskBatchEngId!: number;
 let taskBatchOwnId!: number;
 
+let taskEmptyAcceptNoBodyId!: number;
+let taskEmptyAcceptBodyId!: number;
+let taskEmptyRejectNoReasonId!: number;
+let taskEmptyRejectReasonId!: number;
+let taskEmptyRejectLongReasonId!: number;
+
 const ENGINEER = 'acc_engineer';
 const REVIEWER = 'acc_reviewer';
 
@@ -175,6 +181,12 @@ beforeAll(async () => {
   });
   taskBatchOwnId = await insertTask({ ownerId: reviewerId });
 
+  taskEmptyAcceptNoBodyId = await insertTask({ ownerId: engineerId });
+  taskEmptyAcceptBodyId = await insertTask({ ownerId: engineerId });
+  taskEmptyRejectNoReasonId = await insertTask({ ownerId: engineerId });
+  taskEmptyRejectReasonId = await insertTask({ ownerId: engineerId });
+  taskEmptyRejectLongReasonId = await insertTask({ ownerId: engineerId });
+
   for (const taskId of [
     taskAcceptId,
     taskSelfId,
@@ -183,6 +195,11 @@ beforeAll(async () => {
     taskAutoId,
     taskBatchEngId,
     taskBatchOwnId,
+    taskEmptyAcceptNoBodyId,
+    taskEmptyAcceptBodyId,
+    taskEmptyRejectNoReasonId,
+    taskEmptyRejectReasonId,
+    taskEmptyRejectLongReasonId,
   ]) {
     await insertEvidence(taskId);
   }
@@ -309,5 +326,68 @@ describe('full verify', () => {
     );
     expect(accepted.statusCode).toBe(200);
     expect(accepted.json<{ status: string }>().status).toBe('accepted');
+  });
+});
+
+describe('acceptance empty body', () => {
+  it('accept 不带 body、带 {} 都返回 200 且任务变 accepted', async () => {
+    const noBody = await inject(
+      'POST',
+      `/api/acceptance/${taskEmptyAcceptNoBodyId}/accept`,
+      reviewerId,
+      REVIEWER,
+    );
+    expect(noBody.statusCode).toBe(200);
+    expect(noBody.json<{ status: string }>().status).toBe('accepted');
+
+    const withBody = await inject(
+      'POST',
+      `/api/acceptance/${taskEmptyAcceptBodyId}/accept`,
+      reviewerId,
+      REVIEWER,
+      {},
+    );
+    expect(withBody.statusCode).toBe(200);
+    expect(withBody.json<{ status: string }>().status).toBe('accepted');
+  });
+
+  it('reject 带/不带 reason 的行为符合现有规则，非法 reason 仍 422', async () => {
+    const missing = await inject(
+      'POST',
+      `/api/acceptance/${taskEmptyRejectNoReasonId}/reject`,
+      reviewerId,
+      REVIEWER,
+    );
+    expect(missing.statusCode).toBe(422);
+    expect(missing.json<{ code: string }>().code).toBe('RULE_REASON_REQUIRED');
+
+    const empty = await inject(
+      'POST',
+      `/api/acceptance/${taskEmptyRejectNoReasonId}/reject`,
+      reviewerId,
+      REVIEWER,
+      {},
+    );
+    expect(empty.statusCode).toBe(422);
+    expect(empty.json<{ code: string }>().code).toBe('RULE_REASON_REQUIRED');
+
+    const withReason = await inject(
+      'POST',
+      `/api/acceptance/${taskEmptyRejectReasonId}/reject`,
+      reviewerId,
+      REVIEWER,
+      { reason: '证据不足' },
+    );
+    expect(withReason.statusCode).toBe(200);
+    expect(withReason.json<{ status: string }>().status).toBe('active');
+
+    const longReason = await inject(
+      'POST',
+      `/api/acceptance/${taskEmptyRejectLongReasonId}/reject`,
+      reviewerId,
+      REVIEWER,
+      { reason: 'x'.repeat(2001) },
+    );
+    expect(longReason.statusCode).toBe(422);
   });
 });

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-17 | done | DeepSeek 自审 | 0 | DoD 全部满足，后端 schema 用 .default({}) 正确处理空体，前端 accept 发送 {}，测试覆盖空体/非法体/前端请求体，四项检查全绿。 | $0.0533 | 测试中新增的 vi.mock('../../api/client') 与 vi.mock('./acceptanceAp |
 | FX-16 | done | DeepSeek 自审 | 0 | DoD 已满足：登录与 /auth/me 均返回真实启用角色 code 列表，前端 session.roles 正确写入，契约已同步，测试覆盖完整且四项检查通过。 | $0.0623 | 测试中 carolId 变量被赋值但未使用（仅用于插入用户，后续未引用），存在轻微冗余。；LoginResponse.roles 定义为可选（roles?: string[]），但后端契约已将其设为必填（req |
 | FX-13 | blocked | DeepSeek 自审 | 3 | 筛选逻辑与参数化基本正确，但测试文件引用了不存在的 helpers 导致 typecheck 失败，且测试未真正验证数据范围过滤（所有用户均为提交人，无法证明越权单被排除）。 | $0.2083 | tier 的 transform 中，非 PROJECT 的值统一转大写后直接 pipe 到 enum，若输入为 's2；keyword 的 ILIKE 模式中，escapeLike 对 % _ \ 做了转义，但 ESCAPE '\' 在 S |
 | FX-07 | blocked | DeepSeek 自审 | 3 | FX-07 主体实现与测试通过，但存在两处 P1 缺陷：resolveReviewScope 在成员集合为空时错误放宽为 all（违反“空集合退化为 self”的规格），以及 resolveClaimScope 将 self 放宽为 all | $0.2875 | — |
