@@ -4807,7 +4807,7 @@
   "key": "fx-19",
   "title": "UI-8 GET /plans/my 不再有副作用（不建空计划）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4827,7 +4827,9 @@
    "apps/web/src/views/MyWorkView.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0739
  },
  {
   "id": "FX-20",

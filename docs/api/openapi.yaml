@@ -3116,7 +3116,7 @@ paths:
   /plans/my:
     get:
       summary: 我的月度计划
-      description: 返回当前用户指定月份的计划详情、任务、负荷率与校验结果。
+      description: 返回当前用户指定月份的计划详情、任务、负荷率与校验结果。未创建计划时返回虚拟草稿，不写入数据库。
       security:
         - cookieAuth: []
       parameters:
@@ -3134,6 +3134,38 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+                required:
+                  - id
+                  - month
+                  - status
+                  - tasks
+                  - load
+                  - validation
+                properties:
+                  id:
+                    type:
+                      - integer
+                      - "null"
+                    description: 月度计划行 ID；该月尚无计划行时为 null（虚拟草稿）。
+                  month:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                      - draft
+                      - confirmed
+                      - locked
+                  tasks:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  load:
+                    type: object
+                    additionalProperties: true
+                  validation:
+                    type: object
+                    additionalProperties: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-19 | done | DeepSeek 自审 | 0 | GET /plans/my 已改为只读，无计划时返回虚拟草稿（id=null），confirm 仍走写路径创建行；测试覆盖了只读、团队列表排除、confirm 后创建并 confirmed、已有计划不受影响，四项检查与专项测试均通过。 | $0.0739 | virtualPlan 的 PlanDetailRecord 类型通过 Omit<PlanRecord,'id'> &  |
 | FX-18 | done | DeepSeek 自审 | 1 | FX-18 实现符合 DoD：读取接口允许负责人或数据范围内验收人，范围外 404、无权限 403，POST/PUT 仍限 task.evidence；测试覆盖完整且四项检查通过。 | $0.1325 | resolveScope 中 SCOPE_RANK 与 isScope 在 service 内重复定义，若 rbac/s |
 | FX-17 | done | DeepSeek 自审 | 0 | DoD 全部满足，后端 schema 用 .default({}) 正确处理空体，前端 accept 发送 {}，测试覆盖空体/非法体/前端请求体，四项检查全绿。 | $0.0533 | 测试中新增的 vi.mock('../../api/client') 与 vi.mock('./acceptanceAp |
 | FX-16 | done | DeepSeek 自审 | 0 | DoD 已满足：登录与 /auth/me 均返回真实启用角色 code 列表，前端 session.roles 正确写入，契约已同步，测试覆盖完整且四项检查通过。 | $0.0623 | 测试中 carolId 变量被赋值但未使用（仅用于插入用户，后续未引用），存在轻微冗余。；LoginResponse.roles 定义为可选（roles?: string[]），但后端契约已将其设为必填（req |

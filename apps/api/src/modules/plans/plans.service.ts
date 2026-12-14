@@ -20,6 +20,7 @@ import { TasksCrudRepository } from '../tasks/crud/tasks-crud.repository';
 import type {
   ObjectionRecord,
   PlanDetail,
+  PlanDetailRecord,
   PlanIssueView,
   PlanLoad,
   PlanRecord,
@@ -90,8 +91,27 @@ export class PlansService {
       throw new AppError('NOT_FOUND', '该月周期不存在');
     }
 
-    const plan = await this.getOrCreatePlan(this.db, actor.id, period.id);
-    return this.buildDetail(this.db, plan);
+    const existing = await this.repository.findByUser(
+      this.db,
+      actor.id,
+      period.id,
+    );
+    if (existing) {
+      return this.buildDetail(this.db, existing);
+    }
+
+    const virtualPlan: PlanDetailRecord = {
+      id: null,
+      user_id: actor.id,
+      period_id: period.id,
+      month: period.month,
+      status: 'draft',
+      confirmed_at: null,
+      locked_at: null,
+      locked_by: null,
+      auto_locked: false,
+    };
+    return this.buildDetail(this.db, virtualPlan);
   }
 
   async confirm(actor: Actor, month: string): Promise<PlanDetail> {
@@ -361,7 +381,7 @@ export class PlansService {
 
   private async buildDetail(
     q: Queryable,
-    plan: PlanRecord,
+    plan: PlanDetailRecord,
   ): Promise<PlanDetail> {
     const tasks = await this.repository.listPlanTasks(
       q,
@@ -400,7 +420,7 @@ export class PlansService {
 
   private async buildValidation(
     q: Queryable,
-    plan: PlanRecord,
+    plan: PlanDetailRecord,
     tasks: PlanTaskRow[],
   ): Promise<PlanValidationView> {
     const workdays = await this.countWorkdays(plan.month);

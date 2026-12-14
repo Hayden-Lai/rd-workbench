@@ -3026,7 +3026,7 @@ export interface paths {
         };
         /**
          * 我的月度计划
-         * @description 返回当前用户指定月份的计划详情、任务、负荷率与校验结果。
+         * @description 返回当前用户指定月份的计划详情、任务、负荷率与校验结果。未创建计划时返回虚拟草稿，不写入数据库。
          */
         get: {
             parameters: {
@@ -3046,6 +3046,21 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** @description 月度计划行 ID；该月尚无计划行时为 null（虚拟草稿）。 */
+                            id: number | null;
+                            month: string;
+                            /** @enum {string} */
+                            status: "draft" | "confirmed" | "locked";
+                            tasks: {
+                                [key: string]: unknown;
+                            }[];
+                            load: {
+                                [key: string]: unknown;
+                            };
+                            validation: {
+                                [key: string]: unknown;
+                            };
+                        } & {
                             [key: string]: unknown;
                         };
                     };

@@ -17,7 +17,7 @@ export interface PlanTask {
 }
 
 export interface Plan {
-  id: number;
+  id: number | null;
   month: string;
   status: PlanStatus;
   load: PlanLoad;
@@ -33,7 +33,7 @@ interface PlanApiTask {
 }
 
 interface PlanApiResponse {
-  id: number;
+  id: number | null;
   month: string;
   status: PlanStatus;
   load: {

@@ -22,6 +22,10 @@ export interface PlanRecord {
   planned_days?: number;
 }
 
+export type PlanDetailRecord = Omit<PlanRecord, 'id'> & {
+  id: number | null;
+};
+
 export interface PlanLoad {
   workdays: number;
   standardCapacity: number;
@@ -42,7 +46,7 @@ export interface PlanValidationView {
   infos: PlanIssueView[];
 }
 
-export interface PlanDetail extends PlanRecord {
+export interface PlanDetail extends PlanDetailRecord {
   tasks: PlanTaskRow[];
   load: PlanLoad;
   validation: PlanValidationView;

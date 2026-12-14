@@ -17,6 +17,8 @@ let plansService!: PlansService;
 
 let engineerId!: number;
 let managerId!: number;
+let engineerRoleId!: number;
+let managerRoleId!: number;
 let periodId!: number;
 let teamId!: number;
 let planId!: number;
@@ -140,22 +142,22 @@ beforeAll(async () => {
     );
   }
 
-  const engineerRole = await seedRole('engineer', 'self');
-  const managerRole = await seedRole('manager', 'team');
-  for (const roleId of [engineerRole, managerRole]) {
+  engineerRoleId = await seedRole('engineer', 'self');
+  managerRoleId = await seedRole('manager', 'team');
+  for (const roleId of [engineerRoleId, managerRoleId]) {
     await grant(roleId, 'mywork.view');
     await grant(roleId, 'task.create');
   }
-  await grant(managerRole, 'team_plan.view');
-  await grant(managerRole, 'plan.lock');
+  await grant(managerRoleId, 'team_plan.view');
+  await grant(managerRoleId, 'plan.lock');
 
   const team = await db.pool.query<IdRow>(
     `INSERT INTO org_unit (type, name) VALUES ('team', '计划测试团队') RETURNING id`,
   );
   teamId = team.rows[0]!.id;
 
-  engineerId = await seedUser(ENGINEER, engineerRole, teamId);
-  managerId = await seedUser(MANAGER, managerRole, teamId);
+  engineerId = await seedUser(ENGINEER, engineerRoleId, teamId);
+  managerId = await seedUser(MANAGER, managerRoleId, teamId);
 
   const period = await db.pool.query<IdRow>(
     `INSERT INTO period (month, status) VALUES ('2026-12', 'active') RETURNING id`,
@@ -180,6 +182,12 @@ beforeAll(async () => {
 
   taskAId = await insertTask(engineerId, 12, []);
   taskBId = await insertTask(engineerId, 8, []);
+
+  const insertedPlan = await db.pool.query<IdRow>(
+    `INSERT INTO monthly_plan (user_id, period_id, status) VALUES ($1, $2, 'draft') RETURNING id`,
+    [engineerId, periodId],
+  );
+  planId = insertedPlan.rows[0]!.id;
 }, 120000);
 
 afterAll(async () => {
@@ -211,6 +219,121 @@ describe('plan load', () => {
       plannedDays: 20,
       loadRatePercent: 105.3,
     });
+  });
+});
+
+describe('plans my readonly', () => {
+  const READONLY_USERNAME = 'plan_readonly_engineer';
+  let readonlyUserId!: number;
+
+  beforeAll(async () => {
+    readonlyUserId = await seedUser(READONLY_USERNAME, engineerRoleId, teamId);
+  });
+
+  it('新用户 GET /plans/my 返回 200 且 status=draft，不写入 monthly_plan', async () => {
+    const before = await db.pool.query<{ count: number }>(
+      `SELECT count(*)::int AS count
+         FROM monthly_plan
+        WHERE user_id = $1
+          AND period_id = $2`,
+      [readonlyUserId, periodId],
+    );
+    expect(before.rows[0]!.count).toBe(0);
+
+    const res = await inject(
+      'GET',
+      '/api/plans/my?month=2026-12',
+      readonlyUserId,
+      READONLY_USERNAME,
+    );
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{
+      id: number | null;
+      status: string;
+      tasks: unknown[];
+    }>();
+    expect(body.id).toBeNull();
+    expect(body.status).toBe('draft');
+    expect(body.tasks).toBeInstanceOf(Array);
+
+    const after = await db.pool.query<{ count: number }>(
+      `SELECT count(*)::int AS count
+         FROM monthly_plan
+        WHERE user_id = $1
+          AND period_id = $2`,
+      [readonlyUserId, periodId],
+    );
+    expect(after.rows[0]!.count).toBe(0);
+  });
+
+  it('团队计划列表不包含未创建计划的成员，confirm 后才创建行并变为 confirmed', async () => {
+    const beforeTeam = await inject(
+      'GET',
+      '/api/plans/team?month=2026-12',
+      managerId,
+      MANAGER,
+    );
+    expect(beforeTeam.statusCode).toBe(200);
+    const beforeItems = beforeTeam.json<{
+      items: Array<{ user_id: number }>;
+    }>().items;
+    expect(beforeItems.some((item) => item.user_id === readonlyUserId)).toBe(false);
+
+    const confirmRes = await inject(
+      'POST',
+      '/api/plans/my/confirm',
+      readonlyUserId,
+      READONLY_USERNAME,
+      { month: '2026-12' },
+    );
+    expect(confirmRes.statusCode).toBe(200);
+    const confirmBody = confirmRes.json<{ id: number; status: string }>();
+    expect(confirmBody.id).toBeGreaterThan(0);
+    expect(confirmBody.status).toBe('confirmed');
+
+    const row = await db.pool.query<{ status: string }>(
+      `SELECT status
+         FROM monthly_plan
+        WHERE user_id = $1
+          AND period_id = $2`,
+      [readonlyUserId, periodId],
+    );
+    expect(row.rows[0]?.status).toBe('confirmed');
+
+    const afterTeam = await inject(
+      'GET',
+      '/api/plans/team?month=2026-12',
+      managerId,
+      MANAGER,
+    );
+    expect(afterTeam.statusCode).toBe(200);
+    const afterItems = afterTeam.json<{
+      items: Array<{ user_id: number; status: string }>;
+    }>().items;
+    const found = afterItems.find((item) => item.user_id === readonlyUserId);
+    expect(found).toBeDefined();
+    expect(found?.status).toBe('confirmed');
+  });
+
+  it('已有计划不受只读 GET 影响', async () => {
+    const before = await db.pool.query<{ status: string }>(
+      `SELECT status FROM monthly_plan WHERE id = $1`,
+      [planId],
+    );
+    const beforeStatus = before.rows[0]!.status;
+
+    await inject(
+      'GET',
+      '/api/plans/my?month=2026-12',
+      engineerId,
+      ENGINEER,
+    );
+
+    const after = await db.pool.query<{ status: string }>(
+      `SELECT status FROM monthly_plan WHERE id = $1`,
+      [planId],
+    );
+    expect(after.rows[0]!.status).toBe(beforeStatus);
   });
 });
 
