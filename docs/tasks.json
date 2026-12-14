@@ -4557,7 +4557,7 @@
   "key": "fx-10",
   "title": "修复期间服务 DI：Optional|null 导致运行时 db 为 null（冒烟 500）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4578,7 +4578,9 @@
    "apps/api/test/period-ensure.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0327
  },
  {
   "id": "FX-11",

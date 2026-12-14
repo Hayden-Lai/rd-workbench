@@ -1,7 +1,6 @@
 import {
   Inject,
   Injectable,
-  Optional,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 
@@ -79,9 +78,9 @@ export class PeriodService implements OnApplicationBootstrap {
     private readonly paramsService: ParamsService,
     private readonly calendarService: CalendarService,
     @Inject(Clock) private readonly clock: Clock,
-    @Optional() private readonly db: DbService | null,
-    @Optional() private readonly auditService: AuditService | null,
-    @Optional() private readonly periodRepository: PeriodRepository | null,
+    private readonly db: DbService,
+    private readonly auditService: AuditService,
+    private readonly periodRepository: PeriodRepository,
   ) {}
 
   async getTimeline(month: string): Promise<PeriodTimeline> {
@@ -111,8 +110,7 @@ export class PeriodService implements OnApplicationBootstrap {
 
   async findByMonth(month: string): Promise<PeriodRow | null> {
     const parsed = PeriodMonthParamSchema.parse(month);
-    const infra = this.requireInfra();
-    return infra.repository.findByMonth(infra.db, parsed);
+    return this.periodRepository.findByMonth(this.db, parsed);
   }
 
   async ensurePeriod(
@@ -120,13 +118,12 @@ export class PeriodService implements OnApplicationBootstrap {
     actorId?: number | null,
   ): Promise<EnsurePeriodResult> {
     const parsed = PeriodMonthParamSchema.parse(month);
-    const infra = this.requireInfra();
 
-    return infra.db.tx(async (q) => {
-      const result = await infra.repository.ensurePeriodRow(q, parsed);
+    return this.db.tx(async (q) => {
+      const result = await this.periodRepository.ensurePeriodRow(q, parsed);
 
       if (result.created) {
-        await infra.audit.write(
+        await this.auditService.write(
           {
             actorId: actorId ?? null,
             action: 'period.create',
@@ -150,15 +147,14 @@ export class PeriodService implements OnApplicationBootstrap {
   }> {
     const value = now ?? this.clock.now();
     const { month, next } = shanghaiMonthAndNext(value);
-    const infra = this.requireInfra();
     let created = 0;
 
-    await infra.db.tx(async (q) => {
+    await this.db.tx(async (q) => {
       for (const item of [month, next]) {
-        const result = await infra.repository.ensurePeriodRow(q, item);
+        const result = await this.periodRepository.ensurePeriodRow(q, item);
         if (result.created) {
           created += 1;
-          await infra.audit.write(
+          await this.auditService.write(
             {
               actorId: null,
               action: 'period.create',
@@ -177,9 +173,6 @@ export class PeriodService implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    if (!this.db || !this.auditService || !this.periodRepository) {
-      return;
-    }
     if (!shouldEnsureOnBoot(process.env)) {
       return;
     }
@@ -247,21 +240,6 @@ export class PeriodService implements OnApplicationBootstrap {
       stages,
       currentStage,
       isLocked: currentStage === null,
-    };
-  }
-
-  private requireInfra(): {
-    db: DbService;
-    audit: AuditService;
-    repository: PeriodRepository;
-  } {
-    if (!this.db || !this.auditService || !this.periodRepository) {
-      throw new Error('期间服务数据库依赖未初始化');
-    }
-    return {
-      db: this.db,
-      audit: this.auditService,
-      repository: this.periodRepository,
     };
   }
 

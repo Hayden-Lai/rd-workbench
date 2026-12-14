@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-10 | done | DeepSeek 自审 | 0 | 修复符合 DoD：PeriodService 三个依赖改为必选注入，移除 @Optional 与 requireInfra，行为与 SQL/权限/路由不变；lint/typecheck/test/build 及 period ensure、 | $0.0327 | — |
 | FX-03 | done | DeepSeek 自审 | 3 | FX-03 已满足 DoD：后端 /settlement/me 只返回本人已发布行、草稿不泄露、权限正确；前端按月份解析 periodId 并禁用缺失期间操作；测试覆盖到位且四项检查通过。 | $0.2910 | month 正则只校验格式，未校验月份范围（如 2026-99 会通过校验后查库返回 null）。；handleCheck 未设置 submitting，检查期间可重复点击；与其它操作按钮的 loading 状态不一致。 |
 | FX-04 | done | DeepSeek 自审 | 0 | FX-04 实现符合 DoD：loadEnvFile 正确使用 Node 内置 process.loadEnvFile（不覆盖已有变量、文件不存在返回 null），dev 脚本用 tsc watch + node --watch 替代 ts | $0.0341 | waitForDist 使用 Date.now() 而非 Clock，但这是 dev 脚本（非业务代码），AGENTS.；JWT_SECRET 和 APP_SECRET 注释写 '至少 16 个字符'，但任务卡要求 JWT_SECRET 占位 |
 | FX-02 | done | DeepSeek 自审 | 1 | FX-02 实现符合 DoD：新增 /work-types/options 接口（task.create 权限、仅 active、按 code 排序、不分页），前端 NewTaskView 改用新接口，测试与契约同步更新，四项检查全部通过。 | $0.0862 | LIST_ACTIVE_OPTIONS_SQL 中 COALESCE(dod_template, '[]'::jsonb；listWorkTypeOptions() 复用 toWorkType() 映射，但 options 接口不返回 is_ |
