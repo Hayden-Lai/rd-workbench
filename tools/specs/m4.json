@@ -614,5 +614,47 @@
   "install": false,
   "checks": true,
   "max_rework": 2
+ },
+ "FX-09": {
+  "title": "补 TK-21 DoD：estimated rate 测试名",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "",
+  "allowed": [
+   "packages/shared/src/engine/points.spec.ts"
+  ],
+  "context": [
+   "packages/shared/src/engine/points.ts",
+   "packages/shared/src/engine/points.spec.ts"
+  ],
+  "instructions": "背景：TK-21 DoD D6 要求验证命令 `pnpm --filter @rdw/shared test -t \"estimated rate\"`，但 points.spec.ts 里只有匿名断言 estimatedARate 封顶 100%，没有匹配 \"estimated rate\" 的用例名，导致核对报「部分」。实现已在 points.ts：estimatedARate = Math.min(100, pct(APlan, ATarget))。\n\n要求：只改 points.spec.ts。新增 describe('estimated rate', ...)，至少两例：(a) APlan 远超 ATarget 时 estimatedARate === 100（封顶）；(b) APlan < ATarget 时按比例不算封顶（例如 APlan=30 ATarget=60 → 50）。复用现有测试辅助与 aggregatePoints 调用方式。不要改 points.ts。跑通 pnpm --filter @rdw/shared test -t \"estimated rate\" 与 points.spec 全文件。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "-t \"estimated rate\" 能命中且断言封顶 100%",
+    "verify": "pnpm --filter @rdw/shared test -t \"estimated rate\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "estimated rate",
+    "pnpm --filter @rdw/shared test -t \"estimated rate\""
+   ],
+   [
+    "points suite",
+    "pnpm --filter @rdw/shared test packages/shared/src/engine/points.spec.ts"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "test(shared): 补 TK-21 estimated rate 用例名",
+  "install": false,
+  "checks": true,
+  "max_rework": 2
  }
 }

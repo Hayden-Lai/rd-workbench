@@ -4527,5 +4527,27 @@
   "reworkCount": 0,
   "review": "deepseek-self",
   "costUSD": 0.0208
+ },
+ {
+  "id": "FX-09",
+  "key": "fx-09",
+  "title": "补 TK-21 DoD：estimated rate 测试名",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "-t \"estimated rate\" 能命中且断言封顶 100%",
+    "verify": "pnpm --filter @rdw/shared test -t \"estimated rate\""
+   }
+  ],
+  "allowedPaths": [
+   "packages/shared/src/engine/points.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
  }
 ]
