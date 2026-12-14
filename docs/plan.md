@@ -253,6 +253,8 @@ rd-workbench/
 | `mywork.view` | 我的计划与任务 | mywork/view | ✓ | ✓ | ✓ | ✓ |  | 否 | R-ROLE-01，P-03 |
 | `suggestions.view` | 工作建议 | suggestions/view | ✓ | ✓ | ✓ | ✓ | ✓ | 否 | §18，P-06 |
 | `task.create` | 新建任务 | new-task/create |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，pages 注①（工程师自建需确认，默认不给） |
+| `task.evidence` | 提交任务证据 | mywork/evidence | ✓ | ✓ | ✓ | ✓ |  | 否 | R-ROLE-01（本人任务交证据）；12/14 补入 |
+| `task.progress` | 更新任务进度 | mywork/progress | ✓ | ✓ | ✓ | ✓ |  | 否 | R-ROLE-01（本人任务报进度/流转）；12/14 补入 |
 | `team_plan.view` | 组内/团队计划与任务 | team-plan/view |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，P-19 |
 | `plan.lock` | 编制/锁定月度计划 | team-plan/lock |  |  | ✓ | ✓ |  | 否 | §3.1 表（经理编制/锁定计划），§7 |
 | `team.manage` | 团队管理 | team-admin/view |  | ✓ | ✓ | ✓ |  | 否 | §3.1 表，P-20 |
