@@ -847,7 +847,7 @@
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景：前端 apps/web/src/api/support.ts 列表传 keyword/priority/tier，但 SupportListQuerySchema 只有 page/pageSize/status，后端忽略筛选；列表也没有提交人姓名。\n要求：\n1. SupportListQuerySchema 增加 keyword（trim，1–100 字符，可选）、priority（P0–P3，可选）、tier（S1|S2|S2L|PROJECT，大小写都接受，统一转成库里存的值，可选）。\n2. repository.list 增加条件，全部参数化：keyword 用 ILIKE 匹配 ticket_no（若有该列）/customer/model/issue，模式在参数里拼 '%'+escape(keyword)+'%'，并对 % _ \\ 做转义（ESCAPE '\\'）；priority = $n；tier = $n。保持现有数据范围条件（buildScopeClause）与 status 筛选不变，count 与 items 用同一组条件。\n3. 列表每行增加 submitter_name（LEFT JOIN app_user 取 display_name）。注意 JOIN 后列名加表别名，避免歧义；数据范围条件中的列也要带别名。\n4. docs/api/paths/support.yaml 补 query 参数与 submitter_name 字段（生成文件由 post_cmds 产出）。前端 support.ts 只在需要时修正参数名使之与后端一致，并映射 submitterName。\n5. 测试 apps/api/test/support-list-filter.spec.ts（describe 'support list filter'）：keyword 命中客户名/问题；keyword 含 % 不被当通配；priority、tier 各一例；组合筛选；返回 submitter_name；无权范围的单不出现在结果里。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）问题：\n1. 【P0】测试引用了不存在的 ./helpers/db 与 ./helpers/app。现有测试辅助是 apps/api/test/helpers/test-db.ts（createTestDatabase）、test-app.ts（createTestApp）、factories.ts，照 apps/api/test/support*.spec.ts 或 appeals.spec.ts 的写法使用，不要新建 helpers。\n2. 【P1】数据范围测试必须构造真实越权场景：销售 A 与销售 B 各提交一张单（销售为 related 范围，只看自己提交的），A 用 keyword/priority/tier 筛选时，B 的单即使匹配条件也不得出现在结果里；再用 BOSS（all）同样筛选能看到两张。\n3. 关键词测试覆盖含 % 与 _ 的输入（按字面匹配）。\n筛选实现主体可保留，不要推倒重写。",
+  "instructions": "背景：前端 apps/web/src/api/support.ts 列表传 keyword/priority/tier，但 SupportListQuerySchema 只有 page/pageSize/status，后端忽略筛选；列表也没有提交人姓名。\n要求：\n1. SupportListQuerySchema 增加 keyword（trim，1–100 字符，可选）、priority（P0–P3，可选）、tier（S1|S2|S2L|PROJECT，大小写都接受，统一转成库里存的值，可选）。\n2. repository.list 增加条件，全部参数化：keyword 用 ILIKE 匹配 ticket_no（若有该列）/customer/model/issue，模式在参数里拼 '%'+escape(keyword)+'%'，并对 % _ \\ 做转义（ESCAPE '\\'）；priority = $n；tier = $n。保持现有数据范围条件（buildScopeClause）与 status 筛选不变，count 与 items 用同一组条件。\n3. 列表每行增加 submitter_name（LEFT JOIN app_user 取 display_name）。注意 JOIN 后列名加表别名，避免歧义；数据范围条件中的列也要带别名。\n4. docs/api/paths/support.yaml 补 query 参数与 submitter_name 字段（生成文件由 post_cmds 产出）。前端 support.ts 只在需要时修正参数名使之与后端一致，并映射 submitterName。\n5. 测试 apps/api/test/support-list-filter.spec.ts（describe 'support list filter'）：keyword 命中客户名/问题；keyword 含 % 不被当通配；priority、tier 各一例；组合筛选；返回 submitter_name；无权范围的单不出现在结果里。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）问题：\n1. 【P0】测试引用了不存在的 ./helpers/db 与 ./helpers/app。现有测试辅助是 apps/api/test/helpers/test-db.ts（createTestDatabase）、test-app.ts（createTestApp）、factories.ts，照 apps/api/test/support*.spec.ts 或 appeals.spec.ts 的写法使用，不要新建 helpers。\n2. 【P1】数据范围测试必须构造真实越权场景：销售 A 与销售 B 各提交一张单（销售为 related 范围，只看自己提交的），A 用 keyword/priority/tier 筛选时，B 的单即使匹配条件也不得出现在结果里；再用 BOSS（all）同样筛选能看到两张。\n3. 关键词测试覆盖含 % 与 _ 的输入（按字面匹配）。\n筛选实现主体可保留，不要推倒重写。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n测试辅助（仓库里真实存在的，只能用这些，名字逐字照抄）：\n- import { createTestDatabase, type TestDatabase } from './helpers/test-db';（另有 resetDb(pool)）\n- import { createTestApp, type TestApp } from './helpers/test-app';（createTestApp({ databaseUrl, initialized }) 选项与 TestApp 的方法以该文件为准，没有 createUserWithRole、as 等方法；用户/角色/组织用 db.pool.query 参数化 INSERT 自己建，登录与带 cookie 请求的写法照抄 apps/api/test/content-scope.spec.ts 或 appeals.spec.ts）\n- 不存在 ./helpers/db、./helpers/app、createTestDb、TestDb，禁止使用。\n数据范围测试需真实越权场景：销售 A、B 各提交一张都匹配筛选条件的单，A 筛选结果不含 B 的单；BOSS 同样筛选能看到两张。关键词含 % 与 _ 按字面匹配。实现主体保留。",
   "dod": [
    {
     "id": "D1",
@@ -899,9 +899,9 @@
   "sensitive": "权限、数据范围",
   "allowed": [
    "apps/api/src/modules/content/core/**",
-   "docs/api/paths/content.yaml",
    "apps/api/test/content-delete.spec.ts",
-   "apps/web/src/api/content.ts"
+   "apps/web/src/api/content.ts",
+   "docs/api/paths/content.yaml"
   ],
   "context": [
    "apps/api/AGENTS.md",
@@ -912,12 +912,15 @@
    "apps/api/src/modules/audit/audit.service.ts",
    "docs/api/paths/content.yaml",
    "apps/web/src/api/content.ts",
-   "apps/api/migrations/0007_support_content.sql"
+   "apps/api/migrations/0007_support_content.sql",
+   "apps/api/test/helpers/test-db.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "apps/api/test/content-scope.spec.ts"
   ],
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景：权限码 content.request.delete（组/经/B/销默认有）已存在，但没有删除接口。\n要求：\n1. DELETE /api/content/requests/:id（路由前缀按 content-core.controller 实际值），@RequirePerm('content.request.delete')，@HttpCode(204)，要求 X-Requested-With（沿用项目现有写操作校验方式）。\n2. 规则：先按数据范围可见性查（复用 FX-07 的 apps/api/src/modules/content/content-scope.ts 的 buildContentScopeClause；若该文件不存在则任务失败并说明，不要自己另写范围逻辑），不可见 → 404。只允许删除状态为 DRAFT、SUBMITTED、WITHDRAWN、REJECTED 的需求；其它状态（已进入评审/指派/执行/发布）→ AppError('RULE_TASK_STATE_INVALID','需求已进入处理流程，不能删除')。已关联 task_id 的不允许删除（同一错误）。\n3. 在事务内：写审计（action content.request.delete，before 为该行主要字段），再 DELETE（content_demand_event 为 on delete cascade）。参数化 SQL。\n4. docs/api/paths/content.yaml 补接口；前端 apps/web/src/api/content.ts 增加 deleteContentDemand(id)（不改页面）。\n5. 测试 apps/api/test/content-delete.spec.ts（describe 'content delete'）：草稿可删且写审计；已指派不可删；无 content.request.delete 403；范围外 404；删除后详情 404。",
+  "instructions": "背景：权限码 content.request.delete（组/经/B/销默认有）已存在，但没有删除接口。\n要求：\n1. DELETE /api/content/requests/:id（路由前缀按 content-core.controller 实际值），@RequirePerm('content.request.delete')，@HttpCode(204)，要求 X-Requested-With（沿用项目现有写操作校验方式）。\n2. 规则：先按数据范围可见性查（复用 FX-07 的 apps/api/src/modules/content/content-scope.ts 的 buildContentScopeClause；若该文件不存在则任务失败并说明，不要自己另写范围逻辑），不可见 → 404。只允许删除状态为 DRAFT、SUBMITTED、WITHDRAWN、REJECTED 的需求；其它状态（已进入评审/指派/执行/发布）→ AppError('RULE_TASK_STATE_INVALID','需求已进入处理流程，不能删除')。已关联 task_id 的不允许删除（同一错误）。\n3. 在事务内：写审计（action content.request.delete，before 为该行主要字段），再 DELETE（content_demand_event 为 on delete cascade）。参数化 SQL。\n4. docs/api/paths/content.yaml 补接口；前端 apps/web/src/api/content.ts 增加 deleteContentDemand(id)（不改页面）。\n5. 测试 apps/api/test/content-delete.spec.ts（describe 'content delete'）：草稿可删且写审计；已指派不可删；无 content.request.delete 403；范围外 404；删除后详情 404。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n测试辅助（仓库里真实存在的，只能用这些，名字逐字照抄）：\n- import { createTestDatabase, type TestDatabase } from './helpers/test-db';（另有 resetDb(pool)）\n- import { createTestApp, type TestApp } from './helpers/test-app';（createTestApp({ databaseUrl, initialized }) 选项与 TestApp 的方法以该文件为准，没有 createUserWithRole、as 等方法；用户/角色/组织用 db.pool.query 参数化 INSERT 自己建，登录与带 cookie 请求的写法照抄 apps/api/test/content-scope.spec.ts 或 appeals.spec.ts）\n- 不存在 ./helpers/db、./helpers/app、createTestDb、TestDb，禁止使用。\ncontent-scope.ts 已在 FX-07 合入（listGroupMemberIds/listTeamMemberIds/buildContentScopeClause/pickContentScope），删除接口的范围判断复用它（或 content-core.repository 的 findByIdVisible）。\nredocly：docs/api/paths/content.yaml 中引用的错误响应 schema 必须照抄该文件或其他 paths/*.yaml 里已有、能解析的写法，不要新造 Error/InternalError 引用。\n实现主体保留，只修测试与引用。",
   "dod": [
    {
     "id": "D1",
@@ -958,7 +961,9 @@
   "commit": "feat(api): 内容需求删除接口（TK-80）",
   "install": false,
   "checks": true,
-  "max_rework": 3
+  "max_rework": 3,
+  "escalated": true,
+  "escalations": 1
  },
  "FX-15": {
   "title": "申诉升级时不写 decided_at（FX-08 遗留小问题）",
