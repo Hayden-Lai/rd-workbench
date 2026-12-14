@@ -141,7 +141,7 @@ def scope_block(spec):
     gen = [g for g in (spec.get("generated") or []) if not g.startswith("docs/cost-ledger") and not g.startswith("docs/reviews") and g not in ("docs/progress.md", "docs/tasks.json")]
     gen = sorted(set(gen) | set(GEN_DEFAULT))
     return ("## 文件范围（硬性规则）\n"
-            "- 可写（只有这些）：\n" + "\n".join("  - " + a for a in spec["allowed"]) + "\n"
+            "- 可写（只有这些）：\n" + "\n".join("  - " + a for a in spec["allowed"]) + "\n" +
             ("- 明确禁止修改（deny，写了会被丢弃并记违规）：\n" + "\n".join("  - " + d for d in spec.get("deny", [])) + "\n" if spec.get("deny") else "") +
             "- 由流水线自动生成，**绝对不要输出**（你写了也会被覆盖，并被审核员记为违规）：\n" + "\n".join("  - " + g for g in gen) + "\n"
             "  （接口契约只写 docs/api/paths/*.yaml；openapi.yaml 与 api-types.gen.ts 是它们的合并/生成产物。）\n"
