@@ -457,7 +457,7 @@
    "apps/api/src/modules/content/flow/content-flow.service.ts",
    "apps/api/src/modules/content/flow/content-flow.repository.ts",
    "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
-   "apps/api/migrations/0017_content_flow_states.sql"
+   "apps/api/migrations/0017_content_flow.sql"
   ],
   "agents": [
    "apps/api/AGENTS.md"
