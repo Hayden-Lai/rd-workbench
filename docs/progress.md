@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-13 | blocked | DeepSeek 自审 | 3 | 筛选逻辑与参数化基本正确，但测试文件引用了不存在的 helpers 导致 typecheck 失败，且测试未真正验证数据范围过滤（所有用户均为提交人，无法证明越权单被排除）。 | $0.2083 | tier 的 transform 中，非 PROJECT 的值统一转大写后直接 pipe 到 enum，若输入为 's2；keyword 的 ILIKE 模式中，escapeLike 对 % _ \ 做了转义，但 ESCAPE '\' 在 S |
 | FX-07 | blocked | DeepSeek 自审 | 3 | FX-07 主体实现与测试通过，但存在两处 P1 缺陷：resolveReviewScope 在成员集合为空时错误放宽为 all（违反“空集合退化为 self”的规格），以及 resolveClaimScope 将 self 放宽为 all | $0.2875 | — |
 | FX-05 | blocked | DeepSeek 自审 | 3 | 种子单一来源主体已实现，但 DoD 模板数据被擅自改写且与原始 seed-data.ts 不一致，违反「以 seed-data.ts 为准」的硬性要求；测试虽通过但断言的是被改写后的错误数据。 | $0.3803 | 测试文件直接 new pg.Pool 并手动执行迁移，未复用现有测试辅助（createTestDatabase/crea |
 | FX-12 | done | DeepSeek 自审 | 0 | ForbiddenView.spec.ts 的 waitForPath 已改为按时间等待（最长 5000ms，每次 flushPromises + setTimeout(20)），与 LoginView.spec.ts 一致，连跑 3 次通 | $0.0137 | — |

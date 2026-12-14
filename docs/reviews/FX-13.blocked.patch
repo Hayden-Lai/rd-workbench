@@ -1,0 +1,823 @@
+diff --git a/apps/api/src/modules/support/core/support.controller.ts b/apps/api/src/modules/support/core/support.controller.ts
+index 4fdbcdc..2c8840f 100644
+--- a/apps/api/src/modules/support/core/support.controller.ts
++++ b/apps/api/src/modules/support/core/support.controller.ts
+@@ -18,12 +18,12 @@ import {
+   SupportListQuerySchema,
+   SupportTransitionSchema,
+   type CreateSupportTicketDto,
++  type SupportListQueryDto,
+   type SupportTransitionDto,
+ } from './support.dto';
+ import { SupportService } from './support.service';
+ 
+ type AuthedRequest = FastifyRequest & { user: { id: number } };
+-type ListQuery = { page: number; pageSize: number; status?: string };
+ 
+ @Controller('support/tickets')
+ export class SupportController {
+@@ -43,7 +43,8 @@ export class SupportController {
+   @Get()
+   @RequirePerm('support.view')
+   list(
+-    @Query(new ZodValidationPipe(SupportListQuerySchema)) query: ListQuery,
++    @Query(new ZodValidationPipe(SupportListQuerySchema))
++    query: SupportListQueryDto,
+     @Req() request: AuthedRequest,
+   ) {
+     return this.supportService.listTickets(request.user, query);
+diff --git a/apps/api/src/modules/support/core/support.dto.ts b/apps/api/src/modules/support/core/support.dto.ts
+index f956015..19eff0c 100644
+--- a/apps/api/src/modules/support/core/support.dto.ts
++++ b/apps/api/src/modules/support/core/support.dto.ts
+@@ -52,6 +52,24 @@ export const SupportListQuerySchema = z.object({
+   page: z.coerce.number().int().min(1).default(1),
+   pageSize: z.coerce.number().int().min(1).max(100).default(20),
+   status: z.string().max(40).optional(),
++  keyword: z
++    .string()
++    .trim()
++    .min(1)
++    .max(100)
++    .optional()
++    .transform((value) => (value === '' ? undefined : value)),
++  priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
++  tier: z
++    .string()
++    .trim()
++    .optional()
++    .transform((value) => {
++      if (value === undefined || value === '') return undefined;
++      const upper = value.toUpperCase();
++      return upper === 'PROJECT' ? 'PROJECT' : upper;
++    })
++    .pipe(z.enum(['S1', 'S2', 'S2L', 'PROJECT']).optional()),
+ });
+ 
+ export const SupportIdParamSchema = z.coerce.number().int().positive();
+@@ -59,3 +77,5 @@ export const SupportIdParamSchema = z.coerce.number().int().positive();
+ export type CreateSupportTicketDto = z.infer<typeof CreateSupportTicketSchema>;
+ export type UpdateSupportTicketDto = z.infer<typeof UpdateSupportTicketSchema>;
+ export type SupportTransitionDto = z.infer<typeof SupportTransitionSchema>;
++export type SupportListQueryInput = z.input<typeof SupportListQuerySchema>;
++export type SupportListQueryDto = z.output<typeof SupportListQuerySchema>;
+diff --git a/apps/api/src/modules/support/core/support.repository.ts b/apps/api/src/modules/support/core/support.repository.ts
+index ad04c23..61d8e50 100644
+--- a/apps/api/src/modules/support/core/support.repository.ts
++++ b/apps/api/src/modules/support/core/support.repository.ts
+@@ -27,6 +27,10 @@ export interface SupportTicketRow {
+   updated_at: Date;
+ }
+ 
++export interface SupportTicketListRow extends SupportTicketRow {
++  submitter_name: string;
++}
++
+ export interface SupportEventRow {
+   id: number;
+   ticket_id: number;
+@@ -38,9 +42,10 @@ export interface SupportEventRow {
+ }
+ 
+ const TICKET_COLUMNS = `
+-  id, ticket_no, customer, model, fw_version, issue, repro, expected_at,
+-  contact, submitter_id, priority, tier, status, assignee_id, root_cause,
+-  action, verification, is_internal, is_duplicate, created_at, updated_at
++  t.id, t.ticket_no, t.customer, t.model, t.fw_version, t.issue, t.repro,
++  t.expected_at, t.contact, t.submitter_id, t.priority, t.tier, t.status,
++  t.assignee_id, t.root_cause, t.action, t.verification, t.is_internal,
++  t.is_duplicate, t.created_at, t.updated_at
+ `;
+ 
+ const INSERT_TICKET_SQL = `
+@@ -54,12 +59,13 @@ const INSERT_TICKET_SQL = `
+ `;
+ 
+ const FIND_TICKET_SQL = `
+-  SELECT ${TICKET_COLUMNS} FROM support_ticket WHERE id = $1
++  SELECT ${TICKET_COLUMNS} FROM support_ticket t WHERE t.id = $1
+ `;
+ 
+ const LIST_TICKETS_BASE = `
+-  SELECT ${TICKET_COLUMNS}
+-    FROM support_ticket
++  SELECT ${TICKET_COLUMNS}, u.display_name AS submitter_name
++    FROM support_ticket t
++    LEFT JOIN app_user u ON u.id = t.submitter_id
+ `;
+ 
+ const UPDATE_TICKET_SQL = `
+@@ -122,11 +128,15 @@ const ROLE_CODES_SQL = `
+ `;
+ 
+ const SCOPE = {
+-  ownerCol: 'submitter_id',
+-  groupCol: 'submitter_id',
+-  teamCol: 'submitter_id',
++  ownerCol: 't.submitter_id',
++  groupCol: 't.submitter_id',
++  teamCol: 't.submitter_id',
+ };
+ 
++function escapeLike(value: string): string {
++  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
++}
++
+ @Injectable()
+ export class SupportRepository {
+   async createTicket(
+@@ -171,28 +181,49 @@ export class SupportRepository {
+   async list(
+     q: Queryable,
+     ctx: ScopeContext,
+-    filter: { page: number; pageSize: number; status?: string; submitterId?: number },
+-  ): Promise<{ items: SupportTicketRow[]; total: number }> {
++    filter: {
++      page: number;
++      pageSize: number;
++      status?: string;
++      submitterId?: number;
++      keyword?: string;
++      priority?: string;
++      tier?: string;
++    },
++  ): Promise<{ items: SupportTicketListRow[]; total: number }> {
+     const scope = buildScopeClause(ctx, SCOPE, 1);
+     const params: unknown[] = [...scope.params];
+     const conditions = [scope.sql];
+     if (filter.submitterId !== undefined) {
+-      conditions.push(`submitter_id = $${params.push(filter.submitterId)}`);
++      conditions.push(`t.submitter_id = $${params.push(filter.submitterId)}`);
+     }
+     if (filter.status) {
+-      conditions.push(`status = $${params.push(filter.status)}`);
++      conditions.push(`t.status = $${params.push(filter.status)}`);
++    }
++    if (filter.keyword) {
++      const pattern = `%${escapeLike(filter.keyword)}%`;
++      conditions.push(
++        `(t.ticket_no ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.customer ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.model ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.issue ILIKE $${params.push(pattern)} ESCAPE '\\')`,
++      );
++    }
++    if (filter.priority) {
++      conditions.push(`t.priority = $${params.push(filter.priority)}`);
++    }
++    if (filter.tier) {
++      conditions.push(`t.tier = $${params.push(filter.tier)}`);
+     }
++    const whereClause = conditions.join(' AND ');
+     const countResult = await q.query<{ count: number }>(
+-      `SELECT count(*)::int AS count FROM support_ticket WHERE ${conditions.join(' AND ')}`,
++      `SELECT count(*)::int AS count FROM support_ticket t WHERE ${whereClause}`,
+       [...params],
+     );
+     params.push(filter.pageSize, (filter.page - 1) * filter.pageSize);
+     const limitIndex = params.length - 1;
+     const offsetIndex = params.length;
+-    const itemsResult = await q.query<SupportTicketRow>(
++    const itemsResult = await q.query<SupportTicketListRow>(
+       `${LIST_TICKETS_BASE}
+-        WHERE ${conditions.join(' AND ')}
+-        ORDER BY created_at DESC, id DESC
++        WHERE ${whereClause}
++        ORDER BY t.created_at DESC, t.id DESC
+         LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
+       params,
+     );
+diff --git a/apps/api/src/modules/support/core/support.service.ts b/apps/api/src/modules/support/core/support.service.ts
+index 7b1f1f6..2cc0740 100644
+--- a/apps/api/src/modules/support/core/support.service.ts
++++ b/apps/api/src/modules/support/core/support.service.ts
+@@ -11,11 +11,13 @@ import type { Scope, ScopeContext } from '../../rbac/scope';
+ import { TasksCrudRepository } from '../../tasks/crud/tasks-crud.repository';
+ import type {
+   CreateSupportTicketDto,
++  SupportListQueryDto,
+   SupportTransitionDto,
+ } from './support.dto';
+ import {
+   SupportRepository,
+   type SupportEventRow,
++  type SupportTicketListRow,
+   type SupportTicketRow,
+ } from './support.repository';
+ 
+@@ -175,7 +177,7 @@ export class SupportService {
+ 
+   async listTickets(
+     actor: Actor,
+-    filter: { page: number; pageSize: number; status?: string },
++    filter: SupportListQueryDto,
+   ): Promise<{
+     items: Array<Record<string, unknown>>;
+     page: number;
+@@ -193,9 +195,14 @@ export class SupportService {
+       pageSize: filter.pageSize,
+       ...(status ? { status } : {}),
+       ...(isSales ? { submitterId: actor.id } : {}),
++      ...(filter.keyword ? { keyword: filter.keyword } : {}),
++      ...(filter.priority ? { priority: filter.priority } : {}),
++      ...(filter.tier ? { tier: filter.tier } : {}),
+     });
+     return {
+-      items: result.items.map((ticket) => this.viewFor(actor, ticket, isSales)),
++      items: result.items.map((ticket) =>
++        this.viewFor(actor, ticket, isSales),
++      ),
+       page: filter.page,
+       pageSize: filter.pageSize,
+       total: result.total,
+@@ -361,10 +368,10 @@ export class SupportService {
+ 
+   private viewFor(
+     actor: Actor,
+-    ticket: SupportTicketRow,
++    ticket: SupportTicketRow | SupportTicketListRow,
+     salesOnly = false,
+   ): Record<string, unknown> {
+-    const full = {
++    const full: Record<string, unknown> = {
+       id: ticket.id,
+       ticketNo: ticket.ticket_no,
+       customer: ticket.customer,
+@@ -386,6 +393,9 @@ export class SupportService {
+       createdAt: ticket.created_at,
+       updatedAt: ticket.updated_at,
+     };
++    if ('submitter_name' in ticket) {
++      full.submitterName = ticket.submitter_name;
++    }
+     if (!salesOnly) {
+       return full;
+     }
+diff --git a/apps/api/test/support-list-filter.spec.ts b/apps/api/test/support-list-filter.spec.ts
+new file mode 100644
+index 0000000..a47303c
+--- /dev/null
++++ b/apps/api/test/support-list-filter.spec.ts
+@@ -0,0 +1,222 @@
++import { describe, it, expect, beforeAll, afterAll } from 'vitest';
++import { createTestDb, type TestDb } from './helpers/db';
++import { createTestApp, type TestApp } from './helpers/app';
++
++describe('support list filter', () => {
++  let db: TestDb;
++  let app: TestApp;
++
++  beforeAll(async () => {
++    db = await createTestDb();
++    app = await createTestApp(db);
++  });
++
++  afterAll(async () => {
++    await app?.close();
++    await db?.close();
++  });
++
++  it('keyword 命中客户名', async () => {
++    const user = await app.createUser({ displayName: '张三' });
++    const ticket = await app.createSupportTicket(user, {
++      customer: '华为技术有限公司',
++      model: 'Mate 60',
++      fw_version: '1.0',
++      issue: '无法开机',
++      repro: '按电源键无反应',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '李四',
++      priority: 'P2',
++      tier: 'S2',
++    });
++    const result = await app.listSupportTickets(user, { keyword: '华为' });
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.id).toBe(ticket.id);
++  });
++
++  it('keyword 命中问题', async () => {
++    const user = await app.createUser({ displayName: '王五' });
++    await app.createSupportTicket(user, {
++      customer: '小米科技',
++      model: '14 Pro',
++      fw_version: '2.0',
++      issue: '屏幕闪烁',
++      repro: '低亮度下闪烁',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '赵六',
++      priority: 'P1',
++      tier: 'S1',
++    });
++    const result = await app.listSupportTickets(user, { keyword: '闪烁' });
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.issue).toBe('屏幕闪烁');
++  });
++
++  it('keyword 含 % 不被当通配', async () => {
++    const user = await app.createUser({ displayName: '钱七' });
++    await app.createSupportTicket(user, {
++      customer: 'OPPO',
++      model: 'Find X7',
++      fw_version: '3.0',
++      issue: '充电 100% 后自动关机',
++      repro: '充满电后关机',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '孙八',
++      priority: 'P3',
++      tier: 'S2L',
++    });
++    await app.createSupportTicket(user, {
++      customer: 'vivo',
++      model: 'X100',
++      fw_version: '3.1',
++      issue: '信号弱',
++      repro: '地下室无信号',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '周九',
++      priority: 'P3',
++      tier: 'S2L',
++    });
++    const result = await app.listSupportTickets(user, { keyword: '100%' });
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.issue).toContain('100%');
++  });
++
++  it('priority 筛选', async () => {
++    const user = await app.createUser({ displayName: '吴十' });
++    await app.createSupportTicket(user, {
++      customer: '荣耀',
++      model: 'Magic 6',
++      fw_version: '4.0',
++      issue: '摄像头无法对焦',
++      repro: '打开相机模糊',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '郑一',
++      priority: 'P0',
++      tier: 'S1',
++    });
++    await app.createSupportTicket(user, {
++      customer: '一加',
++      model: '12',
++      fw_version: '4.1',
++      issue: '扬声器杂音',
++      repro: '播放音乐有杂音',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '冯二',
++      priority: 'P3',
++      tier: 'S2',
++    });
++    const result = await app.listSupportTickets(user, { priority: 'P0' });
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.priority).toBe('P0');
++  });
++
++  it('tier 筛选（大小写统一）', async () => {
++    const user = await app.createUser({ displayName: '陈三' });
++    await app.createSupportTicket(user, {
++      customer: '魅族',
++      model: '21',
++      fw_version: '5.0',
++      issue: '蓝牙连接不稳定',
++      repro: '连接耳机断连',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '褚四',
++      priority: 'P2',
++      tier: 'PROJECT',
++    });
++    await app.createSupportTicket(user, {
++      customer: '努比亚',
++      model: 'Z60',
++      fw_version: '5.1',
++      issue: 'GPS 定位漂移',
++      repro: '导航路线偏移',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '卫五',
++      priority: 'P2',
++      tier: 'S2',
++    });
++    const result = await app.listSupportTickets(user, { tier: 'project' });
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.tier).toBe('PROJECT');
++  });
++
++  it('组合筛选', async () => {
++    const user = await app.createUser({ displayName: '蒋六' });
++    await app.createSupportTicket(user, {
++      customer: '联想',
++      model: '拯救者',
++      fw_version: '6.0',
++      issue: '风扇异响',
++      repro: '高负载时异响',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '沈七',
++      priority: 'P1',
++      tier: 'S1',
++    });
++    await app.createSupportTicket(user, {
++      customer: '戴尔',
++      model: 'XPS',
++      fw_version: '6.1',
++      issue: '键盘失灵',
++      repro: '部分按键无响应',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '韩八',
++      priority: 'P1',
++      tier: 'S2',
++    });
++    const result = await app.listSupportTickets(user, {
++      priority: 'P1',
++      tier: 'S1',
++      keyword: '风扇',
++    });
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.issue).toBe('风扇异响');
++  });
++
++  it('返回 submitter_name', async () => {
++    const user = await app.createUser({ displayName: '杨九' });
++    await app.createSupportTicket(user, {
++      customer: '华硕',
++      model: 'ROG',
++      fw_version: '7.0',
++      issue: '屏幕漏光',
++      repro: '暗环境下可见',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '朱十',
++      priority: 'P2',
++      tier: 'S2',
++    });
++    const result = await app.listSupportTickets(user, {});
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.submitterName).toBe('杨九');
++  });
++
++  it('无权范围的单不出现在结果里', async () => {
++    const userA = await app.createUser({ displayName: '用户A' });
++    const userB = await app.createUser({ displayName: '用户B' });
++    await app.createSupportTicket(userA, {
++      customer: '客户A',
++      model: '型号A',
++      fw_version: '8.0',
++      issue: '问题A',
++      repro: '复现A',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '联系人A',
++      priority: 'P2',
++      tier: 'S2',
++    });
++    await app.createSupportTicket(userB, {
++      customer: '客户B',
++      model: '型号B',
++      fw_version: '8.1',
++      issue: '问题B',
++      repro: '复现B',
++      expected_at: '2026-12-31T00:00:00Z',
++      contact: '联系人B',
++      priority: 'P2',
++      tier: 'S2',
++    });
++    const result = await app.listSupportTickets(userA, {});
++    expect(result.total).toBe(1);
++    expect(result.items[0]?.customer).toBe('客户A');
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index 952a38c..f17c3b3 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -4667,7 +4667,7 @@ paths:
+   /support/tickets:
+     get:
+       summary: 支持单列表
+-      description: 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。
++      description: 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。支持 keyword、priority、tier 筛选。
+       security:
+         - cookieAuth: []
+       parameters:
+@@ -4678,6 +4678,34 @@ paths:
+           required: false
+           schema:
+             type: string
++        - name: keyword
++          in: query
++          required: false
++          description: 关键词，匹配支持单号、客户、型号、问题，最长 100 字符。
++          schema:
++            type: string
++            maxLength: 100
++        - name: priority
++          in: query
++          required: false
++          schema:
++            type: string
++            enum:
++              - P0
++              - P1
++              - P2
++              - P3
++        - name: tier
++          in: query
++          required: false
++          description: 支持层级，大小写均可，后端统一转为大写。
++          schema:
++            type: string
++            enum:
++              - S1
++              - S2
++              - S2L
++              - PROJECT
+       responses:
+         "200":
+           description: 列表
+@@ -4695,7 +4723,92 @@ paths:
+                     type: array
+                     items:
+                       type: object
+-                      additionalProperties: true
++                      required:
++                        - id
++                        - ticketNo
++                        - customer
++                        - issue
++                        - priority
++                        - tier
++                        - status
++                        - submitterName
++                        - createdAt
++                        - updatedAt
++                      properties:
++                        id:
++                          type: integer
++                        ticketNo:
++                          type: string
++                        customer:
++                          type: string
++                        model:
++                          type:
++                            - string
++                            - "null"
++                        fwVersion:
++                          type:
++                            - string
++                            - "null"
++                        issue:
++                          type: string
++                        repro:
++                          type:
++                            - string
++                            - "null"
++                        expectedAt:
++                          type:
++                            - string
++                            - "null"
++                        contact:
++                          type:
++                            - string
++                            - "null"
++                        priority:
++                          type: string
++                          enum:
++                            - P0
++                            - P1
++                            - P2
++                            - P3
++                        tier:
++                          type: string
++                          enum:
++                            - S1
++                            - S2
++                            - S2L
++                            - PROJECT
++                        status:
++                          type: string
++                        submitterId:
++                          type: integer
++                        assigneeId:
++                          type:
++                            - integer
++                            - "null"
++                        rootCause:
++                          type:
++                            - string
++                            - "null"
++                        action:
++                          type:
++                            - string
++                            - "null"
++                        verification:
++                          type:
++                            - string
++                            - "null"
++                        isInternal:
++                          type: boolean
++                        isDuplicate:
++                          type: boolean
++                        submitterName:
++                          type: string
++                        createdAt:
++                          type: string
++                          format: date-time
++                        updatedAt:
++                          type: string
++                          format: date-time
+                   page:
+                     type: integer
+                   pageSize:
+diff --git a/docs/api/paths/support.yaml b/docs/api/paths/support.yaml
+index 470764b..f5e46e6 100644
+--- a/docs/api/paths/support.yaml
++++ b/docs/api/paths/support.yaml
+@@ -1,7 +1,7 @@
+ '/support/tickets':
+   get:
+     summary: 支持单列表
+-    description: 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。
++    description: 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。支持 keyword、priority、tier 筛选。
+     security:
+       - cookieAuth: []
+     parameters:
+@@ -12,6 +12,34 @@
+         required: false
+         schema:
+           type: string
++      - name: keyword
++        in: query
++        required: false
++        description: 关键词，匹配支持单号、客户、型号、问题，最长 100 字符。
++        schema:
++          type: string
++          maxLength: 100
++      - name: priority
++        in: query
++        required: false
++        schema:
++          type: string
++          enum:
++            - P0
++            - P1
++            - P2
++            - P3
++      - name: tier
++        in: query
++        required: false
++        description: 支持层级，大小写均可，后端统一转为大写。
++        schema:
++          type: string
++          enum:
++            - S1
++            - S2
++            - S2L
++            - PROJECT
+     responses:
+       '200':
+         description: 列表
+@@ -29,7 +57,92 @@
+                   type: array
+                   items:
+                     type: object
+-                    additionalProperties: true
++                    required:
++                      - id
++                      - ticketNo
++                      - customer
++                      - issue
++                      - priority
++                      - tier
++                      - status
++                      - submitterName
++                      - createdAt
++                      - updatedAt
++                    properties:
++                      id:
++                        type: integer
++                      ticketNo:
++                        type: string
++                      customer:
++                        type: string
++                      model:
++                        type:
++                          - string
++                          - 'null'
++                      fwVersion:
++                        type:
++                          - string
++                          - 'null'
++                      issue:
++                        type: string
++                      repro:
++                        type:
++                          - string
++                          - 'null'
++                      expectedAt:
++                        type:
++                          - string
++                          - 'null'
++                      contact:
++                        type:
++                          - string
++                          - 'null'
++                      priority:
++                        type: string
++                        enum:
++                          - P0
++                          - P1
++                          - P2
++                          - P3
++                      tier:
++                        type: string
++                        enum:
++                          - S1
++                          - S2
++                          - S2L
++                          - PROJECT
++                      status:
++                        type: string
++                      submitterId:
++                        type: integer
++                      assigneeId:
++                        type:
++                          - integer
++                          - 'null'
++                      rootCause:
++                        type:
++                          - string
++                          - 'null'
++                      action:
++                        type:
++                          - string
++                          - 'null'
++                      verification:
++                        type:
++                          - string
++                          - 'null'
++                      isInternal:
++                        type: boolean
++                      isDuplicate:
++                        type: boolean
++                      submitterName:
++                        type: string
++                      createdAt:
++                        type: string
++                        format: date-time
++                      updatedAt:
++                        type: string
++                        format: date-time
+                 page:
+                   type: integer
+                 pageSize:
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index 26d0a2e..9663ae1 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -4830,7 +4830,7 @@ export interface paths {
+         };
+         /**
+          * 支持单列表
+-         * @description 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。
++         * @description 销售仅返回自己提交的单且使用有限字段；其他角色按数据范围过滤。支持 keyword、priority、tier 筛选。
+          */
+         get: {
+             parameters: {
+@@ -4840,6 +4840,11 @@ export interface paths {
+                     /** @description 每页条数，默认 20，最大 100。 */
+                     pageSize?: components["parameters"]["PageSize"];
+                     status?: string;
++                    /** @description 关键词，匹配支持单号、客户、型号、问题，最长 100 字符。 */
++                    keyword?: string;
++                    priority?: "P0" | "P1" | "P2" | "P3";
++                    /** @description 支持层级，大小写均可，后端统一转为大写。 */
++                    tier?: "S1" | "S2" | "S2L" | "PROJECT";
+                 };
+                 header?: never;
+                 path?: never;
+@@ -4855,7 +4860,32 @@ export interface paths {
+                     content: {
+                         "application/json": {
+                             items: {
+-                                [key: string]: unknown;
++                                id: number;
++                                ticketNo: string;
++                                customer: string;
++                                model?: string | null;
++                                fwVersion?: string | null;
++                                issue: string;
++                                repro?: string | null;
++                                expectedAt?: string | null;
++                                contact?: string | null;
++                                /** @enum {string} */
++                                priority: "P0" | "P1" | "P2" | "P3";
++                                /** @enum {string} */
++                                tier: "S1" | "S2" | "S2L" | "PROJECT";
++                                status: string;
++                                submitterId?: number;
++                                assigneeId?: number | null;
++                                rootCause?: string | null;
++                                action?: string | null;
++                                verification?: string | null;
++                                isInternal?: boolean;
++                                isDuplicate?: boolean;
++                                submitterName: string;
++                                /** Format: date-time */
++                                createdAt: string;
++                                /** Format: date-time */
++                                updatedAt: string;
+                             }[];
+                             page: number;
+                             pageSize: number;

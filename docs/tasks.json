@@ -4647,7 +4647,7 @@
   "key": "fx-13",
   "title": "TK-78 支持单列表筛选：keyword/priority/tier 后端生效 + 提交人姓名",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4665,7 +4665,9 @@
    "apps/web/src/api/support.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.2083
  },
  {
   "id": "FX-14",
