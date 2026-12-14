@@ -8,6 +8,7 @@ import {
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { loadConfig } from './config/env';
+import { loadEnvFile } from './config/load-env-file';
 
 export async function createApp(): Promise<NestFastifyApplication> {
   loadConfig(process.env);
@@ -35,6 +36,7 @@ export async function createApp(): Promise<NestFastifyApplication> {
 }
 
 async function bootstrap(): Promise<void> {
+  loadEnvFile();
   const app = await createApp();
   const config = loadConfig(process.env);
   await app.listen(config.PORT, '127.0.0.1');

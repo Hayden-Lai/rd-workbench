@@ -4347,7 +4347,7 @@
   "key": "fx-04",
   "title": "启动读 .env + API dev 脚本 + README 启动说明",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4374,7 +4374,9 @@
    "apps/api/.env.example"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0341
  },
  {
   "id": "FX-05",

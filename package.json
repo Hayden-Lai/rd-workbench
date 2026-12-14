@@ -8,6 +8,7 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "dev:api": "pnpm --filter @rdw/api dev",
     "lint": "eslint .",
     "typecheck": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run typecheck",
     "test": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run test",

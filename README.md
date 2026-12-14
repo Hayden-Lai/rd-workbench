@@ -14,16 +14,18 @@
 
 ```bash
 pnpm install
-cp .env.example .env        # 填写 DATABASE_URL / JWT_SECRET / APP_SECRET
+cp apps/api/.env.example apps/api/.env   # 填写 DATABASE_URL / JWT_SECRET / APP_SECRET
 pnpm --filter @rdw/api migrate
 pnpm --filter @rdw/api exec tsx scripts/seed-init.ts
 pnpm --filter @rdw/api exec tsx scripts/create-boss.ts --username boss --password '...' --display-name 'BOSS'
 # 两个终端分别启动：
-pnpm --filter @rdw/api exec tsx src/main.ts
+pnpm dev:api
 pnpm --filter @rdw/web dev
 ```
 
 打开 http://127.0.0.1:5173，使用初始化流程创建的 BOSS 账号登录。
+
+> 注意：API 主进程不能用 `tsx` 运行——tsx（esbuild）不支持 `emitDecoratorMetadata`，会导致 Nest 依赖注入失效。开发用 `pnpm dev:api`（tsc watch + node --watch），生产用 `pnpm --filter @rdw/api build && pnpm --filter @rdw/api start`。两种方式都会读取 `apps/api/.env`，也可用 `ENV_FILE` 环境变量指定其他路径。
 
 ## 2. 测试
 

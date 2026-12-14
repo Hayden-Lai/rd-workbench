@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-04 | done | DeepSeek 自审 | 0 | FX-04 实现符合 DoD：loadEnvFile 正确使用 Node 内置 process.loadEnvFile（不覆盖已有变量、文件不存在返回 null），dev 脚本用 tsc watch + node --watch 替代 ts | $0.0341 | waitForDist 使用 Date.now() 而非 Clock，但这是 dev 脚本（非业务代码），AGENTS.；JWT_SECRET 和 APP_SECRET 注释写 '至少 16 个字符'，但任务卡要求 JWT_SECRET 占位 |
 | FX-03 | blocked | DeepSeek 自审 | 3 | 后端 /settlement/me 与前端期间解析基本符合 DoD，但 SettlementView.vue 中使用了业务代码禁止的 new Date()，且前端既有 settlement.spec.ts 测试失败（2 个用例），四项检查未 | $0.2801 | ROW_BY_BATCH_USER_SQL 与 ROW_BY_USER_SQL 存在字段重复，可考虑复用列常量。 |
 | FX-02 | done | DeepSeek 自审 | 1 | FX-02 实现符合 DoD：新增 /work-types/options 接口（task.create 权限、仅 active、按 code 排序、不分页），前端 NewTaskView 改用新接口，测试与契约同步更新，四项检查全部通过。 | $0.0862 | LIST_ACTIVE_OPTIONS_SQL 中 COALESCE(dod_template, '[]'::jsonb；listWorkTypeOptions() 复用 toWorkType() 映射，但 options 接口不返回 is_ |
 | FX-01 | done | DeepSeek 自审 | 0 | FX-01 实现符合 DoD，四项检查与 openapi/redocly 检查均通过，SQL 参数化、幂等、并发安全，启动与定时任务共用 repository 与纯函数，测试覆盖 DoD 场景。 | $0.1105 | ensurePeriodRow 在 INSERT 未返回行且 SELECT 也未返回行时抛出通用 Error('期间创建；ensureCurrentAndNextMonth 中 created 计数在事务回调内累加，若事务回滚则计数不准确，但；shanghaiMonthAndNext 使用固定 UTC+8 偏移，未处理上海时区历史/未来夏令时变化（中国无夏令时， |
