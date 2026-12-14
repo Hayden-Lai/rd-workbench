@@ -16,6 +16,7 @@ export interface SupportTicketRow {
   submitter_id: number;
   priority: string;
   tier: string;
+  tier_status: string | null;
   status: string;
   assignee_id: number | null;
   root_cause: string | null;
@@ -23,6 +24,7 @@ export interface SupportTicketRow {
   verification: string | null;
   is_internal: boolean;
   is_duplicate: boolean;
+  confirmed_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -39,8 +41,8 @@ export interface SupportEventRow {
 
 const TICKET_COLUMNS = `
   id, ticket_no, customer, model, fw_version, issue, repro, expected_at,
-  contact, submitter_id, priority, tier, status, assignee_id, root_cause,
-  action, verification, is_internal, is_duplicate, created_at, updated_at
+  contact, submitter_id, priority, tier, tier_status, status, assignee_id, root_cause,
+  action, verification, is_internal, is_duplicate, confirmed_at, created_at, updated_at
 `;
 
 const INSERT_TICKET_SQL = `

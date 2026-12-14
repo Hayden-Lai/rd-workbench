@@ -56,6 +56,8 @@ const SALES_FIELDS = [
   'priority',
   'tier',
   'status',
+  'submitterId',
+  'confirmedAt',
   'createdAt',
   'updatedAt',
 ] as const;
@@ -385,6 +387,9 @@ export class SupportService {
       priority: ticket.priority,
       tier: ticket.tier,
       status: DB_TO_API[ticket.status] ?? ticket.status,
+      submitterId: ticket.submitter_id,
+      tierStatus: ticket.tier_status,
+      confirmedAt: ticket.confirmed_at,
       assigneeId: ticket.assignee_id,
       rootCause: ticket.root_cause,
       action: ticket.action,

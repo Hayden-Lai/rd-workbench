@@ -5003,6 +5003,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            submitterId?: number;
+                            tierStatus?: string;
+                            /** Format: date-time */
+                            confirmedAt?: string;
+                        } & {
                             [key: string]: unknown;
                         };
                     };

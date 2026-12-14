@@ -4864,6 +4864,14 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  submitterId:
+                    type: integer
+                  tierStatus:
+                    type: string
+                  confirmedAt:
+                    type: string
+                    format: date-time
                 additionalProperties: true
         "401":
           $ref: "#/components/responses/Unauthorized"
