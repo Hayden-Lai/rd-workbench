@@ -70,9 +70,17 @@ cd /www/devman/api && node dist/scripts/create-boss.js --username boss --passwor
 
 健康检查、环境变量、备份与回滚详见 `docs/delivery/deployment.md`。部署脚本与目标机校验项（`nginx -t`、`systemd-analyze verify`、`shellcheck`）需在目标机执行。
 
-## 4. 从离线 bundle 迁移到第二台电脑
+## 4. 第二台电脑拉取
 
-仓库当前没有配置网络远端，完整历史已打包为 `rd-workbench.bundle`。把该文件复制到第二台电脑后：
+GitHub 仓库：<https://github.com/Hayden-Lai/rd-workbench>
+
+```bash
+git clone https://github.com/Hayden-Lai/rd-workbench.git
+cd rd-workbench
+pnpm install
+```
+
+如果目标机器访问 GitHub 受限，也可以使用离线 bundle：
 
 ```bash
 git clone rd-workbench.bundle rd-workbench
@@ -80,8 +88,6 @@ cd rd-workbench
 git log --oneline -5
 pnpm install
 ```
-
-后续如需多人协作，给仓库添加 GitHub/Gitee 远端后执行 `git push -u origin master` 即可。
 
 ## 5. 文档索引
 

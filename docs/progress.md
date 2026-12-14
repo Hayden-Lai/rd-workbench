@@ -316,3 +316,4 @@
 - 12/14 21:20 三条 E2E 全部实跑通过（`pnpm e2e` exit 0：cross month、monthly loop、roles）。补齐 task.evidence/task.progress 权限并修正证据、流转、阻塞/进度接口鉴权，使工程师可提交本人证据并推进任务；E2E 自动建团队/账号、独立端口 3100/5174、Windows 进程树清理。四项检查全绿（api 954 passed / 9 skipped）。
 - 12/14 00:58 接上「团队计划」(/team-plan, team_plan.view) 与「内容需求」(/content-demand, content.request.view) 路由和菜单，BOSS 实测两页正常渲染；四项检查全绿（api 954 passed / 9 skipped）。
 - 12/14 01:20 工作台接入 A/B/C/D 结构图（points 接口补 planCaps）；AiRuntimeModule 注册 AppModule；BossLifecycle 装配核心任务与建议任务定义（真实 Suggestions/Notification 依赖）。API 启动依赖修复（AI 超时 token）。三项 E2E 重新全绿；四项检查全绿（api 954 passed / 9 skipped，web 213）。
+- 12/14 14:02 已推送 GitHub：https://github.com/Hayden-Lai/rd-workbench（main 分支，f1066f8）；SSH 经 ssh.github.com:443。第二台电脑可直接 clone。
