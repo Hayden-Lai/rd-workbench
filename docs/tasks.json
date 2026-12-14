@@ -4948,7 +4948,7 @@
   "key": "fx-24",
   "title": "UI-6 支持单详情：档位评估/审批、验收/关闭、处理证据表单",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4966,7 +4966,9 @@
    "apps/web/src/components/support/**"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.2949
  },
  {
   "id": "FX-25",

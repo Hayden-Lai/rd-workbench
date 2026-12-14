@@ -1,0 +1,847 @@
+diff --git a/apps/web/src/api/support.ts b/apps/web/src/api/support.ts
+index 5c9ea62..68063fc 100644
+--- a/apps/web/src/api/support.ts
++++ b/apps/web/src/api/support.ts
+@@ -2,6 +2,7 @@ import { get, post } from './client';
+ 
+ export type SupportTicketStatus =
+   | 'pending_evaluation'
++  | 'pending_approval'
+   | 'claimed'
+   | 'processing'
+   | 'pending_rd_acceptance'
+@@ -9,6 +10,11 @@ export type SupportTicketStatus =
+   | 'closed'
+   | 'cancelled';
+ 
++export type SupportTransitionTarget = Exclude<
++  SupportTicketStatus,
++  'pending_approval'
++>;
++
+ export type SupportTicketPriority = 'P0' | 'P1' | 'P2' | 'P3';
+ export type SupportTicketTier = 'S1' | 'S2' | 'S2L' | 'PROJECT';
+ 
+@@ -162,10 +168,13 @@ export async function getSupportTicket(id: string): Promise<SupportTicket> {
+   return toTicket(row);
+ }
+ 
+-export function createSupportTicket(
++export async function createSupportTicket(
+   input: CreateSupportTicketInput,
+ ): Promise<SupportTicket> {
+-  return post<SupportTicket>('/support/tickets', { body: input });
++  const row = await post<SupportTicketApiRow>('/support/tickets', {
++    body: input,
++  });
++  return toTicket(row);
+ }
+ 
+ export interface SupportEvent {
+@@ -195,19 +204,28 @@ export async function getSupportEvents(id: string): Promise<SupportEvent[]> {
+   return rows;
+ }
+ 
+-export function claimSupportTicket(id: string): Promise<unknown> {
++export function transitionTicket(
++  id: string,
++  to: SupportTransitionTarget,
++  note?: string,
++): Promise<unknown> {
+   return post(`/support/tickets/${encodeURIComponent(id)}/transition`, {
+-    body: { to: 'claimed' },
++    body: {
++      to,
++      ...(note !== undefined ? { note } : {}),
++    },
+   });
+ }
+ 
++export function claimSupportTicket(id: string): Promise<unknown> {
++  return transitionTicket(id, 'claimed');
++}
++
+ export function startSupportTicket(id: string): Promise<unknown> {
+-  return post(`/support/tickets/${encodeURIComponent(id)}/transition`, {
+-    body: { to: 'processing' },
+-  });
++  return transitionTicket(id, 'processing');
+ }
+ 
+-export function submitSupportAcceptance(
++export function submitSupportEvidence(
+   id: string,
+   evidence: { rootCause: string; action: string; verification: string },
+ ): Promise<unknown> {
+@@ -220,6 +238,13 @@ export function submitSupportAcceptance(
+   });
+ }
+ 
++export function submitSupportAcceptance(
++  id: string,
++  evidence: { rootCause: string; action: string; verification: string },
++): Promise<unknown> {
++  return submitSupportEvidence(id, evidence);
++}
++
+ export function confirmSupportTicket(id: string): Promise<unknown> {
+   return post(`/support/${encodeURIComponent(id)}/confirm`, {
+     body: { confirmed: true },
+@@ -231,3 +256,20 @@ export function reopenSupportTicket(id: string, reason: string): Promise<unknown
+     body: { reason },
+   });
+ }
++
++export function evaluateTier(id: string): Promise<unknown> {
++  return post(`/support/${encodeURIComponent(id)}/tier/evaluate`);
++}
++
++export function approveTier(
++  id: string,
++  approve: boolean,
++  reason?: string,
++): Promise<unknown> {
++  return post(`/support/${encodeURIComponent(id)}/tier/approve`, {
++    body: {
++      approve,
++      ...(reason !== undefined ? { reason } : {}),
++    },
++  });
++}
+diff --git a/apps/web/src/components/support/SupportActions.vue b/apps/web/src/components/support/SupportActions.vue
+index fdec2de..64b391b 100644
+--- a/apps/web/src/components/support/SupportActions.vue
++++ b/apps/web/src/components/support/SupportActions.vue
+@@ -1,9 +1,15 @@
+ <script setup lang="ts">
+-import { computed } from 'vue';
++import { computed, reactive, watch } from 'vue';
+ import BaseButton from '../base/BaseButton.vue';
+ import type { RoleCode } from '@rdw/shared';
+ import type { SupportTicket } from '../../api/support';
+ 
++export interface SupportEvidencePayload {
++  rootCause: string;
++  action: string;
++  verification: string;
++}
++
+ const props = withDefaults(
+   defineProps<{
+     ticket: SupportTicket;
+@@ -18,9 +24,13 @@ const props = withDefaults(
+ );
+ 
+ const emit = defineEmits<{
++  evaluate: [];
++  approve: [approve: boolean];
+   claim: [];
+   process: [];
+-  submit: [];
++  submitEvidence: [evidence: SupportEvidencePayload];
++  accept: [];
++  close: [];
+   confirm: [];
+   reopen: [];
+ }>();
+@@ -28,7 +38,47 @@ const emit = defineEmits<{
+ const roles = computed(() => props.currentUser.roles);
+ const isSales = computed(() => roles.value.includes('sales_ops'));
+ const hasPerm = (code: string): boolean =>
+-  props.currentUser.permissions.includes(code);
++  props.currentUser.permissions.includes(code) ||
++  props.currentUser.permissions.includes('*');
++
++const evidence = reactive<SupportEvidencePayload>({
++  rootCause: '',
++  action: '',
++  verification: '',
++});
++
++let evidenceTicketId: string | undefined;
++watch(
++  () => [props.ticket.id, props.ticket.status] as const,
++  ([id, status]) => {
++    if (evidenceTicketId !== id) {
++      evidenceTicketId = id;
++      evidence.rootCause = '';
++      evidence.action = '';
++      evidence.verification = '';
++    }
++    if (status === 'processing') {
++      evidence.rootCause = props.ticket.rootCause ?? '';
++      evidence.action = props.ticket.action ?? '';
++      evidence.verification = props.ticket.verification ?? '';
++    }
++  },
++  { immediate: true },
++);
++
++const canEvaluate = computed(
++  () =>
++    !isSales.value &&
++    props.ticket.status === 'pending_evaluation' &&
++    hasPerm('support.evaluate'),
++);
++
++const canApprove = computed(
++  () =>
++    !isSales.value &&
++    props.ticket.status === 'pending_approval' &&
++    hasPerm('support.review'),
++);
+ 
+ const canClaim = computed(
+   () =>
+@@ -38,59 +88,104 @@ const canClaim = computed(
+ );
+ 
+ const canProcess = computed(() => {
+-  if (isSales.value) return false;
+-  if (props.ticket.status !== 'claimed' && props.ticket.status !== 'processing') {
+-    return false;
+-  }
++  if (isSales.value || props.ticket.status !== 'claimed') return false;
++  // 后端 support.service.assertPermission：claimed→processing 允许 support.assign，
++  // 或认领人持有 support.claim。
++  if (hasPerm('support.assign')) return true;
++  return (
++    props.ticket.assigneeId === props.currentUser.id && hasPerm('support.claim')
++  );
++});
++
++const canSubmit = computed(() => {
++  if (isSales.value || props.ticket.status !== 'processing') return false;
+   const isAssignee = props.ticket.assigneeId === props.currentUser.id;
+-  return isAssignee || hasPerm('support.assign');
++  return isAssignee && hasPerm('support.claim');
+ });
+ 
+-const evidenceComplete = computed(
++const canAccept = computed(
+   () =>
+-    Boolean(props.ticket.rootCause?.trim()) &&
+-    Boolean(props.ticket.action?.trim()) &&
+-    Boolean(props.ticket.verification?.trim()),
++    !isSales.value &&
++    props.ticket.status === 'pending_rd_acceptance' &&
++    hasPerm('support.review'),
+ );
+ 
+-const canSubmit = computed(
++const canClose = computed(
+   () =>
+     !isSales.value &&
+-    props.ticket.status === 'processing' &&
+-    props.ticket.assigneeId === props.currentUser.id,
++    props.ticket.status === 'pending_review' &&
++    hasPerm('support.review'),
+ );
+ 
+-const isOwnSubmitter = computed(
++const evidenceComplete = computed(
+   () =>
+-    props.ticket.submitterId === undefined ||
+-    props.ticket.submitterId === props.currentUser.id,
++    Boolean(evidence.rootCause.trim()) &&
++    Boolean(evidence.action.trim()) &&
++    Boolean(evidence.verification.trim()),
+ );
+ 
++const isOwnSubmitter = computed(() => {
++  if (props.ticket.submitterId !== undefined) {
++    return props.ticket.submitterId === props.currentUser.id;
++  }
++  // 后端保证销售只能看到自己提交的支持单；详情未返回 submitterId 时，
++  // 销售角色本身即可视为提出人。
++  return isSales.value;
++});
++
+ const canConfirm = computed(
+   () =>
+     isSales.value &&
+     isOwnSubmitter.value &&
+-    props.ticket.status === 'closed',
++    props.ticket.status === 'closed' &&
++    !props.ticket.confirmedAt,
+ );
+ 
+-const withinReopenWindow = computed(() => {
+-  if (!props.ticket.confirmedAt) return true;
+-  const confirmed = new Date(props.ticket.confirmedAt).getTime();
+-  if (Number.isNaN(confirmed)) return true;
+-  return Date.now() - confirmed <= 7 * 24 * 60 * 60 * 1000;
+-});
+-
+ const canReopen = computed(
+   () =>
+     isSales.value &&
+     isOwnSubmitter.value &&
+     props.ticket.status === 'closed' &&
+-    withinReopenWindow.value,
++    Boolean(props.ticket.confirmedAt),
+ );
+ </script>
+ 
+ <template>
+   <div class="support-actions">
++    <BaseButton
++      v-if="canEvaluate"
++      type="button"
++      variant="primary"
++      size="sm"
++      :disabled="loading"
++      :loading="loading"
++      @click="emit('evaluate')"
++    >
++      评估档位
++    </BaseButton>
++
++    <template v-if="canApprove">
++      <BaseButton
++        type="button"
++        variant="primary"
++        size="sm"
++        :disabled="loading"
++        :loading="loading"
++        @click="emit('approve', true)"
++      >
++        审批通过
++      </BaseButton>
++      <BaseButton
++        type="button"
++        variant="secondary"
++        size="sm"
++        :disabled="loading"
++        @click="emit('approve', false)"
++      >
++        驳回
++      </BaseButton>
++    </template>
++
+     <BaseButton
+       v-if="canClaim"
+       type="button"
+@@ -111,18 +206,67 @@ const canReopen = computed(
+       :disabled="loading"
+       @click="emit('process')"
+     >
+-      处理
++      开始处理
+     </BaseButton>
+ 
++    <template v-if="canSubmit">
++      <div class="evidence-form">
++        <label>
++          <span>根因</span>
++          <textarea v-model="evidence.rootCause" :disabled="loading"></textarea>
++        </label>
++        <label>
++          <span>处理动作</span>
++          <textarea v-model="evidence.action" :disabled="loading"></textarea>
++        </label>
++        <label>
++          <span>验证结果</span>
++          <textarea v-model="evidence.verification" :disabled="loading"></textarea>
++        </label>
++      </div>
++      <BaseButton
++        type="button"
++        variant="primary"
++        size="sm"
++        :disabled="loading || !evidenceComplete"
++        :loading="loading"
++        @click="
++          emit('submitEvidence', {
++            rootCause: evidence.rootCause,
++            action: evidence.action,
++            verification: evidence.verification,
++          })
++        "
++      >
++        提交处理证据
++      </BaseButton>
++      <p v-if="!evidenceComplete" class="support-actions-hint">
++        需先填写根因、处理动作、验证结果三项证据
++      </p>
++    </template>
++
+     <BaseButton
+-      v-if="canSubmit"
++      v-if="canAccept"
+       type="button"
+       variant="primary"
+       size="sm"
+-      :disabled="loading || !evidenceComplete"
+-      @click="emit('submit')"
++      :disabled="loading"
++      :loading="loading"
++      @click="emit('accept')"
+     >
+-      提交验收
++      研发验收通过
++    </BaseButton>
++
++    <BaseButton
++      v-if="canClose"
++      type="button"
++      variant="primary"
++      size="sm"
++      :disabled="loading"
++      :loading="loading"
++      @click="emit('close')"
++    >
++      关闭
+     </BaseButton>
+ 
+     <BaseButton
+@@ -131,6 +275,7 @@ const canReopen = computed(
+       variant="primary"
+       size="sm"
+       :disabled="loading"
++      :loading="loading"
+       @click="emit('confirm')"
+     >
+       销售确认
+@@ -146,10 +291,6 @@ const canReopen = computed(
+     >
+       重开
+     </BaseButton>
+-
+-    <p v-if="canSubmit && !evidenceComplete" class="support-actions-hint">
+-      需先填写根因、动作、验证三项证据
+-    </p>
+   </div>
+ </template>
+ 
+@@ -162,7 +303,41 @@ const canReopen = computed(
+ }
+ 
+ .support-actions-hint {
++  flex-basis: 100%;
++  margin: 0;
+   font-size: 10.5px;
+   color: var(--state-warning);
+ }
++
++.evidence-form {
++  flex-basis: 100%;
++  display: flex;
++  flex-direction: column;
++  gap: 7px;
++  margin: 2px 0 4px;
++}
++
++.evidence-form label {
++  display: flex;
++  flex-direction: column;
++  gap: 3px;
++  font-size: 11px;
++  color: var(--muted);
++}
++
++.evidence-form textarea {
++  min-height: 64px;
++  resize: vertical;
++  padding: 6px 8px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius-sm, 4px);
++  background: var(--bg);
++  color: var(--fg);
++  font: inherit;
++  font-size: 12px;
++}
++
++.evidence-form textarea:disabled {
++  background: var(--muted-bg, #f5f5f5);
++}
+ </style>
+diff --git a/apps/web/src/components/support/SupportStatusTag.vue b/apps/web/src/components/support/SupportStatusTag.vue
+index c9111c6..c07e38c 100644
+--- a/apps/web/src/components/support/SupportStatusTag.vue
++++ b/apps/web/src/components/support/SupportStatusTag.vue
+@@ -9,6 +9,7 @@ const props = defineProps<{
+ 
+ const MAP: Record<string, { label: string; color: 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info' }> = {
+   pending_evaluation: { label: '待评估', color: 'default' },
++  pending_approval: { label: '待审批', color: 'warning' },
+   claimed: { label: '已领取', color: 'info' },
+   processing: { label: '处理中', color: 'warning' },
+   pending_rd_acceptance: { label: '待研发验收', color: 'warning' },
+diff --git a/apps/web/src/components/support/SupportTimeline.vue b/apps/web/src/components/support/SupportTimeline.vue
+index 5fe23f9..2d3c5e7 100644
+--- a/apps/web/src/components/support/SupportTimeline.vue
++++ b/apps/web/src/components/support/SupportTimeline.vue
+@@ -14,6 +14,7 @@ const EVENT_LABEL: Record<string, string> = {
+ 
+ const STATUS_LABEL: Record<string, string> = {
+   pending_evaluation: '待评估',
++  pending_approval: '待审批',
+   claimed: '已领取',
+   processing: '处理中',
+   pending_rd_acceptance: '待研发验收',
+@@ -28,20 +29,10 @@ function statusLabel(value: string | null): string {
+ }
+ 
+ function formatTime(value: string): string {
+-  const date = new Date(value);
+-  if (Number.isNaN(date.getTime())) return value;
+-  const parts = new Intl.DateTimeFormat('zh-CN', {
+-    timeZone: 'Asia/Shanghai',
+-    year: 'numeric',
+-    month: '2-digit',
+-    day: '2-digit',
+-    hour: '2-digit',
+-    minute: '2-digit',
+-    hour12: false,
+-  }).formatToParts(date);
+-  const pick = (type: string): string =>
+-    parts.find((part) => part.type === type)?.value ?? '';
+-  return `${pick('year')}-${pick('month')}-${pick('day')} ${pick('hour')}:${pick('minute')}`;
++  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(value);
++  if (!match) return value;
++  const [, date, time] = match;
++  return `${date} ${time}`;
+ }
+ </script>
+ 
+diff --git a/apps/web/src/views/support/SupportDetailView.spec.ts b/apps/web/src/views/support/SupportDetailView.spec.ts
+index 1f90db0..6e15820 100644
+--- a/apps/web/src/views/support/SupportDetailView.spec.ts
++++ b/apps/web/src/views/support/SupportDetailView.spec.ts
+@@ -13,31 +13,34 @@ vi.mock('vue-router', () => ({
+ vi.mock('../../api/support', () => ({
+   getSupportTicket: vi.fn(),
+   getSupportEvents: vi.fn(),
+-  claimSupportTicket: vi.fn(),
+-  startSupportTicket: vi.fn(),
+-  submitSupportAcceptance: vi.fn(),
++  evaluateTier: vi.fn(),
++  approveTier: vi.fn(),
++  transitionTicket: vi.fn(),
++  submitSupportEvidence: vi.fn(),
+   confirmSupportTicket: vi.fn(),
+   reopenSupportTicket: vi.fn(),
+ }));
+ 
+ import SupportDetailView from './SupportDetailView.vue';
+ import {
+-  claimSupportTicket,
++  approveTier,
+   confirmSupportTicket,
++  evaluateTier,
+   getSupportEvents,
+   getSupportTicket,
+   reopenSupportTicket,
+-  startSupportTicket,
+-  submitSupportAcceptance,
++  submitSupportEvidence,
++  transitionTicket,
+ } from '../../api/support';
+ import type { SupportTicket } from '../../api/support';
+ import { useSessionStore } from '../../stores/session';
+ 
+ const mockedGet = vi.mocked(getSupportTicket);
+ const mockedEvents = vi.mocked(getSupportEvents);
+-const mockedClaim = vi.mocked(claimSupportTicket);
+-const mockedStart = vi.mocked(startSupportTicket);
+-const mockedSubmit = vi.mocked(submitSupportAcceptance);
++const mockedEvaluate = vi.mocked(evaluateTier);
++const mockedApprove = vi.mocked(approveTier);
++const mockedTransition = vi.mocked(transitionTicket);
++const mockedSubmitEvidence = vi.mocked(submitSupportEvidence);
+ const mockedConfirm = vi.mocked(confirmSupportTicket);
+ const mockedReopen = vi.mocked(reopenSupportTicket);
+ 
+@@ -96,15 +99,50 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
+ 
+ beforeEach(() => {
+   vi.clearAllMocks();
+-  mockedClaim.mockResolvedValue(undefined);
+-  mockedStart.mockResolvedValue(undefined);
+-  mockedSubmit.mockResolvedValue(undefined);
++  mockedEvaluate.mockResolvedValue(undefined);
++  mockedApprove.mockResolvedValue(undefined);
++  mockedTransition.mockResolvedValue(undefined);
++  mockedSubmitEvidence.mockResolvedValue(undefined);
+   mockedConfirm.mockResolvedValue(undefined);
+   mockedReopen.mockResolvedValue(undefined);
+ });
+ 
+ describe('support detail actions', () => {
+-  it('领取、处理、提交验收、销售确认、重开按角色与状态显示并调用 API', async () => {
++  it('按权限显示档位评估按钮并调用 evaluateTier', async () => {
++    const wrapper = mountView(
++      ['manager'],
++      ['support.view', 'support.evaluate'],
++      BASE,
++    );
++    await flushPromises();
++
++    const button = buttonByText(wrapper, '评估档位');
++    expect(button).toBeDefined();
++    await button?.trigger('click');
++    await flushPromises();
++
++    expect(mockedEvaluate).toHaveBeenCalledWith('1');
++    expect(mockedEvaluate).toHaveBeenCalledTimes(1);
++  });
++
++  it('待审批状态按权限显示审批通过/驳回并调用 approveTier', async () => {
++    const wrapper = mountView(
++      ['manager'],
++      ['support.view', 'support.review'],
++      { ...BASE, status: 'pending_approval' },
++    );
++    await flushPromises();
++
++    await buttonByText(wrapper, '审批通过')?.trigger('click');
++    await flushPromises();
++    expect(mockedApprove).toHaveBeenCalledWith('1', true);
++
++    await buttonByText(wrapper, '驳回')?.trigger('click');
++    await flushPromises();
++    expect(mockedApprove).toHaveBeenCalledWith('1', false);
++  });
++
++  it('认领、开始处理、研发验收、关闭均调用 transitionTicket', async () => {
+     const claim = mountView(
+       ['engineer'],
+       ['support.view', 'support.claim'],
+@@ -113,7 +151,7 @@ describe('support detail actions', () => {
+     await flushPromises();
+     await buttonByText(claim, '领取')?.trigger('click');
+     await flushPromises();
+-    expect(mockedClaim).toHaveBeenCalledWith('1');
++    expect(mockedTransition).toHaveBeenCalledWith('1', 'claimed');
+ 
+     const process = mountView(
+       ['engineer'],
+@@ -121,28 +159,71 @@ describe('support detail actions', () => {
+       { ...BASE, status: 'claimed' },
+     );
+     await flushPromises();
+-    await buttonByText(process, '处理')?.trigger('click');
++    await buttonByText(process, '开始处理')?.trigger('click');
++    await flushPromises();
++    expect(mockedTransition).toHaveBeenCalledWith('1', 'processing');
++
++    const accept = mountView(
++      ['manager'],
++      ['support.view', 'support.review'],
++      { ...BASE, status: 'pending_rd_acceptance' },
++    );
++    await flushPromises();
++    await buttonByText(accept, '研发验收通过')?.trigger('click');
+     await flushPromises();
+-    expect(mockedStart).toHaveBeenCalledWith('1');
++    expect(mockedTransition).toHaveBeenCalledWith('1', 'pending_review');
+ 
+-    const submit = mountView(
++    const close = mountView(
++      ['manager'],
++      ['support.view', 'support.review'],
++      { ...BASE, status: 'pending_review' },
++    );
++    await flushPromises();
++    await buttonByText(close, '关闭')?.trigger('click');
++    await flushPromises();
++    expect(mockedTransition).toHaveBeenCalledWith('1', 'closed');
++  });
++
++  it('提交处理证据三字段缺一禁用，填写完整后调用 submitSupportEvidence', async () => {
++    const wrapper = mountView(
+       ['engineer'],
+       ['support.view', 'support.claim'],
+-      { ...BASE, status: 'processing' },
++      {
++        ...BASE,
++        status: 'processing',
++        rootCause: '',
++        action: '',
++        verification: '',
++      },
+     );
+     await flushPromises();
+-    await buttonByText(submit, '提交验收')?.trigger('click');
++
++    const textareas = wrapper.findAll('textarea');
++    expect(textareas).toHaveLength(3);
++    expect(buttonByText(wrapper, '提交处理证据')?.attributes('disabled')).toBeDefined();
++    expect(wrapper.text()).toContain(
++      '需先填写根因、处理动作、验证结果三项证据',
++    );
++
++    await textareas[0]?.setValue('根因内容');
++    await textareas[1]?.setValue('处理动作内容');
++    await textareas[2]?.setValue('验证结果内容');
++
++    await buttonByText(wrapper, '提交处理证据')?.trigger('click');
+     await flushPromises();
+-    expect(mockedSubmit).toHaveBeenCalledWith('1', {
+-      rootCause: '电源板故障',
+-      action: '更换电源板',
+-      verification: '连续运行 24h',
++
++    expect(mockedSubmitEvidence).toHaveBeenCalledWith('1', {
++      rootCause: '根因内容',
++      action: '处理动作内容',
++      verification: '验证结果内容',
+     });
++  });
+ 
++  it('销售确认与重开按提交人与确认状态显示并调用 API', async () => {
+     const confirm = mountView(
+       ['sales_ops'],
+       ['support.view'],
+-      { ...BASE, status: 'closed' },
++      { ...BASE, status: 'closed', confirmedAt: undefined },
+     );
+     await flushPromises();
+     await buttonByText(confirm, '销售确认')?.trigger('click');
+@@ -152,7 +233,7 @@ describe('support detail actions', () => {
+     const reopen = mountView(
+       ['sales_ops'],
+       ['support.view'],
+-      { ...BASE, status: 'closed', confirmedAt: new Date().toISOString() },
++      { ...BASE, status: 'closed', confirmedAt: '2026-12-14T11:00:00Z' },
+     );
+     await flushPromises();
+     await buttonByText(reopen, '重开')?.trigger('click');
+@@ -160,15 +241,26 @@ describe('support detail actions', () => {
+     expect(mockedReopen).toHaveBeenCalledWith('1', '销售申请重开');
+   });
+ 
+-  it('证据不全时禁用提交验收；loading 时按钮禁用', async () => {
++  it('无权限或不匹配状态不显示对应操作', async () => {
+     const wrapper = mountView(
++      ['engineer'],
++      ['support.view'],
++      BASE,
++    );
++    await flushPromises();
++
++    expect(buttonByText(wrapper, '评估档位')).toBeUndefined();
++    expect(buttonByText(wrapper, '审批通过')).toBeUndefined();
++    expect(buttonByText(wrapper, '领取')).toBeUndefined();
++    expect(wrapper.find('select').exists()).toBe(false);
++
++    const claimed = mountView(
+       ['engineer'],
+       ['support.view', 'support.claim'],
+-      { ...BASE, status: 'processing', rootCause: '' },
++      { ...BASE, status: 'claimed' },
+     );
+     await flushPromises();
+-    expect(buttonByText(wrapper, '提交验收')?.attributes('disabled')).toBeDefined();
+-    expect(wrapper.text()).toContain('需先填写根因、动作、验证三项证据');
++    expect(buttonByText(claimed, '提交处理证据')).toBeUndefined();
+   });
+ });
+ 
+diff --git a/apps/web/src/views/support/SupportDetailView.vue b/apps/web/src/views/support/SupportDetailView.vue
+index 08f5472..dc405ef 100644
+--- a/apps/web/src/views/support/SupportDetailView.vue
++++ b/apps/web/src/views/support/SupportDetailView.vue
+@@ -14,15 +14,17 @@ import { usePermission } from '../../composables/usePermission';
+ import { useSessionStore } from '../../stores/session';
+ import { ApiError } from '../../api/client';
+ import {
+-  claimSupportTicket,
++  approveTier,
+   confirmSupportTicket,
++  evaluateTier,
+   getSupportEvents,
+   getSupportTicket,
+   reopenSupportTicket,
+-  startSupportTicket,
+-  submitSupportAcceptance,
++  submitSupportEvidence,
++  transitionTicket,
+   type SupportEvent,
+   type SupportTicket,
++  type SupportTransitionTarget,
+ } from '../../api/support';
+ 
+ const route = useRoute();
+@@ -38,7 +40,6 @@ const error = ref('');
+ const ticketId = computed(() => String(route.params.id ?? ''));
+ const canView = computed(() => hasPermission('support.view'));
+ const roles = computed(() => sessionStore.roles);
+-const isSales = computed(() => roles.value.includes('sales_ops'));
+ 
+ const currentUser = computed(() => ({
+   id: sessionStore.user?.id ?? 0,
+@@ -46,6 +47,8 @@ const currentUser = computed(() => ({
+   permissions: sessionStore.permissions,
+ }));
+ 
++const isSales = computed(() => roles.value.includes('sales_ops'));
++
+ const internalFields = computed(() => {
+   if (!ticket.value || isSales.value) return [];
+   return [
+@@ -65,7 +68,7 @@ const internalFields = computed(() => {
+ });
+ 
+ function messageOf(cause: unknown): string {
+-  return cause instanceof ApiError ? cause.message : '加载支持单失败，请稍后重试';
++  return cause instanceof ApiError ? cause.message : '操作支持单失败，请稍后重试';
+ }
+ 
+ async function load(): Promise<void> {
+@@ -103,23 +106,24 @@ async function run(action: () => Promise<unknown>): Promise<void> {
+   }
+ }
+ 
+-function handleClaim(): void {
+-  void run(() => claimSupportTicket(ticketId.value));
++function handleEvaluate(): void {
++  void run(() => evaluateTier(ticketId.value));
++}
++
++function handleApprove(approve: boolean): void {
++  void run(() => approveTier(ticketId.value, approve));
+ }
+ 
+-function handleProcess(): void {
+-  void run(() => startSupportTicket(ticketId.value));
++function handleTransition(to: SupportTransitionTarget): void {
++  void run(() => transitionTicket(ticketId.value, to));
+ }
+ 
+-function handleSubmit(): void {
+-  if (!ticket.value) return;
+-  void run(() =>
+-    submitSupportAcceptance(ticketId.value, {
+-      rootCause: ticket.value?.rootCause ?? '',
+-      action: ticket.value?.action ?? '',
+-      verification: ticket.value?.verification ?? '',
+-    }),
+-  );
++function handleSubmitEvidence(evidence: {
++  rootCause: string;
++  action: string;
++  verification: string;
++}): void {
++  void run(() => submitSupportEvidence(ticketId.value, evidence));
+ }
+ 
+ function handleConfirm(): void {
+@@ -191,9 +195,13 @@ onMounted(load);
+           :ticket="ticket"
+           :current-user="currentUser"
+           :loading="actionLoading"
+-          @claim="handleClaim"
+-          @process="handleProcess"
+-          @submit="handleSubmit"
++          @evaluate="handleEvaluate"
++          @approve="handleApprove"
++          @claim="handleTransition('claimed')"
++          @process="handleTransition('processing')"
++          @submit-evidence="handleSubmitEvidence"
++          @accept="handleTransition('pending_review')"
++          @close="handleTransition('closed')"
+           @confirm="handleConfirm"
+           @reopen="handleReopen"
+         />
