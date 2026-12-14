@@ -4383,7 +4383,7 @@
   "key": "fx-05",
   "title": "种子单一来源：init 改为导入 apps/api/seeds，补 kpi-roles / suggestion-rules 与种子测试",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4410,7 +4410,9 @@
    "apps/api/test/seeds.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.2672
  },
  {
   "id": "FX-06",

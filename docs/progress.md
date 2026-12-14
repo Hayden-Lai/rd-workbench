@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-05 | blocked | DeepSeek 自审 | 3 | 种子单一来源重构基本完成，但测试失败：seeds.spec.ts 的幂等测试在未建表/未迁移的测试库上直接执行 init 种子，导致 relation system_setting does not exist；且 web 侧 Forbid | $0.2672 | 测试直接 new pg.Pool 并手动组装 InitService，与现有测试库启动方式不一致，且未清理测试数据，可能 |
 | FX-11 | done | DeepSeek 自审 | 0 | 修复了 /work-types/options 引用不存在列的问题，SQL 改为从 dod_template 表左连接取默认 DoD，类型与映射同步更新，测试覆盖了非空 dod_template 且不再引用旧列，四项检查全部通过。 | $0.0440 | zipDodTemplate 中 Math.min 取三个数组最短长度，若三个数组长度不一致会静默截断，可能丢失部分 D |
 | FX-10 | done | DeepSeek 自审 | 0 | 修复符合 DoD：PeriodService 三个依赖改为必选注入，移除 @Optional 与 requireInfra，行为与 SQL/权限/路由不变；lint/typecheck/test/build 及 period ensure、 | $0.0327 | — |
 | FX-03 | done | DeepSeek 自审 | 3 | FX-03 已满足 DoD：后端 /settlement/me 只返回本人已发布行、草稿不泄露、权限正确；前端按月份解析 periodId 并禁用缺失期间操作；测试覆盖到位且四项检查通过。 | $0.2910 | month 正则只校验格式，未校验月份范围（如 2026-99 会通过校验后查库返回 null）。；handleCheck 未设置 submitting，检查期间可重复点击；与其它操作按钮的 loading 状态不一致。 |
