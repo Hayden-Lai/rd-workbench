@@ -1920,5 +1920,165 @@
     "max_rework": 3,
     "escalated": true,
     "escalations": 1
+  },
+  "FX-29": {
+    "title": "支持单可见性：研发可见问题池与本组处理中的单（演示阻断 404）",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/core/support.repository.ts",
+      "apps/api/test/support-visibility.spec.ts"
+    ],
+    "deny": [
+      "apps/api/src/modules/rbac/**",
+      "apps/api/src/modules/init/**",
+      "apps/api/migrations/**"
+    ],
+    "context": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/core/support.repository.ts",
+      "apps/api/src/modules/rbac/scope.ts",
+      "apps/api/test/support-core.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts"
+    ],
+    "instructions": "问题（12/15 真实浏览器演示发现，阻断第 9 幕）：销售（sales_ops）提单后，经理（team 范围）和工程师李四（研发）GET /api/support/tickets/:id 返回 404「支持单不存在」，列表里也看不到。原因：SupportService.assertVisible 与 repository.list 的 SCOPE 只按 t.submitter_id 过滤，销售不在研发团队，所以研发谁也看不到销售提的单。需求 R-B-01「统一问题池」：研发要能看到问题池里的单并评估、领取、处理、验收。\n只改非销售角色的可见规则（销售规则不变：销售只看自己提的单），详情 assertVisible 与列表 list 必须一致：非销售用户满足任一即可见：①原有规则（按 submitter_id 的数据范围，scope=all 全可见）；②assignee_id 在其数据范围内（self：assignee_id=本人；group/team：assignee_id 属于 groupIds/teamIds）；③单子还在问题池里未被领取（assignee_id IS NULL 且状态未关闭/未作废）。列表 SQL 用参数化（沿用 buildScopeClause 生成的占位符，额外条件用 $n 参数，不要拼接用户输入）。不要改权限码（仍是 support.view），不要改 rbac/scope.ts。\n测试 apps/api/test/support-visibility.spec.ts（describe('support visibility')）：销售提单后①team 范围经理详情 200、列表含该单；②研发工程师（self 范围）未领取时详情 200；③工程师领取后，同团队经理详情 200；④另一个与该单无关的 self 范围工程师在单被别人领取后详情 404；⑤另一个销售看不到（404）。测试辅助只能用仓库里真实存在的：createTestDatabase/resetDb（./helpers/test-db）、createTestApp（./helpers/test-app），用户/角色/组织用 db.pool.query 参数化，参考 support-core.spec.ts 的写法。现有 support 测试全部保留且不回归。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "研发可见问题池与本组处理中的单",
+        "verify": "pnpm --filter @rdw/api test -t \"support visibility\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "support visibility",
+        "pnpm --filter @rdw/api test -t \"support visibility\""
+      ],
+      [
+        "support",
+        "pnpm --filter @rdw/api test -t support"
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/api/test/support-core.spec.ts apps/api/test/support-tier.spec.ts apps/api/test/support-list-filter.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(support): 研发可见问题池与本组处理中的支持单（修演示 404）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
+  },
+  "FX-24C": {
+    "title": "FX-24C：支持单详情操作按钮 + 评估档位（补生成步骤、保留全部用例）",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/support/SupportDetailView.spec.ts",
+      "apps/web/src/api/support.ts",
+      "apps/web/src/components/support/**",
+      "apps/api/src/modules/support/tier/tier.controller.ts",
+      "apps/api/src/modules/support/tier/tier.service.ts",
+      "apps/api/test/support-tier.spec.ts",
+      "docs/api/paths/support-tier.yaml"
+    ],
+    "deny": [
+      "apps/api/src/modules/support/tier/tier.dto.ts",
+      "apps/api/migrations/**",
+      "apps/api/src/modules/init/**"
+    ],
+    "context": [
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/support/SupportDetailView.spec.ts",
+      "apps/web/src/api/support.ts",
+      "apps/web/src/components/support/SupportActions.vue",
+      "apps/web/src/stores/session.ts",
+      "apps/api/src/modules/support/core/support.controller.ts",
+      "apps/api/src/modules/support/core/support.dto.ts",
+      "apps/api/src/modules/support/tier/tier.controller.ts",
+      "apps/api/src/modules/support/tier/tier.dto.ts",
+      "docs/api/paths/support.yaml",
+      "docs/api/paths/support-tier.yaml",
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/tier/tier.service.ts",
+      "apps/api/test/support-tier.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "docs/reviews/FX-24B.blocked.patch"
+    ],
+    "instructions": "本轮只修上一轮（FX-24，已 blocked）剩下的 3 个问题。上一轮 DeepSeek 的完整改动在 docs/reviews/FX-24B.blocked.patch（只读参考，git diff 格式）。请以它为基础：把其中各文件的改动完整写进对应文件（沿用其全部代码），再在此基础上只修下面三点，不要动与之无关的逻辑。\n\n用户 12/15 01:26 拍板：\n1. 后端：POST /support/:id/tier/evaluate（tier.controller.ts 的 evaluate）增加 @Body(new ZodValidationPipe(TierEvaluateSchema))，使用 tier.dto.ts 里已有的 TierEvaluateSchema（tier 可选，S1/S2/S2L；tier.dto.ts 禁止修改）。TierService.evaluate(actor, ticketId, tier?)：若传了 tier 且工单 tier_status 不是 approved、未转项目，则在同一事务里先参数化 UPDATE support_ticket SET tier=$2 WHERE id=$1，再按新档位走原有评估逻辑（积分 TIER_POINTS[tier]、S2 需审批等完全沿用）；没传 tier 用工单创建时的 tier。权限仍是 @RequirePerm('support.evaluate')，不得放宽。时间用 Clock。docs/api/paths/support-tier.yaml 补 requestBody（可选 tier）。\n2. 前端：api/support.ts 的 evaluateTier(id, tier) 把 {tier} 作为请求体发到 /support/:id/tier/evaluate；SupportActions.vue 待评估状态渲染档位下拉（选项 S1/S2/S2L，默认选中工单当前 tier），点「评估档位」时把选中的档位传给 evaluateTier。\n3. 测试：前端 SupportDetailView.spec.ts 的 describe('support detail actions') 增加：选择 S2L 后点击评估，断言 evaluateTier 被调用参数为 (id, 'S2L')（或断言请求体 {tier:'S2L'}）。后端 apps/api/test/support-tier.spec.ts 增加 describe('support tier evaluate param')：①建单 tier=S2，evaluate 传 {tier:'S1'} → 工单 tier 变 S1、免批、生成 3 分 B 类任务；②不传 tier 沿用建单档位；③传非法 tier（如 'PROJECT' 或 'X'）→ 400；④无 support.evaluate 权限的用户调用 → 403。测试辅助只能用仓库里真实存在的：createTestDatabase/resetDb（./helpers/test-db）、createTestApp（./helpers/test-app），沿用该文件已有的建数据方式。\n上一轮审核意见中的 P1（权限条件注释、canReopen、formatTime 时区）若改动小可顺手修正，但以不破坏现有测试为准。\n\n本轮（FX-24C）补充硬性要求：\nA. 接口文档生成：改完 docs/api/paths/support-tier.yaml 后必须重新生成，命令是 node scripts/openapi-merge.mjs（生成 docs/api/openapi.yaml），然后 pnpm --filter @rdw/shared run gen:api（生成 packages/shared/src/api-types.gen.ts）。流水线会在每轮写完后自动执行这两条命令，你不要手写 openapi.yaml。\nB. 所有已有测试用例必须保留，尤其是 apps/web/src/views/support/SupportDetailView.spec.ts 里的 describe('support detail sales redaction')（销售脱敏）及其全部用例；上一轮把它删了，这是不通过的原因之一。输出测试文件时必须是在 HEAD 版本基础上只新增用例。任何已有测试用例（describe/it/test 标题）被删除或改名，额外检查 keep tests 会直接判不通过。\nC. 上一轮审核 P2：createScoredTask 的 tier 参数类型收窄为 'S1' | 'S2' | 'S2L'。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "前端档位下拉并传 tier",
+        "verify": "pnpm --filter @rdw/web test -t \"support detail actions\""
+      },
+      {
+        "id": "D2",
+        "text": "后端 evaluate 接收可选 tier，权限与校验正确",
+        "verify": "pnpm --filter @rdw/api test -t \"support tier evaluate param\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "support detail actions",
+        "pnpm --filter @rdw/web test -t \"support detail actions\""
+      ],
+      [
+        "support tier evaluate param",
+        "pnpm --filter @rdw/api test -t \"support tier evaluate param\""
+      ],
+      [
+        "support tiers",
+        "pnpm --filter @rdw/api test -t \"support tiers\""
+      ],
+      [
+        "openapi-merge-check",
+        "node scripts/openapi-merge.mjs --check"
+      ],
+      [
+        "redocly-lint",
+        "pnpm exec redocly lint docs/api/openapi.yaml"
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/web/src/views/support/SupportDetailView.spec.ts apps/api/test/support-tier.spec.ts"
+      ],
+      [
+        "support detail sales redaction",
+        "pnpm --filter @rdw/web test -t \"support detail sales redaction\""
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(support): 支持单详情操作按钮 + 评估档位可选 tier（FX-24C）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
   }
 }
