@@ -4635,5 +4635,55 @@
   ],
   "cut": "",
   "reworkCount": 0
+ },
+ {
+  "id": "FX-13",
+  "key": "fx-13",
+  "title": "TK-78 支持单列表筛选：keyword/priority/tier 后端生效 + 提交人姓名",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "keyword/priority/tier 后端生效且参数化，返回提交人姓名",
+    "verify": "pnpm --filter @rdw/api test -t \"support list filter\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/support/core/**",
+   "docs/api/paths/support.yaml",
+   "apps/api/test/support-list-filter.spec.ts",
+   "apps/web/src/api/support.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-14",
+  "key": "fx-14",
+  "title": "TK-80 内容需求删除接口",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "按权限+范围+状态删除内容需求并写审计",
+    "verify": "pnpm --filter @rdw/api test -t \"content delete\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/content/core/**",
+   "docs/api/paths/content.yaml",
+   "apps/api/test/content-delete.spec.ts",
+   "apps/web/src/api/content.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
  }
 ]

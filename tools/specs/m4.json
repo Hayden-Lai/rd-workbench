@@ -447,7 +447,7 @@
   "max_rework": 3
  },
  "FX-07": {
-  "title": "内容需求数据范围补全（self/group/team/related/all）",
+  "title": "内容需求数据范围（精确定义版）：组内/团队/相关人，单条接口按范围校验",
   "model": "pro",
   "thinking": true,
   "sensitive": "数据范围",
@@ -459,21 +459,28 @@
    "apps/api/AGENTS.md",
    "apps/api/src/modules/rbac/scope.ts",
    "apps/api/src/modules/rbac/permission.service.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
    "apps/api/src/modules/content/core/content-core.service.ts",
    "apps/api/src/modules/content/core/content-core.repository.ts",
+   "apps/api/src/modules/content/core/content-core.controller.ts",
    "apps/api/src/modules/content/flow/content-flow.service.ts",
    "apps/api/src/modules/content/flow/content-flow.repository.ts",
-   "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
-   "apps/api/migrations/0017_content_flow.sql"
+   "apps/api/src/modules/content/flow/content-flow.controller.ts",
+   "apps/api/src/modules/content/flow/content-flow.module.ts",
+   "apps/api/migrations/0007_support_content.sql",
+   "apps/api/migrations/0017_content_flow.sql",
+   "apps/api/migrations/0002_identity.sql",
+   "apps/api/test/content-flow.spec.ts"
   ],
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景（总管诊断）：content-core.service.ts resolveScope() 只区分 'all' 与 'self'（context.scopes 含 all 则 all，否则 self），组长/经理看不到组内/团队的内容需求，违反 R-ROLE 数据范围约定。项目已有通用实现：apps/api/src/modules/rbac/scope.ts 的 Scope('self'|'group'|'team'|'related'|'all')、ScopeContext、buildScopeClause；tasks-crud.service.ts 的 resolveScopeFromContext 是正确用法范例（从权限上下文取最宽范围并带上 groupId/teamId 等）。\n\n要求：\n1. content-core.service.ts 的 resolveScope 改为与 tasks-crud 相同的范围解析（最宽者生效，带齐 buildScopeClause 需要的上下文字段）；repository 的 SCOPE 列映射：本人 = 提交人 submitter_id；related = 提交人或当前处理人/认领人（按内容需求表实际列名）；group/team 按提交人所在组/团队（沿用 scope.ts 的子查询约定）。\n2. 详情、编辑、流转等单条访问的校验（如第 333 行 ctx.scope !== 'all' && submitter_id !== actor.id）改为「该条在列表范围内可见」的统一判断（可复用 list 的 WHERE 加 id 条件），不可见返回 NOT_FOUND（与 tasks 一致，不泄露存在性）。content-flow 中的同类校验一并处理。\n3. 写操作权限码不变（content.request.*）。参数化 SQL，不得拼接。\n4. 测试 apps/api/test/content-scope.spec.ts（describe 'content scope'，沿用现有 content 测试的建库与登录方式）：组长看得到本组成员的需求、看不到他组；经理看得到团队；工程师只看自己（及 related）；BOSS 全部；越权查看详情 404。",
+  "instructions": "【本规格取代上一版 FX-07 的全部说明】上一版 3 轮 blocked（group/team SQL 语义、related 漏处理人、flow 单条未测）。本版给出精确定义，必须逐条实现。\n\n## 数据范围定义（content_demand）\n组织结构：org_unit(id, type 'team'|'group', parent_id)；app_user.org_unit_id。组的 parent_id 指向团队。\n- 成员集合（与任务模块完全一致，直接照抄 apps/api/src/modules/tasks/crud/tasks-crud.repository.ts 里的 DIRECT_GROUP_USER_IDS_SQL 与 TEAM_USER_IDS_SQL，语义不得改动）：\n  - groupMembers(me) = 与我同一 org_unit 的用户 ∪ 我所在 org_unit 的直接下级单元里的用户（DIRECT_GROUP_USER_IDS_SQL）。\n  - teamMembers(me) = 我所在 org_unit 及其全部递归下级单元里的用户（TEAM_USER_IDS_SQL）。\n  - 把这两段 SQL 放进新文件 apps/api/src/modules/content/content-scope.ts（导出 listGroupMemberIds(q, userId)、listTeamMemberIds(q, userId)、buildContentScopeClause(ctx, paramIndex)），core 与 flow 都只从这里导入，不要各写一份。不要改 tasks 模块。\n- 一条需求的「相关人」= submitter_id（提出人）、claimer_id（当前处理人）、collaborator_id（协作人，可空）。\n- 各范围下可见条件（参数化，列名只用代码常量）：\n  - self：submitter_id = me OR claimer_id = me OR collaborator_id = me\n  - related：同 self（提出人或当前处理人或协作人是我）\n  - group：submitter_id = ANY(groupMembers) OR claimer_id = ANY(groupMembers) OR collaborator_id = ANY(groupMembers)\n  - team：同 group，但用 teamMembers\n  - all：TRUE\n  - 成员集合为空时退化为 self 条件（不是 FALSE），保证本人永远看得到自己提出或处理的需求。\n- 当前范围取用户所有角色 data_scope 中最宽者（排序 self < related < group < team < all），写法照 tasks-crud.service.ts 的 resolveScopeFromContext / pickScope。\n- 需求池：status = 'POOLED' 的需求，有 content.pool.view 权限的用户额外可见（OR status='POOLED'），仅限需求池列表与详情；其它写操作仍按范围。\n\n## 接口要求\n1. 列表（content-core 的 GET /content/requests 及 flow 中任何列表）：WHERE 加 buildContentScopeClause。\n2. 所有单条接口（core：详情、修改、撤回、评审；flow：指派、认领、开始、提交、审核、发布、确认等 content-flow.service 里所有按 id 操作的方法）：先用「范围条件 AND id = $n」查，查不到一律 AppError('NOT_FOUND','内容需求不存在或无权访问')，不泄露存在性。原有权限码与状态机校验保留，在可见性通过后执行。\n3. 不改迁移、不改接口路径与权限码；SQL 全部参数化。\n\n## 测试 apps/api/test/content-scope.spec.ts（describe 'content scope'），沿用现有 content 测试的建库与登录方式\n固定数据：团队 T；组 G1、G2（parent=T）；另一团队 T2。用户：leader1（org=G1，角色 data_scope=group）、e1（org=G1，self）、e2（org=G2，self）、mgr（org=T，team）、s1（无 org，self，销售）、x（org=T2，self）、boss（all）、rel（org=G2，related）。\n需求：d1 提出人 e1；d2 提出人 e2；d3 提出人 s1、处理人 e1；d4 提出人 x；d5 提出人 s1、协作人 rel。\n断言列表可见集合：\n- leader1 → {d1, d3}；不含 d2、d4、d5\n- mgr → {d1, d2, d3, d5}（rel 在 G2⊂T）；不含 d4\n- e1 → {d1, d3}；e2 → {d2}；s1 → {d3, d5}；rel → {d5}；x → {d4}；boss → 全部\n单条：leader1 GET d2 → 404；leader1 对 d2 调一个 flow 接口（如指派/认领，按实际路由）→ 404；e1 GET d3 → 200；mgr GET d4 → 404。\n现有 content 相关测试全部保持通过。\n\n## 审核说明\nDIRECT_GROUP_USER_IDS_SQL / TEAM_USER_IDS_SQL 与 tasks 模块相同属有意为之（保证两模块范围一致），不算重复代码问题。",
   "dod": [
    {
     "id": "D1",
-    "text": "内容需求列表与详情按 self/group/team/related/all 过滤",
+    "text": "列表与所有单条接口按 self/related/group/team/all 精确定义过滤，越权单条 404",
     "verify": "pnpm --filter @rdw/api test -t \"content scope\""
    },
    {
@@ -484,11 +491,11 @@
   ],
   "extra_checks": [
    [
-    "content scope test",
+    "content scope",
     "pnpm --filter @rdw/api test -t \"content scope\""
    ],
    [
-    "content tests",
+    "content",
     "pnpm --filter @rdw/api test -t content"
    ]
   ],
@@ -499,7 +506,7 @@
    "docs/progress.md",
    "docs/tasks.json"
   ],
-  "commit": "fix(api): 内容需求数据范围补全",
+  "commit": "fix(api): 内容需求数据范围按组/团队/相关人精确过滤",
   "install": false,
   "checks": true,
   "max_rework": 3
@@ -798,5 +805,141 @@
   "install": false,
   "checks": true,
   "max_rework": 2
+ },
+ "FX-13": {
+  "title": "TK-78 支持单列表筛选：keyword/priority/tier 后端生效 + 提交人姓名",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "数据范围（列表）",
+  "allowed": [
+   "apps/api/src/modules/support/core/**",
+   "docs/api/paths/support.yaml",
+   "apps/api/test/support-list-filter.spec.ts",
+   "apps/web/src/api/support.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/support/core/support.dto.ts",
+   "apps/api/src/modules/support/core/support.repository.ts",
+   "apps/api/src/modules/support/core/support.service.ts",
+   "apps/api/src/modules/support/core/support.controller.ts",
+   "docs/api/paths/support.yaml",
+   "apps/web/src/api/support.ts",
+   "apps/api/migrations/0007_support_content.sql",
+   "apps/api/test/support.spec.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：前端 apps/web/src/api/support.ts 列表传 keyword/priority/tier，但 SupportListQuerySchema 只有 page/pageSize/status，后端忽略筛选；列表也没有提交人姓名。\n要求：\n1. SupportListQuerySchema 增加 keyword（trim，1–100 字符，可选）、priority（P0–P3，可选）、tier（S1|S2|S2L|PROJECT，大小写都接受，统一转成库里存的值，可选）。\n2. repository.list 增加条件，全部参数化：keyword 用 ILIKE 匹配 ticket_no（若有该列）/customer/model/issue，模式在参数里拼 '%'+escape(keyword)+'%'，并对 % _ \\ 做转义（ESCAPE '\\'）；priority = $n；tier = $n。保持现有数据范围条件（buildScopeClause）与 status 筛选不变，count 与 items 用同一组条件。\n3. 列表每行增加 submitter_name（LEFT JOIN app_user 取 display_name）。注意 JOIN 后列名加表别名，避免歧义；数据范围条件中的列也要带别名。\n4. docs/api/paths/support.yaml 补 query 参数与 submitter_name 字段（生成文件由 post_cmds 产出）。前端 support.ts 只在需要时修正参数名使之与后端一致，并映射 submitterName。\n5. 测试 apps/api/test/support-list-filter.spec.ts（describe 'support list filter'）：keyword 命中客户名/问题；keyword 含 % 不被当通配；priority、tier 各一例；组合筛选；返回 submitter_name；无权范围的单不出现在结果里。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "keyword/priority/tier 后端生效且参数化，返回提交人姓名",
+    "verify": "pnpm --filter @rdw/api test -t \"support list filter\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "support list filter",
+    "pnpm --filter @rdw/api test -t \"support list filter\""
+   ],
+   [
+    "support",
+    "pnpm --filter @rdw/api test -t support"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 支持单列表筛选 keyword/priority/tier 与提交人姓名（TK-78）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-14": {
+  "title": "TK-80 内容需求删除接口",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "权限、数据范围",
+  "allowed": [
+   "apps/api/src/modules/content/core/**",
+   "docs/api/paths/content.yaml",
+   "apps/api/test/content-delete.spec.ts",
+   "apps/web/src/api/content.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/content/core/content-core.controller.ts",
+   "apps/api/src/modules/content/core/content-core.service.ts",
+   "apps/api/src/modules/content/core/content-core.repository.ts",
+   "apps/api/src/modules/content/content-scope.ts",
+   "apps/api/src/modules/audit/audit.service.ts",
+   "docs/api/paths/content.yaml",
+   "apps/web/src/api/content.ts",
+   "apps/api/migrations/0007_support_content.sql"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：权限码 content.request.delete（组/经/B/销默认有）已存在，但没有删除接口。\n要求：\n1. DELETE /api/content/requests/:id（路由前缀按 content-core.controller 实际值），@RequirePerm('content.request.delete')，@HttpCode(204)，要求 X-Requested-With（沿用项目现有写操作校验方式）。\n2. 规则：先按数据范围可见性查（复用 FX-07 的 apps/api/src/modules/content/content-scope.ts 的 buildContentScopeClause；若该文件不存在则任务失败并说明，不要自己另写范围逻辑），不可见 → 404。只允许删除状态为 DRAFT、SUBMITTED、WITHDRAWN、REJECTED 的需求；其它状态（已进入评审/指派/执行/发布）→ AppError('RULE_TASK_STATE_INVALID','需求已进入处理流程，不能删除')。已关联 task_id 的不允许删除（同一错误）。\n3. 在事务内：写审计（action content.request.delete，before 为该行主要字段），再 DELETE（content_demand_event 为 on delete cascade）。参数化 SQL。\n4. docs/api/paths/content.yaml 补接口；前端 apps/web/src/api/content.ts 增加 deleteContentDemand(id)（不改页面）。\n5. 测试 apps/api/test/content-delete.spec.ts（describe 'content delete'）：草稿可删且写审计；已指派不可删；无 content.request.delete 403；范围外 404；删除后详情 404。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "按权限+范围+状态删除内容需求并写审计",
+    "verify": "pnpm --filter @rdw/api test -t \"content delete\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "content delete",
+    "pnpm --filter @rdw/api test -t \"content delete\""
+   ],
+   [
+    "content",
+    "pnpm --filter @rdw/api test -t content"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 内容需求删除接口（TK-80）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
