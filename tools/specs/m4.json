@@ -300,52 +300,49 @@
   "max_rework": 3
  },
  "FX-05": {
-  "title": "种子单一来源：init 改为导入 apps/api/seeds，补 kpi-roles / suggestion-rules 与种子测试",
+  "title": "种子收口（缩小版）：seeds/ 只 re-export seed-data.ts，补 kpi-roles/suggestion-rules，加种子数量测试",
   "model": "pro",
   "thinking": true,
   "sensitive": "权限（权限码与角色默认授权）",
   "allowed": [
-   "apps/api/seeds/**",
-   "apps/api/src/modules/init/seeds/seed-data.ts",
+   "apps/api/seeds/index.ts",
+   "apps/api/seeds/kpi-roles.ts",
+   "apps/api/seeds/suggestion-rules.ts",
    "apps/api/test/seeds.spec.ts"
   ],
   "context": [
    "apps/api/AGENTS.md",
    "apps/api/src/modules/init/seeds/seed-data.ts",
-   "apps/api/seeds/permissions.ts",
-   "apps/api/seeds/roles.ts",
-   "apps/api/seeds/work-types.ts",
-   "apps/api/seeds/params.ts",
-   "apps/api/seeds/dod-templates.ts",
-   "apps/api/seeds/notification-templates.ts",
+   "apps/api/test/init.spec.ts",
+   "apps/api/test/helpers/test-db.ts",
+   "apps/api/test/helpers/test-app.ts",
    "apps/api/src/modules/init/init.service.ts",
-   "apps/api/scripts/seed-init.ts"
+   "apps/api/seeds/roles.ts"
   ],
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景（总管诊断）：种子有两份。init 实际使用 apps/api/src/modules/init/seeds/seed-data.ts（约 1400 行，内含权限、角色、工作类型、参数、KPI 角色、DoD 模板、通知模板、建议规则的数据和 seedXxx(q) 函数）；apps/api/seeds/*.ts 另有一份数据（permissions/roles/work-types/params/dod-templates/notification-templates），缺 kpi-roles 和 suggestion-rules。两份会漂移。plan §7.x 已在 12/14 补入 task.evidence、task.progress（工/组/经/B 默认有，非敏感，菜单 mywork，动作 evidence/progress），权限码共 65 个。\n\n目标：apps/api/seeds/ 是唯一数据来源，seed-data.ts 只保留 seedXxx(q) 写库函数并从 ../../../../seeds/* 导入数据（导入路径按实际相对层级）。\n1. 逐项比对两份数据，以「当前 init 实际写库的数据」为准（它是已经过 e2e 的版本，例如工作类型 A3+B3+C12+D1 共 19 类、权限含 task.evidence/task.progress），把差异合并进 apps/api/seeds/*.ts；如两边对同一项取值不同且无法判断，以 seed-data.ts 为准，并在文件顶部注释列出差异项。\n2. 新建 apps/api/seeds/kpi-roles.ts 与 apps/api/seeds/suggestion-rules.ts，数据从 seed-data.ts 中 seedKpiRoles / seedSuggestionRules 所用的数据原样搬过来，导出常量。\n3. seed-data.ts：删除重复的数据常量，改为导入；各 seedXxx 函数的 SQL 与幂等行为不变（参数化 SQL，不得拼接）。init.service.ts 的导入不变（若必须改，告知理由；本任务不允许写 init.service.ts）。\n4. 新增 apps/api/test/seeds.spec.ts，describe 'seeds single source'：(a) PERMISSION_CODES 共 65 个且唯一，含 task.evidence 与 task.progress；(b) BOSS 拥有全部权限，engineer 默认含 task.evidence/task.progress/points.view，不含 task.create；(c) 工作类型 19 个，A3 B3 C12 D1；(d) kpi-roles 与 suggestion-rules 非空且 code 唯一；(e) 在测试库上执行一次 init 种子（沿用现有测试库启动方式）两次，各表行数不变（幂等），permission 表 65 行。\n5. 不改迁移、不改业务模块。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）必须逐条解决。种子数据合并主体可保留，不要推倒重写。\n\n1. 【P0 测试】apps/api/test/seeds.spec.ts 的「在测试库上执行 init 种子两次」必须先建表。沿用 createTestDatabase / createTestApp 或至少在同一测试库上跑完 migrations（参考 apps/api/test/helpers/test-db.ts、period-ensure.spec.ts、init*.spec.ts）。禁止 new pg.Pool 连空库直接 seedInit。幂等断言：连续两次 seedInit 后 permission 行数=65（含 task.evidence、task.progress），kpi_role / suggestion_rule / work_type 行数不变。\n\n2. 【数据】以 seed-data.ts 原数据为准：\n   - dod-templates 不得擅自删 A_R/A_I/C_DOC 等；workTypeCode 必须与工作类型 code 一致（外键）。若某条确实无对应 work_type，先保证 work-types 种子有该 code，再留 DoD。\n   - suggestion-rules 的字段结构必须与原 seed-data.ts 一致（含 outputConstraint.actions 等），禁止改成另一套 schema。\n\n3. 【权限】PERMISSION_SEEDS 必须含 task.evidence、task.progress（工/组/经/B 默认有）；共 65 个唯一 code；BOSS 全部；engineer 无 task.create。\n\n4. seed-data.ts 只留 seedXxx(q) 写库函数，数据从 apps/api/seeds/* 导入。SQL 参数化。\n\n5. apps/web ForbiddenView.spec.ts 的时序失败与本任务无关，已另开 FX-12 先合入；本任务不要改 web。",
+  "instructions": "背景：init 实际使用 apps/api/src/modules/init/seeds/seed-data.ts（内含各表种子数据常量和 seedRoles/seedWorkTypes/seedParams/seedKpiRoles/seedDodTemplates/seedNotificationTemplates/seedSuggestionRules(q) 七个写库函数；数据常量没有导出）。apps/api/seeds/ 下有另一套旧数据文件，与 seed-data.ts 有出入。用户 12/14 拍板：以 seed-data.ts 为唯一准绳，一个字都不能动；旧的 seeds/*.ts 数据文件本任务也不动。\n\n【硬性禁止】deny 列表中的文件一个字符都不能改（包括 seed-data.ts 和 seeds/ 下已有的 permissions/roles/work-types/params/dod-templates/notification-templates）。不要为了测试通过去改数据。流水线有检查：seed-data.ts 与已有 seeds 文件有任何 diff 即判失败。\n\n要求：\n1. 新建 apps/api/seeds/kpi-roles.ts：只写一行 re-export：export { seedKpiRoles } from '../src/modules/init/seeds/seed-data';（路径与扩展名风格参照 apps/api 里现有相对导入，如 params.service.ts 对 seeds 的 import；确保 tsc 与 vitest 都能解析）。\n2. 新建 apps/api/seeds/suggestion-rules.ts：同样只 re-export seedSuggestionRules。\n3. 新建 apps/api/seeds/index.ts：从 seed-data.ts re-export 七个函数 seedRoles、seedWorkTypes、seedParams、seedKpiRoles、seedDodTemplates、seedNotificationTemplates、seedSuggestionRules。注意不要与已有 seeds/roles.ts 的同名导出冲突（index.ts 不要 export * 自其他文件）。数据结构、SQL、参数一律以 seed-data.ts 现有为准，不得复制或改写数据。\n4. 新增 apps/api/test/seeds.spec.ts，describe('seeds single source')，只校验数量和代码是否一致，不校验文案内容。用 createTestDatabase（apps/api/test/helpers/test-db.ts，已跑完迁移）建库，参考 init.spec.ts；不要 new pg.Pool 连空库。在测试库上直接调用 index.ts 导出的七个 seed 函数（需要 Queryable：用 db.pool 或按 init.service.ts 里 seedInit 的调用方式取得），然后断言各表行数（总管已用桩数过 seed-data.ts 的 INSERT 次数）：permission=65、role=5、work_type=19、rule_param=15、kpi_role=3、dod_template=17、notification_template=28、suggestion_rule=11。再断言代码一致：work_type 的 code 无重复；dod_template.work_type_code 每个都存在于 work_type.code；role.code 恰为 ROLE_CODES（@rdw/shared）五个；permission 含 task.evidence 与 task.progress；suggestion_rule.code 无重复。再连续调用第二遍，所有表行数不变（幂等）。再断言 index.ts、kpi-roles.ts、suggestion-rules.ts 导出的函数与 seed-data.ts 中是同一个引用（toBe）。若某个数量对不上，不要改 seed-data.ts，把实际数字与原因写进 concerns（rule_param 若因 key 重复而不是 15 行，按实际写并注释）。\n5. 不动迁移、不动业务模块、不动 init.service.ts。",
   "dod": [
    {
     "id": "D1",
-    "text": "apps/api/seeds 为唯一数据来源，seed-data.ts 只剩写库函数",
-    "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
+    "text": "seeds/index.ts、kpi-roles.ts、suggestion-rules.ts 只做 re-export，seed-data.ts 与旧 seeds 文件零改动",
+    "verify": "git diff 检查 + pnpm --filter @rdw/api test -t \"seeds single source\""
    },
    {
     "id": "D2",
-    "text": "补 kpi-roles、suggestion-rules；65 个权限码；种子幂等",
+    "text": "测试库上七个种子函数的行数与代码一致性断言通过，且重复执行幂等",
     "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
-   },
-   {
-    "id": "D3",
-    "text": "init 与 e2e 相关现有测试不回归",
-    "verify": "pnpm --filter @rdw/api test -t init"
    }
   ],
   "extra_checks": [
    [
-    "seeds test",
+    "seeds single source",
     "pnpm --filter @rdw/api test -t \"seeds single source\""
+   ],
+   [
+    "seed-data 与旧 seeds 零改动",
+    "git diff --exit-code HEAD -- apps/api/src/modules/init/seeds/seed-data.ts apps/api/seeds/permissions.ts apps/api/seeds/roles.ts apps/api/seeds/work-types.ts apps/api/seeds/params.ts apps/api/seeds/dod-templates.ts apps/api/seeds/notification-templates.ts apps/api/src/modules/init/init.service.ts"
    ],
    [
     "init tests",
@@ -359,12 +356,25 @@
    "docs/progress.md",
    "docs/tasks.json"
   ],
-  "commit": "refactor(api): 种子单一来源，补 KPI 角色与建议规则种子",
+  "commit": "feat(api): seeds 入口 re-export seed-data，补 kpi-roles/suggestion-rules 与种子数量测试",
   "install": false,
   "checks": true,
   "max_rework": 3,
-  "escalated": true,
-  "escalations": 1
+  "escalated": false,
+  "escalations": 0,
+  "deny": [
+   "apps/api/src/modules/init/seeds/seed-data.ts",
+   "apps/api/seeds/permissions.ts",
+   "apps/api/seeds/roles.ts",
+   "apps/api/seeds/work-types.ts",
+   "apps/api/seeds/params.ts",
+   "apps/api/seeds/dod-templates.ts",
+   "apps/api/seeds/notification-templates.ts",
+   "apps/api/src/modules/init/init.service.ts",
+   "apps/api/scripts/**",
+   "apps/api/migrations/**",
+   "apps/api/test/init*.spec.ts"
+  ]
  },
  "FX-06": {
   "title": "初始化接口收紧：未初始化时 HTTP 不能 seed / create-boss，只走命令行",
@@ -453,6 +463,8 @@
   "sensitive": "数据范围",
   "allowed": [
    "apps/api/src/modules/content/**",
+   "apps/api/test/content-core.spec.ts",
+   "apps/api/test/content-flow.spec.ts",
    "apps/api/test/content-scope.spec.ts"
   ],
   "context": [
@@ -471,12 +483,13 @@
    "apps/api/migrations/0007_support_content.sql",
    "apps/api/migrations/0017_content_flow.sql",
    "apps/api/migrations/0002_identity.sql",
-   "apps/api/test/content-flow.spec.ts"
+   "apps/api/test/content-flow.spec.ts",
+   "apps/api/test/content-core.spec.ts"
   ],
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "【本规格取代上一版 FX-07 的全部说明】上一版 3 轮 blocked（group/team SQL 语义、related 漏处理人、flow 单条未测）。本版给出精确定义，必须逐条实现。\n\n## 数据范围定义（content_demand）\n组织结构：org_unit(id, type 'team'|'group', parent_id)；app_user.org_unit_id。组的 parent_id 指向团队。\n- 成员集合（与任务模块完全一致，直接照抄 apps/api/src/modules/tasks/crud/tasks-crud.repository.ts 里的 DIRECT_GROUP_USER_IDS_SQL 与 TEAM_USER_IDS_SQL，语义不得改动）：\n  - groupMembers(me) = 与我同一 org_unit 的用户 ∪ 我所在 org_unit 的直接下级单元里的用户（DIRECT_GROUP_USER_IDS_SQL）。\n  - teamMembers(me) = 我所在 org_unit 及其全部递归下级单元里的用户（TEAM_USER_IDS_SQL）。\n  - 把这两段 SQL 放进新文件 apps/api/src/modules/content/content-scope.ts（导出 listGroupMemberIds(q, userId)、listTeamMemberIds(q, userId)、buildContentScopeClause(ctx, paramIndex)），core 与 flow 都只从这里导入，不要各写一份。不要改 tasks 模块。\n- 一条需求的「相关人」= submitter_id（提出人）、claimer_id（当前处理人）、collaborator_id（协作人，可空）。\n- 各范围下可见条件（参数化，列名只用代码常量）：\n  - self：submitter_id = me OR claimer_id = me OR collaborator_id = me\n  - related：同 self（提出人或当前处理人或协作人是我）\n  - group：submitter_id = ANY(groupMembers) OR claimer_id = ANY(groupMembers) OR collaborator_id = ANY(groupMembers)\n  - team：同 group，但用 teamMembers\n  - all：TRUE\n  - 成员集合为空时退化为 self 条件（不是 FALSE），保证本人永远看得到自己提出或处理的需求。\n- 当前范围取用户所有角色 data_scope 中最宽者（排序 self < related < group < team < all），写法照 tasks-crud.service.ts 的 resolveScopeFromContext / pickScope。\n- 需求池：status = 'POOLED' 的需求，有 content.pool.view 权限的用户额外可见（OR status='POOLED'），仅限需求池列表与详情；其它写操作仍按范围。\n\n## 接口要求\n1. 列表（content-core 的 GET /content/requests 及 flow 中任何列表）：WHERE 加 buildContentScopeClause。\n2. 所有单条接口（core：详情、修改、撤回、评审；flow：指派、认领、开始、提交、审核、发布、确认等 content-flow.service 里所有按 id 操作的方法）：先用「范围条件 AND id = $n」查，查不到一律 AppError('NOT_FOUND','内容需求不存在或无权访问')，不泄露存在性。原有权限码与状态机校验保留，在可见性通过后执行。\n3. 不改迁移、不改接口路径与权限码；SQL 全部参数化。\n\n## 测试 apps/api/test/content-scope.spec.ts（describe 'content scope'），沿用现有 content 测试的建库与登录方式\n固定数据：团队 T；组 G1、G2（parent=T）；另一团队 T2。用户：leader1（org=G1，角色 data_scope=group）、e1（org=G1，self）、e2（org=G2，self）、mgr（org=T，team）、s1（无 org，self，销售）、x（org=T2，self）、boss（all）、rel（org=G2，related）。\n需求：d1 提出人 e1；d2 提出人 e2；d3 提出人 s1、处理人 e1；d4 提出人 x；d5 提出人 s1、协作人 rel。\n断言列表可见集合：\n- leader1 → {d1, d3}；不含 d2、d4、d5\n- mgr → {d1, d2, d3, d5}（rel 在 G2⊂T）；不含 d4\n- e1 → {d1, d3}；e2 → {d2}；s1 → {d3, d5}；rel → {d5}；x → {d4}；boss → 全部\n单条：leader1 GET d2 → 404；leader1 对 d2 调一个 flow 接口（如指派/认领，按实际路由）→ 404；e1 GET d3 → 200；mgr GET d4 → 404。\n现有 content 相关测试全部保持通过。\n\n## 审核说明\nDIRECT_GROUP_USER_IDS_SQL / TEAM_USER_IDS_SQL 与 tasks 模块相同属有意为之（保证两模块范围一致），不算重复代码问题。",
+  "instructions": "【本规格取代上一版 FX-07 的全部说明】上一版 3 轮 blocked（group/team SQL 语义、related 漏处理人、flow 单条未测）。本版给出精确定义，必须逐条实现。\n\n## 数据范围定义（content_demand）\n组织结构：org_unit(id, type 'team'|'group', parent_id)；app_user.org_unit_id。组的 parent_id 指向团队。\n- 成员集合（与任务模块完全一致，直接照抄 apps/api/src/modules/tasks/crud/tasks-crud.repository.ts 里的 DIRECT_GROUP_USER_IDS_SQL 与 TEAM_USER_IDS_SQL，语义不得改动）：\n  - groupMembers(me) = 与我同一 org_unit 的用户 ∪ 我所在 org_unit 的直接下级单元里的用户（DIRECT_GROUP_USER_IDS_SQL）。\n  - teamMembers(me) = 我所在 org_unit 及其全部递归下级单元里的用户（TEAM_USER_IDS_SQL）。\n  - 把这两段 SQL 放进新文件 apps/api/src/modules/content/content-scope.ts（导出 listGroupMemberIds(q, userId)、listTeamMemberIds(q, userId)、buildContentScopeClause(ctx, paramIndex)），core 与 flow 都只从这里导入，不要各写一份。不要改 tasks 模块。\n- 一条需求的「相关人」= submitter_id（提出人）、claimer_id（当前处理人）、collaborator_id（协作人，可空）。\n- 各范围下可见条件（参数化，列名只用代码常量）：\n  - self：submitter_id = me OR claimer_id = me OR collaborator_id = me\n  - related：同 self（提出人或当前处理人或协作人是我）\n  - group：submitter_id = ANY(groupMembers) OR claimer_id = ANY(groupMembers) OR collaborator_id = ANY(groupMembers)\n  - team：同 group，但用 teamMembers\n  - all：TRUE\n  - 成员集合为空时退化为 self 条件（不是 FALSE），保证本人永远看得到自己提出或处理的需求。\n- 当前范围取用户所有角色 data_scope 中最宽者（排序 self < related < group < team < all），写法照 tasks-crud.service.ts 的 resolveScopeFromContext / pickScope。\n- 需求池：status = 'POOLED' 的需求，有 content.pool.view 权限的用户额外可见（OR status='POOLED'），仅限需求池列表与详情；其它写操作仍按范围。\n\n## 接口要求\n1. 列表（content-core 的 GET /content/requests 及 flow 中任何列表）：WHERE 加 buildContentScopeClause。\n2. 所有单条接口（core：详情、修改、撤回、评审；flow：指派、认领、开始、提交、审核、发布、确认等 content-flow.service 里所有按 id 操作的方法）：先用「范围条件 AND id = $n」查，查不到一律 AppError('NOT_FOUND','内容需求不存在或无权访问')，不泄露存在性。原有权限码与状态机校验保留，在可见性通过后执行。\n3. 不改迁移、不改接口路径与权限码；SQL 全部参数化。\n\n## 测试 apps/api/test/content-scope.spec.ts（describe 'content scope'），沿用现有 content 测试的建库与登录方式\n固定数据：团队 T；组 G1、G2（parent=T）；另一团队 T2。用户：leader1（org=G1，角色 data_scope=group）、e1（org=G1，self）、e2（org=G2，self）、mgr（org=T，team）、s1（无 org，self，销售）、x（org=T2，self）、boss（all）、rel（org=G2，related）。\n需求：d1 提出人 e1；d2 提出人 e2；d3 提出人 s1、处理人 e1；d4 提出人 x；d5 提出人 s1、协作人 rel。\n断言列表可见集合：\n- leader1 → {d1, d3}；不含 d2、d4、d5\n- mgr → {d1, d2, d3, d5}（rel 在 G2⊂T）；不含 d4\n- e1 → {d1, d3}；e2 → {d2}；s1 → {d3, d5}；rel → {d5}；x → {d4}；boss → 全部\n单条：leader1 GET d2 → 404；leader1 对 d2 调一个 flow 接口（如指派/认领，按实际路由）→ 404；e1 GET d3 → 200；mgr GET d4 → 404。\n现有 content 相关测试全部保持通过。\n\n## 审核说明\nDIRECT_GROUP_USER_IDS_SQL / TEAM_USER_IDS_SQL 与 tasks 模块相同属有意为之（保证两模块范围一致），不算重复代码问题。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）卡在：评审要求去掉「成员集合为空放宽为 all」「self 放宽为 all」，但现有 apps/api/test/content-flow.spec.ts 里 manager 没有 org_unit_id（team 范围退化为 self）、工程师是 self 范围，旧用例要求 manager 能评审别人提交的需求、工程师能认领池里的需求，于是 D2 无法同时满足。这是总管规格的缺口，现补充「工作队列例外」规则，用显式的状态条件实现，禁止再用「放宽成 all 范围」的做法：\n\n1. 单条接口可见性 = 在范围内（content-scope 的 self/related/group/team/all）OR 命中下列「工作队列例外」之一（例外只放行该动作，且必须在 SQL/代码里写成显式状态条件）：\n   - POST /content/requests/:id/review（需 content.request.review）：需求状态为 SUBMITTED 时放行（评审队列）；非 SUBMITTED 仍须在范围内。\n   - POST /content/requests/:id/claim（需 content.request.claim）与 /assign（需 content.request.assign）：需求状态为 POOLED 或 APPROVED（即待认领池，以现有代码里认领可操作的状态为准）时放行；已被认领的需求必须在范围内。\n   - GET 详情/列表：POOLED 对持有 content.pool.view 者可见（原有规则，不变）。\n   - start/submit/publish：需求的 claimer_id 或 collaborator_id 是当前用户（原有业务校验不变），不另放宽。\n   - confirm：提出人本人（原有校验不变）。\n   - overdue/* 列表：沿用各自列表的范围规则，空成员集合退化为 self，不得放成 all。\n2. 空成员集合（group/team 范围但无 org_unit 或组里没人）永远退化为 self 条件，不得返回 all；self 范围永远是 self，不得放宽成 all。例外放行只靠第 1 条的状态条件，不改变 scope 本身。\n3. 因此现有 content-flow.spec.ts / content-core.spec.ts 里的评审、认领用例在不改断言的情况下应继续通过（manager 评审别人提交的 SUBMITTED 需求；工程师认领 POOLED/APPROVED 需求）。只有当现有用例的 fixture 与上述规则确实冲突时，才允许在 apps/api/test/content-flow.spec.ts、content-core.spec.ts 中改 fixture（例如补建组织/用户关系）；禁止删除用例、禁止弱化或改动断言期望值，改动处必须在 concerns 里逐条说明。\n4. 新增测试（content-scope.spec.ts）补充：manager 无 org 时仍可评审他人提交的 SUBMITTED 需求，但对 REVIEWING 之后或已被他人认领、范围外的需求评审/详情返回 NOT_FOUND；self 范围工程师可认领 POOLED 需求，不能认领范围外且已被认领的需求；空成员集合的 group 范围用户（无 org）列表只看到与自己相关的需求。",
   "dod": [
    {
     "id": "D1",
@@ -938,6 +951,744 @@
    "packages/shared/src/api-types.gen.ts"
   ],
   "commit": "feat(api): 内容需求删除接口（TK-80）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-15": {
+  "title": "申诉升级时不写 decided_at（FX-08 遗留小问题）",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "结算（申诉）",
+  "allowed": [
+   "apps/api/src/modules/appeals/appeals.repository.ts",
+   "apps/api/test/appeals.spec.ts"
+  ],
+  "deny": [
+   "apps/api/migrations/**",
+   "apps/api/src/modules/appeals/appeals.service.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/appeals/appeals.repository.ts",
+   "apps/api/src/modules/appeals/appeals.service.ts",
+   "apps/api/test/appeals.spec.ts",
+   "apps/api/migrations/0020_appeal_columns.sql"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "问题：FX-08 之后 appeals.repository.ts 的 UPDATE_APPEAL_SQL 对每次更新都写 decided_at = $6，包括组长无 score.adjust 权限时的『升级（escalated）』——此时申诉并未处理完，decided_at 应保持为空。\n要求：只改 UPDATE_APPEAL_SQL，使 decided_at 仅在新状态为终结状态（'resolved'、'closed'）时写入 $6，其他状态保持原值：decided_at = CASE WHEN $2::text IN ('resolved','closed') THEN $6 ELSE decided_at END（注意参数类型推断不要报 inconsistent types，必要时给 $6 加 ::timestamptz；参数化，不拼接 SQL）。service 不用改（已在 deny）。\n测试：在 apps/api/test/appeals.spec.ts 补 describe('appeal decided_at')：(a) 组长（无 score.adjust）对 score_adjust 申诉处理 → 状态 escalated 且数据库 decided_at 为空；(b) 随后有权限者（经理或 BOSS）处理 → decided_at 非空；(c) BOSS override 后 decided_at 非空。既有 'appeal columns' 用例与其他申诉用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "升级时 decided_at 为空，处理/覆盖后非空",
+    "verify": "pnpm --filter @rdw/api test -t \"appeal decided_at\""
+   },
+   {
+    "id": "D2",
+    "text": "现有申诉测试通过",
+    "verify": "pnpm --filter @rdw/api test -t appeal"
+   }
+  ],
+  "extra_checks": [
+   [
+    "appeal decided_at test",
+    "pnpm --filter @rdw/api test -t \"appeal decided_at\""
+   ],
+   [
+    "appeal tests",
+    "pnpm --filter @rdw/api test -t appeal"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(api): 申诉升级时不写 decided_at",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-16": {
+  "title": "UI-7 登录信息与 /auth/me 返回真实角色列表",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/api/src/modules/auth/**",
+   "apps/api/test/auth*.spec.ts",
+   "docs/api/paths/auth.yaml",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/api/auth.ts",
+   "apps/web/src/api/auth.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/auth/auth.controller.ts",
+   "apps/api/src/modules/auth/auth.service.ts",
+   "apps/api/src/modules/auth/auth.repository.ts",
+   "apps/api/src/modules/auth/auth.types.ts",
+   "apps/api/test/auth.spec.ts",
+   "docs/api/paths/auth.yaml",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/api/auth.ts",
+   "apps/api/migrations/0002_identity.sql"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：apps/api/src/modules/auth/auth.controller.ts 的 GET /auth/me 把 roles 写死成 []，登录接口返回的角色也为空，导致前端 session.roles 为空，依赖角色的 UI（如销售的「销售确认」按钮）永远不显示。\n要求：\n1. 登录响应（若含 roles 字段）与 GET /auth/me 返回用户真实的、启用状态的角色 code 列表（user_role join role，role.is_active=true，按 code 排序；SQL 参数化，放在 auth.repository.ts）。\n2. 前端 stores/session.ts 与 api/auth.ts 读取该字段并写入 session.roles（过滤为合法 RoleCode，已有逻辑保留）。检查刷新页面（调 /auth/me 恢复会话）后 roles 同样有值。\n3. docs/api/paths/auth.yaml 补 roles 字段说明（若已有则保持）。\n4. 测试：apps/api/test/auth.spec.ts 增加 describe('auth roles')：给用户授 engineer 与 sales_ops 两个角色，登录与 /auth/me 都返回这两个 code；停用的角色不返回；无角色用户返回 []。前端 api/auth.spec.ts 补一条：服务端返回 roles 时 session 取到。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "登录与 /auth/me 返回真实角色，前端 session.roles 有值",
+    "verify": "pnpm --filter @rdw/api test -t \"auth roles\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "auth roles",
+    "pnpm --filter @rdw/api test -t \"auth roles\""
+   ],
+   [
+    "auth tests",
+    "pnpm --filter @rdw/api test -t auth"
+   ],
+   [
+    "web auth",
+    "pnpm --filter @rdw/web test -t auth"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(auth): 登录与 /auth/me 返回真实角色列表",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "认证"
+ },
+ "FX-17": {
+  "title": "UI-4 验收「通过/驳回」空请求体不再报参数校验失败",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/api/src/modules/acceptance/acceptance.dto.ts",
+   "apps/api/src/modules/acceptance/acceptance.controller.ts",
+   "apps/api/test/acceptance*.spec.ts",
+   "apps/web/src/components/acceptance/acceptanceApi.ts",
+   "apps/web/src/components/acceptance/acceptance.spec.ts",
+   "apps/web/src/views/AcceptanceView.vue"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/acceptance/acceptance.dto.ts",
+   "apps/api/src/modules/acceptance/acceptance.controller.ts",
+   "apps/api/src/common/pipes/zod-validation.pipe.ts",
+   "apps/api/test/acceptance.spec.ts",
+   "apps/web/src/components/acceptance/acceptanceApi.ts",
+   "apps/web/src/components/acceptance/acceptance.spec.ts",
+   "apps/web/src/views/AcceptanceView.vue",
+   "apps/web/src/api/client.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：验收中心单个「通过」按钮调用 POST /acceptance/:taskId/accept 时前端不带请求体，后端 AcceptBodySchema 是 z.object({reason?})，对 undefined 校验失败，页面提示「请求参数校验失败」。reject 同理（RejectDialog 允许不填理由时）。\n要求：\n1. 后端：AcceptBodySchema 与 RejectBodySchema 接受缺省/空 body（undefined 视为 {}，例如 z.object({...}).default({})，注意不要放宽 reason 的长度限制），accept/reject 控制器行为不变。不要改其他接口。\n2. 前端 acceptanceApi.ts：accept 与 reject 总是发送 JSON 对象体（accept 发 {}，reject 发 {reason}），与后端一致；查看 AcceptanceView.vue 的错误展示是否把后端 message 原样显示。\n3. 测试：后端 describe('acceptance empty body')：accept 不带 body、带 {} 都返回 200 且任务变 accepted；reject 带/不带 reason 的行为符合现有规则；非法 reason（>2000）仍 422。前端补一条：accept 请求体为 {}。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "accept/reject 空体可用，非法体仍被拒绝",
+    "verify": "pnpm --filter @rdw/api test -t \"acceptance empty body\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "acceptance empty body",
+    "pnpm --filter @rdw/api test -t \"acceptance empty body\""
+   ],
+   [
+    "acceptance tests",
+    "pnpm --filter @rdw/api test -t acceptance"
+   ],
+   [
+    "web acceptance",
+    "pnpm --filter @rdw/web test -t acceptance"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(acceptance): 通过/驳回接受空请求体",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "结算（验收）"
+ },
+ "FX-18": {
+  "title": "UI-5 验收人可读取待验收任务的证据（按数据范围）",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/api/src/modules/evidence/**",
+   "apps/api/test/evidence*.spec.ts",
+   "docs/api/paths/evidence.yaml"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/evidence/evidence.controller.ts",
+   "apps/api/src/modules/evidence/evidence.service.ts",
+   "apps/api/src/modules/evidence/evidence.repository.ts",
+   "apps/api/src/modules/acceptance/acceptance.service.ts",
+   "apps/api/src/modules/acceptance/acceptance.repository.ts",
+   "apps/api/src/modules/rbac/scope.ts",
+   "apps/api/src/modules/rbac/permission.service.ts",
+   "apps/api/src/common/decorators/require-perm.decorator.ts",
+   "apps/api/test/evidence.spec.ts",
+   "docs/api/paths/evidence.yaml"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：验收中心「查看证据」调用 GET /tasks/:taskId/evidence（以及 /:version），evidence.service 的 requireOwnTask 只允许任务负责人本人，经理（acceptance.review）看自己团队成员的证据会得到「任务不存在或无权访问」。\n要求（只改读取接口，提交/修改证据的规则一律不变，仍只有负责人本人）：\n1. GET /tasks/:taskId/evidence 与 GET /tasks/:taskId/evidence/:version：允许 (a) 任务负责人本人；或 (b) 持有 acceptance.review 权限、且该任务的负责人在其数据范围内（范围口径与验收队列 acceptance.service/repository 使用的完全相同，复用同一方法或 scope.ts 的 buildScopeClause，不要自己再发明一套）。其他情况仍返回 NOT_FOUND（不泄露存在性）。验收人不能因此读到范围外任务的证据，也不能借此提交/修改。\n2. 注意控制器类上的 @RequirePerm('task.evidence')：先确认 RequirePerm 多个权限码是「全部需要」还是「任一」；读取接口需要「task.evidence 或 acceptance.review 任一」。如果装饰器是全部需要，就在这两个 GET 方法上改用只要求登录的 @RequirePerm()（先确认其含义），并在 service 里用 PermissionService 显式判断权限（二者都没有 → 抛 PERM_FORBIDDEN）。POST/PUT 仍须 task.evidence。\n3. 测试 describe('evidence read by reviewer')：负责人读自己的 200；团队内经理读本团队成员任务的证据 200（含 /:version）；另一团队经理读 → 404；工程师 A 读工程师 B 的 → 404；无 task.evidence 且无 acceptance.review 的用户 → 403；经理仍不能 POST 证据。现有证据用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "验收人按数据范围可读证据，范围外与越权仍被拒",
+    "verify": "pnpm --filter @rdw/api test -t \"evidence read by reviewer\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "evidence read by reviewer",
+    "pnpm --filter @rdw/api test -t \"evidence read by reviewer\""
+   ],
+   [
+    "evidence tests",
+    "pnpm --filter @rdw/api test -t evidence"
+   ],
+   [
+    "acceptance tests",
+    "pnpm --filter @rdw/api test -t acceptance"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(evidence): 验收人按数据范围可读取证据",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "权限/数据范围"
+ },
+ "FX-19": {
+  "title": "UI-8 GET /plans/my 不再有副作用（不建空计划）",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/api/src/modules/plans/**",
+   "apps/api/test/plans*.spec.ts",
+   "docs/api/paths/plans.yaml",
+   "apps/web/src/api/plans.ts",
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/plans/plans.service.ts",
+   "apps/api/src/modules/plans/plans.repository.ts",
+   "apps/api/src/modules/plans/plans.controller.ts",
+   "apps/api/test/plans.spec.ts",
+   "docs/api/paths/plans.yaml",
+   "apps/web/src/api/plans.ts",
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：GET /plans/my 内部 getOrCreatePlan 会在数据库插入一条空草稿 monthly_plan。演示时工程师李四只是打开「我的计划与任务」页面就产生了空计划；经理在团队计划页的「锁定计划」按钮取第一个未锁定计划做校验，被这条空草稿硬阻塞而置灰。\n要求：\n1. GET /plans/my 只读：该月该用户没有计划行时，不写库，返回一个「虚拟草稿」详情（status 'draft'，tasks 取该月该用户已有任务，其余字段按现有 PlanDetail 形状，id 可为 null；同步更新 docs/api/paths/plans.yaml 中的 schema 为 nullable）。已有计划行时行为不变。\n2. 写操作（confirm、objection 等）仍在需要时创建计划行（getOrCreatePlan 保留给写路径）。confirm 的现有规则（任务数等）不变。\n3. GET /plans/team 不应出现从未确认/从未创建计划的成员的「空计划」。\n4. 前端 api/plans.ts 的 toPlan 与 MyWorkView 兼容 id 为 null（按钮用 month 调用 confirm，不依赖 plan id）。\n5. 测试 describe('plans my readonly')：新用户 GET /plans/my 返回 200 且 status=draft，monthly_plan 表行数不变；/plans/team 不含该用户；随后 confirm 创建行并变 confirmed；已有计划不受影响。现有计划用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "GET /plans/my 无写库副作用，confirm 仍可用",
+    "verify": "pnpm --filter @rdw/api test -t \"plans my readonly\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "plans my readonly",
+    "pnpm --filter @rdw/api test -t \"plans my readonly\""
+   ],
+   [
+    "plans tests",
+    "pnpm --filter @rdw/api test -t plan"
+   ],
+   [
+    "web mywork",
+    "pnpm --filter @rdw/web test -t MyWork"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(plans): GET /plans/my 不再创建空计划",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-20": {
+  "title": "UI-8b 团队计划页：锁定目标取「可锁定」的计划，并显示被阻塞原因",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/web/src/views/TeamPlanView.vue",
+   "apps/web/src/views/TeamPlanView.spec.ts",
+   "apps/web/src/components/team/**",
+   "apps/web/src/api/plans.ts"
+  ],
+  "context": [
+   "apps/web/src/views/TeamPlanView.vue",
+   "apps/web/src/views/TeamPlanView.spec.ts",
+   "apps/web/src/components/team/LockPlanButton.vue",
+   "apps/web/src/components/team/LockPlanButton.spec.ts",
+   "apps/web/src/api/plans.ts"
+  ],
+  "agents": [],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：TeamPlanView 的 load() 只对第一个未锁定计划做 validate，lockTarget 也取第一个未锁定计划；只要某个成员的计划（如未确认、无任务）有硬阻塞，其他已确认成员的计划也无法锁定。\n要求：\n1. load() 对所有未锁定计划并行调用 validatePlan，保存每个计划的 hardBlocks。\n2. 锁定按钮对应的目标 = 第一个「已确认且无硬阻塞」的计划；没有则按钮禁用。按钮文案或旁边显示将锁定的成员姓名；成功后重新加载，可继续锁下一个。\n3. 对有硬阻塞的计划，在页面列出「成员姓名：阻塞原因」。\n4. 测试 describe('team plan lock target')（TeamPlanView.spec.ts）：三个计划（一个已锁定、一个有硬阻塞、一个可锁定）→ 点击锁定调用的是可锁定那个；全部有阻塞 → 按钮禁用且显示原因。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "锁定目标取可锁定计划并列出阻塞原因",
+    "verify": "pnpm --filter @rdw/web test -t \"team plan lock target\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "team plan lock target",
+    "pnpm --filter @rdw/web test -t \"team plan lock target\""
+   ],
+   [
+    "web team plan",
+    "pnpm --filter @rdw/web test -t TeamPlan"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(web): 团队计划锁定目标取可锁定计划并显示阻塞原因",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-21": {
+  "title": "UI-2a 新增接口 GET /tasks/owner-options（可指派的负责人）",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/api/src/modules/tasks/crud/**",
+   "apps/api/test/tasks-owner-options.spec.ts",
+   "docs/api/paths/tasks.yaml"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/tasks/crud/tasks-crud.controller.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.dto.ts",
+   "apps/api/src/modules/rbac/scope.ts",
+   "apps/api/src/modules/work-types/work-types.controller.ts",
+   "docs/api/paths/tasks.yaml",
+   "apps/api/migrations/0002_identity.sql"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：新建任务页只能把任务派给自己，因为前端拿不到「可指派的人」：GET /users 需要 user.manage，经理没有。\n要求：新增 GET /tasks/owner-options（权限 task.create；注意路由要声明在 GET /tasks/:id 之前，避免被 :id 吞掉——它们在不同控制器里，确认路由注册顺序，必要时用测试证明 /tasks/owner-options 返回数组而不是 400/404）。返回 {items:[{id, display_name, org_unit_name|null, roles:[role code]}]}，只含 status=active 的用户，范围由调用者对任务的数据范围决定，复用 tasks-crud 里现成的口径（DIRECT_GROUP_USER_IDS_SQL / TEAM_USER_IDS_SQL / scope 判断）：self → 仅本人；group → 本组成员（含自己）；team → 本团队（递归）成员；all → 全部启用用户；成员集合为空时退化为仅本人。按 display_name 排序。参数化 SQL。不返回邮箱、手机、密码等敏感字段。\nPOST /tasks 的现有越权校验（负责人必须在范围内）不要改，但补一条测试证明它仍然生效。\n测试 describe('task owner options')：经理（team 范围，团队下有两个工程师和一个另一团队用户）→ 返回本团队成员含自己，不含别的团队用户；工程师（self）→ 仅本人（且 POST /tasks 无 task.create 权限时 403）；BOSS → 全部启用用户，不含已停用用户；字段里没有 password_hash/email/phone。docs/api/paths/tasks.yaml 补该路径。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "owner-options 按范围返回且不泄露敏感字段",
+    "verify": "pnpm --filter @rdw/api test -t \"task owner options\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "task owner options",
+    "pnpm --filter @rdw/api test -t \"task owner options\""
+   ],
+   [
+    "tasks tests",
+    "pnpm --filter @rdw/api test -t task"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(tasks): 新增可指派负责人选项接口",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "数据范围"
+ },
+ "FX-22": {
+  "title": "UI-2b 新建任务页可选择负责人",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/web/src/views/NewTaskView.vue",
+   "apps/web/src/views/NewTaskView.spec.ts",
+   "apps/web/src/api/tasks.ts"
+  ],
+  "context": [
+   "apps/web/src/views/NewTaskView.vue",
+   "apps/web/src/views/NewTaskView.spec.ts",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/components/form/FormSelect.vue",
+   "docs/api/paths/tasks.yaml"
+  ],
+  "agents": [],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：NewTaskView.vue 的提交用 sessionStore.user.id 作为 ownerId，任务总是派给当前登录人。\n要求：\n1. api/tasks.ts 增加 listOwnerOptions()，调用 GET /tasks/owner-options（返回 {items:[{id, display_name, org_unit_name, roles}]}，见 docs/api/paths/tasks.yaml，由前一任务新增）。\n2. NewTaskView 增加「负责人」下拉（必填），选项来自 listOwnerOptions，默认选中当前登录人（如在选项中，否则第一项）；提交时 ownerId 用所选值。加载失败时显示错误并禁止提交。\n3. 测试 describe('new task assignee')：选项渲染；选另一人后提交，createTask 收到该人的 id；默认值为当前用户；现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "新建任务可选择负责人并按所选提交",
+    "verify": "pnpm --filter @rdw/web test -t \"new task assignee\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "new task assignee",
+    "pnpm --filter @rdw/web test -t \"new task assignee\""
+   ],
+   [
+    "web new task",
+    "pnpm --filter @rdw/web test -t NewTask"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 新建任务可选择负责人",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-23": {
+  "title": "UI-3 任务详情：开始按钮与提交证据",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/views/TaskDetailView.spec.ts",
+   "apps/web/src/components/tasks/StatusActions.vue",
+   "apps/web/src/components/tasks/StatusActions.spec.ts",
+   "apps/web/src/components/tasks/EvidencePanel.vue",
+   "apps/web/src/components/tasks/EvidencePanel.spec.ts",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/api/evidence.ts"
+  ],
+  "context": [
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/components/tasks/StatusActions.vue",
+   "apps/web/src/components/tasks/StatusActions.spec.ts",
+   "apps/web/src/components/tasks/EvidencePanel.vue",
+   "apps/web/src/components/tasks/EvidencePanel.spec.ts",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/api/evidence.ts",
+   "apps/api/src/modules/tasks/flow/task-status.ts",
+   "apps/api/src/modules/tasks/flow/tasks-flow.controller.ts",
+   "apps/api/src/modules/evidence/evidence.service.ts",
+   "apps/api/src/modules/evidence/evidence.dto.ts",
+   "docs/api/paths/tasks-flow.yaml",
+   "docs/api/paths/evidence.yaml",
+   "packages/shared/src/enums.ts"
+  ],
+  "agents": [],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：任务详情页没有「开始」按钮（任务状态 todo 时无法变 active），也没有提交证据的入口（EvidencePanel 组件存在但详情页没有使用；StatusActions 的『提交验收』发的是 transition to 'pending'，而后端真实流程是提交证据后由 evidence.service 自动把任务置为 pending）。\n要求：\n1. 先读 apps/api/src/modules/tasks/flow/task-status.ts，弄清允许的状态流转与角色。任务负责人本人在状态 todo 时看到「开始」按钮 → POST /tasks/:id/transition {to:'active'}，成功后刷新。非负责人看不到。\n2. 任务为 active 或 blocked 且当前用户是负责人时，详情页显示证据提交区（使用 EvidencePanel：文字证据，长度校验与后端 evidence.service/dto 的最小长度一致；可选链接），提交调用 POST /tasks/:id/evidence，成功后刷新并提示「已提交，等待验收」；任务变为 pending。已有证据版本列表（GET /tasks/:id/evidence，owner 可读）显示在下方。\n3. 去掉或改正 StatusActions 里不符合后端流程的「提交验收」（不要发 to:'pending'；用证据提交取代）。其他按钮（进度/阻塞/取消）保持。\n4. 判断「负责人本人」使用任务详情返回的 owner_id 与 session 用户 id（先确认详情接口返回了哪个字段；没有就用 owner_name 之外的可靠字段，不要凭名字比较）。\n5. 测试 describe('task detail start and evidence')（新增 TaskDetailView.spec.ts，mock api）：todo+负责人 → 有「开始」，点击调用 transition active；todo+非负责人 → 无；active+负责人 → 有证据表单，过短文本禁用提交，提交调用 submitEvidence 并刷新；pending 状态不显示表单。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "任务可开始并提交证据",
+    "verify": "pnpm --filter @rdw/web test -t \"task detail start and evidence\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "task detail start and evidence",
+    "pnpm --filter @rdw/web test -t \"task detail start and evidence\""
+   ],
+   [
+    "web tasks",
+    "pnpm --filter @rdw/web test -t task"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 任务详情增加开始按钮与证据提交",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-24": {
+  "title": "UI-6 支持单详情：档位评估/审批、验收/关闭、处理证据表单",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/views/support/SupportDetailView.spec.ts",
+   "apps/web/src/api/support.ts",
+   "apps/web/src/components/support/**"
+  ],
+  "context": [
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/views/support/SupportDetailView.spec.ts",
+   "apps/web/src/api/support.ts",
+   "apps/web/src/components/support/SupportActions.vue",
+   "apps/web/src/stores/session.ts",
+   "apps/api/src/modules/support/core/support.controller.ts",
+   "apps/api/src/modules/support/core/support.dto.ts",
+   "apps/api/src/modules/support/tier/tier.controller.ts",
+   "apps/api/src/modules/support/tier/tier.dto.ts",
+   "docs/api/paths/support.yaml",
+   "docs/api/paths/support-tier.yaml",
+   "apps/api/src/modules/support/core/support.service.ts"
+  ],
+  "agents": [],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：支持单详情页没有「档位评估/审批」「研发验收/关闭」按钮，也没有填写根因、处理动作、验证结果的表单；SupportActions 与 api/support.ts 里的部分调用与后端真实接口不一致，销售确认依赖 session.roles（见 FX-16，roles 将有值）。\n后端已验证可用的真实接口（以 docs/api/paths/support*.yaml 与控制器为准，先核对再用）：\n- POST /support/:id/tier/evaluate {tier:'S1'|'S2'|'S2L'|'PROJECT'}（评估档位）\n- POST /support/:id/tier/approve {approve:boolean}（审批档位，经理/BOSS）\n- POST /support/tickets/:id/transition {to:'claimed'|'processing'|'pending_review'|'closed'…}（认领、处理中、研发验收→待评审、关闭）\n- POST /support/:id/evidence {root_cause, action, verification}（工程师提交处理证据，成功后工单自动进入 pending_rd_acceptance）\n- POST /support/:id/confirm {confirmed:boolean}（销售确认）\n要求：\n1. 逐个核对 api/support.ts 里现有 claim/start/submitAcceptance/confirm/reopen 的路径与请求体，凡与后端不一致的改对；新增 evaluateTier、approveTier、transitionTicket、submitSupportEvidence。\n2. SupportDetailView/SupportActions 按「当前状态 + 当前用户角色/权限」显示按钮（权限码用 session.hasPermission，销售确认用 roles 含 sales_ops 且为提出人）：待评估→评估档位（下拉选档位）；待审批→审批通过/驳回（经理/BOSS）；待认领→认领；已认领→开始处理；处理中→「提交处理证据」表单（根因、处理动作、验证结果三个必填文本框，提交调用 submitSupportEvidence）；pending_rd_acceptance→研发验收通过（transition pending_review）；待评审→关闭（transition closed）；已关闭且未确认→销售确认。先读 support.service / 状态机，状态名与允许的流转以后端为准，不要凭空设计。\n3. 操作失败显示后端 message；成功后重新加载详情和时间线。\n4. 测试 describe('support detail actions')：用 mock api 覆盖：评估/审批/认领/开始/提交证据（三字段缺一禁用）/验收/关闭/销售确认各自出现的条件与调用的路径和请求体；无权限或不匹配状态不显示。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "支持单详情具备完整操作与证据表单",
+    "verify": "pnpm --filter @rdw/web test -t \"support detail actions\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "support detail actions",
+    "pnpm --filter @rdw/web test -t \"support detail actions\""
+   ],
+   [
+    "web support",
+    "pnpm --filter @rdw/web test -t support"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 支持单详情补齐档位、验收、关闭与证据表单",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-25": {
+  "title": "UI-1 组织管理页：创建团队/小组并分配成员",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "apps/web/src/views/settings/OrgUnitsView.vue",
+   "apps/web/src/views/settings/OrgUnitsView.spec.ts",
+   "apps/web/src/views/settings/SettingsLayout.vue",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/router/index.spec.ts",
+   "apps/web/src/api/org-units.ts",
+   "apps/web/src/components/settings/**"
+  ],
+  "context": [
+   "apps/web/src/views/settings/UsersView.vue",
+   "apps/web/src/views/settings/SettingsLayout.vue",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/router/index.spec.ts",
+   "apps/web/src/api/users.ts",
+   "apps/web/src/components/settings/UserFormModal.vue",
+   "apps/api/src/modules/users/org.controller.ts",
+   "docs/api/paths/users.yaml",
+   "apps/web/src/config/menu.ts"
+  ],
+  "agents": [],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：后端已有 GET/POST /org-units、PATCH /org-units/:id、POST /org-units/:id/assign-user（权限 user.manage，字段名以 org.controller/dto 为准），前端没有任何创建团队/小组、给成员分配组织的页面，导致经理的 team 范围无法生效。\n要求：\n1. 新增 apps/web/src/api/org-units.ts（列表、创建、改名/停用（若后端支持）、assign-user）。\n2. 新增 views/settings/OrgUnitsView.vue（路由 /settings/org-units，需 user.manage，接入 SettingsLayout 的导航，位置紧邻「用户管理」）：以缩进树展示团队（team）与其下小组（group）；「新建团队」（名称）与「新建小组」（名称+所属团队）；每个组织单元可「分配成员」：从启用用户（GET /users）中选择后调用 assign-user；展示每个单元现有成员数/成员姓名（接口有则用，没有就不展示，不要新增后端）。接口错误显示后端 message。\n3. 路由和菜单：参照现有 settings 子路由写法，router/index.spec.ts 里补该路由需要 user.manage 的断言。\n4. 测试 describe('org units view')：渲染树；创建团队调用 POST 且体字段正确；创建小组带 parent；分配成员调用 assign-user；后端报错时显示 message。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "可在 UI 创建团队/小组并分配成员",
+    "verify": "pnpm --filter @rdw/web test -t \"org units view\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "org units view",
+    "pnpm --filter @rdw/web test -t \"org units view\""
+   ],
+   [
+    "web router",
+    "pnpm --filter @rdw/web test -t router"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 组织管理页（创建团队/小组、分配成员）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-26": {
+  "title": "脚本与 README：脚本读取 .env，README 命令和地址更正",
+  "model": "pro",
+  "thinking": true,
+  "allowed": [
+   "README.md",
+   "apps/api/scripts/**",
+   "apps/api/package.json",
+   "package.json"
+  ],
+  "context": [
+   "README.md",
+   "package.json",
+   "apps/api/package.json",
+   "apps/api/scripts/migrate.ts",
+   "apps/api/scripts/seed-init.ts",
+   "apps/api/scripts/create-boss.ts",
+   "apps/api/scripts/seed-demo.ts",
+   "apps/api/scripts/dev.mjs",
+   "apps/api/src/config/load-env-file.ts",
+   "apps/api/src/config/load-env-file.spec.ts",
+   "apps/api/src/main.ts",
+   "apps/web/vite.config.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：1) apps/api/scripts 下的 migrate.ts、seed-init.ts、create-boss.ts、seed-demo.ts 不读取 .env（只有 main.ts 和 dev.mjs 用 loadEnvFile），用户按 README 操作会因缺 DATABASE_URL 失败；2) README 没写需要先构建 @rdw/shared；3) README 里前端地址写 127.0.0.1:5173，实际应写 http://localhost:5173（vite 默认只监听 localhost，写 127.0.0.1 在部分环境打不开）；4) README 的种子命令与实际脚本不一致（核对 scripts 目录实际文件名与参数，包括 seed-demo.ts）。\n要求：\n1. 四个脚本入口在读取 process.env 之前统一调用现有 loadEnvFile（apps/api/src/config/load-env-file.ts，不要重写；遵循它既有的路径约定：ENV_FILE 优先，否则 apps/api/.env；不得打印任何变量值）。已经在环境里的变量优先于文件（保持 loadEnvFile 现有语义）。\n2. package.json 里为四个脚本增加 pnpm 别名（如 apps/api 的 seed-init、create-boss、seed-demo，migrate 已有），README 使用别名。\n3. README：在「启动」步骤最前面写明 pnpm --filter @rdw/shared run build（在 pnpm install 之后、迁移之前）；前端地址 http://localhost:5173；种子/创建 BOSS/演示数据命令以真实脚本为准并写出参数；生产部署段落里若引用 dist/scripts/*.js 请核对 tsconfig.build.json 是否真的产出该路径，不确定就删掉该命令并写明原因。\n4. 不要改业务代码。如果脚本有测试或可被 vitest 加载的部分，补一个小测试；否则在 concerns 里说明验证方式。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "四个脚本读取 .env；README 步骤与地址正确",
+    "verify": "pnpm typecheck && pnpm lint"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "docs: 脚本读取 .env，README 命令与地址更正",
   "install": false,
   "checks": true,
   "max_rework": 3

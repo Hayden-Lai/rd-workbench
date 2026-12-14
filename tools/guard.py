@@ -32,8 +32,11 @@ def glob_to_re(g):
     return re.compile("^" + out + "$")
 
 
+EXTRA_DENY = []  # 由 run_task 按 spec['deny'] 设置：命中即禁止写入，优先于 allowed
+
+
 def allowed(path, patterns):
-    if any(d.search(path) for d in DENY):
+    if any(d.search(path) for d in DENY) or any(d.match(path) for d in EXTRA_DENY):
         return False
     return any(glob_to_re(p).match(path) for p in patterns)
 

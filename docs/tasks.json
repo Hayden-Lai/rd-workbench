@@ -4381,36 +4381,32 @@
  {
   "id": "FX-05",
   "key": "fx-05",
-  "title": "种子单一来源：init 改为导入 apps/api/seeds，补 kpi-roles / suggestion-rules 与种子测试",
+  "title": "种子收口（缩小版）：seeds/ 只 re-export seed-data.ts，补 kpi-roles/suggestion-rules，加种子数量测试",
   "milestone": "M4",
-  "status": "blocked",
+  "status": "todo",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
   "dod": [
    {
     "id": "D1",
-    "text": "apps/api/seeds 为唯一数据来源，seed-data.ts 只剩写库函数",
-    "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
+    "text": "seeds/index.ts、kpi-roles.ts、suggestion-rules.ts 只做 re-export，seed-data.ts 与旧 seeds 文件零改动",
+    "verify": "git diff 检查 + pnpm --filter @rdw/api test -t \"seeds single source\""
    },
    {
     "id": "D2",
-    "text": "补 kpi-roles、suggestion-rules；65 个权限码；种子幂等",
+    "text": "测试库上七个种子函数的行数与代码一致性断言通过，且重复执行幂等",
     "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
-   },
-   {
-    "id": "D3",
-    "text": "init 与 e2e 相关现有测试不回归",
-    "verify": "pnpm --filter @rdw/api test -t init"
    }
   ],
   "allowedPaths": [
-   "apps/api/seeds/**",
-   "apps/api/src/modules/init/seeds/seed-data.ts",
+   "apps/api/seeds/index.ts",
+   "apps/api/seeds/kpi-roles.ts",
+   "apps/api/seeds/suggestion-rules.ts",
    "apps/api/test/seeds.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
   "costUSD": 0.3803
  },
@@ -4690,6 +4686,319 @@
    "docs/api/paths/content.yaml",
    "apps/api/test/content-delete.spec.ts",
    "apps/web/src/api/content.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-15",
+  "key": "fx-15",
+  "title": "申诉升级时不写 decided_at（FX-08 遗留小问题）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "升级时 decided_at 为空，处理/覆盖后非空",
+    "verify": "pnpm --filter @rdw/api test -t \"appeal decided_at\""
+   },
+   {
+    "id": "D2",
+    "text": "现有申诉测试通过",
+    "verify": "pnpm --filter @rdw/api test -t appeal"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/appeals/appeals.repository.ts",
+   "apps/api/test/appeals.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-16",
+  "key": "fx-16",
+  "title": "UI-7 登录信息与 /auth/me 返回真实角色列表",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "登录与 /auth/me 返回真实角色，前端 session.roles 有值",
+    "verify": "pnpm --filter @rdw/api test -t \"auth roles\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/auth/**",
+   "apps/api/test/auth*.spec.ts",
+   "docs/api/paths/auth.yaml",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/api/auth.ts",
+   "apps/web/src/api/auth.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-17",
+  "key": "fx-17",
+  "title": "UI-4 验收「通过/驳回」空请求体不再报参数校验失败",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "accept/reject 空体可用，非法体仍被拒绝",
+    "verify": "pnpm --filter @rdw/api test -t \"acceptance empty body\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/acceptance/acceptance.dto.ts",
+   "apps/api/src/modules/acceptance/acceptance.controller.ts",
+   "apps/api/test/acceptance*.spec.ts",
+   "apps/web/src/components/acceptance/acceptanceApi.ts",
+   "apps/web/src/components/acceptance/acceptance.spec.ts",
+   "apps/web/src/views/AcceptanceView.vue"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-18",
+  "key": "fx-18",
+  "title": "UI-5 验收人可读取待验收任务的证据（按数据范围）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "验收人按数据范围可读证据，范围外与越权仍被拒",
+    "verify": "pnpm --filter @rdw/api test -t \"evidence read by reviewer\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/evidence/**",
+   "apps/api/test/evidence*.spec.ts",
+   "docs/api/paths/evidence.yaml"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-19",
+  "key": "fx-19",
+  "title": "UI-8 GET /plans/my 不再有副作用（不建空计划）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "GET /plans/my 无写库副作用，confirm 仍可用",
+    "verify": "pnpm --filter @rdw/api test -t \"plans my readonly\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/plans/**",
+   "apps/api/test/plans*.spec.ts",
+   "docs/api/paths/plans.yaml",
+   "apps/web/src/api/plans.ts",
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-20",
+  "key": "fx-20",
+  "title": "UI-8b 团队计划页：锁定目标取「可锁定」的计划，并显示被阻塞原因",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "锁定目标取可锁定计划并列出阻塞原因",
+    "verify": "pnpm --filter @rdw/web test -t \"team plan lock target\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/web/src/views/TeamPlanView.vue",
+   "apps/web/src/views/TeamPlanView.spec.ts",
+   "apps/web/src/components/team/**",
+   "apps/web/src/api/plans.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-21",
+  "key": "fx-21",
+  "title": "UI-2a 新增接口 GET /tasks/owner-options（可指派的负责人）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "owner-options 按范围返回且不泄露敏感字段",
+    "verify": "pnpm --filter @rdw/api test -t \"task owner options\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/tasks/crud/**",
+   "apps/api/test/tasks-owner-options.spec.ts",
+   "docs/api/paths/tasks.yaml"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-22",
+  "key": "fx-22",
+  "title": "UI-2b 新建任务页可选择负责人",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "新建任务可选择负责人并按所选提交",
+    "verify": "pnpm --filter @rdw/web test -t \"new task assignee\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/web/src/views/NewTaskView.vue",
+   "apps/web/src/views/NewTaskView.spec.ts",
+   "apps/web/src/api/tasks.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-23",
+  "key": "fx-23",
+  "title": "UI-3 任务详情：开始按钮与提交证据",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "任务可开始并提交证据",
+    "verify": "pnpm --filter @rdw/web test -t \"task detail start and evidence\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/views/TaskDetailView.spec.ts",
+   "apps/web/src/components/tasks/StatusActions.vue",
+   "apps/web/src/components/tasks/StatusActions.spec.ts",
+   "apps/web/src/components/tasks/EvidencePanel.vue",
+   "apps/web/src/components/tasks/EvidencePanel.spec.ts",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/api/evidence.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-24",
+  "key": "fx-24",
+  "title": "UI-6 支持单详情：档位评估/审批、验收/关闭、处理证据表单",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "支持单详情具备完整操作与证据表单",
+    "verify": "pnpm --filter @rdw/web test -t \"support detail actions\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/views/support/SupportDetailView.spec.ts",
+   "apps/web/src/api/support.ts",
+   "apps/web/src/components/support/**"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-25",
+  "key": "fx-25",
+  "title": "UI-1 组织管理页：创建团队/小组并分配成员",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "可在 UI 创建团队/小组并分配成员",
+    "verify": "pnpm --filter @rdw/web test -t \"org units view\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/web/src/views/settings/OrgUnitsView.vue",
+   "apps/web/src/views/settings/OrgUnitsView.spec.ts",
+   "apps/web/src/views/settings/SettingsLayout.vue",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/router/index.spec.ts",
+   "apps/web/src/api/org-units.ts",
+   "apps/web/src/components/settings/**"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-26",
+  "key": "fx-26",
+  "title": "脚本与 README：脚本读取 .env，README 命令和地址更正",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "四个脚本读取 .env；README 步骤与地址正确",
+    "verify": "pnpm typecheck && pnpm lint"
+   }
+  ],
+  "allowedPaths": [
+   "README.md",
+   "apps/api/scripts/**",
+   "apps/api/package.json",
+   "package.json"
   ],
   "cut": "",
   "reworkCount": 0
