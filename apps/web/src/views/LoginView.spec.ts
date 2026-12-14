@@ -24,12 +24,14 @@ const loginUser = {
 let pinia: ReturnType<typeof createPinia>;
 
 async function waitForPath(targetRouter: Router, path: string): Promise<void> {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  const deadline = Date.now() + 5000;
+
+  while (Date.now() < deadline) {
     if (targetRouter.currentRoute.value.path === path) {
       return;
     }
     await flushPromises();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
 
   await targetRouter.isReady();
