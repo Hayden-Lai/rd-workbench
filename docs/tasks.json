@@ -4917,7 +4917,7 @@
   "key": "fx-23",
   "title": "UI-3 任务详情：开始按钮与提交证据（规格第 2 版）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4939,9 +4939,9 @@
    "apps/web/src/api/evidence.ts"
   ],
   "cut": "",
-  "reworkCount": 0,
+  "reworkCount": 3,
   "review": "deepseek-self",
-  "costUSD": 0.2804
+  "costUSD": 0.2487
  },
  {
   "id": "FX-24",
