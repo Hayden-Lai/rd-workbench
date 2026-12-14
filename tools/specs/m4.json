@@ -168,12 +168,13 @@
   "sensitive": "结算、权限",
   "allowed": [
    "apps/api/src/modules/settlement/**",
-   "docs/api/paths/settlement.yaml",
    "apps/api/test/settlement-me.spec.ts",
-   "apps/web/src/api/settlement.ts",
    "apps/web/src/api/period.ts",
+   "apps/web/src/api/settlement.ts",
+   "apps/web/src/components/settlement/settlement.spec.ts",
+   "apps/web/src/views/SettlementView.spec.ts",
    "apps/web/src/views/SettlementView.vue",
-   "apps/web/src/views/SettlementView.spec.ts"
+   "docs/api/paths/settlement.yaml"
   ],
   "context": [
    "apps/api/AGENTS.md",
@@ -192,7 +193,7 @@
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景（总管诊断）：(1) 前端 apps/web/src/api/points.ts getMySettlement(month) 调 GET /settlement/me?month=YYYY-MM，后端没有这个接口（只有 GET /settlement/:periodId），我的积分页永远显示「未发布」。SettlementService 已有 getPublishedRow(periodId, userId)。(2) SettlementView.vue 的 periodId 实际是 <input type=month> 的 'YYYY-MM' 字符串，直接传给 /settlement/draft|check|publish|new-version 与 /settlement/:periodId，而后端要数字 periodId，全部 422。上一个任务已新增 GET /api/periods/:month → { id, month, status }（不存在 404 NOT_FOUND），见 docs/api/paths/period.yaml。\n\n1. 后端 GET /api/settlement/me?month=YYYY-MM：方法级 @RequirePerm('points.view')，必须声明在 @Get(':periodId') 之前。用 zod 校验 month。按 month 找 period（SELECT id FROM period WHERE month=$1 参数化），找不到或当前用户在最新已发布批次里没有行 → 返回 200 + null（不要 404）；有则返回该用户的已发布结算行（字段名与 settlement_row 列一致：user_id,a_points,...,rule_version_no）。只能看自己的（user 来自 request.user.id，不接受 userId 参数）。草稿批次的数据绝不能返回。\n2. docs/api/paths/settlement.yaml 增加 /settlement/me（query month；200 schema 可为 nullable 对象）。不要手改生成文件。\n3. 测试 apps/api/test/settlement-me.spec.ts（沿用 settlement.spec.ts 的测试库、建期间/用户/发布方式），describe 名含 'settlement me'：(a) 未发布时 200 null；(b) 发布后返回自己的行，数值与 GET /settlement/:periodId 中该用户一致；(c) 只有草稿时 200 null；(d) 无 points.view 的用户 403。\n4. 前端：新建 apps/web/src/api/period.ts，导出 getPeriodByMonth(month) → { id:number, month, status } | null（404 返回 null）与 ensurePeriod(month)（POST /periods）。apps/web/src/api/settlement.ts 中各函数参数改为 periodId: number。SettlementView.vue：保留月份选择器（变量改名 month），选择后先 getPeriodByMonth 解析 periodId；期间不存在时提示「该月期间尚未创建」并禁用生成/检查/发布按钮（有 config.admin 时给一个「创建期间」按钮调用 ensurePeriod 后重新加载；权限判断用项目现有的权限 store/指令写法）。新增 SettlementView.spec.ts（describe 'settlement view'）：选月后用解析出的数字 id 调 getSettlement；期间不存在时按钮禁用。",
+  "instructions": "背景（总管诊断）：(1) 前端 apps/web/src/api/points.ts getMySettlement(month) 调 GET /settlement/me?month=YYYY-MM，后端没有这个接口（只有 GET /settlement/:periodId），我的积分页永远显示「未发布」。SettlementService 已有 getPublishedRow(periodId, userId)。(2) SettlementView.vue 的 periodId 实际是 <input type=month> 的 'YYYY-MM' 字符串，直接传给 /settlement/draft|check|publish|new-version 与 /settlement/:periodId，而后端要数字 periodId，全部 422。上一个任务已新增 GET /api/periods/:month → { id, month, status }（不存在 404 NOT_FOUND），见 docs/api/paths/period.yaml。\n\n1. 后端 GET /api/settlement/me?month=YYYY-MM：方法级 @RequirePerm('points.view')，必须声明在 @Get(':periodId') 之前。用 zod 校验 month。按 month 找 period（SELECT id FROM period WHERE month=$1 参数化），找不到或当前用户在最新已发布批次里没有行 → 返回 200 + null（不要 404）；有则返回该用户的已发布结算行（字段名与 settlement_row 列一致：user_id,a_points,...,rule_version_no）。只能看自己的（user 来自 request.user.id，不接受 userId 参数）。草稿批次的数据绝不能返回。\n2. docs/api/paths/settlement.yaml 增加 /settlement/me（query month；200 schema 可为 nullable 对象）。不要手改生成文件。\n3. 测试 apps/api/test/settlement-me.spec.ts（沿用 settlement.spec.ts 的测试库、建期间/用户/发布方式），describe 名含 'settlement me'：(a) 未发布时 200 null；(b) 发布后返回自己的行，数值与 GET /settlement/:periodId 中该用户一致；(c) 只有草稿时 200 null；(d) 无 points.view 的用户 403。\n4. 前端：新建 apps/web/src/api/period.ts，导出 getPeriodByMonth(month) → { id:number, month, status } | null（404 返回 null）与 ensurePeriod(month)（POST /periods）。apps/web/src/api/settlement.ts 中各函数参数改为 periodId: number。SettlementView.vue：保留月份选择器（变量改名 month），选择后先 getPeriodByMonth 解析 periodId；期间不存在时提示「该月期间尚未创建」并禁用生成/检查/发布按钮（有 config.admin 时给一个「创建期间」按钮调用 ensurePeriod 后重新加载；权限判断用项目现有的权限 store/指令写法）。新增 SettlementView.spec.ts（describe 'settlement view'）：选月后用解析出的数字 id 调 getSettlement；期间不存在时按钮禁用。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）的具体问题，必须逐条解决。后端 /settlement/me 已基本合格（points.view、只用 request.user.id、只读最新 published 批次、缺期间/缺行返回 null），不要推倒重写。\n\n1. 【根因】apps/web/src/components/settlement/settlement.spec.ts 挂载的是 SettlementView，但没 mock getPeriodByMonth。改完后 onMounted/load 先调 getPeriodByMonth，失败→periodMissing→按钮不调 generate/check/publish，于是「expected spy to be called」和看不到「已发布」。本任务允许写入这个文件：把 vi.mock('../../api/period') 加上，beforeEach 里 getPeriodByMonth mockResolvedValue({ id: 1, month: '2026-12', status: 'active' })，并断言 generateDraft/checkSettlement/publishSettlement/createNewVersion 收到的是数字 1（不是字符串）。月份输入框初始值若不是 2026-12，在 mount 后 setValue('2026-12') 再 flushPromises。组长看不到发布按钮的用例仍要过。\n\n2. new Date：前端其它页（MyWorkView、MyPointsView、TeamPlanView）已统一用 new Date().toISOString().slice(0, 7) 取当前月。SettlementView 保持同一行写法即可，删掉 currentMonthValue() 包装。Clock 规则针对后端业务与结算计算，审核员不得以此打回前端取当前月份。\n\n3. handleCreatePeriod 成功后必须 await load() 刷新。期间不存在时 SettlementActions 的操作按钮全部 disabled（把 canOperate 传下去或本页自渲按钮）。\n\n4. 路由顺序：@Get('me') 必须在 @Get(':periodId') 之前（上一轮已做，保持）。\n\n5. 安全约束（合入前总管会抽查）：getMyPublishedRow 绝不能接受 userId 查询参数；草稿批次数据绝不能返回；SQL 参数化。",
   "dod": [
    {
     "id": "D1",
@@ -238,7 +239,9 @@
   "commit": "feat: /settlement/me 与结算中心 month→periodId 打通",
   "install": false,
   "checks": true,
-  "max_rework": 3
+  "max_rework": 3,
+  "escalated": true,
+  "escalations": 1
  },
  "FX-04": {
   "title": "启动读 .env + API dev 脚本 + README 启动说明",
