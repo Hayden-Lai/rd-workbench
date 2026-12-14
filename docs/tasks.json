@@ -4456,7 +4456,7 @@
   "key": "fx-07",
   "title": "内容需求数据范围补全（self/group/team/related/all）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4477,7 +4477,9 @@
    "apps/api/test/content-scope.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.3418
  },
  {
   "id": "FX-08",

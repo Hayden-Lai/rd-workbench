@@ -1,0 +1,817 @@
+diff --git a/apps/api/src/modules/content/core/content-core.repository.ts b/apps/api/src/modules/content/core/content-core.repository.ts
+index 9a2cecf..1f3c97b 100644
+--- a/apps/api/src/modules/content/core/content-core.repository.ts
++++ b/apps/api/src/modules/content/core/content-core.repository.ts
+@@ -1,7 +1,11 @@
+ import { Injectable } from '@nestjs/common';
+ 
+ import type { Queryable } from '../../../db/types';
+-import { buildScopeClause, type ScopeContext } from '../../rbac/scope';
++import {
++  buildScopeClause,
++  type ScopeClause,
++  type ScopeContext,
++} from '../../rbac/scope';
+ 
+ export interface ContentDemandRow {
+   id: number;
+@@ -91,7 +95,60 @@ const LIST_EVENTS_SQL = `
+    ORDER BY created_at ASC, id ASC
+ `;
+ 
+-const SCOPE = { ownerCol: 'submitter_id' };
++const DIRECT_GROUP_USER_IDS_SQL = `
++  WITH me AS (
++    SELECT COALESCE(org_unit_id, -1) AS org_unit_id
++      FROM app_user
++     WHERE id = $1
++  ),
++  direct_units AS (
++    SELECT org_unit_id AS id
++      FROM me
++    UNION
++    SELECT child.id
++      FROM org_unit child
++      JOIN me ON child.parent_id = me.org_unit_id
++  )
++  SELECT DISTINCT u.id
++    FROM app_user u
++    JOIN direct_units du ON u.org_unit_id = du.id
++`;
++
++const TEAM_USER_IDS_SQL = `
++  WITH RECURSIVE unit_tree AS (
++    SELECT me.org_unit_id AS id
++      FROM app_user me
++     WHERE me.id = $1
++       AND me.org_unit_id IS NOT NULL
++    UNION ALL
++    SELECT child.id
++      FROM org_unit child
++      JOIN unit_tree parent ON child.parent_id = parent.id
++  )
++  SELECT DISTINCT u.id
++    FROM app_user u
++    JOIN unit_tree t ON u.org_unit_id = t.id
++`;
++
++const SCOPE_COLUMNS = {
++  ownerCol: 'submitter_id',
++  groupCol: 'submitter_id',
++  teamCol: 'submitter_id',
++};
++
++function buildContentScopeClause(
++  ctx: ScopeContext,
++  paramIndex = 1,
++): ScopeClause {
++  if (ctx.scope === 'related') {
++    return {
++      sql: `(submitter_id = $${paramIndex} OR claimer_id = $${paramIndex})`,
++      params: [ctx.userId],
++    };
++  }
++
++  return buildScopeClause(ctx, SCOPE_COLUMNS, paramIndex);
++}
+ 
+ @Injectable()
+ export class ContentCoreRepository {
+@@ -128,6 +185,19 @@ export class ContentCoreRepository {
+     return result.rows[0] ?? null;
+   }
+ 
++  async findByIdVisible(
++    q: Queryable,
++    id: number,
++    ctx: ScopeContext,
++  ): Promise<ContentDemandRow | null> {
++    const scope = buildContentScopeClause(ctx, 2);
++    const result = await q.query<ContentDemandRow>(
++      `SELECT ${COLUMNS} FROM content_demand WHERE id = $1 AND (${scope.sql})`,
++      [id, ...scope.params],
++    );
++    return result.rows[0] ?? null;
++  }
++
+   async list(
+     q: Queryable,
+     ctx: ScopeContext,
+@@ -139,7 +209,7 @@ export class ContentCoreRepository {
+       submitter?: number;
+     },
+   ): Promise<{ items: ContentDemandRow[]; total: number }> {
+-    const scope = buildScopeClause(ctx, SCOPE, 1);
++    const scope = buildContentScopeClause(ctx, 1);
+     const params: unknown[] = [...scope.params];
+     const conditions = [scope.sql];
+     if (filter.status) {
+@@ -242,4 +312,16 @@ export class ContentCoreRepository {
+     const result = await q.query<ContentEventRow>(LIST_EVENTS_SQL, [demandId]);
+     return result.rows;
+   }
++
++  async listDirectGroupUserIds(q: Queryable, userId: number): Promise<number[]> {
++    const result = await q.query<{ id: number }>(DIRECT_GROUP_USER_IDS_SQL, [
++      userId,
++    ]);
++    return result.rows.map((row) => row.id);
++  }
++
++  async listTeamUserIds(q: Queryable, userId: number): Promise<number[]> {
++    const result = await q.query<{ id: number }>(TEAM_USER_IDS_SQL, [userId]);
++    return result.rows.map((row) => row.id);
++  }
+ }
+diff --git a/apps/api/src/modules/content/core/content-core.service.ts b/apps/api/src/modules/content/core/content-core.service.ts
+index 5b24ca7..7e4c116 100644
+--- a/apps/api/src/modules/content/core/content-core.service.ts
++++ b/apps/api/src/modules/content/core/content-core.service.ts
+@@ -38,6 +38,24 @@ const API_TO_DB: Record<string, string> = {
+   withdrawn: 'WITHDRAWN',
+ };
+ 
++const SCOPE_RANK: Record<Scope, number> = {
++  self: 0,
++  group: 1,
++  team: 2,
++  related: 3,
++  all: 4,
++};
++
++function isScope(value: string): value is Scope {
++  return (
++    value === 'self' ||
++    value === 'group' ||
++    value === 'team' ||
++    value === 'related' ||
++    value === 'all'
++  );
++}
++
+ function shanghaiDate(now: Date): string {
+   return new Date(now.getTime() + 8 * 60 * 60 * 1000)
+     .toISOString()
+@@ -258,10 +276,7 @@ export class ContentCoreService {
+     let title = '';
+ 
+     const reviewed = await this.db.tx(async (q) => {
+-      const demand = await this.repository.findById(q, id);
+-      if (!demand) {
+-        throw new AppError('NOT_FOUND', '内容需求不存在');
+-      }
++      const demand = await this.requireVisible(actor, id, q);
+       if (demand.submitter_id === actor.id) {
+         throw new AppError('PERM_SELF_REVIEW');
+       }
+@@ -326,14 +341,11 @@ export class ContentCoreService {
+     id: number,
+     q: Queryable = this.db,
+   ): Promise<ContentDemandRow> {
+-    const demand = await this.repository.findById(q, id);
++    const ctx = await this.resolveScope(actor.id, q);
++    const demand = await this.repository.findByIdVisible(q, id, ctx);
+     if (!demand) {
+       throw new AppError('NOT_FOUND', '内容需求不存在');
+     }
+-    const ctx = await this.resolveScope(actor.id);
+-    if (ctx.scope !== 'all' && demand.submitter_id !== actor.id) {
+-      throw new AppError('NOT_FOUND', '内容需求不存在');
+-    }
+     return demand;
+   }
+ 
+@@ -370,9 +382,34 @@ export class ContentCoreService {
+     };
+   }
+ 
+-  private async resolveScope(userId: number): Promise<ScopeContext> {
++  private async resolveScope(
++    userId: number,
++    q: Queryable = this.db,
++  ): Promise<ScopeContext> {
+     const context = await this.permissionService.getCurrentUserContext(userId);
+-    const scope: Scope = context.scopes.includes('all') ? 'all' : 'self';
+-    return { userId, scope };
++    const scope = this.pickScope(context.scopes);
++    const base: ScopeContext = { userId, scope };
++
++    if (scope === 'group') {
++      const groupIds = await this.repository.listDirectGroupUserIds(q, userId);
++      return { ...base, groupIds };
++    }
++
++    if (scope === 'team') {
++      const teamIds = await this.repository.listTeamUserIds(q, userId);
++      return { ...base, teamIds };
++    }
++
++    return base;
++  }
++
++  private pickScope(scopes: string[]): Scope {
++    let best: Scope = 'self';
++    for (const value of scopes) {
++      if (isScope(value) && SCOPE_RANK[value] > SCOPE_RANK[best]) {
++        best = value;
++      }
++    }
++    return best;
+   }
+ }
+diff --git a/apps/api/src/modules/content/flow/content-flow.module.ts b/apps/api/src/modules/content/flow/content-flow.module.ts
+index 00eb355..8b29802 100644
+--- a/apps/api/src/modules/content/flow/content-flow.module.ts
++++ b/apps/api/src/modules/content/flow/content-flow.module.ts
+@@ -3,12 +3,13 @@ import { Module } from '@nestjs/common';
+ import { Clock, clock } from '../../../common/clock/clock';
+ import { DbModule } from '../../../db/db.module';
+ import { AuditModule } from '../../audit/audit.module';
++import { RbacModule } from '../../rbac/rbac.module';
+ import { ContentFlowController } from './content-flow.controller';
+ import { ContentFlowRepository } from './content-flow.repository';
+ import { ContentFlowService } from './content-flow.service';
+ 
+ @Module({
+-  imports: [DbModule, AuditModule],
++  imports: [DbModule, AuditModule, RbacModule],
+   controllers: [ContentFlowController],
+   providers: [
+     ContentFlowService,
+diff --git a/apps/api/src/modules/content/flow/content-flow.repository.ts b/apps/api/src/modules/content/flow/content-flow.repository.ts
+index 334570f..3809887 100644
+--- a/apps/api/src/modules/content/flow/content-flow.repository.ts
++++ b/apps/api/src/modules/content/flow/content-flow.repository.ts
+@@ -1,6 +1,11 @@
+ import { Injectable } from '@nestjs/common';
+ 
+ import type { Queryable } from '../../../db/types';
++import {
++  buildScopeClause,
++  type ScopeClause,
++  type ScopeContext,
++} from '../../rbac/scope';
+ 
+ export interface FlowDemandRow {
+   id: number;
+@@ -115,6 +120,61 @@ const ROLE_CODES_SQL = `
+    WHERE r.is_active = true
+ `;
+ 
++const DIRECT_GROUP_USER_IDS_SQL = `
++  WITH me AS (
++    SELECT COALESCE(org_unit_id, -1) AS org_unit_id
++      FROM app_user
++     WHERE id = $1
++  ),
++  direct_units AS (
++    SELECT org_unit_id AS id
++      FROM me
++    UNION
++    SELECT child.id
++      FROM org_unit child
++      JOIN me ON child.parent_id = me.org_unit_id
++  )
++  SELECT DISTINCT u.id
++    FROM app_user u
++    JOIN direct_units du ON u.org_unit_id = du.id
++`;
++
++const TEAM_USER_IDS_SQL = `
++  WITH RECURSIVE unit_tree AS (
++    SELECT me.org_unit_id AS id
++      FROM app_user me
++     WHERE me.id = $1
++       AND me.org_unit_id IS NOT NULL
++    UNION ALL
++    SELECT child.id
++      FROM org_unit child
++      JOIN unit_tree parent ON child.parent_id = parent.id
++  )
++  SELECT DISTINCT u.id
++    FROM app_user u
++    JOIN unit_tree t ON u.org_unit_id = t.id
++`;
++
++const SCOPE_COLUMNS = {
++  ownerCol: 'submitter_id',
++  groupCol: 'submitter_id',
++  teamCol: 'submitter_id',
++};
++
++function buildFlowScopeClause(
++  ctx: ScopeContext,
++  paramIndex = 1,
++): ScopeClause {
++  if (ctx.scope === 'related') {
++    return {
++      sql: `(submitter_id = $${paramIndex} OR claimer_id = $${paramIndex})`,
++      params: [ctx.userId],
++    };
++  }
++
++  return buildScopeClause(ctx, SCOPE_COLUMNS, paramIndex);
++}
++
+ @Injectable()
+ export class ContentFlowRepository {
+   async findById(q: Queryable, id: number): Promise<FlowDemandRow | null> {
+@@ -122,6 +182,19 @@ export class ContentFlowRepository {
+     return result.rows[0] ?? null;
+   }
+ 
++  async findByIdVisible(
++    q: Queryable,
++    id: number,
++    ctx: ScopeContext,
++  ): Promise<FlowDemandRow | null> {
++    const scope = buildFlowScopeClause(ctx, 2);
++    const result = await q.query<FlowDemandRow>(
++      `SELECT ${COLUMNS} FROM content_demand WHERE id = $1 AND (${scope.sql})`,
++      [id, ...scope.params],
++    );
++    return result.rows[0] ?? null;
++  }
++
+   async claim(
+     q: Queryable,
+     id: number,
+@@ -263,4 +336,16 @@ export class ContentFlowRepository {
+     const result = await q.query<{ code: string }>(ROLE_CODES_SQL, [userId]);
+     return result.rows.map((row) => row.code);
+   }
++
++  async listDirectGroupUserIds(q: Queryable, userId: number): Promise<number[]> {
++    const result = await q.query<{ id: number }>(DIRECT_GROUP_USER_IDS_SQL, [
++      userId,
++    ]);
++    return result.rows.map((row) => row.id);
++  }
++
++  async listTeamUserIds(q: Queryable, userId: number): Promise<number[]> {
++    const result = await q.query<{ id: number }>(TEAM_USER_IDS_SQL, [userId]);
++    return result.rows.map((row) => row.id);
++  }
+ }
+diff --git a/apps/api/src/modules/content/flow/content-flow.service.ts b/apps/api/src/modules/content/flow/content-flow.service.ts
+index 02fbb38..a81ba18 100644
+--- a/apps/api/src/modules/content/flow/content-flow.service.ts
++++ b/apps/api/src/modules/content/flow/content-flow.service.ts
+@@ -7,6 +7,8 @@ import { Clock } from '../../../common/clock/clock';
+ import { DbService } from '../../../db/db.service';
+ import type { Queryable } from '../../../db/types';
+ import { AuditService } from '../../audit/audit.service';
++import { PermissionService } from '../../rbac/permission.service';
++import type { Scope, ScopeContext } from '../../rbac/scope';
+ import {
+   ContentFlowRepository,
+   type FlowDemandRow,
+@@ -52,6 +54,24 @@ const WORK_TYPE_DAYS: Record<string, number> = {
+   C_WIKI: 0.5,
+ };
+ 
++const SCOPE_RANK: Record<Scope, number> = {
++  self: 0,
++  group: 1,
++  team: 2,
++  related: 3,
++  all: 4,
++};
++
++function isScope(value: string): value is Scope {
++  return (
++    value === 'self' ||
++    value === 'group' ||
++    value === 'team' ||
++    value === 'related' ||
++    value === 'all'
++  );
++}
++
+ function shanghaiDate(now: Date): string {
+   return new Date(now.getTime() + 8 * 60 * 60 * 1000)
+     .toISOString()
+@@ -69,12 +89,14 @@ export class ContentFlowService {
+     private readonly repository: ContentFlowRepository,
+     private readonly auditService: AuditService,
+     @Inject(Clock) private readonly clock: Clock,
++    private readonly permissionService: PermissionService,
+   ) {}
+ 
+   async claim(actor: Actor, demandId: number): Promise<Record<string, unknown>> {
+     const now = this.clock.now();
+ 
+     return this.db.tx(async (q) => {
++      await this.requireDemand(actor, q, demandId);
+       const updated = await this.repository.claim(q, demandId, actor.id, now);
+       if (!updated) {
+         await this.classifyClaimFailure(q, demandId);
+@@ -111,6 +133,7 @@ export class ContentFlowService {
+     const now = this.clock.now();
+ 
+     return this.db.tx(async (q) => {
++      await this.requireDemand(actor, q, demandId);
+       const updated = await this.repository.assign(q, demandId, assigneeId, now);
+       if (!updated) {
+         await this.classifyClaimFailure(q, demandId);
+@@ -143,7 +166,7 @@ export class ContentFlowService {
+     const now = this.clock.now();
+ 
+     return this.db.tx(async (q) => {
+-      const demand = await this.requireDemand(q, demandId);
++      const demand = await this.requireDemand(actor, q, demandId);
+       this.assertClaimer(demand, actor);
+       if (demand.status !== 'CLAIMED') {
+         throw new AppError('RULE_TASK_STATE_INVALID', '仅已认领需求可开始执行');
+@@ -188,7 +211,7 @@ export class ContentFlowService {
+     const now = this.clock.now();
+ 
+     return this.db.tx(async (q) => {
+-      const demand = await this.requireDemand(q, demandId);
++      const demand = await this.requireDemand(actor, q, demandId);
+       this.assertClaimer(demand, actor);
+       if (demand.status !== 'EXECUTING') {
+         throw new AppError('RULE_TASK_STATE_INVALID', '仅执行中需求可提交');
+@@ -233,7 +256,7 @@ export class ContentFlowService {
+     const now = this.clock.now();
+ 
+     return this.db.tx(async (q) => {
+-      const demand = await this.requireDemand(q, demandId);
++      const demand = await this.requireDemand(actor, q, demandId);
+       this.assertClaimer(demand, actor);
+       if (demand.status !== 'PENDING_REVIEW') {
+         throw new AppError('RULE_TASK_STATE_INVALID', '仅待审核需求可发布');
+@@ -278,7 +301,7 @@ export class ContentFlowService {
+     const now = this.clock.now();
+ 
+     return this.db.tx(async (q) => {
+-      const demand = await this.requireDemand(q, demandId);
++      const demand = await this.requireDemand(actor, q, demandId);
+       const roles = await this.repository.findRoleCodes(q, actor.id);
+       if (demand.submitter_id !== actor.id && !roles.includes('sales_ops')) {
+         throw new AppError('PERM_FORBIDDEN', '仅提交人或销售可确认');
+@@ -429,10 +452,12 @@ export class ContentFlowService {
+   }
+ 
+   private async requireDemand(
++    actor: Actor,
+     q: Queryable,
+     id: number,
+   ): Promise<FlowDemandRow> {
+-    const demand = await this.repository.findById(q, id);
++    const ctx = await this.resolveScope(actor.id, q);
++    const demand = await this.repository.findByIdVisible(q, id, ctx);
+     if (!demand) {
+       throw new AppError('NOT_FOUND', '内容需求不存在');
+     }
+@@ -445,6 +470,37 @@ export class ContentFlowService {
+     }
+   }
+ 
++  private async resolveScope(
++    userId: number,
++    q: Queryable = this.db,
++  ): Promise<ScopeContext> {
++    const context = await this.permissionService.getCurrentUserContext(userId);
++    const scope = this.pickScope(context.scopes);
++    const base: ScopeContext = { userId, scope };
++
++    if (scope === 'group') {
++      const groupIds = await this.repository.listDirectGroupUserIds(q, userId);
++      return { ...base, groupIds };
++    }
++
++    if (scope === 'team') {
++      const teamIds = await this.repository.listTeamUserIds(q, userId);
++      return { ...base, teamIds };
++    }
++
++    return base;
++  }
++
++  private pickScope(scopes: string[]): Scope {
++    let best: Scope = 'self';
++    for (const value of scopes) {
++      if (isScope(value) && SCOPE_RANK[value] > SCOPE_RANK[best]) {
++        best = value;
++      }
++    }
++    return best;
++  }
++
+   private view(demand: FlowDemandRow): Record<string, unknown> {
+     return {
+       id: demand.id,
+diff --git a/apps/api/test/content-scope.spec.ts b/apps/api/test/content-scope.spec.ts
+new file mode 100644
+index 0000000..f35cf86
+--- /dev/null
++++ b/apps/api/test/content-scope.spec.ts
+@@ -0,0 +1,307 @@
++import { Pool, type QueryResultRow } from 'pg';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++
++import { Clock } from '../src/common/clock/clock.js';
++import { DbService } from '../src/db/db.service.js';
++import { registerTypeParsers } from '../src/db/type-parsers.js';
++import { ContentCoreRepository } from '../src/modules/content/core/content-core.repository.js';
++import { ContentCoreService } from '../src/modules/content/core/content-core.service.js';
++import type { Scope } from '../src/modules/rbac/scope.js';
++
++const dbUrl = process.env.TEST_DATABASE_URL;
++const hasDb = Boolean(dbUrl);
++
++describe.runIf(hasDb)('content scope', () => {
++  if (!dbUrl) {
++    throw new Error('TEST_DATABASE_URL is required');
++  }
++
++  const schema = `cs_${Date.now()}_${process.pid}`;
++  if (!/^[a-z][a-z0-9_]*$/.test(schema)) {
++    throw new Error('非法测试 schema 名称');
++  }
++
++  let pool: Pool | undefined;
++  let service: ContentCoreService;
++  let currentScope: Scope = 'self';
++
++  let users!: {
++    boss: number;
++    groupLeader: number;
++    engA: number;
++    engB: number;
++    engC: number;
++    mgr: number;
++    other: number;
++  };
++
++  let demands!: {
++    engA: number;
++    engB: number;
++    other: number;
++    leader: number;
++    mgr: number;
++    engC: number;
++  };
++
++  function sortedIds(result: {
++    items: Array<Record<string, unknown>>;
++  }): number[] {
++    return result.items.map((item) => Number(item.id)).sort((a, b) => a - b);
++  }
++
++  async function queryOne<T extends QueryResultRow>(
++    sql: string,
++    params: unknown[] = [],
++  ): Promise<T> {
++    if (!pool) {
++      throw new Error('pool not ready');
++    }
++    const result = await pool.query<T>(sql, params);
++    const row = result.rows[0];
++    if (!row) {
++      throw new Error('expected row');
++    }
++    return row;
++  }
++
++  async function insertOrg(
++    type: string,
++    name: string,
++    parentId: number | null,
++  ): Promise<{ id: number }> {
++    return queryOne<{ id: number }>(
++      `INSERT INTO org_unit (type, name, parent_id)
++       VALUES ($1, $2, $3)
++       RETURNING id`,
++      [type, name, parentId],
++    );
++  }
++
++  async function insertUser(
++    username: string,
++    orgId: number | null,
++  ): Promise<{ id: number }> {
++    return queryOne<{ id: number }>(
++      `INSERT INTO app_user (username, display_name, org_unit_id)
++       VALUES ($1, $1, $2)
++       RETURNING id`,
++      [username, orgId],
++    );
++  }
++
++  async function insertDemand(
++    demandNo: string,
++    title: string,
++    submitter: number,
++    claimer: number | null,
++  ): Promise<{ id: number }> {
++    return queryOne<{ id: number }>(
++      `INSERT INTO content_demand
++         (demand_no, title, audience, expected_at, kind, refs, format,
++          submitter_id, status, claimer_id, version, created_at, updated_at)
++       VALUES
++         ($1, $2, '', '2026-08-01', 'ARTICLE', '[]', '',
++          $3, 'SUBMITTED', $4, 1, now(), now())
++       RETURNING id`,
++      [demandNo, title, submitter, claimer],
++    );
++  }
++
++  beforeAll(async () => {
++    registerTypeParsers();
++
++    const admin = new Pool({ connectionString: dbUrl });
++    await admin.query('CREATE SCHEMA IF NOT EXISTS ' + schema);
++    await admin.end();
++
++    const pgPool = new Pool({
++      connectionString: dbUrl,
++      options: '-c search_path=' + schema,
++    });
++    pool = pgPool;
++    const activeDb = new DbService(pgPool);
++
++    await pgPool.query(`
++      create table org_unit (
++        id bigint generated always as identity primary key,
++        type text not null,
++        name text not null,
++        parent_id bigint references org_unit(id)
++      );
++
++      create table app_user (
++        id bigint generated always as identity primary key,
++        username text unique not null,
++        display_name text not null,
++        org_unit_id bigint references org_unit(id)
++      );
++
++      create table content_demand (
++        id bigint generated always as identity primary key,
++        demand_no text unique not null,
++        title text not null,
++        audience text,
++        expected_at text,
++        kind text not null,
++        refs text,
++        format text,
++        submitter_id bigint not null references app_user(id),
++        status text not null,
++        reviewer_id bigint,
++        review_result text,
++        review_reason text,
++        version int not null default 1,
++        claimer_id bigint references app_user(id),
++        created_at timestamptz not null,
++        updated_at timestamptz not null
++      );
++    `);
++
++    const g1 = await insertOrg('group', 'G1', null);
++    const teamA = await insertOrg('team', 'TeamA', g1.id);
++    const subA = await insertOrg('team', 'SubA', teamA.id);
++    const g2 = await insertOrg('group', 'G2', null);
++    const teamC = await insertOrg('team', 'TeamC', g2.id);
++
++    users = {
++      boss: (await insertUser('boss', null)).id,
++      groupLeader: (await insertUser('groupLeader', g1.id)).id,
++      engA: (await insertUser('engA', teamA.id)).id,
++      engB: (await insertUser('engB', teamA.id)).id,
++      engC: (await insertUser('engC', subA.id)).id,
++      mgr: (await insertUser('mgr', g1.id)).id,
++      other: (await insertUser('otherEng', teamC.id)).id,
++    };
++
++    demands = {
++      engA: (await insertDemand('D-A', 'engA demand', users.engA, null)).id,
++      engB: (await insertDemand('D-B', 'engB demand', users.engB, users.engA)).id,
++      other: (await insertDemand('D-O', 'other demand', users.other, null)).id,
++      leader: (await insertDemand('D-L', 'leader demand', users.groupLeader, null))
++        .id,
++      mgr: (await insertDemand('D-M', 'mgr demand', users.mgr, null)).id,
++      engC: (await insertDemand('D-C', 'engC demand', users.engC, null)).id,
++    };
++
++    const permissionStub = {
++      getCurrentUserContext: vi.fn(async (userId: number) => {
++        return {
++          userId,
++          permissions: [] as string[],
++          scopes: [currentScope],
++        };
++      }),
++    };
++
++    type CtorParams = ConstructorParameters<typeof ContentCoreService>;
++    const permission = permissionStub as unknown as CtorParams[2];
++    const audit = {
++      write: vi.fn(async () => undefined),
++    } as unknown as CtorParams[3];
++    const notification = {
++      send: vi.fn(async () => undefined),
++    } as unknown as CtorParams[4];
++
++    service = new ContentCoreService(
++      activeDb,
++      new ContentCoreRepository(),
++      permission,
++      audit,
++      notification,
++      new Clock(() => new Date('2026-08-01T00:00:00Z')),
++    );
++  });
++
++  afterAll(async () => {
++    if (pool) {
++      await pool.end();
++    }
++    const cleanup = new Pool({ connectionString: dbUrl });
++    await cleanup.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
++    await cleanup.end();
++  });
++
++  it('工程师 self 只看自己的需求', async () => {
++    currentScope = 'self';
++    const result = await service.list(
++      { id: users.engA },
++      { page: 1, pageSize: 100 },
++    );
++    expect(sortedIds(result)).toEqual([demands.engA]);
++  });
++
++  it('工程师 related 看提交或认领的需求', async () => {
++    currentScope = 'related';
++    const result = await service.list(
++      { id: users.engA },
++      { page: 1, pageSize: 100 },
++    );
++    expect(sortedIds(result)).toEqual(
++      [demands.engA, demands.engB].sort((a, b) => a - b),
++    );
++  });
++
++  it('组长 group 看本组看不到他组', async () => {
++    currentScope = 'group';
++    const result = await service.list(
++      { id: users.groupLeader },
++      { page: 1, pageSize: 100 },
++    );
++    expect(sortedIds(result)).toEqual(
++      [demands.engA, demands.engB, demands.leader, demands.mgr].sort(
++        (a, b) => a - b,
++      ),
++    );
++  });
++
++  it('经理 team 看团队含嵌套子团队', async () => {
++    currentScope = 'team';
++    const result = await service.list(
++      { id: users.mgr },
++      { page: 1, pageSize: 100 },
++    );
++    expect(sortedIds(result)).toEqual(
++      [
++        demands.engA,
++        demands.engB,
++        demands.leader,
++        demands.mgr,
++        demands.engC,
++      ].sort((a, b) => a - b),
++    );
++  });
++
++  it('BOSS all 看全部需求', async () => {
++    currentScope = 'all';
++    const result = await service.list(
++      { id: users.boss },
++      { page: 1, pageSize: 100 },
++    );
++    expect(sortedIds(result)).toEqual(
++      [
++        demands.engA,
++        demands.engB,
++        demands.other,
++        demands.leader,
++        demands.mgr,
++        demands.engC,
++      ].sort((a, b) => a - b),
++    );
++  });
++
++  it('单条详情与列表同范围，越权查看返回 NOT_FOUND', async () => {
++    currentScope = 'self';
++    await expect(
++      service.get({ id: users.engA }, demands.other),
++    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
++
++    currentScope = 'group';
++    const visible = await service.get({ id: users.groupLeader }, demands.engA);
++    expect(Number(visible.id)).toBe(demands.engA);
++
++    await expect(
++      service.get({ id: users.groupLeader }, demands.other),
++    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
++  });
++});
