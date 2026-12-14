@@ -303,3 +303,49 @@ describe('appeal list scope', () => {
     );
   });
 });
+
+describe('appeal columns', () => {
+  it('新建申诉后 reason 写入列且 target 不含 reason', async () => {
+    const appeal = await createAppeal(engineerId, ENGINEER, periodDecId);
+
+    const row = await db.pool.query<{
+      reason: string | null;
+      target: Record<string, unknown>;
+    }>('SELECT reason, target FROM appeal WHERE id = $1', [appeal.id]);
+
+    expect(row.rows[0]?.reason).toBe(REASON);
+    expect(row.rows[0]?.target.reason).toBeUndefined();
+  });
+
+  it('处理后 decided_at 非空', async () => {
+    const appeal = await createAppeal(engineerId, ENGINEER, periodDecId);
+
+    await inject('POST', `/api/appeals/${appeal.id}/handle`, managerId, MANAGER, {
+      action: 'sustain',
+      result: '同意申诉',
+    });
+
+    const row = await db.pool.query<{ decided_at: Date | null }>(
+      'SELECT decided_at FROM appeal WHERE id = $1',
+      [appeal.id],
+    );
+    expect(row.rows[0]?.decided_at).not.toBeNull();
+  });
+
+  it('旧数据 target.reason 兼容读取', async () => {
+    const inserted = await db.pool.query<IdRow>(
+      `INSERT INTO appeal (type, applicant_id, target, status, escalated, created_at, updated_at)
+       VALUES ('settlement', $1, $2::jsonb, 'open', false, now(), now())
+       RETURNING id`,
+      [engineerId, JSON.stringify({ reason: '旧数据申诉原因兼容测试', periodId: periodDecId, userId: engineerId })],
+    );
+    const id = inserted.rows[0]!.id;
+
+    const res = await inject('GET', '/api/appeals?page=1&pageSize=100', engineerId, ENGINEER);
+    expect(res.statusCode).toBe(200);
+
+    const items = res.json<{ items: Array<{ id: number; reason: string }> }>().items;
+    const item = items.find((entry) => entry.id === id);
+    expect(item?.reason).toBe('旧数据申诉原因兼容测试');
+  });
+});

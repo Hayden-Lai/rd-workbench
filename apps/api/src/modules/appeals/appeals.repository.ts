@@ -8,12 +8,14 @@ export interface AppealRow {
   type: string;
   applicant_id: number;
   target: Record<string, unknown>;
+  reason: string | null;
   status: string;
   handler_id: number | null;
   result: string | null;
   escalated: boolean;
   created_at: Date;
   updated_at: Date;
+  decided_at: Date | null;
 }
 
 export interface AppealListItem extends AppealRow {
@@ -21,8 +23,9 @@ export interface AppealListItem extends AppealRow {
 }
 
 const APPEAL_COLUMNS = `
-  a.id, a.type, a.applicant_id, a.target, a.status,
-  a.handler_id, a.result, a.escalated, a.created_at, a.updated_at
+  a.id, a.type, a.applicant_id, a.target, a.reason, a.status,
+  a.handler_id, a.result, a.escalated, a.created_at, a.updated_at,
+  a.decided_at
 `;
 
 const FIND_BATCH_SQL = `
@@ -40,9 +43,9 @@ const FIND_PERIOD_SQL = `
 
 const INSERT_APPEAL_SQL = `
   INSERT INTO appeal AS a
-    (type, applicant_id, target, status, escalated, created_at, updated_at)
+    (type, applicant_id, target, reason, status, escalated, created_at, updated_at)
   VALUES
-    ($1, $2, $3::jsonb, 'open', false, $4, $4)
+    ($1, $2, $3::jsonb, $4, 'open', false, $5, $5)
   RETURNING ${APPEAL_COLUMNS}
 `;
 
@@ -58,7 +61,8 @@ const UPDATE_APPEAL_SQL = `
          handler_id = $3,
          result = $4,
          escalated = $5,
-         updated_at = $6
+         updated_at = $6,
+         decided_at = $6
    WHERE id = $1
 `;
 
@@ -118,6 +122,7 @@ export class AppealsRepository {
       type: string;
       applicantId: number;
       target: unknown;
+      reason: string;
       now: Date;
     },
   ): Promise<AppealRow> {
@@ -125,6 +130,7 @@ export class AppealsRepository {
       input.type,
       input.applicantId,
       JSON.stringify(input.target),
+      input.reason,
       input.now,
     ]);
     const row = result.rows[0];

@@ -558,7 +558,27 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            items: components["schemas"]["Appeal"][];
+                            items: {
+                                id: number;
+                                /** @enum {string} */
+                                type: "settlement" | "acceptance" | "score_adjust" | "calculation" | "procedure";
+                                applicant_id: number;
+                                target: {
+                                    [key: string]: unknown;
+                                };
+                                reason: string;
+                                /** @enum {string} */
+                                status: "pending" | "escalated" | "sustained" | "rejected" | "overridden";
+                                handler_id: number | null;
+                                result: string | null;
+                                escalated: boolean;
+                                /** Format: date-time */
+                                created_at: string;
+                                /** Format: date-time */
+                                updated_at: string;
+                                /** Format: date-time */
+                                decided_at: string | null;
+                            }[];
                             page: number;
                             pageSize: number;
                             total: number;
@@ -600,7 +620,27 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Appeal"];
+                        "application/json": {
+                            id: number;
+                            /** @enum {string} */
+                            type: "settlement" | "acceptance" | "score_adjust" | "calculation" | "procedure";
+                            applicant_id: number;
+                            target: {
+                                [key: string]: unknown;
+                            };
+                            reason: string;
+                            /** @enum {string} */
+                            status: "pending" | "escalated" | "sustained" | "rejected" | "overridden";
+                            handler_id: number | null;
+                            result: string | null;
+                            escalated: boolean;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: date-time */
+                            decided_at: string | null;
+                        };
                     };
                 };
                 400: components["responses"]["BadRequest"];
@@ -656,7 +696,27 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Appeal"];
+                        "application/json": {
+                            id: number;
+                            /** @enum {string} */
+                            type: "settlement" | "acceptance" | "score_adjust" | "calculation" | "procedure";
+                            applicant_id: number;
+                            target: {
+                                [key: string]: unknown;
+                            };
+                            reason: string;
+                            /** @enum {string} */
+                            status: "pending" | "escalated" | "sustained" | "rejected" | "overridden";
+                            handler_id: number | null;
+                            result: string | null;
+                            escalated: boolean;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: date-time */
+                            decided_at: string | null;
+                        };
                     };
                 };
                 400: components["responses"]["BadRequest"];
@@ -710,7 +770,27 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Appeal"];
+                        "application/json": {
+                            id: number;
+                            /** @enum {string} */
+                            type: "settlement" | "acceptance" | "score_adjust" | "calculation" | "procedure";
+                            applicant_id: number;
+                            target: {
+                                [key: string]: unknown;
+                            };
+                            reason: string;
+                            /** @enum {string} */
+                            status: "pending" | "escalated" | "sustained" | "rejected" | "overridden";
+                            handler_id: number | null;
+                            result: string | null;
+                            escalated: boolean;
+                            /** Format: date-time */
+                            created_at: string;
+                            /** Format: date-time */
+                            updated_at: string;
+                            /** Format: date-time */
+                            decided_at: string | null;
+                        };
                     };
                 };
                 400: components["responses"]["BadRequest"];

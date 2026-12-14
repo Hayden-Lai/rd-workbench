@@ -113,7 +113,7 @@
 
 - `settlement_batch`：period_id、status draft/published、version、published_by、published_at。
 - `settlement_row`：batch_id、user_id、a/b/c/d points、total、a_rate、a_share、feedback、kpi_raw/capped/score、rule_version_no、detail jsonb；已发布行不可更新。
-- `appeal`：type(结算/验收/调分/计算/程序)、applicant_id、target jsonb、status、handler_id、result、escalated。
+- `appeal`：type(结算/验收/调分/计算/程序)、applicant_id、target jsonb、reason text（迁移 0020，新建必须写入，旧数据兼容 target.reason）、status、handler_id、result、escalated、decided_at timestamptz（迁移 0020，处理/覆盖时写入）。
 
 ### 2.6 销售侧（迁移 0007）
 

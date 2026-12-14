@@ -20,7 +20,10 @@ export interface Actor {
 }
 
 export interface AppealView
-  extends Omit<AppealRow, 'status' | 'result' | 'updated_at'> {
+  extends Omit<
+    AppealRow,
+    'status' | 'result' | 'reason' | 'decided_at'
+  > {
   reason: string;
   status: string;
   result: string | null;
@@ -94,12 +97,13 @@ function toView(row: AppealRow): AppealView {
     applicant_id: row.applicant_id,
     target: row.target,
     reason:
-      typeof row.target.reason === 'string' ? row.target.reason : '',
+      row.reason ?? (typeof row.target.reason === 'string' ? row.target.reason : ''),
     handler_id: row.handler_id,
     escalated: row.escalated,
     created_at: row.created_at,
+    updated_at: row.updated_at,
     status: toApiStatus(row),
-    decided_at: row.updated_at,
+    decided_at: row.decided_at,
     result: parsed.result ?? null,
   };
 }
@@ -147,7 +151,8 @@ export class AppealsService {
       const appeal = await this.repository.createAppeal(q, {
         type: dto.type,
         applicantId: actor.id,
-        target: { ...dto.target, reason: dto.reason },
+        target: dto.target,
+        reason: dto.reason,
         now,
       });
       await this.auditService.write(

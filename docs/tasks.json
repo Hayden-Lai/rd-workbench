@@ -4486,7 +4486,7 @@
   "key": "fx-08",
   "title": "申诉理由改正式列（迁移 0020，只加不改）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4510,7 +4510,9 @@
    "docs/architecture/data-model.md"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.1463
  },
  {
   "id": "FX-00",
