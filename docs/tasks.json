@@ -4312,7 +4312,7 @@
   "key": "fx-03",
   "title": "结算打通：GET /settlement/me 与结算中心月份→periodId",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4338,7 +4338,9 @@
    "apps/web/src/views/SettlementView.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.2801
  },
  {
   "id": "FX-04",

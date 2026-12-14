@@ -1,0 +1,1022 @@
+diff --git a/apps/api/src/modules/settlement/settlement.controller.ts b/apps/api/src/modules/settlement/settlement.controller.ts
+index 16e4345..dc5a05b 100644
+--- a/apps/api/src/modules/settlement/settlement.controller.ts
++++ b/apps/api/src/modules/settlement/settlement.controller.ts
+@@ -14,6 +14,7 @@ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+ import {
+   SettlementCheckQuerySchema,
++  SettlementMeQuerySchema,
+   SettlementPeriodBodySchema,
+   SettlementPeriodParamSchema,
+ } from './settlement.dto';
+@@ -21,11 +22,25 @@ import { SettlementService } from './settlement.service';
+ 
+ type AuthedRequest = FastifyRequest & { user: { id: number } };
+ type PeriodBody = { periodId: number };
++type SettlementMeQuery = { month: string };
+ 
+ @Controller('settlement')
+ export class SettlementController {
+   constructor(private readonly settlementService: SettlementService) {}
+ 
++  @Get('me')
++  @RequirePerm('points.view')
++  getMe(
++    @Query(new ZodValidationPipe(SettlementMeQuerySchema))
++    query: SettlementMeQuery,
++    @Req() request: AuthedRequest,
++  ) {
++    return this.settlementService.getMyPublishedRow(
++      query.month,
++      request.user.id,
++    );
++  }
++
+   @Post('draft')
+   @RequirePerm('settlement.publish')
+   @HttpCode(201)
+diff --git a/apps/api/src/modules/settlement/settlement.dto.ts b/apps/api/src/modules/settlement/settlement.dto.ts
+index 53634f5..58f6f8b 100644
+--- a/apps/api/src/modules/settlement/settlement.dto.ts
++++ b/apps/api/src/modules/settlement/settlement.dto.ts
+@@ -9,3 +9,7 @@ export const SettlementCheckQuerySchema = z.object({
+ });
+ 
+ export const SettlementPeriodParamSchema = z.coerce.number().int().positive();
++
++export const SettlementMeQuerySchema = z.object({
++  month: z.string().regex(/^\d{4}-\d{2}$/),
++});
+diff --git a/apps/api/src/modules/settlement/settlement.repository.ts b/apps/api/src/modules/settlement/settlement.repository.ts
+index 3811228..d6973f9 100644
+--- a/apps/api/src/modules/settlement/settlement.repository.ts
++++ b/apps/api/src/modules/settlement/settlement.repository.ts
+@@ -49,6 +49,10 @@ const FIND_PERIOD_SQL = `
+   SELECT id, month, status FROM period WHERE id = $1
+ `;
+ 
++const FIND_PERIOD_BY_MONTH_SQL = `
++  SELECT id, month, status FROM period WHERE month = $1
++`;
++
+ const FIND_LATEST_BATCH_SQL = `
+   SELECT ${BATCH_COLUMNS}
+     FROM settlement_batch
+@@ -147,6 +151,16 @@ const ROW_BY_USER_SQL = `
+    LIMIT 1
+ `;
+ 
++const ROW_BY_BATCH_USER_SQL = `
++  SELECT id, batch_id, user_id, a_points, b_points, c_points, d_points,
++         total_points, a_rate, a_share, feedback, kpi_raw, kpi_capped,
++         kpi_score, rule_version_no, detail
++    FROM settlement_row
++   WHERE batch_id = $1
++     AND user_id = $2
++   LIMIT 1
++`;
++
+ @Injectable()
+ export class SettlementRepository {
+   async findPeriod(q: Queryable, periodId: number): Promise<PeriodRow | null> {
+@@ -154,6 +168,14 @@ export class SettlementRepository {
+     return result.rows[0] ?? null;
+   }
+ 
++  async findPeriodByMonth(
++    q: Queryable,
++    month: string,
++  ): Promise<PeriodRow | null> {
++    const result = await q.query<PeriodRow>(FIND_PERIOD_BY_MONTH_SQL, [month]);
++    return result.rows[0] ?? null;
++  }
++
+   async findLatestBatch(q: Queryable, periodId: number): Promise<BatchRow | null> {
+     const result = await q.query<BatchRow>(FIND_LATEST_BATCH_SQL, [periodId]);
+     return result.rows[0] ?? null;
+@@ -279,4 +301,16 @@ export class SettlementRepository {
+     ]);
+     return result.rows[0] ?? null;
+   }
++
++  async findRowByBatchAndUser(
++    q: Queryable,
++    batchId: number,
++    userId: number,
++  ): Promise<SettlementRow | null> {
++    const result = await q.query<SettlementRow>(ROW_BY_BATCH_USER_SQL, [
++      batchId,
++      userId,
++    ]);
++    return result.rows[0] ?? null;
++  }
+ }
+diff --git a/apps/api/src/modules/settlement/settlement.service.ts b/apps/api/src/modules/settlement/settlement.service.ts
+index 613d634..a768b00 100644
+--- a/apps/api/src/modules/settlement/settlement.service.ts
++++ b/apps/api/src/modules/settlement/settlement.service.ts
+@@ -25,6 +25,30 @@ export class SettlementService {
+     @Inject(Clock) private readonly clock: Clock,
+   ) {}
+ 
++  async getMyPublishedRow(
++    month: string,
++    userId: number,
++  ): Promise<SettlementRow | null> {
++    const period = await this.repository.findPeriodByMonth(this.db, month);
++    if (!period) {
++      return null;
++    }
++
++    const published = await this.repository.findLatestPublished(
++      this.db,
++      period.id,
++    );
++    if (!published) {
++      return null;
++    }
++
++    return this.repository.findRowByBatchAndUser(
++      this.db,
++      published.id,
++      userId,
++    );
++  }
++
+   async generateDraft(
+     actor: Actor,
+     periodId: number,
+diff --git a/apps/api/test/settlement-me.spec.ts b/apps/api/test/settlement-me.spec.ts
+new file mode 100644
+index 0000000..aaaa798
+--- /dev/null
++++ b/apps/api/test/settlement-me.spec.ts
+@@ -0,0 +1,226 @@
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { FastifyInstance } from 'fastify';
++
++import { createTestApp, type TestApp } from './helpers/test-app';
++import { createTestDatabase, type TestDatabase } from './helpers/test-db';
++
++interface IdRow {
++  id: number;
++}
++
++interface ApiSettlementRow {
++  id: number;
++  batch_id: number;
++  user_id: number;
++  a_points: number;
++  b_points: number;
++  c_points: number;
++  d_points: number;
++  total_points: number;
++  a_rate: number;
++  a_share: number;
++  feedback: string;
++  kpi_raw: number;
++  kpi_capped: number;
++  kpi_score: number;
++  rule_version_no: string;
++}
++
++let db!: TestDatabase;
++let app!: TestApp;
++let fastify!: FastifyInstance;
++
++let publishedPeriodId!: number;
++let withPermUserId!: number;
++let noPermUserId!: number;
++
++const WITH_PERM = 'me_engineer';
++const NO_PERM = 'me_noperm';
++
++function cookie(userId: number, username: string): string {
++  const token = fastify.jwt.sign({ sub: userId, username, tv: 0 });
++  return `rdw_session=${token}`;
++}
++
++function authedGet(url: string, userId: number, username: string) {
++  return fastify.inject({
++    method: 'GET',
++    url,
++    headers: { cookie: cookie(userId, username) },
++  });
++}
++
++async function seedRole(code: string, scope: string): Promise<number> {
++  const result = await db.pool.query<IdRow>(
++    `INSERT INTO role (code, name, description, data_scope, is_default, is_immutable, is_active)
++     VALUES ($1, $1, '', $2, true, false, true)
++     RETURNING id`,
++    [code, scope],
++  );
++  return result.rows[0]!.id;
++}
++
++async function grant(roleId: number, code: string): Promise<void> {
++  await db.pool.query(
++    `INSERT INTO role_permission (role_id, permission_id)
++     SELECT $1, id FROM permission WHERE code = $2
++     ON CONFLICT DO NOTHING`,
++    [roleId, code],
++  );
++}
++
++async function insertUser(username: string, roleId: number): Promise<number> {
++  const result = await db.pool.query<IdRow>(
++    `INSERT INTO app_user
++       (username, display_name, password_hash, status, primary_role_id, token_version)
++     VALUES ($1, $1, 'hash', 'active', $2, 0)
++     RETURNING id`,
++    [username, roleId],
++  );
++  const id = result.rows[0]!.id;
++  await db.pool.query(
++    `INSERT INTO user_role (user_id, role_id, is_primary) VALUES ($1, $2, true)`,
++    [id, roleId],
++  );
++  return id;
++}
++
++async function insertPeriod(month: string): Promise<number> {
++  const result = await db.pool.query<IdRow>(
++    `INSERT INTO period (month, status) VALUES ($1, 'active') RETURNING id`,
++    [month],
++  );
++  return result.rows[0]!.id;
++}
++
++async function insertSettlement(
++  periodId: number,
++  userId: number,
++  status: 'draft' | 'published',
++): Promise<void> {
++  const batch = await db.pool.query<IdRow>(
++    `INSERT INTO settlement_batch
++       (period_id, status, version, published_by, published_at, created_at, updated_at)
++     VALUES
++       ($1, $2, 1, NULL, NULL, now(), now())
++     RETURNING id`,
++    [periodId, status],
++  );
++  const batchId = batch.rows[0]!.id;
++
++  if (status === 'published') {
++    await db.pool.query(
++      `UPDATE settlement_batch
++          SET published_by = $1, published_at = now()
++        WHERE id = $2`,
++      [userId, batchId],
++    );
++  }
++
++  await db.pool.query(
++    `INSERT INTO settlement_row
++       (batch_id, user_id, a_points, b_points, c_points, d_points, total_points,
++        a_rate, a_share, feedback, kpi_raw, kpi_capped, kpi_score,
++        rule_version_no, detail, created_at, updated_at)
++     VALUES
++       ($1, $2, 13, 7, 8, 3, 31, 100, 41.9, 'normal', 31, 31, 31, '3',
++        '{}'::jsonb, now(), now())`,
++    [batchId, userId],
++  );
++}
++
++beforeAll(async () => {
++  db = await createTestDatabase();
++  app = await createTestApp({ databaseUrl: db.url });
++  fastify = app.app.getHttpAdapter().getInstance() as FastifyInstance;
++
++  for (const code of ['points.view', 'settlement.view']) {
++    await db.pool.query(
++      `INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING`,
++      [code],
++    );
++  }
++
++  const withPermRole = await seedRole(WITH_PERM, 'self');
++  const noPermRole = await seedRole(NO_PERM, 'self');
++  await grant(withPermRole, 'points.view');
++  await grant(withPermRole, 'settlement.view');
++
++  withPermUserId = await insertUser(WITH_PERM, withPermRole);
++  noPermUserId = await insertUser(NO_PERM, noPermRole);
++
++  await insertPeriod('2099-01');
++  publishedPeriodId = await insertPeriod('2099-02');
++  const draftPeriodId = await insertPeriod('2099-03');
++
++  await insertSettlement(publishedPeriodId, withPermUserId, 'published');
++  await insertSettlement(draftPeriodId, withPermUserId, 'draft');
++}, 120000);
++
++afterAll(async () => {
++  await app?.close();
++  await db?.drop();
++}, 120000);
++
++describe('settlement me', () => {
++  it('期间存在但未发布时返回 null', async () => {
++    const res = await authedGet(
++      '/api/settlement/me?month=2099-01',
++      withPermUserId,
++      WITH_PERM,
++    );
++    expect(res.statusCode).toBe(200);
++    expect(res.json<ApiSettlementRow | null>()).toBeNull();
++  });
++
++  it('发布后返回本人已发布行，并与结算详情一致', async () => {
++    const res = await authedGet(
++      '/api/settlement/me?month=2099-02',
++      withPermUserId,
++      WITH_PERM,
++    );
++    expect(res.statusCode).toBe(200);
++    const row = res.json<ApiSettlementRow>();
++    expect(row.user_id).toBe(withPermUserId);
++    expect(row.total_points).toBe(31);
++
++    const detail = await authedGet(
++      `/api/settlement/${publishedPeriodId}`,
++      withPermUserId,
++      WITH_PERM,
++    );
++    expect(detail.statusCode).toBe(200);
++    const detailRow = detail
++      .json<{ rows: ApiSettlementRow[] }>()
++      .rows.find((item) => item.user_id === withPermUserId);
++    expect(detailRow).toBeDefined();
++    expect(detailRow).toMatchObject({
++      a_points: row.a_points,
++      b_points: row.b_points,
++      c_points: row.c_points,
++      d_points: row.d_points,
++      total_points: row.total_points,
++      rule_version_no: row.rule_version_no,
++    });
++  });
++
++  it('只有草稿时返回 null', async () => {
++    const res = await authedGet(
++      '/api/settlement/me?month=2099-03',
++      withPermUserId,
++      WITH_PERM,
++    );
++    expect(res.statusCode).toBe(200);
++    expect(res.json<ApiSettlementRow | null>()).toBeNull();
++  });
++
++  it('无 points.view 权限的用户 403', async () => {
++    const res = await authedGet(
++      '/api/settlement/me?month=2099-02',
++      noPermUserId,
++      NO_PERM,
++    );
++    expect(res.statusCode).toBe(403);
++    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++  });
++});
+diff --git a/apps/web/src/api/period.ts b/apps/web/src/api/period.ts
+new file mode 100644
+index 0000000..baebef4
+--- /dev/null
++++ b/apps/web/src/api/period.ts
+@@ -0,0 +1,26 @@
++import { ApiError, get, post } from './client';
++
++export type PeriodStatus = 'draft' | 'active' | 'locked' | 'closed';
++
++export interface PeriodInfo {
++  id: number;
++  month: string;
++  status: PeriodStatus;
++}
++
++export async function getPeriodByMonth(
++  month: string,
++): Promise<PeriodInfo | null> {
++  try {
++    return await get<PeriodInfo>(`/periods/${encodeURIComponent(month)}`);
++  } catch (cause) {
++    if (cause instanceof ApiError && cause.status === 404) {
++      return null;
++    }
++    throw cause;
++  }
++}
++
++export function ensurePeriod(month: string): Promise<unknown> {
++  return post('/periods', { body: { month } });
++}
+diff --git a/apps/web/src/api/settlement.ts b/apps/web/src/api/settlement.ts
+index e4fb1d4..d4cf33d 100644
+--- a/apps/web/src/api/settlement.ts
++++ b/apps/web/src/api/settlement.ts
+@@ -90,12 +90,12 @@ function toRow(row: RowApiRow): SettlementRow {
+   };
+ }
+ 
+-export async function getSettlement(periodId: string): Promise<{
++export async function getSettlement(periodId: number): Promise<{
+   batch: SettlementBatch;
+   rows: SettlementRow[];
+ }> {
+   const response = await get<{ batch: BatchApiRow; rows: RowApiRow[] }>(
+-    `/settlement/${encodeURIComponent(periodId)}`,
++    `/settlement/${String(periodId)}`,
+   );
+   return {
+     batch: toBatch(response.batch),
+@@ -103,11 +103,11 @@ export async function getSettlement(periodId: string): Promise<{
+   };
+ }
+ 
+-export function generateDraft(periodId: string): Promise<unknown> {
++export function generateDraft(periodId: number): Promise<unknown> {
+   return post('/settlement/draft', { body: { periodId } });
+ }
+ 
+-export async function checkSettlement(periodId: string): Promise<{
++export async function checkSettlement(periodId: number): Promise<{
+   blocked: boolean;
+   reason?: string;
+   unacceptedCount?: number;
+@@ -115,10 +115,10 @@ export async function checkSettlement(periodId: string): Promise<{
+   return get('/settlement/check', { query: { periodId } });
+ }
+ 
+-export function publishSettlement(periodId: string): Promise<unknown> {
++export function publishSettlement(periodId: number): Promise<unknown> {
+   return post('/settlement/publish', { body: { periodId } });
+ }
+ 
+-export function createNewVersion(periodId: string): Promise<unknown> {
++export function createNewVersion(periodId: number): Promise<unknown> {
+   return post('/settlement/new-version', { body: { periodId } });
+ }
+diff --git a/apps/web/src/views/SettlementView.spec.ts b/apps/web/src/views/SettlementView.spec.ts
+new file mode 100644
+index 0000000..6a10af4
+--- /dev/null
++++ b/apps/web/src/views/SettlementView.spec.ts
+@@ -0,0 +1,127 @@
++import { flushPromises, mount } from '@vue/test-utils';
++import { computed, defineComponent, h } from 'vue';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++vi.mock('../api/period');
++vi.mock('../api/settlement');
++vi.mock('../composables/usePermission');
++
++import { ensurePeriod, getPeriodByMonth } from '../api/period';
++import { getSettlement } from '../api/settlement';
++import { usePermission } from '../composables/usePermission';
++import SettlementView from './SettlementView.vue';
++
++const getPeriodByMonthMock = vi.mocked(getPeriodByMonth);
++const getSettlementMock = vi.mocked(getSettlement);
++const ensurePeriodMock = vi.mocked(ensurePeriod);
++
++const BaseButtonStub = defineComponent({
++  name: 'BaseButton',
++  props: {
++    disabled: { type: Boolean, default: false },
++    loading: { type: Boolean, default: false },
++  },
++  emits: ['click'],
++  setup(props, { attrs, emit, slots }) {
++    return () =>
++      h(
++        'button',
++        {
++          ...attrs,
++          disabled: props.disabled || props.loading,
++          onClick: () => emit('click'),
++        },
++        slots.default?.(),
++      );
++  },
++});
++
++const BaseEmptyStub = defineComponent({
++  name: 'BaseEmpty',
++  props: {
++    description: { type: String, default: '' },
++  },
++  setup(props) {
++    return () => h('div', { class: 'base-empty-stub' }, props.description);
++  },
++});
++
++function mountView() {
++  return mount(SettlementView, {
++    global: {
++      stubs: {
++        BaseButton: BaseButtonStub,
++        BaseEmpty: BaseEmptyStub,
++        BaseError: true,
++        BaseLoading: true,
++        BaseTag: true,
++        SettlementActions: true,
++        SettlementTable: true,
++      },
++    },
++  });
++}
++
++beforeEach(() => {
++  getPeriodByMonthMock.mockReset();
++  getSettlementMock.mockReset();
++  ensurePeriodMock.mockReset();
++  vi.mocked(usePermission).mockReturnValue({
++    hasPermission: (code: string) =>
++      code === 'settlement.publish' || code === 'config.admin',
++    permissions: computed(() => ['settlement.publish', 'config.admin']),
++  });
++});
++
++describe('settlement view', () => {
++  it('选月后解析期间为数字 id 并调用 getSettlement', async () => {
++    getPeriodByMonthMock.mockResolvedValue({
++      id: 42,
++      month: '2026-12',
++      status: 'active',
++    });
++    getSettlementMock.mockResolvedValue({
++      batch: {
++        id: 1,
++        periodId: 42,
++        status: 'draft',
++        version: 1,
++        publishedBy: null,
++        publishedAt: null,
++        createdAt: '2026-12-01T00:00:00.000Z',
++      },
++      rows: [],
++    });
++
++    const wrapper = mountView();
++    await wrapper.get('[data-test="month-input"]').setValue('2026-12');
++    await flushPromises();
++
++    expect(getPeriodByMonthMock).toHaveBeenCalledWith('2026-12');
++    expect(getSettlementMock).toHaveBeenCalledWith(42);
++  });
++
++  it('期间不存在时提示并禁用生成、检查、发布按钮', async () => {
++    getPeriodByMonthMock.mockResolvedValue(null);
++
++    const wrapper = mountView();
++    await wrapper.get('[data-test="month-input"]').setValue('2026-12');
++    await flushPromises();
++
++    expect(getSettlementMock).not.toHaveBeenCalled();
++    expect(wrapper.text()).toContain('该月期间尚未创建');
++
++    expect(
++      wrapper.get('[data-test="generate-button"]').attributes('disabled'),
++    ).toBeDefined();
++    expect(
++      wrapper.get('[data-test="check-button"]').attributes('disabled'),
++    ).toBeDefined();
++    expect(
++      wrapper.get('[data-test="publish-button"]').attributes('disabled'),
++    ).toBeDefined();
++    expect(wrapper.find('[data-test="create-period-button"]').exists()).toBe(
++      true,
++    );
++  });
++});
+diff --git a/apps/web/src/views/SettlementView.vue b/apps/web/src/views/SettlementView.vue
+index 9487480..5f0a5ce 100644
+--- a/apps/web/src/views/SettlementView.vue
++++ b/apps/web/src/views/SettlementView.vue
+@@ -9,6 +9,7 @@ import SettlementTable from '../components/settlement/SettlementTable.vue';
+ import SettlementActions from '../components/settlement/SettlementActions.vue';
+ import { usePermission } from '../composables/usePermission';
+ import { ApiError } from '../api/client';
++import { ensurePeriod, getPeriodByMonth } from '../api/period';
+ import {
+   checkSettlement,
+   createNewVersion,
+@@ -21,8 +22,17 @@ import {
+ 
+ const { hasPermission } = usePermission();
+ const canPublish = computed(() => hasPermission('settlement.publish'));
++const canCreatePeriod = computed(() => hasPermission('config.admin'));
+ 
+-const periodId = ref(new Date().toISOString().slice(0, 7));
++function currentMonthValue(): string {
++  const now = new Date();
++  const monthNumber = String(now.getMonth() + 1).padStart(2, '0');
++  return `${now.getFullYear()}-${monthNumber}`;
++}
++
++const month = ref(currentMonthValue());
++const periodId = ref<number | null>(null);
++const periodMissing = ref(false);
+ const batch = ref<SettlementBatch | null>(null);
+ const rows = ref<SettlementRow[]>([]);
+ const loading = ref(false);
+@@ -30,6 +40,10 @@ const error = ref('');
+ const notice = ref('');
+ const submitting = ref(false);
+ 
++const canOperate = computed(
++  () => periodId.value !== null && !periodMissing.value,
++);
++
+ const statusLabel = computed(() =>
+   batch.value?.status === 'published' ? '已发布' : '草稿',
+ );
+@@ -38,26 +52,56 @@ function messageOf(cause: unknown): string {
+   return cause instanceof ApiError ? cause.message : '操作失败，请稍后重试';
+ }
+ 
++function currentPeriodId(): number | null {
++  if (periodMissing.value) {
++    return null;
++  }
++  return periodId.value;
++}
++
+ async function load(): Promise<void> {
++  if (!month.value) {
++    return;
++  }
++
+   loading.value = true;
+   error.value = '';
++  periodMissing.value = false;
++
+   try {
+-    const response = await getSettlement(periodId.value);
+-    batch.value = response.batch;
+-    rows.value = response.rows;
+-  } catch (cause) {
+-    if (cause instanceof ApiError && cause.status === 404) {
++    const period = await getPeriodByMonth(month.value);
++    if (!period) {
++      periodId.value = null;
+       batch.value = null;
+       rows.value = [];
+-    } else {
+-      error.value = messageOf(cause);
++      periodMissing.value = true;
++      return;
++    }
++
++    periodId.value = period.id;
++    try {
++      const response = await getSettlement(period.id);
++      batch.value = response.batch;
++      rows.value = response.rows;
++    } catch (cause) {
++      if (cause instanceof ApiError && cause.status === 404) {
++        batch.value = null;
++        rows.value = [];
++      } else {
++        error.value = messageOf(cause);
++      }
+     }
++  } catch (cause) {
++    error.value = messageOf(cause);
+   } finally {
+     loading.value = false;
+   }
+ }
+ 
+-async function run(action: () => Promise<unknown>, successText: string): Promise<void> {
++async function run(
++  action: () => Promise<unknown>,
++  successText: string,
++): Promise<void> {
+   if (submitting.value) return;
+   submitting.value = true;
+   notice.value = '';
+@@ -74,12 +118,16 @@ async function run(action: () => Promise<unknown>, successText: string): Promise
+ }
+ 
+ function handleGenerate(): void {
+-  void run(() => generateDraft(periodId.value), '草稿已生成');
++  const current = currentPeriodId();
++  if (current === null) return;
++  void run(() => generateDraft(current), '草稿已生成');
+ }
+ 
+ async function handleCheck(): Promise<void> {
++  const current = currentPeriodId();
++  if (current === null) return;
+   try {
+-    const result = await checkSettlement(periodId.value);
++    const result = await checkSettlement(current);
+     notice.value = result.blocked
+       ? `存在阻断：${result.reason ?? '仍有抽检任务未验收'}（${result.unacceptedCount ?? 0} 项）`
+       : '检查完成，无异常';
+@@ -89,14 +137,25 @@ async function handleCheck(): Promise<void> {
+ }
+ 
+ function handlePublish(): void {
+-  void run(() => publishSettlement(periodId.value), '发布成功');
++  const current = currentPeriodId();
++  if (current === null) return;
++  void run(() => publishSettlement(current), '发布成功');
+ }
+ 
+ function handleNewVersion(): void {
+-  void run(() => createNewVersion(periodId.value), '新版本已生成');
++  const current = currentPeriodId();
++  if (current === null) return;
++  void run(() => createNewVersion(current), '新版本已生成');
++}
++
++function handleCreatePeriod(): void {
++  if (submitting.value || !month.value) return;
++  void run(() => ensurePeriod(month.value), '期间已创建');
+ }
+ 
+-onMounted(load);
++onMounted(() => {
++  void load();
++});
+ </script>
+ 
+ <template>
+@@ -108,7 +167,12 @@ onMounted(load);
+       </div>
+       <label class="settlement-period">
+         <span>期间</span>
+-        <input v-model="periodId" type="month" @change="load" />
++        <input
++          v-model="month"
++          data-test="month-input"
++          type="month"
++          @change="load"
++        />
+       </label>
+     </header>
+ 
+@@ -116,36 +180,84 @@ onMounted(load);
+     <BaseError v-else-if="error" retryable :description="error" @retry="load" />
+ 
+     <template v-else>
+-      <div v-if="batch" class="settlement-batch">
+-        <div class="settlement-batch-info">
+-          <span class="settlement-period-label">{{ periodId }}</span>
+-          <BaseTag :color="batch.status === 'published' ? 'success' : 'info'">
+-            {{ statusLabel }}
+-          </BaseTag>
+-          <span class="settlement-meta">版本 v{{ batch.version }}</span>
+-          <span v-if="batch.publishedAt" class="settlement-meta">
+-            发布于 {{ batch.publishedAt.slice(0, 10) }}
+-          </span>
+-        </div>
+-        <SettlementActions
+-          :batch-status="batch.status"
+-          :can-publish="canPublish"
++      <div v-if="periodMissing" class="settlement-empty-actions">
++        <BaseEmpty description="该月期间尚未创建" />
++        <BaseButton
++          v-if="canCreatePeriod"
++          data-test="create-period-button"
++          type="button"
++          variant="primary"
++          size="sm"
+           :loading="submitting"
+-          @generate-draft="handleGenerate"
+-          @check="handleCheck"
+-          @publish="handlePublish"
+-          @new-version="handleNewVersion"
+-        />
++          @click="handleCreatePeriod"
++        >
++          创建期间
++        </BaseButton>
++        <div class="settlement-disabled-actions">
++          <BaseButton
++            data-test="generate-button"
++            type="button"
++            variant="primary"
++            size="sm"
++            disabled
++          >
++            生成草稿
++          </BaseButton>
++          <BaseButton
++            data-test="check-button"
++            type="button"
++            variant="primary"
++            size="sm"
++            disabled
++          >
++            检查
++          </BaseButton>
++          <BaseButton
++            data-test="publish-button"
++            type="button"
++            variant="primary"
++            size="sm"
++            disabled
++          >
++            发布
++          </BaseButton>
++        </div>
+       </div>
+ 
++      <template v-else-if="batch">
++        <div class="settlement-batch">
++          <div class="settlement-batch-info">
++            <span class="settlement-period-label">{{ month }}</span>
++            <BaseTag :color="batch.status === 'published' ? 'success' : 'info'">
++              {{ statusLabel }}
++            </BaseTag>
++            <span class="settlement-meta">版本 v{{ batch.version }}</span>
++            <span v-if="batch.publishedAt" class="settlement-meta">
++              发布于 {{ batch.publishedAt.slice(0, 10) }}
++            </span>
++          </div>
++          <SettlementActions
++            :batch-status="batch.status"
++            :can-publish="canPublish"
++            :loading="submitting"
++            @generate-draft="handleGenerate"
++            @check="handleCheck"
++            @publish="handlePublish"
++            @new-version="handleNewVersion"
++          />
++        </div>
++      </template>
++
+       <div v-else class="settlement-empty-actions">
+         <BaseEmpty description="该期间暂无结算批次" />
+         <BaseButton
+           v-if="canPublish"
++          data-test="generate-button"
+           type="button"
+           variant="primary"
+           size="sm"
+           :loading="submitting"
++          :disabled="!canOperate"
+           @click="handleGenerate"
+         >
+           生成草稿
+@@ -154,7 +266,7 @@ onMounted(load);
+ 
+       <p v-if="notice" class="settlement-notice">{{ notice }}</p>
+ 
+-      <SettlementTable :rows="rows" :loading="loading" />
++      <SettlementTable v-if="!periodMissing" :rows="rows" :loading="loading" />
+     </template>
+   </section>
+ </template>
+@@ -239,6 +351,13 @@ onMounted(load);
+   gap: 8px;
+ }
+ 
++.settlement-disabled-actions {
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: center;
++  gap: 8px;
++}
++
+ .settlement-notice {
+   padding: 7px 10px;
+   border: 1px solid var(--success-border);
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index 3df1acb..4fe7036 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -3927,6 +3927,34 @@ paths:
+           $ref: "#/components/responses/NotFound"
+         "422":
+           $ref: "#/components/responses/UnprocessableEntity"
++  /settlement/me:
++    get:
++      summary: 查询本人已发布结算行
++      description: 按月份查询期间并返回当前用户最新已发布结算行；期间或行不存在时返回 null。
++      security:
++        - cookieAuth: []
++      parameters:
++        - name: month
++          in: query
++          required: true
++          schema:
++            type: string
++            pattern: ^\d{4}-\d{2}$
++      responses:
++        "200":
++          description: 本人已发布结算行或 null
++          content:
++            application/json:
++              schema:
++                oneOf:
++                  - $ref: "#/components/schemas/SettlementRow"
++                  - type: "null"
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
+   /settlement/check:
+     get:
+       summary: 检查结算阻断
+diff --git a/docs/api/paths/settlement.yaml b/docs/api/paths/settlement.yaml
+index 22f2d02..98dc5c8 100644
+--- a/docs/api/paths/settlement.yaml
++++ b/docs/api/paths/settlement.yaml
+@@ -44,6 +44,35 @@
+       '422':
+         $ref: '#/components/responses/UnprocessableEntity'
+ 
++'/settlement/me':
++  get:
++    summary: 查询本人已发布结算行
++    description: 按月份查询期间并返回当前用户最新已发布结算行；期间或行不存在时返回 null。
++    security:
++      - cookieAuth: []
++    parameters:
++      - name: month
++        in: query
++        required: true
++        schema:
++          type: string
++          pattern: '^\d{4}-\d{2}$'
++    responses:
++      '200':
++        description: 本人已发布结算行或 null
++        content:
++          application/json:
++            schema:
++              oneOf:
++                - $ref: '#/components/schemas/SettlementRow'
++                - type: 'null'
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++
+ '/settlement/check':
+   get:
+     summary: 检查结算阻断
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index 86295a3..97b5fd0 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -3985,6 +3985,50 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/settlement/me": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /**
++         * 查询本人已发布结算行
++         * @description 按月份查询期间并返回当前用户最新已发布结算行；期间或行不存在时返回 null。
++         */
++        get: {
++            parameters: {
++                query: {
++                    month: string;
++                };
++                header?: never;
++                path?: never;
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 本人已发布结算行或 null */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": components["schemas"]["SettlementRow"] | null;
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++            };
++        };
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+     "/settlement/check": {
+         parameters: {
+             query?: never;
