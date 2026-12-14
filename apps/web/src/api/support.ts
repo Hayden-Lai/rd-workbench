@@ -231,3 +231,12 @@ export function reopenSupportTicket(id: string, reason: string): Promise<unknown
     body: { reason },
   });
 }
+
+export function evaluateTier(
+  id: string,
+  tier?: 'S1' | 'S2' | 'S2L',
+): Promise<unknown> {
+  return post(`/support/${encodeURIComponent(id)}/tier/evaluate`, {
+    body: { tier },
+  });
+}

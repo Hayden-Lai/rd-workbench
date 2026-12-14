@@ -263,6 +263,99 @@ describe('support tiers', () => {
   });
 });
 
+describe('support tier evaluate param', () => {
+  it('evaluate 携带 tier=S1 时更新档位为 S1 并免批生成 3 分 B 类任务', async () => {
+    const ticketId = await createTicket('S2', '客户下调 S1', '下调评估问题');
+    await claim(ticketId);
+
+    const res = await inject(
+      'POST',
+      `/api/support/${ticketId}/tier/evaluate`,
+      engineerId,
+      ENGINEER,
+      { tier: 'S1' },
+    );
+    expect(res.statusCode).toBe(200);
+    expect(
+      res.json<{ tier: string; points: number; status: string }>(),
+    ).toMatchObject({
+      tier: 'S1',
+      points: 3,
+      status: 'approved',
+    });
+
+    const row = await db.pool.query<{ tier: string; tier_status: string }>(
+      `SELECT tier, tier_status FROM support_ticket WHERE id = $1`,
+      [ticketId],
+    );
+    expect(row.rows[0]).toMatchObject({ tier: 'S1', tier_status: 'approved' });
+
+    const task = await taskForTicket(ticketId);
+    expect(task).toMatchObject({
+      category: 'B',
+      fixed_points: 3,
+      work_type_code: 'B_S1',
+    });
+  });
+
+  it('evaluate 不传 tier 时沿用建单档位', async () => {
+    const ticketId = await createTicket('S2', '客户沿用 S2', '沿用档位问题');
+    await claim(ticketId);
+
+    const res = await inject(
+      'POST',
+      `/api/support/${ticketId}/tier/evaluate`,
+      engineerId,
+      ENGINEER,
+      {},
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ tier: string; status: string }>()).toMatchObject({
+      tier: 'S2',
+      status: 'pending',
+    });
+
+    const row = await db.pool.query<{ tier: string }>(
+      `SELECT tier FROM support_ticket WHERE id = $1`,
+      [ticketId],
+    );
+    expect(row.rows[0]?.tier).toBe('S2');
+  });
+
+  it('evaluate 非法 tier 返回 400', async () => {
+    for (const tier of ['PROJECT', 'X']) {
+      const ticketId = await createTicket(
+        'S1',
+        `客户非法${tier}`,
+        `非法档位${tier}`,
+      );
+      await claim(ticketId);
+
+      const res = await inject(
+        'POST',
+        `/api/support/${ticketId}/tier/evaluate`,
+        engineerId,
+        ENGINEER,
+        { tier },
+      );
+      expect(res.statusCode).toBe(400);
+      expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('无 support.evaluate 权限用户评估返回 403', async () => {
+    const ticketId = await createTicket('S2', '客户无权限', '无权限评估');
+    const res = await inject(
+      'POST',
+      `/api/support/${ticketId}/tier/evaluate`,
+      salesId,
+      SALES,
+      {},
+    );
+    expect(res.statusCode).toBe(403);
+  });
+});
+
 describe('support evidence and confirm', () => {
   it('证据缺根因/动作/验证任一项不能提交', async () => {
     const ticketId = await createTicket('S1', '客户 E', '证据问题');

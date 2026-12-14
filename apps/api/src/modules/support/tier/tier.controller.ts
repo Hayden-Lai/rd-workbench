@@ -19,6 +19,7 @@ import {
   SupportReopenSchema,
   SupportTierIdParamSchema,
   TierApproveSchema,
+  TierEvaluateSchema,
 } from './tier.dto';
 import { TierService } from './tier.service';
 
@@ -30,6 +31,7 @@ type EvidenceBody = {
 };
 type ApproveBody = { approve: boolean; reason?: string };
 type ReopenBody = { reason: string };
+type EvaluateBody = { tier?: 'S1' | 'S2' | 'S2L' };
 
 @Controller('support')
 export class TierController {
@@ -40,9 +42,10 @@ export class TierController {
   @HttpCode(200)
   evaluate(
     @Param('id', new ZodValidationPipe(SupportTierIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(TierEvaluateSchema)) body: EvaluateBody = {},
     @Req() request: AuthedRequest,
   ) {
-    return this.tierService.evaluate(request.user, id);
+    return this.tierService.evaluate(request.user, id, body.tier);
   }
 
   @Post(':id/tier/approve')

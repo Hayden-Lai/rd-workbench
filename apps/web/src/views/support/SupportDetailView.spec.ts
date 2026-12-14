@@ -13,6 +13,7 @@ vi.mock('vue-router', () => ({
 vi.mock('../../api/support', () => ({
   getSupportTicket: vi.fn(),
   getSupportEvents: vi.fn(),
+  evaluateTier: vi.fn(),
   claimSupportTicket: vi.fn(),
   startSupportTicket: vi.fn(),
   submitSupportAcceptance: vi.fn(),
@@ -24,6 +25,7 @@ import SupportDetailView from './SupportDetailView.vue';
 import {
   claimSupportTicket,
   confirmSupportTicket,
+  evaluateTier,
   getSupportEvents,
   getSupportTicket,
   reopenSupportTicket,
@@ -35,6 +37,7 @@ import { useSessionStore } from '../../stores/session';
 
 const mockedGet = vi.mocked(getSupportTicket);
 const mockedEvents = vi.mocked(getSupportEvents);
+const mockedEvaluate = vi.mocked(evaluateTier);
 const mockedClaim = vi.mocked(claimSupportTicket);
 const mockedStart = vi.mocked(startSupportTicket);
 const mockedSubmit = vi.mocked(submitSupportAcceptance);
@@ -96,6 +99,7 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedEvaluate.mockResolvedValue(undefined);
   mockedClaim.mockResolvedValue(undefined);
   mockedStart.mockResolvedValue(undefined);
   mockedSubmit.mockResolvedValue(undefined);
@@ -169,6 +173,26 @@ describe('support detail actions', () => {
     await flushPromises();
     expect(buttonByText(wrapper, '提交验收')?.attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain('需先填写根因、动作、验证三项证据');
+  });
+
+  it('选择档位 S2L 后点击评估档位，按选中档位调用 evaluateTier', async () => {
+    const wrapper = mountView(
+      ['manager'],
+      ['support.view', 'support.evaluate'],
+      BASE,
+    );
+    await flushPromises();
+
+    const select = wrapper.find('select');
+    expect(select.exists()).toBe(true);
+    expect((select.element as HTMLSelectElement).value).toBe('S2');
+
+    await select.setValue('S2L');
+    await buttonByText(wrapper, '评估档位')?.trigger('click');
+    await flushPromises();
+
+    expect(mockedEvaluate).toHaveBeenCalledWith('1', 'S2L');
+    expect(mockedEvaluate).toHaveBeenCalledTimes(1);
   });
 });
 

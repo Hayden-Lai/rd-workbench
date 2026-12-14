@@ -8,9 +8,22 @@
         minimum: 1
   post:
     summary: 支持单档位评估
-    description: S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。
+    description: S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。可选传入 tier 覆盖建单档位。
     security:
       - cookieAuth: []
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              tier:
+                type: string
+                enum:
+                  - S1
+                  - S2
+                  - S2L
     responses:
       '200':
         description: 评估结果
@@ -19,6 +32,8 @@
             schema:
               type: object
               additionalProperties: true
+      '400':
+        $ref: '#/components/responses/BadRequest'
       '401':
         $ref: '#/components/responses/Unauthorized'
       '403':

@@ -53,6 +53,7 @@ export class TierService {
   async evaluate(
     actor: Actor,
     ticketId: number,
+    tier?: 'S1' | 'S2' | 'S2L',
   ): Promise<EvaluateResult> {
     const now = this.clock.now();
 
@@ -71,10 +72,26 @@ export class TierService {
         };
       }
 
-      const points = TIER_POINTS[ticket.tier];
-      if (points === undefined) {
+      if (
+        tier !== undefined &&
+        ticket.tier_status !== 'approved' &&
+        !ticket.converted_to_project
+      ) {
+        await q.query('UPDATE support_ticket SET tier = $2 WHERE id = $1', [
+          ticketId,
+          tier,
+        ]);
+      }
+
+      const effectiveTier = tier ?? ticket.tier;
+      if (
+        effectiveTier !== 'S1' &&
+        effectiveTier !== 'S2' &&
+        effectiveTier !== 'S2L'
+      ) {
         throw new AppError('VALIDATION_FAILED', '不支持的档位');
       }
+      const points = TIER_POINTS[effectiveTier] ?? 0;
 
       const duplicateOf = await this.repository.findDuplicate(q, {
         ticketId,
@@ -103,10 +120,16 @@ export class TierService {
           },
           q,
         );
-        return { duplicate: true, tier: ticket.tier, points, taskId: null, status: 'approved' };
+        return {
+          duplicate: true,
+          tier: effectiveTier,
+          points,
+          taskId: null,
+          status: 'approved',
+        };
       }
 
-      if (ticket.tier === 'S2') {
+      if (effectiveTier === 'S2') {
         await this.repository.updateTierStatus(q, ticketId, 'pending', now);
         await this.repository.insertEvent(q, {
           ticketId,
@@ -122,14 +145,20 @@ export class TierService {
             action: 'support.tier.evaluate',
             targetType: 'support_ticket',
             targetId: String(ticketId),
-            after: { tier: 'S2', tierStatus: 'pending', points: 7 },
+            after: { tier: effectiveTier, tierStatus: 'pending', points: 7 },
           },
           q,
         );
-        return { duplicate: false, tier: 'S2', points: 7, taskId: null, status: 'pending' };
+        return {
+          duplicate: false,
+          tier: effectiveTier,
+          points: 7,
+          taskId: null,
+          status: 'pending',
+        };
       }
 
-      const task = await this.createScoredTask(q, ticket, points, now);
+      const task = await this.createScoredTask(q, ticket, points, now, effectiveTier);
       await this.repository.updateTierStatus(q, ticketId, 'approved', now);
       await this.repository.setTaskId(q, ticketId, task.id, now);
       await this.repository.insertEvent(q, {
@@ -137,7 +166,7 @@ export class TierService {
         fromStatus: ticket.status,
         toStatus: ticket.status,
         actorId: actor.id,
-        comment: `档位 ${ticket.tier}，生成 B 类任务 ${task.task_no}`,
+        comment: `档位 ${effectiveTier}，生成 B 类任务 ${task.task_no}`,
         now,
       });
       await this.auditService.write(
@@ -146,13 +175,13 @@ export class TierService {
           action: 'support.tier.evaluate',
           targetType: 'support_ticket',
           targetId: String(ticketId),
-          after: { tier: ticket.tier, points, taskId: task.id },
+          after: { tier: effectiveTier, points, taskId: task.id },
         },
         q,
       );
       return {
         duplicate: false,
-        tier: ticket.tier,
+        tier: effectiveTier,
         points,
         taskId: task.id,
         status: 'approved',
@@ -202,7 +231,7 @@ export class TierService {
         return { duplicate: false, tier: 'S2', points: 7, taskId: null, status: 'rejected' };
       }
 
-      const task = await this.createScoredTask(q, ticket, 7, now);
+      const task = await this.createScoredTask(q, ticket, 7, now, 'S2');
       await this.repository.updateTierStatus(q, ticketId, 'approved', now);
       await this.repository.setTaskId(q, ticketId, task.id, now);
       await this.repository.insertEvent(q, {
@@ -465,6 +494,7 @@ export class TierService {
     ticket: TierTicketRow,
     points: number,
     now: Date,
+    tier: 'S1' | 'S2' | 'S2L',
   ) {
     const period = await this.repository.findPeriod(q, currentMonth(now));
     if (!period) {
@@ -476,11 +506,11 @@ export class TierService {
       title: `支持单：${ticket.ticket_no}`,
       ownerId: ticket.assignee_id ?? ticket.submitter_id,
       category: 'B',
-      workTypeCode: TIER_WORK_TYPE[ticket.tier] ?? 'B_S2',
+      workTypeCode: TIER_WORK_TYPE[tier] ?? 'B_S2',
       fixedPoints: points,
       priority: ticket.priority,
       date: shanghaiDate(now),
-      planDays: TIER_PLAN_DAYS[ticket.tier] ?? 1,
+      planDays: TIER_PLAN_DAYS[tier] ?? 1,
       ticketId: ticket.id,
       createdBy: ticket.submitter_id,
       periodId: period.id,

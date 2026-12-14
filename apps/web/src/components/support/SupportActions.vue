@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import BaseButton from '../base/BaseButton.vue';
 import type { RoleCode } from '@rdw/shared';
 import type { SupportTicket } from '../../api/support';
+
+const TIER_OPTIONS = ['S1', 'S2', 'S2L'] as const;
+type SelectableTier = (typeof TIER_OPTIONS)[number];
 
 const props = withDefaults(
   defineProps<{
@@ -18,6 +21,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  evaluate: [tier: SelectableTier];
   claim: [];
   process: [];
   submit: [];
@@ -29,6 +33,26 @@ const roles = computed(() => props.currentUser.roles);
 const isSales = computed(() => roles.value.includes('sales_ops'));
 const hasPerm = (code: string): boolean =>
   props.currentUser.permissions.includes(code);
+
+function isSelectableTier(value: string): value is SelectableTier {
+  return value === 'S1' || value === 'S2' || value === 'S2L';
+}
+
+const selectedTier = ref<SelectableTier>('S2');
+watch(
+  () => props.ticket.tier,
+  (tier) => {
+    selectedTier.value = isSelectableTier(tier) ? tier : 'S2';
+  },
+  { immediate: true },
+);
+
+const canEvaluate = computed(
+  () =>
+    !isSales.value &&
+    props.ticket.status === 'pending_evaluation' &&
+    hasPerm('support.evaluate'),
+);
 
 const canClaim = computed(
   () =>
@@ -91,6 +115,27 @@ const canReopen = computed(
 
 <template>
   <div class="support-actions">
+    <template v-if="canEvaluate">
+      <label class="tier-select">
+        <span>档位</span>
+        <select v-model="selectedTier" :disabled="loading">
+          <option v-for="tier in TIER_OPTIONS" :key="tier" :value="tier">
+            {{ tier }}
+          </option>
+        </select>
+      </label>
+      <BaseButton
+        type="button"
+        variant="primary"
+        size="sm"
+        :disabled="loading"
+        :loading="loading"
+        @click="emit('evaluate', selectedTier)"
+      >
+        评估档位
+      </BaseButton>
+    </template>
+
     <BaseButton
       v-if="canClaim"
       type="button"
@@ -164,5 +209,23 @@ const canReopen = computed(
 .support-actions-hint {
   font-size: 10.5px;
   color: var(--state-warning);
+}
+
+.tier-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tier-select select {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11.5px;
 }
 </style>

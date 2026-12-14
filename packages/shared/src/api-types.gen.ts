@@ -4503,7 +4503,7 @@ export interface paths {
         put?: never;
         /**
          * 支持单档位评估
-         * @description S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。
+         * @description S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。可选传入 tier 覆盖建单档位。
          */
         post: {
             parameters: {
@@ -4514,7 +4514,14 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        tier?: "S1" | "S2" | "S2L";
+                    };
+                };
+            };
             responses: {
                 /** @description 评估结果 */
                 200: {
@@ -4527,6 +4534,7 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["BadRequest"];
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];

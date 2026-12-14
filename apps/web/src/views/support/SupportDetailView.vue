@@ -16,6 +16,7 @@ import { ApiError } from '../../api/client';
 import {
   claimSupportTicket,
   confirmSupportTicket,
+  evaluateTier,
   getSupportEvents,
   getSupportTicket,
   reopenSupportTicket,
@@ -101,6 +102,10 @@ async function run(action: () => Promise<unknown>): Promise<void> {
   } finally {
     actionLoading.value = false;
   }
+}
+
+function handleEvaluate(tier: 'S1' | 'S2' | 'S2L'): void {
+  void run(() => evaluateTier(ticketId.value, tier));
 }
 
 function handleClaim(): void {
@@ -191,6 +196,7 @@ onMounted(load);
           :ticket="ticket"
           :current-user="currentUser"
           :loading="actionLoading"
+          @evaluate="handleEvaluate"
           @claim="handleClaim"
           @process="handleProcess"
           @submit="handleSubmit"
