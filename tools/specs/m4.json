@@ -1739,9 +1739,10 @@
       "apps/api/src/modules/support/tier/tier.service.ts",
       "apps/api/test/support-tier.spec.ts",
       "apps/api/test/helpers/test-db.ts",
-      "apps/api/test/helpers/test-app.ts"
+      "apps/api/test/helpers/test-app.ts",
+      "docs/reviews/FX-24.blocked.patch"
     ],
-    "instructions": "本轮只修上一轮（FX-24，已 blocked）剩下的 3 个问题。工作树里已经是上一轮 DeepSeek 的完整版本（总管已预先应用），其余代码全部沿用，不要重写、不要动与下面三点无关的逻辑。\n\n用户 12/15 01:26 拍板：\n1. 后端：POST /support/:id/tier/evaluate（tier.controller.ts 的 evaluate）增加 @Body(new ZodValidationPipe(TierEvaluateSchema))，使用 tier.dto.ts 里已有的 TierEvaluateSchema（tier 可选，S1/S2/S2L；tier.dto.ts 禁止修改）。TierService.evaluate(actor, ticketId, tier?)：若传了 tier 且工单 tier_status 不是 approved、未转项目，则在同一事务里先参数化 UPDATE support_ticket SET tier=$2 WHERE id=$1，再按新档位走原有评估逻辑（积分 TIER_POINTS[tier]、S2 需审批等完全沿用）；没传 tier 用工单创建时的 tier。权限仍是 @RequirePerm('support.evaluate')，不得放宽。时间用 Clock。docs/api/paths/support-tier.yaml 补 requestBody（可选 tier）。\n2. 前端：api/support.ts 的 evaluateTier(id, tier) 把 {tier} 作为请求体发到 /support/:id/tier/evaluate；SupportActions.vue 待评估状态渲染档位下拉（选项 S1/S2/S2L，默认选中工单当前 tier），点「评估档位」时把选中的档位传给 evaluateTier。\n3. 测试：前端 SupportDetailView.spec.ts 的 describe('support detail actions') 增加：选择 S2L 后点击评估，断言 evaluateTier 被调用参数为 (id, 'S2L')（或断言请求体 {tier:'S2L'}）。后端 apps/api/test/support-tier.spec.ts 增加 describe('support tier evaluate param')：①建单 tier=S2，evaluate 传 {tier:'S1'} → 工单 tier 变 S1、免批、生成 3 分 B 类任务；②不传 tier 沿用建单档位；③传非法 tier（如 'PROJECT' 或 'X'）→ 400；④无 support.evaluate 权限的用户调用 → 403。测试辅助只能用仓库里真实存在的：createTestDatabase/resetDb（./helpers/test-db）、createTestApp（./helpers/test-app），沿用该文件已有的建数据方式。\n上一轮审核意见中的 P1（权限条件注释、canReopen、formatTime 时区）若改动小可顺手修正，但以不破坏现有测试为准。",
+    "instructions": "本轮只修上一轮（FX-24，已 blocked）剩下的 3 个问题。上一轮 DeepSeek 的完整改动在 docs/reviews/FX-24.blocked.patch（只读参考，git diff 格式）。请以它为基础：把其中各文件的改动完整写进对应文件（沿用其全部代码），再在此基础上只修下面三点，不要动与之无关的逻辑。\n\n用户 12/15 01:26 拍板：\n1. 后端：POST /support/:id/tier/evaluate（tier.controller.ts 的 evaluate）增加 @Body(new ZodValidationPipe(TierEvaluateSchema))，使用 tier.dto.ts 里已有的 TierEvaluateSchema（tier 可选，S1/S2/S2L；tier.dto.ts 禁止修改）。TierService.evaluate(actor, ticketId, tier?)：若传了 tier 且工单 tier_status 不是 approved、未转项目，则在同一事务里先参数化 UPDATE support_ticket SET tier=$2 WHERE id=$1，再按新档位走原有评估逻辑（积分 TIER_POINTS[tier]、S2 需审批等完全沿用）；没传 tier 用工单创建时的 tier。权限仍是 @RequirePerm('support.evaluate')，不得放宽。时间用 Clock。docs/api/paths/support-tier.yaml 补 requestBody（可选 tier）。\n2. 前端：api/support.ts 的 evaluateTier(id, tier) 把 {tier} 作为请求体发到 /support/:id/tier/evaluate；SupportActions.vue 待评估状态渲染档位下拉（选项 S1/S2/S2L，默认选中工单当前 tier），点「评估档位」时把选中的档位传给 evaluateTier。\n3. 测试：前端 SupportDetailView.spec.ts 的 describe('support detail actions') 增加：选择 S2L 后点击评估，断言 evaluateTier 被调用参数为 (id, 'S2L')（或断言请求体 {tier:'S2L'}）。后端 apps/api/test/support-tier.spec.ts 增加 describe('support tier evaluate param')：①建单 tier=S2，evaluate 传 {tier:'S1'} → 工单 tier 变 S1、免批、生成 3 分 B 类任务；②不传 tier 沿用建单档位；③传非法 tier（如 'PROJECT' 或 'X'）→ 400；④无 support.evaluate 权限的用户调用 → 403。测试辅助只能用仓库里真实存在的：createTestDatabase/resetDb（./helpers/test-db）、createTestApp（./helpers/test-app），沿用该文件已有的建数据方式。\n上一轮审核意见中的 P1（权限条件注释、canReopen、formatTime 时区）若改动小可顺手修正，但以不破坏现有测试为准。",
     "dod": [
       {
         "id": "D1",
@@ -1869,12 +1870,13 @@
       "apps/api/test/support.spec.ts",
       "apps/api/test/helpers/test-db.ts",
       "apps/api/test/helpers/test-app.ts",
-      "apps/api/test/helpers/factories.ts"
+      "apps/api/test/helpers/factories.ts",
+      "docs/reviews/FX-13.blocked.patch"
     ],
     "agents": [
       "apps/api/AGENTS.md"
     ],
-    "instructions": "工作树里已是 FX-13 上一轮 DeepSeek 的完整版本（筛选逻辑与测试审核员已认可），总管已预先应用。本轮只修：apps/api/src/modules/support/core/support.controller.ts 中列表接口 @Query 参数类型与 ZodValidationPipe 不兼容导致 lint/typecheck/build 失败（删除未使用的 import { z }；@Query 参数类型改用 support.dto.ts 中与仓库其它控制器一致的写法，参考同文件 transition/其它控制器如何声明 Zod 管道参数类型）。不要改筛选逻辑、SQL 和测试的断言。",
+    "instructions": "FX-13 上一轮 DeepSeek 的完整改动在 docs/reviews/FX-13.blocked.patch（只读参考，git diff 格式；筛选逻辑与测试审核员已认可）。请把其中各文件的改动完整写进对应文件（沿用其全部代码），本轮只修：apps/api/src/modules/support/core/support.controller.ts 中列表接口 @Query 参数类型与 ZodValidationPipe 不兼容导致 lint/typecheck/build 失败（删除未使用的 import { z }；@Query 参数类型改用 support.dto.ts 中与仓库其它控制器一致的写法，参考同文件 transition/其它控制器如何声明 Zod 管道参数类型）。不要改筛选逻辑、SQL 和测试的断言。",
     "dod": [
       {
         "id": "D1",
