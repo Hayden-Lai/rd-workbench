@@ -2292,5 +2292,72 @@
     "checks": true,
     "max_rework": 3,
     "sensitive": true
+  },
+  "FX-30": {
+    "title": "支持单详情返回 submitterId / tierStatus / confirmedAt（销售确认、S2 审批按钮依赖）",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/core/support.repository.ts",
+      "apps/api/test/support-detail-fields.spec.ts",
+      "docs/api/paths/support.yaml"
+    ],
+    "deny": [
+      "apps/api/src/modules/rbac/**",
+      "apps/api/migrations/**"
+    ],
+    "context": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/core/support.repository.ts",
+      "docs/api/paths/support.yaml",
+      "apps/api/test/support-core.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts"
+    ],
+    "instructions": "12/15 真实浏览器演示发现：前端「销售确认」按钮条件需要 ticket.submitterId 与 confirmedAt，「审批通过/驳回」需要 tierStatus，但 SupportService.viewFor 返回的详情不含这三个字段，所以按钮永远不显示。只做：viewFor 的 full 对象增加 submitterId（ticket.submitter_id）、tierStatus（ticket.tier_status）、confirmedAt（ticket.confirmed_at）；SALES_FIELDS（销售脱敏白名单）只追加 submitterId 与 confirmedAt（销售只能看自己提的单，这两个字段不敏感），不要把 rootCause 等其它字段加给销售。如 repository 的 findById 未查出这些列，参数化补上。docs/api/paths/support.yaml 的详情响应补这三个字段。测试 apps/api/test/support-detail-fields.spec.ts（describe('support detail fields')）：经理详情含 submitterId/tierStatus/confirmedAt；销售详情含 submitterId/confirmedAt 且仍不含 rootCause。测试辅助只用 createTestDatabase/resetDb/createTestApp，参考 support-core.spec.ts。现有测试全部保留。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "详情返回三个字段",
+        "verify": "pnpm --filter @rdw/api test -t \"support detail fields\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "support detail fields",
+        "pnpm --filter @rdw/api test -t \"support detail fields\""
+      ],
+      [
+        "support",
+        "pnpm --filter @rdw/api test -t support"
+      ],
+      [
+        "openapi-merge-check",
+        "node scripts/openapi-merge.mjs --check"
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/api/test/support-core.spec.ts apps/api/test/support-visibility.spec.ts apps/api/test/support-tier.spec.ts"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(support): 详情返回 submitterId/tierStatus/confirmedAt",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
   }
 }
