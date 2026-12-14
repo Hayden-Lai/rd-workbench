@@ -4836,7 +4836,7 @@
   "key": "fx-20",
   "title": "UI-8b 团队计划页：锁定目标取「可锁定」的计划，并显示被阻塞原因",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4854,7 +4854,9 @@
    "apps/web/src/api/plans.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0516
  },
  {
   "id": "FX-21",

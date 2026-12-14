@@ -6,8 +6,9 @@ withDefaults(
     disabled?: boolean;
     blockingReasons?: string[];
     loading?: boolean;
+    memberName?: string;
   }>(),
-  { disabled: false, blockingReasons: () => [], loading: false },
+  { disabled: false, blockingReasons: () => [], loading: false, memberName: '' },
 );
 
 const emit = defineEmits<{
@@ -25,7 +26,7 @@ const emit = defineEmits<{
       :loading="loading"
       @click="emit('lock')"
     >
-      锁定计划
+      {{ memberName ? `锁定计划（${memberName}）` : '锁定计划' }}
     </BaseButton>
 
     <ul v-if="disabled && blockingReasons.length > 0" class="lock-reasons">

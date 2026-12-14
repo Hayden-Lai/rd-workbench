@@ -16,6 +16,7 @@ import {
   getTeamPlans,
   lockPlan,
   validatePlan,
+  type PlanIssue,
   type TeamPlan,
   type TeamPlanTask,
 } from '../api/plans';
@@ -30,7 +31,7 @@ const plans = ref<TeamPlan[]>([]);
 const tasks = ref<TeamPlanTask[]>([]);
 const loading = ref(true);
 const error = ref('');
-const blockingReasons = ref<string[]>([]);
+const planHardBlocks = ref<Record<number, PlanIssue[]>>({});
 const locking = ref(false);
 
 const isGroupLeader = computed(
@@ -59,10 +60,25 @@ const statusLabel = computed(() => {
   return '草稿';
 });
 const lockTarget = computed(
-  () => plans.value.find((plan) => plan.status !== 'locked') ?? null,
+  () =>
+    plans.value.find(
+      (plan) =>
+        plan.status === 'confirmed' &&
+        (planHardBlocks.value[plan.id]?.length ?? 0) === 0,
+    ) ?? null,
 );
-const lockDisabled = computed(
-  () => !lockTarget.value || blockingReasons.value.length > 0,
+const lockTargetName = computed(() => lockTarget.value?.userName ?? '');
+const blockingItems = computed(() =>
+  plans.value
+    .filter((plan) => plan.status !== 'locked')
+    .flatMap((plan) => {
+      const reasons = planHardBlocks.value[plan.id] ?? [];
+      return reasons.map((issue) => `${plan.userName}：${issue.message}`);
+    }),
+);
+const lockDisabled = computed(() => !lockTarget.value || locking.value);
+const lockBlockingReasons = computed(() =>
+  lockTarget.value ? [] : blockingItems.value,
 );
 
 function messageOf(cause: unknown): string {
@@ -82,13 +98,18 @@ async function load(): Promise<void> {
     plans.value = planRows;
     tasks.value = taskRows;
 
-    const target = planRows.find((plan) => plan.status !== 'locked');
-    if (target) {
-      const validation = await validatePlan(target.id);
-      blockingReasons.value = validation.hardBlocks.map((item) => item.message);
-    } else {
-      blockingReasons.value = [];
+    const unlockedPlans = planRows.filter((plan) => plan.status !== 'locked');
+    const validationRows = await Promise.all(
+      unlockedPlans.map(async (plan) => {
+        const result = await validatePlan(plan.id);
+        return { planId: plan.id, hardBlocks: result.hardBlocks };
+      }),
+    );
+    const nextHardBlocks: Record<number, PlanIssue[]> = {};
+    for (const row of validationRows) {
+      nextHardBlocks[row.planId] = row.hardBlocks;
     }
+    planHardBlocks.value = nextHardBlocks;
   } catch (cause) {
     error.value = messageOf(cause);
   } finally {
@@ -133,10 +154,22 @@ onMounted(load);
       <div v-if="canLock" class="team-plan-lock">
         <LockPlanButton
           :disabled="lockDisabled"
-          :blocking-reasons="blockingReasons"
+          :blocking-reasons="lockBlockingReasons"
           :loading="locking"
+          :member-name="lockTargetName"
           @lock="handleLock"
         />
+      </div>
+
+      <div
+        v-if="blockingItems.length > 0 && (lockTarget || !canLock)"
+        class="team-plan-block-list"
+      >
+        <BaseCard title="计划阻塞">
+          <ul class="team-plan-block-items">
+            <li v-for="(reason, index) in blockingItems" :key="index">{{ reason }}</li>
+          </ul>
+        </BaseCard>
       </div>
 
       <BaseCard title="成员负荷">
@@ -190,5 +223,16 @@ onMounted(load);
 .team-plan-lock {
   display: flex;
   justify-content: flex-end;
+}
+
+.team-plan-block-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 11px;
+  color: var(--state-danger);
+  list-style: disc;
 }
 </style>
