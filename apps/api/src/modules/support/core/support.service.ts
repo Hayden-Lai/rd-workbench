@@ -193,6 +193,7 @@ export class SupportService {
       pageSize: filter.pageSize,
       ...(status ? { status } : {}),
       ...(isSales ? { submitterId: actor.id } : {}),
+      includeAssigneeAndPool: !isSales,
     });
     return {
       items: result.items.map((ticket) => this.viewFor(actor, ticket, isSales)),
@@ -398,14 +399,43 @@ export class SupportService {
   }
 
   private assertVisible(ticket: SupportTicketRow, ctx: ScopeContext): void {
-    if (ctx.scope === 'all') return;
-    if (ctx.scope === 'self' && ticket.submitter_id === ctx.userId) return;
-    if (ctx.scope === 'group' && (ctx.groupIds ?? []).includes(ticket.submitter_id)) {
+    if (ctx.scope === 'all') {
       return;
     }
-    if (ctx.scope === 'team' && (ctx.teamIds ?? []).includes(ticket.submitter_id)) {
+
+    const groupIds = ctx.groupIds ?? [];
+    const teamIds = ctx.teamIds ?? [];
+
+    if (ctx.scope === 'self' && ticket.submitter_id === ctx.userId) {
       return;
     }
+    if (ctx.scope === 'group' && groupIds.includes(ticket.submitter_id)) {
+      return;
+    }
+    if (ctx.scope === 'team' && teamIds.includes(ticket.submitter_id)) {
+      return;
+    }
+
+    if (ticket.assignee_id !== null) {
+      if (ctx.scope === 'self' && ticket.assignee_id === ctx.userId) {
+        return;
+      }
+      if (ctx.scope === 'group' && groupIds.includes(ticket.assignee_id)) {
+        return;
+      }
+      if (ctx.scope === 'team' && teamIds.includes(ticket.assignee_id)) {
+        return;
+      }
+    }
+
+    if (
+      ticket.assignee_id === null &&
+      ticket.status !== 'CLOSED' &&
+      ticket.status !== 'VOID'
+    ) {
+      return;
+    }
+
     throw new AppError('NOT_FOUND', '支持单不存在');
   }
 

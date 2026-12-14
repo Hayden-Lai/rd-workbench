@@ -171,17 +171,56 @@ export class SupportRepository {
   async list(
     q: Queryable,
     ctx: ScopeContext,
-    filter: { page: number; pageSize: number; status?: string; submitterId?: number },
+    filter: {
+      page: number;
+      pageSize: number;
+      status?: string;
+      submitterId?: number;
+      includeAssigneeAndPool?: boolean;
+    },
   ): Promise<{ items: SupportTicketRow[]; total: number }> {
-    const scope = buildScopeClause(ctx, SCOPE, 1);
-    const params: unknown[] = [...scope.params];
-    const conditions = [scope.sql];
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+
+    if (filter.includeAssigneeAndPool) {
+      const submitterColumns = {
+        ownerCol: 'submitter_id',
+        groupCol: 'submitter_id',
+        teamCol: 'submitter_id',
+      };
+      const assigneeColumns = {
+        ownerCol: 'assignee_id',
+        groupCol: 'assignee_id',
+        teamCol: 'assignee_id',
+      };
+      const submitterScope = buildScopeClause(
+        ctx,
+        submitterColumns,
+        params.length + 1,
+      );
+      params.push(...submitterScope.params);
+      const assigneeScope = buildScopeClause(
+        ctx,
+        assigneeColumns,
+        params.length + 1,
+      );
+      params.push(...assigneeScope.params);
+      conditions.push(
+        `(${submitterScope.sql} OR ${assigneeScope.sql} OR (assignee_id IS NULL AND status NOT IN ('CLOSED', 'VOID')))`,
+      );
+    } else {
+      const scope = buildScopeClause(ctx, SCOPE, params.length + 1);
+      params.push(...scope.params);
+      conditions.push(scope.sql);
+    }
+
     if (filter.submitterId !== undefined) {
       conditions.push(`submitter_id = $${params.push(filter.submitterId)}`);
     }
     if (filter.status) {
       conditions.push(`status = $${params.push(filter.status)}`);
     }
+
     const countResult = await q.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM support_ticket WHERE ${conditions.join(' AND ')}`,
       [...params],
