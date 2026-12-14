@@ -4,6 +4,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import pg from 'pg';
 import type { Pool } from 'pg';
 
+import { loadEnvFile } from '../src/config/load-env-file';
+
 const MIGRATION_FILE_PATTERN = /^\d{4}_[a-z0-9_]+\.sql$/;
 const MIGRATION_ADVISORY_LOCK_KEY = 2026121106;
 
@@ -134,6 +136,7 @@ export async function main(migrationsDir: string): Promise<void> {
 
 const scriptArg = process.argv[1];
 if (scriptArg && basename(scriptArg) === 'migrate.ts') {
+  loadEnvFile();
   const migrationsDir = join(dirname(resolve(scriptArg)), '..', 'migrations');
   void main(migrationsDir).catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);

@@ -14,16 +14,18 @@
 
 ```bash
 pnpm install
+pnpm --filter @rdw/shared run build
 cp apps/api/.env.example apps/api/.env   # 填写 DATABASE_URL / JWT_SECRET / APP_SECRET
 pnpm --filter @rdw/api migrate
-pnpm --filter @rdw/api exec tsx scripts/seed-init.ts
-pnpm --filter @rdw/api exec tsx scripts/create-boss.ts --username boss --password '...' --display-name 'BOSS'
+pnpm --filter @rdw/api seed-init
+pnpm --filter @rdw/api create-boss --username boss --password '...' --display-name 'BOSS'
+pnpm --filter @rdw/api seed-demo   # 可选：仅开发环境写入演示数据
 # 两个终端分别启动：
 pnpm dev:api
 pnpm --filter @rdw/web dev
 ```
 
-打开 http://127.0.0.1:5173，使用初始化流程创建的 BOSS 账号登录。
+打开 http://localhost:5173，使用初始化流程创建的 BOSS 账号登录。
 
 > HTTP 不提供初始化入口：`POST /api/init/seed` 仅允许已登录的 config.admin 调用，未初始化时不可用；首位 BOSS 只能通过上面的命令行创建。
 >
@@ -66,12 +68,11 @@ pnpm build
 sudo bash deploy/scripts/install.sh
 ```
 
-随后命令行完成初始化与创建 BOSS：
+随后命令行完成初始化与创建 BOSS（命令与本地一致；不再直接引用 `dist/scripts/*.js`，因为当前构建产物路径未确认）：
 
 ```bash
-cd /www/devman/api
-node dist/scripts/seed-init.js
-node dist/scripts/create-boss.js --username boss --password '...' --display-name 'BOSS'
+pnpm --filter @rdw/api seed-init
+pnpm --filter @rdw/api create-boss --username boss --password '...' --display-name 'BOSS'
 ```
 
 健康检查、环境变量、备份与回滚详见 `docs/delivery/deployment.md`。部署脚本与目标机校验项（`nginx -t`、`systemd-analyze verify`、`shellcheck`）需在目标机执行。

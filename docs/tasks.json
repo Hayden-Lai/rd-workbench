@@ -5005,7 +5005,7 @@
   "key": "fx-26",
   "title": "脚本与 README：脚本读取 .env，README 命令和地址更正",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -5023,6 +5023,8 @@
    "package.json"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.046
  }
 ]

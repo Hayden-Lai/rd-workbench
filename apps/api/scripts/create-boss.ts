@@ -4,6 +4,7 @@ import pg from 'pg';
 
 import { clock } from '../src/common/clock/clock';
 import { loadConfig } from '../src/config/env';
+import { loadEnvFile } from '../src/config/load-env-file';
 import { DbService } from '../src/db/db.service';
 import { registerTypeParsers } from '../src/db/type-parsers';
 import { AuditService } from '../src/modules/audit/audit.service';
@@ -39,6 +40,7 @@ function parseArgs(argv: string[]): {
 }
 
 async function main(): Promise<void> {
+  loadEnvFile();
   const config = loadConfig(process.env);
   const args = parseArgs(process.argv.slice(2));
 
