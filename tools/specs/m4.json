@@ -2153,5 +2153,144 @@
     "checks": true,
     "max_rework": 3,
     "sensitive": true
+  },
+  "FX-24E": {
+    "title": "FX-24E：支持单详情按钮按后端规则逐条实现（用户 12/15 02:21 拍板）",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/support/SupportDetailView.spec.ts",
+      "apps/web/src/api/support.ts",
+      "apps/web/src/components/support/**"
+    ],
+    "deny": [
+      "apps/api/src/modules/support/tier/tier.dto.ts",
+      "apps/api/migrations/**",
+      "apps/api/src/modules/init/**"
+    ],
+    "context": [
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/support/SupportDetailView.spec.ts",
+      "apps/web/src/api/support.ts",
+      "apps/web/src/components/support/SupportActions.vue",
+      "apps/web/src/stores/session.ts",
+      "apps/api/src/modules/support/core/support.controller.ts",
+      "apps/api/src/modules/support/core/support.dto.ts",
+      "apps/api/src/modules/support/tier/tier.controller.ts",
+      "apps/api/src/modules/support/tier/tier.dto.ts",
+      "docs/api/paths/support.yaml",
+      "docs/api/paths/support-tier.yaml",
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/tier/tier.service.ts",
+      "apps/api/test/support-tier.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/src/modules/support/core/support.service.ts",
+      "docs/reviews/FX-24D.blocked.patch",
+      "apps/api/src/modules/support/tier/tier.service.ts",
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/web/src/stores/session.ts"
+    ],
+    "instructions": "背景：FX-24C 已合入（档位下拉 + 评估传 tier，保持不变）。FX-24D 上一轮完整实现见 docs/reviews/FX-24D.blocked.patch（只读参考，可沿用其中证据表单、按钮与调用代码），它被打回是因为按钮显示条件与后端规则不一致。本轮严格按下表实现 SupportActions.vue / SupportDetailView.vue 的显示条件（当前用户 = session store 的 user.id、roles、hasPermission；状态用 API 名称）。每一行都对应后端真实规则，不得放宽也不得另加条件：\n\n| 按钮 | 前端显示条件（必须完全一致） | 对应后端规则 |\n|---|---|---|\n| 评估档位（含档位下拉） | 保持 FX-24C 现状 | tier.controller evaluate：@RequirePerm('support.evaluate')；已审批/已转项目不能改档 |\n| 审批通过 / 驳回 | ticket.tier==='S2' 且 tierStatus==='pending' 且 roles 含 manager 或 boss 且 hasPermission('support.review') | tier.controller approve：@RequirePerm('support.review')；tier.service.approve：roles 必须含 manager 或 boss；仅 tier==='S2' 且 tier_status==='pending'；请求 POST /support/:id/tier/approve {approve:true|false} |\n| 认领 | status==='pending_evaluation' 且 assigneeId 为空 且 hasPermission('support.claim') | support.service assertPermission：pending_evaluation→claimed 需 support.claim；请求 POST /support/tickets/:id/transition {to:'claimed'}，后端把 assignee 设为本人 |\n| 开始处理 | status==='claimed' 且 assigneeId===当前用户 id 且 (hasPermission('support.claim') 或 hasPermission('support.assign')) | assertPermission：claimed→processing 需 support.claim 或 support.assign；用户拍板：仅处理人本人显示；请求 transition {to:'processing'} |\n| 提交处理证据（表单：根因、处理动作、验证结果三个必填 textarea，三项去空格后都非空才可点） | status==='processing' 且 assigneeId===当前用户 id 且 hasPermission('support.claim') | tier.controller evidence：@RequirePerm('support.claim')；tier.service.submitEvidence 三项缺一报 RULE_SUPPORT_EVIDENCE_REQUIRED；成功后进入 pending_rd_acceptance；请求 POST /support/:id/evidence {root_cause, action, verification}；用户拍板：仅处理人本人显示 |\n| 研发验收 | status==='pending_rd_acceptance' 且 hasPermission('support.review') 且 roles 含 manager 或 boss | assertPermission：pending_rd_acceptance→pending_review 需 support.review；用户拍板：仅经理/BOSS；请求 transition {to:'pending_review'} |\n| 关闭 | status==='pending_review' 且 hasPermission('support.review') 且 roles 含 manager 或 boss | assertPermission：pending_review→closed 需 support.review；用户拍板：仅经理/BOSS；请求 transition {to:'closed'} |\n| 销售确认 | status==='closed' 且 confirmedAt 为空 且 roles 含 sales_ops 且 submitterId===当前用户 id | tier.service.confirm：assertSalesOwner（sales_ops 且为提交人）；仅 CLOSED 可确认；请求 POST /support/:id/confirm {confirmed:true} |\n| 重开 | 保持 HEAD 现有 canReopen 逻辑，必须保留 7 天重开窗口（withinReopenWindow） | tier.service.reopen：仅已确认、确认后 7 天内 |\n\n其它要求：操作失败显示后端 message；成功后重新加载详情和时间线。不要改 FX-24C 的档位逻辑。\n测试：SupportDetailView.spec.ts 的 describe('support detail actions') 里为上表每个按钮各加「显示」与「不显示」用例（尤其：非处理人看不到开始处理/提交证据；组长有 support.review 但非经理/BOSS 看不到研发验收/关闭；非提交人销售看不到销售确认；已领取的单不显示认领），并断言调用路径与请求体。所有已有测试用例必须保留（含 'support detail sales redaction'），删除或改名任何已有用例会被 keep tests 检查直接判不通过。接口文档由流水线自动执行 node scripts/openapi-merge.mjs 与 pnpm --filter @rdw/shared run gen:api 重新生成，不要手写。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "详情页按钮补齐",
+        "verify": "pnpm --filter @rdw/web test -t \"support detail actions\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "support detail actions",
+        "pnpm --filter @rdw/web test -t \"support detail actions\""
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/web/src/views/support/SupportDetailView.spec.ts apps/api/test/support-tier.spec.ts"
+      ],
+      [
+        "support detail sales redaction",
+        "pnpm --filter @rdw/web test -t \"support detail sales redaction\""
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 支持单详情按钮按后端规则补齐（FX-24E）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
+  },
+  "FX-29B": {
+    "title": "FX-29 收窄：未领取问题池可见性按权限码控制",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/core/support.repository.ts",
+      "apps/api/test/support-visibility.spec.ts"
+    ],
+    "deny": [
+      "apps/api/src/modules/rbac/**",
+      "apps/api/src/modules/init/**",
+      "apps/api/migrations/**",
+      "packages/shared/**"
+    ],
+    "context": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/core/support.repository.ts",
+      "apps/api/test/support-visibility.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts"
+    ],
+    "instructions": "现状（af3aad6）：support.service 用 includeAssigneeAndPool: !isSales（按角色）决定是否额外可见「处理人在范围内」与「未领取问题池」的单，assertVisible 同理。用户 12/15 拍板：改为按权限码控制。规则：当前用户有效权限（permissionService.getEffectivePermissions 或现有获取权限的方式）含 support.claim、support.evaluate、support.review 任一时，才额外可见处理人在范围内的单与未领取问题池的单（assignee_id IS NULL 且状态非 CLOSED/VOID）；否则只按原 submitter 数据范围。销售（sales_ops）只看自己提的单的原有规则不变。列表与详情必须一致。SQL 参数化，不改 rbac/scope.ts、不改权限码定义。\n测试：apps/api/test/support-visibility.spec.ts 现有用例全部保留，新增 describe('support visibility perms')：①一个非销售、只有 support.view（无 claim/evaluate/review）的用户，看不到范围外未领取的单（详情 404、列表不含）；②有 support.claim 的工程师能看到（详情 200）。测试辅助只用 createTestDatabase/resetDb/createTestApp 与该文件已有写法。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "问题池可见性按权限码",
+        "verify": "pnpm --filter @rdw/api test -t \"support visibility\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "support visibility",
+        "pnpm --filter @rdw/api test -t \"support visibility\""
+      ],
+      [
+        "support",
+        "pnpm --filter @rdw/api test -t support"
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/api/test/support-visibility.spec.ts apps/api/test/support-core.spec.ts apps/api/test/support-tier.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(support): 问题池可见性按权限码控制（FX-29 收窄）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
   }
 }
