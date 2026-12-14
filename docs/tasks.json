@@ -4232,5 +4232,142 @@
   "reworkCount": 3,
   "costUSD": 0.2819,
   "review": "deepseek-self"
+ },
+ {
+  "id": "FX-01",
+  "key": "fx-01",
+  "title": "周期创建入口：确保月份 period 存在（接口 + 启动时 + 每月定时任务）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "POST /api/periods 幂等创建，需 config.admin；GET /api/periods/:month 返回 id",
+    "verify": "pnpm --filter @rdw/api test -t \"period ensure\""
+   },
+   {
+    "id": "D2",
+    "text": "启动与每月定时任务确保当月和下月 period 存在",
+    "verify": "pnpm --filter @rdw/api test -t \"period ensure\""
+   },
+   {
+    "id": "D3",
+    "text": "现有 period 测试不受影响",
+    "verify": "pnpm --filter @rdw/api test -t period"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/period/**",
+   "apps/api/src/jobs/registry.ts",
+   "apps/api/src/jobs/boss.module.ts",
+   "apps/api/src/jobs/handlers/period-ensure.handler.ts",
+   "apps/api/src/jobs/handlers/index.ts",
+   "docs/api/paths/period.yaml",
+   "apps/api/test/period-ensure.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-02",
+  "key": "fx-02",
+  "title": "工程师可读工作类型：新增 GET /work-types/options（task.create）并接到新建任务页",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "工程师能拿到启用的工作类型及 DoD 模板，管理接口仍只对 config.admin 开放",
+    "verify": "pnpm --filter @rdw/api test -t \"work type options\""
+   },
+   {
+    "id": "D2",
+    "text": "新建任务页用新接口，前端测试通过",
+    "verify": "pnpm --filter @rdw/web test NewTaskView"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/work-types/**",
+   "docs/api/paths/work-types.yaml",
+   "apps/api/test/work-types-options.spec.ts",
+   "apps/web/src/api/work-types.ts",
+   "apps/web/src/views/NewTaskView.vue",
+   "apps/web/src/views/NewTaskView.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-03",
+  "key": "fx-03",
+  "title": "结算打通：GET /settlement/me 与结算中心月份→periodId",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "GET /settlement/me 只返回本人已发布结算行，否则 null",
+    "verify": "pnpm --filter @rdw/api test -t \"settlement me\""
+   },
+   {
+    "id": "D2",
+    "text": "结算中心按月份解析 periodId 后调用后端，期间不存在时禁用操作",
+    "verify": "pnpm --filter @rdw/web test -t \"settlement view\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/settlement/**",
+   "docs/api/paths/settlement.yaml",
+   "apps/api/test/settlement-me.spec.ts",
+   "apps/web/src/api/settlement.ts",
+   "apps/web/src/api/period.ts",
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/views/SettlementView.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-04",
+  "key": "fx-04",
+  "title": "启动读 .env + API dev 脚本 + README 启动说明",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "启动时读取 .env（或 ENV_FILE），不覆盖已有变量，不打印值",
+    "verify": "pnpm --filter @rdw/api test -t \"load env file\""
+   },
+   {
+    "id": "D2",
+    "text": "pnpm dev:api 可用，README 启动步骤正确",
+    "verify": "人工：总管实跑"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/main.ts",
+   "apps/api/src/config/load-env-file.ts",
+   "apps/api/src/config/load-env-file.spec.ts",
+   "apps/api/scripts/dev.mjs",
+   "apps/api/package.json",
+   "package.json",
+   "README.md",
+   "apps/api/.env.example"
+  ],
+  "cut": "",
+  "reworkCount": 0
  }
 ]

@@ -1,0 +1,297 @@
+{
+ "FX-01": {
+  "title": "周期创建入口：确保月份 period 存在（接口 + 启动时 + 每月定时任务）",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "权限",
+  "allowed": [
+   "apps/api/src/modules/period/**",
+   "apps/api/src/jobs/registry.ts",
+   "apps/api/src/jobs/boss.module.ts",
+   "apps/api/src/jobs/handlers/period-ensure.handler.ts",
+   "apps/api/src/jobs/handlers/index.ts",
+   "docs/api/paths/period.yaml",
+   "apps/api/test/period-ensure.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0005_plan_task.sql",
+   "apps/api/src/modules/period/period.controller.ts",
+   "apps/api/src/modules/period/period.service.ts",
+   "apps/api/src/modules/period/period.module.ts",
+   "apps/api/src/modules/period/period.dto.ts",
+   "apps/api/src/modules/period/period.types.ts",
+   "apps/api/src/jobs/registry.ts",
+   "apps/api/src/jobs/boss.module.ts",
+   "apps/api/src/jobs/handlers/index.ts",
+   "apps/api/src/jobs/handlers/types.ts",
+   "apps/api/src/jobs/handlers/plan-auto-lock.handler.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
+   "apps/api/src/modules/audit/audit.service.ts",
+   "docs/api/paths/period.yaml",
+   "apps/api/test/period.spec.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断）：全仓库没有任何 INSERT INTO period，period 表永远是空的，新建任务（tasks-crud findPeriodIdByMonth）、月度计划、结算都依赖 period 行，因此核心闭环在新库上无法开始。e2e 是直接往库里插 period 绕过的。本任务补上周期创建入口。\n\n表结构（0005_plan_task.sql，只读，不新建迁移）：period(id bigint identity, month varchar(7) unique, status text check in ('draft','active','locked','closed'), timeline jsonb default '{}', created_at, updated_at)。\n\n1. PeriodService 新增 ensurePeriod(month: string, q?: Queryable): Promise<{ id: number; month: string; status: string; created: boolean }>。用 INSERT INTO period (month, status) VALUES ($1,'active') ON CONFLICT (month) DO NOTHING RETURNING id, month, status；若没返回行再 SELECT。必须参数化 SQL，幂等，并发安全。month 用现有 PeriodMonthParamSchema 校验（YYYY-MM）。SQL 放在 period 模块内新建的 period.repository.ts（PeriodService 已有依赖不变，可新增注入 DbService；按 tasks-crud.repository.ts 的 Queryable 写法）。新建时写一条审计（AuditService，动作名 period.create，actor 为调用者或 null 表示系统）。\n2. 新增 PeriodService.findByMonth(month) 返回 { id, month, status } 或 null。\n3. 控制器（PeriodController，路由前缀 periods，类级 @RequirePerm('workbench.view') 不变）：\n   - GET /api/periods/:month → 返回 { id, month, status }，不存在时 AppError('NOT_FOUND','期间不存在')。注意路由顺序：'current' 必须在 ':month' 之前声明，':month/timeline' 保持不变。\n   - POST /api/periods  body { month: 'YYYY-MM' }，方法级 @RequirePerm('config.admin')，@HttpCode(201)，返回 ensurePeriod 结果（已存在也返回 201 且 created=false）。\n4. 启动时：PeriodModule 实现 OnApplicationBootstrap（或在 PeriodService 中），启动后确保「上海时区当前月」和「下个月」两个 period 存在；失败只记录 console.error 不让应用崩溃。测试环境（process.env.NODE_ENV==='test' 或 VITEST）下跳过，避免影响现有测试。\n5. 定时任务：在 jobs/handlers 新增 period-ensure.handler.ts（periodEnsureHandler(now, deps: JobDeps)：按上海时区确保 now 所在月与下月 period 存在，用 deps.db 直接执行同样的幂等 INSERT），在 handlers/index.ts 导出，在 registry.ts 的 JOB_NAMES 增加 periodEnsure: 'period.ensure'，并在 coreJobDefinitions 里加 cron '5 0 1 * *'（每月 1 日 00:05，时区已由 registerSchedules 统一设为 Asia/Shanghai）。boss.module.ts 只在需要时改动。\n6. docs/api/paths/period.yaml 增加两个接口（GET /periods/{month}、POST /periods），沿用文件里现有的写法与错误响应引用；不要手改 docs/api/openapi.yaml 和 api-types.gen.ts（由 post_cmds 生成）。\n7. 测试 apps/api/test/period-ensure.spec.ts（按 period.spec.ts 现有的测试库/应用启动方式）：describe 名含 'period ensure'：(a) POST 两次同一月份只产生一行，第二次 created=false；(b) 没有 config.admin 的用户 POST 返回 403 PERM_FORBIDDEN；(c) GET /api/periods/2027-03 不存在 404，创建后返回 id；(d) periodEnsureHandler 以 now=2026-12-31T17:00:00Z（上海 2027-01-01 01:00）调用后 2027-01 与 2027-02 存在。\n禁止：改迁移、改其他模块、硬编码密钥、字符串拼接 SQL。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "POST /api/periods 幂等创建，需 config.admin；GET /api/periods/:month 返回 id",
+    "verify": "pnpm --filter @rdw/api test -t \"period ensure\""
+   },
+   {
+    "id": "D2",
+    "text": "启动与每月定时任务确保当月和下月 period 存在",
+    "verify": "pnpm --filter @rdw/api test -t \"period ensure\""
+   },
+   {
+    "id": "D3",
+    "text": "现有 period 测试不受影响",
+    "verify": "pnpm --filter @rdw/api test -t period"
+   }
+  ],
+  "extra_checks": [
+   [
+    "period ensure test",
+    "pnpm --filter @rdw/api test -t \"period ensure\""
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 周期创建入口（POST/GET periods、启动确保、每月定时任务）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-02": {
+  "title": "工程师可读工作类型：新增 GET /work-types/options（task.create）并接到新建任务页",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "权限",
+  "allowed": [
+   "apps/api/src/modules/work-types/**",
+   "docs/api/paths/work-types.yaml",
+   "apps/api/test/work-types-options.spec.ts",
+   "apps/web/src/api/work-types.ts",
+   "apps/web/src/views/NewTaskView.vue",
+   "apps/web/src/views/NewTaskView.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/work-types/work-types.controller.ts",
+   "apps/api/src/modules/work-types/work-types.service.ts",
+   "apps/api/src/modules/work-types/work-types.repository.ts",
+   "apps/api/src/modules/work-types/work-types.dto.ts",
+   "docs/api/paths/work-types.yaml",
+   "apps/api/test/work-types.spec.ts",
+   "apps/web/src/api/work-types.ts",
+   "apps/web/src/views/NewTaskView.vue",
+   "apps/web/src/views/NewTaskView.spec.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断）：WorkTypesController 类级 @RequirePerm('config.admin')，GET /api/work-types 只有管理员能调；新建任务页 NewTaskView 调 listWorkTypes() → 工程师 403，拿不到工作类型和 DoD 模板，核心闭环「新建任务」断了。守卫用 getAllAndOverride，方法级 @RequirePerm 会覆盖类级。\n\n1. 后端：在 WorkTypesController 新增 GET /api/work-types/options，方法级 @RequirePerm('task.create')，必须声明在 @Get(':id') 之前。只返回 active=true 的工作类型，字段为新建任务需要的只读字段：id、code、name、category、默认分值/人天相关字段、DoD 模板（按 work_type 表和现有 repository 实际列名，原样沿用 list 接口里的命名，不要发明新列）。不返回审计/版本等管理字段。按 code 排序。不分页（返回 { items: [...] }）。管理接口（list/create/update/active/delete）保持 config.admin 不变。\n2. docs/api/paths/work-types.yaml 增加 /work-types/options（200 + 401/403 错误引用沿用文件现有写法）。不要手改 openapi.yaml / api-types.gen.ts。\n3. 测试 apps/api/test/work-types-options.spec.ts（沿用 work-types.spec.ts 的测试库与登录方式），describe 名含 'work type options'：(a) 只有 task.create 的工程师调用 200，只含 active；(b) 无 task.create 的用户 403；(c) 同一工程师调 GET /api/work-types 仍 403。\n4. 前端：apps/web/src/api/work-types.ts 新增 listWorkTypeOptions()（GET /work-types/options，映射成现有 WorkType 类型，缺的管理字段给合理默认值），NewTaskView.vue 改为调用 listWorkTypeOptions()；设置台的管理页仍用 listWorkTypes()。NewTaskView.spec.ts 中相应的 mock 改为 listWorkTypeOptions，现有用例保持通过。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "工程师能拿到启用的工作类型及 DoD 模板，管理接口仍只对 config.admin 开放",
+    "verify": "pnpm --filter @rdw/api test -t \"work type options\""
+   },
+   {
+    "id": "D2",
+    "text": "新建任务页用新接口，前端测试通过",
+    "verify": "pnpm --filter @rdw/web test NewTaskView"
+   }
+  ],
+  "extra_checks": [
+   [
+    "work type options test",
+    "pnpm --filter @rdw/api test -t \"work type options\""
+   ],
+   [
+    "web newtask",
+    "pnpm --filter @rdw/web test NewTaskView"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat: 工程师可读工作类型选项（GET /work-types/options）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-03": {
+  "title": "结算打通：GET /settlement/me 与结算中心月份→periodId",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "结算、权限",
+  "allowed": [
+   "apps/api/src/modules/settlement/**",
+   "docs/api/paths/settlement.yaml",
+   "apps/api/test/settlement-me.spec.ts",
+   "apps/web/src/api/settlement.ts",
+   "apps/web/src/api/period.ts",
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/views/SettlementView.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/settlement/settlement.controller.ts",
+   "apps/api/src/modules/settlement/settlement.service.ts",
+   "apps/api/src/modules/settlement/settlement.repository.ts",
+   "apps/api/src/modules/settlement/settlement.dto.ts",
+   "docs/api/paths/settlement.yaml",
+   "apps/api/test/settlement.spec.ts",
+   "apps/web/src/api/settlement.ts",
+   "apps/web/src/api/points.ts",
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/views/MyPointsView.vue",
+   "docs/api/paths/period.yaml"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断）：(1) 前端 apps/web/src/api/points.ts getMySettlement(month) 调 GET /settlement/me?month=YYYY-MM，后端没有这个接口（只有 GET /settlement/:periodId），我的积分页永远显示「未发布」。SettlementService 已有 getPublishedRow(periodId, userId)。(2) SettlementView.vue 的 periodId 实际是 <input type=month> 的 'YYYY-MM' 字符串，直接传给 /settlement/draft|check|publish|new-version 与 /settlement/:periodId，而后端要数字 periodId，全部 422。上一个任务已新增 GET /api/periods/:month → { id, month, status }（不存在 404 NOT_FOUND），见 docs/api/paths/period.yaml。\n\n1. 后端 GET /api/settlement/me?month=YYYY-MM：方法级 @RequirePerm('points.view')，必须声明在 @Get(':periodId') 之前。用 zod 校验 month。按 month 找 period（SELECT id FROM period WHERE month=$1 参数化），找不到或当前用户在最新已发布批次里没有行 → 返回 200 + null（不要 404）；有则返回该用户的已发布结算行（字段名与 settlement_row 列一致：user_id,a_points,...,rule_version_no）。只能看自己的（user 来自 request.user.id，不接受 userId 参数）。草稿批次的数据绝不能返回。\n2. docs/api/paths/settlement.yaml 增加 /settlement/me（query month；200 schema 可为 nullable 对象）。不要手改生成文件。\n3. 测试 apps/api/test/settlement-me.spec.ts（沿用 settlement.spec.ts 的测试库、建期间/用户/发布方式），describe 名含 'settlement me'：(a) 未发布时 200 null；(b) 发布后返回自己的行，数值与 GET /settlement/:periodId 中该用户一致；(c) 只有草稿时 200 null；(d) 无 points.view 的用户 403。\n4. 前端：新建 apps/web/src/api/period.ts，导出 getPeriodByMonth(month) → { id:number, month, status } | null（404 返回 null）与 ensurePeriod(month)（POST /periods）。apps/web/src/api/settlement.ts 中各函数参数改为 periodId: number。SettlementView.vue：保留月份选择器（变量改名 month），选择后先 getPeriodByMonth 解析 periodId；期间不存在时提示「该月期间尚未创建」并禁用生成/检查/发布按钮（有 config.admin 时给一个「创建期间」按钮调用 ensurePeriod 后重新加载；权限判断用项目现有的权限 store/指令写法）。新增 SettlementView.spec.ts（describe 'settlement view'）：选月后用解析出的数字 id 调 getSettlement；期间不存在时按钮禁用。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "GET /settlement/me 只返回本人已发布结算行，否则 null",
+    "verify": "pnpm --filter @rdw/api test -t \"settlement me\""
+   },
+   {
+    "id": "D2",
+    "text": "结算中心按月份解析 periodId 后调用后端，期间不存在时禁用操作",
+    "verify": "pnpm --filter @rdw/web test -t \"settlement view\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "settlement me test",
+    "pnpm --filter @rdw/api test -t \"settlement me\""
+   ],
+   [
+    "settlement view test",
+    "pnpm --filter @rdw/web test -t \"settlement view\""
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat: /settlement/me 与结算中心 month→periodId 打通",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-04": {
+  "title": "启动读 .env + API dev 脚本 + README 启动说明",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "密钥（配置加载）",
+  "allowed": [
+   "apps/api/src/main.ts",
+   "apps/api/src/config/load-env-file.ts",
+   "apps/api/src/config/load-env-file.spec.ts",
+   "apps/api/scripts/dev.mjs",
+   "apps/api/package.json",
+   "package.json",
+   "README.md",
+   "apps/api/.env.example"
+  ],
+  "context": [
+   "apps/api/src/main.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/package.json",
+   "package.json",
+   "README.md",
+   "apps/api/tsconfig.build.json",
+   "apps/api/tsconfig.json",
+   "docs/delivery/deployment.md"
+  ],
+  "instructions": "背景（总管诊断）：(1) main.ts 只 loadConfig(process.env)，不加载 .env，按 README 填好 .env 后启动仍缺配置。(2) README 写 pnpm --filter @rdw/api exec tsx src/main.ts，但 tsx(esbuild) 不支持 emitDecoratorMetadata，Nest 依赖注入失效，跑不起来；apps/api 没有 dev 脚本。Node 版本 24。\n\n1. 新建 apps/api/src/config/load-env-file.ts：导出 loadEnvFile(options?: { path?: string; env?: NodeJS.ProcessEnv }): string | null。规则：路径取 options.path ?? env.ENV_FILE ?? path.resolve(process.cwd(), '.env')；文件不存在返回 null 不报错；存在则用 Node 内置 process.loadEnvFile(path)（已存在的环境变量不被覆盖——Node 内置即如此，请在测试中验证）；返回所加载的路径。绝不打印变量值（只允许打印路径）。\n2. main.ts：在 bootstrap() 开头（createApp 之前）调用 loadEnvFile()；createApp 本身不加载（测试会直接调 createApp）。\n3. 测试 load-env-file.spec.ts（vitest，describe 'load env file'）：临时目录写 .env，验证加载、文件不存在返回 null、已有变量不被覆盖。测完清理 process.env 中写入的键。\n4. dev 脚本：新建 apps/api/scripts/dev.mjs（纯 Node，无新依赖）：spawn tsc -p tsconfig.build.json --watch --preserveWatchOutput（用 node_modules/typescript/bin/tsc 的绝对路径经 process.execPath 启动，跨平台），等 dist/src/main.js 首次生成后再 spawn node --watch-path=dist dist/src/main.js；Ctrl+C 时结束两个子进程。apps/api/package.json 增加 \"dev\": \"node scripts/dev.mjs\"；根 package.json 增加 \"dev:api\": \"pnpm --filter @rdw/api dev\"（如果已有 dev:web 之类就并列）。不要新增依赖。\n5. apps/api/.env.example：列出 env.ts 里 loadConfig 需要的全部变量，值用占位（如 DATABASE_URL=postgres://user:password@127.0.0.1:5432/rdw、JWT_SECRET=change-me-至少32位），不写真实密钥。\n6. README.md：把 tsx 启动那段改为：cp apps/api/.env.example apps/api/.env 填写 → pnpm --filter @rdw/api migrate → pnpm dev:api；生产用 pnpm --filter @rdw/api build && pnpm --filter @rdw/api start（同样会读 apps/api/.env，或 ENV_FILE 指定）。说明 tsx 不能用来跑 API 的原因一句话。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "启动时读取 .env（或 ENV_FILE），不覆盖已有变量，不打印值",
+    "verify": "pnpm --filter @rdw/api test -t \"load env file\""
+   },
+   {
+    "id": "D2",
+    "text": "pnpm dev:api 可用，README 启动步骤正确",
+    "verify": "人工：总管实跑"
+   }
+  ],
+  "extra_checks": [
+   [
+    "load env file test",
+    "pnpm --filter @rdw/api test -t \"load env file\""
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "feat(api): 启动读 .env、dev 脚本、README 启动说明",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ }
+}
