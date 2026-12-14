@@ -324,7 +324,7 @@
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景（总管诊断）：种子有两份。init 实际使用 apps/api/src/modules/init/seeds/seed-data.ts（约 1400 行，内含权限、角色、工作类型、参数、KPI 角色、DoD 模板、通知模板、建议规则的数据和 seedXxx(q) 函数）；apps/api/seeds/*.ts 另有一份数据（permissions/roles/work-types/params/dod-templates/notification-templates），缺 kpi-roles 和 suggestion-rules。两份会漂移。plan §7.x 已在 12/14 补入 task.evidence、task.progress（工/组/经/B 默认有，非敏感，菜单 mywork，动作 evidence/progress），权限码共 65 个。\n\n目标：apps/api/seeds/ 是唯一数据来源，seed-data.ts 只保留 seedXxx(q) 写库函数并从 ../../../../seeds/* 导入数据（导入路径按实际相对层级）。\n1. 逐项比对两份数据，以「当前 init 实际写库的数据」为准（它是已经过 e2e 的版本，例如工作类型 A3+B3+C12+D1 共 19 类、权限含 task.evidence/task.progress），把差异合并进 apps/api/seeds/*.ts；如两边对同一项取值不同且无法判断，以 seed-data.ts 为准，并在文件顶部注释列出差异项。\n2. 新建 apps/api/seeds/kpi-roles.ts 与 apps/api/seeds/suggestion-rules.ts，数据从 seed-data.ts 中 seedKpiRoles / seedSuggestionRules 所用的数据原样搬过来，导出常量。\n3. seed-data.ts：删除重复的数据常量，改为导入；各 seedXxx 函数的 SQL 与幂等行为不变（参数化 SQL，不得拼接）。init.service.ts 的导入不变（若必须改，告知理由；本任务不允许写 init.service.ts）。\n4. 新增 apps/api/test/seeds.spec.ts，describe 'seeds single source'：(a) PERMISSION_CODES 共 65 个且唯一，含 task.evidence 与 task.progress；(b) BOSS 拥有全部权限，engineer 默认含 task.evidence/task.progress/points.view，不含 task.create；(c) 工作类型 19 个，A3 B3 C12 D1；(d) kpi-roles 与 suggestion-rules 非空且 code 唯一；(e) 在测试库上执行一次 init 种子（沿用现有测试库启动方式）两次，各表行数不变（幂等），permission 表 65 行。\n5. 不改迁移、不改业务模块。",
+  "instructions": "背景（总管诊断）：种子有两份。init 实际使用 apps/api/src/modules/init/seeds/seed-data.ts（约 1400 行，内含权限、角色、工作类型、参数、KPI 角色、DoD 模板、通知模板、建议规则的数据和 seedXxx(q) 函数）；apps/api/seeds/*.ts 另有一份数据（permissions/roles/work-types/params/dod-templates/notification-templates），缺 kpi-roles 和 suggestion-rules。两份会漂移。plan §7.x 已在 12/14 补入 task.evidence、task.progress（工/组/经/B 默认有，非敏感，菜单 mywork，动作 evidence/progress），权限码共 65 个。\n\n目标：apps/api/seeds/ 是唯一数据来源，seed-data.ts 只保留 seedXxx(q) 写库函数并从 ../../../../seeds/* 导入数据（导入路径按实际相对层级）。\n1. 逐项比对两份数据，以「当前 init 实际写库的数据」为准（它是已经过 e2e 的版本，例如工作类型 A3+B3+C12+D1 共 19 类、权限含 task.evidence/task.progress），把差异合并进 apps/api/seeds/*.ts；如两边对同一项取值不同且无法判断，以 seed-data.ts 为准，并在文件顶部注释列出差异项。\n2. 新建 apps/api/seeds/kpi-roles.ts 与 apps/api/seeds/suggestion-rules.ts，数据从 seed-data.ts 中 seedKpiRoles / seedSuggestionRules 所用的数据原样搬过来，导出常量。\n3. seed-data.ts：删除重复的数据常量，改为导入；各 seedXxx 函数的 SQL 与幂等行为不变（参数化 SQL，不得拼接）。init.service.ts 的导入不变（若必须改，告知理由；本任务不允许写 init.service.ts）。\n4. 新增 apps/api/test/seeds.spec.ts，describe 'seeds single source'：(a) PERMISSION_CODES 共 65 个且唯一，含 task.evidence 与 task.progress；(b) BOSS 拥有全部权限，engineer 默认含 task.evidence/task.progress/points.view，不含 task.create；(c) 工作类型 19 个，A3 B3 C12 D1；(d) kpi-roles 与 suggestion-rules 非空且 code 唯一；(e) 在测试库上执行一次 init 种子（沿用现有测试库启动方式）两次，各表行数不变（幂等），permission 表 65 行。\n5. 不改迁移、不改业务模块。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）必须逐条解决。种子数据合并主体可保留，不要推倒重写。\n\n1. 【P0 测试】apps/api/test/seeds.spec.ts 的「在测试库上执行 init 种子两次」必须先建表。沿用 createTestDatabase / createTestApp 或至少在同一测试库上跑完 migrations（参考 apps/api/test/helpers/test-db.ts、period-ensure.spec.ts、init*.spec.ts）。禁止 new pg.Pool 连空库直接 seedInit。幂等断言：连续两次 seedInit 后 permission 行数=65（含 task.evidence、task.progress），kpi_role / suggestion_rule / work_type 行数不变。\n\n2. 【数据】以 seed-data.ts 原数据为准：\n   - dod-templates 不得擅自删 A_R/A_I/C_DOC 等；workTypeCode 必须与工作类型 code 一致（外键）。若某条确实无对应 work_type，先保证 work-types 种子有该 code，再留 DoD。\n   - suggestion-rules 的字段结构必须与原 seed-data.ts 一致（含 outputConstraint.actions 等），禁止改成另一套 schema。\n\n3. 【权限】PERMISSION_SEEDS 必须含 task.evidence、task.progress（工/组/经/B 默认有）；共 65 个唯一 code；BOSS 全部；engineer 无 task.create。\n\n4. seed-data.ts 只留 seedXxx(q) 写库函数，数据从 apps/api/seeds/* 导入。SQL 参数化。\n\n5. apps/web ForbiddenView.spec.ts 的时序失败与本任务无关，已另开 FX-12 先合入；本任务不要改 web。",
   "dod": [
    {
     "id": "D1",
@@ -362,7 +362,9 @@
   "commit": "refactor(api): 种子单一来源，补 KPI 角色与建议规则种子",
   "install": false,
   "checks": true,
-  "max_rework": 3
+  "max_rework": 3,
+  "escalated": true,
+  "escalations": 1
  },
  "FX-06": {
   "title": "初始化接口收紧：未初始化时 HTTP 不能 seed / create-boss，只走命令行",
@@ -755,6 +757,44 @@
    "docs/tasks.json"
   ],
   "commit": "fix(api): work-types/options 从 dod_template 表取默认模板",
+  "install": false,
+  "checks": true,
+  "max_rework": 2
+ },
+ "FX-12": {
+  "title": "修复 ForbiddenView.spec 跳转等待不稳定",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "",
+  "allowed": [
+   "apps/web/src/views/ForbiddenView.spec.ts"
+  ],
+  "context": [
+   "apps/web/src/views/ForbiddenView.spec.ts",
+   "apps/web/src/views/LoginView.spec.ts"
+  ],
+  "instructions": "与 FX-00 相同根因：waitForPath 只循环 30 次 setTimeout(0)，懒加载路由在负载高时超时。只改 ForbiddenView.spec.ts：把 waitForPath 改成按时间等待（最长 5000ms，每次 flushPromises + setTimeout(20)），与 LoginView.spec.ts 一致。不要改组件与路由。保证该文件用例稳定通过（连跑 3 次）。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "ForbiddenView.spec 连跑 3 次通过",
+    "verify": "for i in 1 2 3; do pnpm --filter @rdw/web exec vitest run src/views/ForbiddenView.spec.ts || exit 1; done"
+   }
+  ],
+  "extra_checks": [
+   [
+    "forbidden x3",
+    "cd apps/web && for i in 1 2 3; do npx vitest run src/views/ForbiddenView.spec.ts || exit 1; done"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "test(web): ForbiddenView 跳转改为按时间等待",
   "install": false,
   "checks": true,
   "max_rework": 2
