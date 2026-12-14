@@ -356,3 +356,5 @@
 
 结果：**50 ok / 1 fail**。登录→建用户/团队→期间→工作类型→建任务（含跨月 month_allocs）→确认/锁定计划→流转/证据/验收→积分 20→结算草稿/检查/发布→/settlement/me=20→销售支持单到 closed。唯一失败：工程师 processing→pending_rd_acceptance 422（提交证据后状态可能已变，后续经理流转与关闭仍成功）。ENV_FILE 启动通过。
 
+
+- 当前状态（12/14 21:29 Asia/Shanghai）：FX-06 合入；FX-05、FX-07 blocked（FX-05 已补诊断待重跑，FX-07 group/team/related 语义待重写规格）；FX-08 运行中，后接 FX-09 → FX-12 → FX-05 重跑 → 冒烟第 3 次（含前端浏览器实测）。main 已推到 GitHub a142359，交付包 rd-workbench-1214.bundle 已生成（推送时 HEAD）。
