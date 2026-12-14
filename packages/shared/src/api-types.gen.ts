@@ -2303,7 +2303,7 @@ export interface paths {
         };
         /**
          * 证据版本列表
-         * @description 按版本倒序返回任务全部证据。
+         * @description 按版本倒序返回任务全部证据。任务负责人本人，或持有 acceptance.review 且任务负责人在其数据范围内的验收人可读；范围外返回 404，无任何相关权限返回 403。
          */
         get: {
             parameters: {
@@ -2392,7 +2392,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 指定版本证据 */
+        /**
+         * 指定版本证据
+         * @description 任务负责人本人，或持有 acceptance.review 且任务负责人在其数据范围内的验收人可读；范围外返回 404，无任何相关权限返回 403。
+         */
         get: {
             parameters: {
                 query?: never;

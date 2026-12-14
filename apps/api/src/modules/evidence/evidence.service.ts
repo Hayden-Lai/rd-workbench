@@ -6,6 +6,9 @@ import { DbService } from '../../db/db.service';
 import type { Queryable } from '../../db/types';
 import { AuditService } from '../audit/audit.service';
 import { PeriodService } from '../period/period.service';
+import { PermissionService } from '../rbac/permission.service';
+import type { Scope, ScopeContext } from '../rbac/scope';
+import { TasksCrudRepository } from '../tasks/crud/tasks-crud.repository';
 import type { EvidenceBody } from './evidence.dto';
 import {
   EvidenceRepository,
@@ -16,12 +19,32 @@ import {
 const MIN_EVIDENCE_CHARS = 50;
 const SUPPORT_REQUIRED_KEYWORDS = ['根因', '动作', '验证'] as const;
 
+const SCOPE_RANK: Record<Scope, number> = {
+  self: 0,
+  group: 1,
+  team: 2,
+  related: 3,
+  all: 4,
+};
+
+function isScope(value: string): value is Scope {
+  return (
+    value === 'self' ||
+    value === 'group' ||
+    value === 'team' ||
+    value === 'related' ||
+    value === 'all'
+  );
+}
+
 @Injectable()
 export class EvidenceService {
   constructor(
     private readonly db: DbService,
     private readonly repository: EvidenceRepository,
     private readonly periodService: PeriodService,
+    private readonly permissionService: PermissionService,
+    private readonly crudRepository: TasksCrudRepository,
     private readonly auditService: AuditService,
     @Inject(Clock) private readonly clock: Clock,
   ) {}
@@ -130,7 +153,7 @@ export class EvidenceService {
   }
 
   async list(taskId: number, userId: number): Promise<EvidenceRow[]> {
-    await this.requireOwnTask(this.db, taskId, userId);
+    await this.requireReadAccess(this.db, taskId, userId);
     return this.repository.listEvidence(this.db, taskId);
   }
 
@@ -139,7 +162,7 @@ export class EvidenceService {
     version: number,
     userId: number,
   ): Promise<EvidenceRow> {
-    await this.requireOwnTask(this.db, taskId, userId);
+    await this.requireReadAccess(this.db, taskId, userId);
     const evidence = await this.repository.findVersion(this.db, taskId, version);
     if (!evidence) {
       throw new AppError('NOT_FOUND', '证据版本不存在');
@@ -157,6 +180,67 @@ export class EvidenceService {
       throw new AppError('NOT_FOUND', '任务不存在或无权访问');
     }
     return task;
+  }
+
+  private async requireReadAccess(
+    q: Queryable,
+    taskId: number,
+    userId: number,
+  ): Promise<EvidenceTaskRow> {
+    const context = await this.permissionService.getCurrentUserContext(userId);
+    const hasTaskEvidence = context.permissions.includes('task.evidence');
+    const hasAcceptanceReview = context.permissions.includes('acceptance.review');
+
+    // 二者权限都没有：明确返回 403，不判断任务是否存在，避免泄露存在性。
+    if (!hasTaskEvidence && !hasAcceptanceReview) {
+      throw new AppError('PERM_FORBIDDEN');
+    }
+
+    const task = await this.repository.findTask(q, taskId);
+    if (!task) {
+      throw new AppError('NOT_FOUND', '任务不存在或无权访问');
+    }
+
+    // (a) 任务负责人本人可读。
+    if (task.owner_id === userId) {
+      return task;
+    }
+
+    // (b) 非负责人只有验收人且任务负责人在其数据范围内才可读。
+    // 持有 task.evidence 但不是负责人且无验收权限：范围不符，按 404 处理。
+    if (!hasAcceptanceReview) {
+      throw new AppError('NOT_FOUND', '任务不存在或无权访问');
+    }
+
+    const ctx = await this.resolveScope(userId, q, context.scopes);
+    const scopedTask = await this.repository.findTaskInScope(q, taskId, ctx);
+    if (!scopedTask) {
+      throw new AppError('NOT_FOUND', '任务不存在或无权访问');
+    }
+    return scopedTask;
+  }
+
+  private async resolveScope(
+    userId: number,
+    q: Queryable,
+    scopes: string[],
+  ): Promise<ScopeContext> {
+    let best: Scope = 'self';
+    for (const value of scopes) {
+      if (isScope(value) && SCOPE_RANK[value] > SCOPE_RANK[best]) {
+        best = value;
+      }
+    }
+
+    if (best === 'group') {
+      const groupIds = await this.crudRepository.listDirectGroupUserIds(q, userId);
+      return { userId, scope: best, groupIds };
+    }
+    if (best === 'team') {
+      const teamIds = await this.crudRepository.listTeamUserIds(q, userId);
+      return { userId, scope: best, teamIds };
+    }
+    return { userId, scope: best };
   }
 
   private assertMinimumLength(text: string): void {
@@ -182,6 +266,7 @@ export class EvidenceService {
     now: Date,
   ): Promise<boolean> {
     const timeline = await this.periodService.getTimeline(month);
-    return now.getTime() > new Date(timeline.stages.evidence_due).getTime();
+    const dueTime = Date.parse(String(timeline.stages.evidence_due));
+    return now.getTime() > dueTime;
   }
 }

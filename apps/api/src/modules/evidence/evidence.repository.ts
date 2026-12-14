@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import type { Queryable } from '../../db/types';
+import { buildScopeClause, type ScopeContext } from '../rbac/scope';
 
 export interface EvidenceTaskRow {
   id: number;
@@ -70,10 +71,36 @@ const FIND_EVIDENCE_VERSION_SQL = `
      AND version = $2
 `;
 
+/**
+ * 证据读取的范围口径与验收队列 acceptance.repository 完全一致：
+ * group/team 范围都是对任务负责人（t.owner_id）做 = ANY(ids) 过滤。
+ * 不自行发明新的字段映射。
+ */
+function evidenceScopeColumns() {
+  return {
+    ownerCol: 't.owner_id',
+    groupCol: 't.owner_id',
+    teamCol: 't.owner_id',
+  };
+}
+
 @Injectable()
 export class EvidenceRepository {
   async findTask(q: Queryable, taskId: number): Promise<EvidenceTaskRow | null> {
     const result = await q.query<EvidenceTaskRow>(FIND_TASK_SQL, [taskId]);
+    return result.rows[0] ?? null;
+  }
+
+  async findTaskInScope(
+    q: Queryable,
+    taskId: number,
+    ctx: ScopeContext,
+  ): Promise<EvidenceTaskRow | null> {
+    const scope = buildScopeClause(ctx, evidenceScopeColumns(), 2);
+    const result = await q.query<EvidenceTaskRow>(
+      `${FIND_TASK_SQL} AND ${scope.sql}`,
+      [taskId, ...scope.params],
+    );
     return result.rows[0] ?? null;
   }
 

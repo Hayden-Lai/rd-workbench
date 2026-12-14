@@ -4781,7 +4781,7 @@
   "key": "fx-18",
   "title": "UI-5 验收人可读取待验收任务的证据（按数据范围）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4798,7 +4798,9 @@
    "docs/api/paths/evidence.yaml"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.1325
  },
  {
   "id": "FX-19",

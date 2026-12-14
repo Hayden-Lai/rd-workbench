@@ -22,13 +22,15 @@ import { EvidenceService } from './evidence.service';
 
 type AuthedRequest = FastifyRequest & { user: { id: number } };
 
-// 工程师可为自己任务提交证据；再按数据范围校验归属。
+// 工程师可为自己任务提交证据；读取接口允许负责人或数据范围内的验收人。
+// 权限装饰器统一放在方法级：POST/PUT 仍要求 task.evidence；
+// GET 使用 @RequirePerm() 仅要求登录，具体权限和数据范围在 service 中显式判断。
 @Controller('tasks')
-@RequirePerm('task.evidence')
 export class EvidenceController {
   constructor(private readonly evidenceService: EvidenceService) {}
 
   @Post(':taskId/evidence')
+  @RequirePerm('task.evidence')
   @HttpCode(201)
   submit(
     @Param('taskId', new ZodValidationPipe(EvidenceTaskIdParamSchema))
@@ -40,6 +42,7 @@ export class EvidenceController {
   }
 
   @Put(':taskId/evidence/:version')
+  @RequirePerm('task.evidence')
   update(
     @Param('taskId', new ZodValidationPipe(EvidenceTaskIdParamSchema))
     taskId: number,
@@ -52,6 +55,7 @@ export class EvidenceController {
   }
 
   @Get(':taskId/evidence')
+  @RequirePerm()
   async list(
     @Param('taskId', new ZodValidationPipe(EvidenceTaskIdParamSchema))
     taskId: number,
@@ -62,6 +66,7 @@ export class EvidenceController {
   }
 
   @Get(':taskId/evidence/:version')
+  @RequirePerm()
   getVersion(
     @Param('taskId', new ZodValidationPipe(EvidenceTaskIdParamSchema))
     taskId: number,
