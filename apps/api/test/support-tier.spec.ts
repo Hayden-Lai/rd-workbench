@@ -113,6 +113,17 @@ async function claim(ticketId: number): Promise<void> {
   expect(res.statusCode).toBe(200);
 }
 
+async function startProcessing(ticketId: number): Promise<void> {
+  const res = await inject(
+    'POST',
+    `/api/support/tickets/${ticketId}/transition`,
+    engineerId,
+    ENGINEER,
+    { to: 'processing' },
+  );
+  expect(res.statusCode).toBe(200);
+}
+
 async function closeTicket(ticketId: number): Promise<void> {
   const steps: Array<[number, string, string]> = [
     [engineerId, ENGINEER, 'processing'],
@@ -360,6 +371,7 @@ describe('support evidence and confirm', () => {
   it('证据缺根因/动作/验证任一项不能提交', async () => {
     const ticketId = await createTicket('S1', '客户 E', '证据问题');
     await claim(ticketId);
+    await startProcessing(ticketId);
     const res = await inject(
       'POST',
       `/api/support/${ticketId}/evidence`,
@@ -374,6 +386,7 @@ describe('support evidence and confirm', () => {
   it('证据三项齐全可提交并进入待研发验收', async () => {
     const ticketId = await createTicket('S1', '客户 E2', '证据问题2');
     await claim(ticketId);
+    await startProcessing(ticketId);
     const res = await inject(
       'POST',
       `/api/support/${ticketId}/evidence`,

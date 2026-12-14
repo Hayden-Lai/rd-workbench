@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-31 | done | DeepSeek 自审 | 0 | FX-31 实现符合 DoD：开始处理与提交证据均限制为当前处理人，非处理人返回 403，非处理中状态提交证据返回 422；测试覆盖完整，四项检查通过。 | $0.0953 | nextAssignee 计算中，claimed→processing 时使用 ticket.assignee_id ? |
 | FX-30 | done | DeepSeek 自审 | 0 | DoD 全部满足：viewFor 的 full 对象新增三个字段，SALES_FIELDS 只追加 submitterId 与 confirmedAt，repository 参数化补查 tier_status/confirmed_at，契约 | $0.0648 | 测试中经理详情的 tierStatus 与 confirmedAt 仅用 toHaveProperty 断言存在，未断言 |
 | FX-29B | done | DeepSeek 自审 | 1 | FX-29B 按权限码控制问题池可见性，DoD 全部满足，测试覆盖新增场景且原有用例保留，四项检查通过。 | $0.0889 | canViewPool 每次列表/详情调用都会查询权限，若列表分页频繁可能产生额外查询；可考虑在 service 层缓存 |
 | FX-24E | done | DeepSeek 自审 | 0 | FX-24E 严格按后端规则实现了各按钮显示条件，测试覆盖显示/不显示及调用路径，四项检查与 keep tests 均通过，DoD 满足。 | $0.1014 | hasPerm 对 '*' 通配权限的处理（permissions.includes('*')）在任务卡中未明确要求，可；canConfirm 中 isOwnSubmitter 计算属性仍保留但已不再使用（改为直接比较 submitterId |

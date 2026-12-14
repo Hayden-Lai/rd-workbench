@@ -242,6 +242,15 @@ export class SupportService {
         roles,
       );
 
+      if (
+        (fromApi === 'claimed' && dto.to === 'processing') ||
+        (fromApi === 'processing' && dto.to === 'pending_rd_acceptance')
+      ) {
+        if (ticket.assignee_id !== actor.id) {
+          throw new AppError('PERM_FORBIDDEN', '仅当前处理人可操作');
+        }
+      }
+
       if (fromApi === 'closed' && dto.to === 'processing') {
         const closedAt =
           (await this.repository.findLastEventTo(q, id, 'CLOSED')) ??
@@ -251,11 +260,17 @@ export class SupportService {
         }
       }
 
+      const nextAssignee =
+        dto.to === 'claimed'
+          ? actor.id
+          : fromApi === 'claimed' && dto.to === 'processing'
+            ? ticket.assignee_id ?? actor.id
+            : null;
       const updated = await this.repository.updateStatus(
         q,
         id,
         toDb,
-        dto.to === 'claimed' ? actor.id : null,
+        nextAssignee,
         now,
       );
       if (!updated) {

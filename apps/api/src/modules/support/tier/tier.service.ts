@@ -271,6 +271,12 @@ export class TierService {
 
     return this.db.tx(async (q) => {
       const ticket = await this.requireTicket(q, ticketId);
+      if (ticket.status !== 'IN_PROGRESS') {
+        throw new AppError('RULE_TASK_STATE_INVALID', '仅处理中的支持单可提交证据');
+      }
+      if (ticket.assignee_id !== actor.id) {
+        throw new AppError('PERM_FORBIDDEN', '仅当前处理人可操作');
+      }
       await this.repository.updateEvidence(
         q,
         ticketId,
