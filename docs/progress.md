@@ -368,3 +368,4 @@
 
 
 - 当前状态（12/14 21:29 Asia/Shanghai）：FX-06 合入；FX-05、FX-07 blocked（FX-05 已补诊断待重跑，FX-07 group/team/related 语义待重写规格）；FX-08 运行中，后接 FX-09 → FX-12 → FX-05 重跑 → 冒烟第 3 次（含前端浏览器实测）。main 已推到 GitHub a142359，交付包 rd-workbench-1214.bundle 已生成（推送时 HEAD）。
+- 当前状态（12/14 23:36 Asia/Shanghai）：已合入并推送 FX-08/09/12（申诉列、TK-21、ForbiddenView）、FX-16（真实角色）、FX-17（验收空体）、FX-18（验收人按范围读证据）、FX-19（GET /plans/my 无副作用）、FX-20（锁定目标）、FX-21（owner-options）、FX-07（内容需求精确数据范围+工作队列例外，总管已读代码）。冒烟（506e1ee）81/0；浏览器实测 UI-4/5/7/8 通过。FX-05 第二次 blocked 后按用户拍板缩小（seeds 只 re-export、deny 名单），FX-13 第一次 blocked 已补诊断。排队中：FX-14 → FX-05 → FX-13 → FX-22..26 → FX-15。流水线新增 spec.deny（tools/guard.py EXTRA_DENY）。
