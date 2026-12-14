@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-25 | done | DeepSeek 自审 | 2 | DoD 已满足，四项检查通过，路由权限断言与视图测试覆盖了创建团队/小组、分配成员及错误展示，未发现 P0/P1 问题。 | $0.2085 | loadActiveUsers 分页循环中若 total 为 0 或 pageSize 为 0 时 Math.ceil ；成员展示依赖 GET /users 返回的 orgUnitId/orgUnitName 字段，若后端字段名与前端 Use |
 | FX-23 | blocked | DeepSeek 自审 | 3 | 核心闭环已实现且测试通过，但存在一个 P0（提交证据后刷新逻辑导致提示丢失）和一个 P1（StatusActions 权限从 task.create 改为 task.progress 可能破坏现有权限语义），需修复后合入。 | $0.2804 | submitForAcceptance 函数保留但注释说明新流程使用 evidenceApi.submitEvidenc；showEvidence 包含 'rejected' 状态，但任务卡要求 active 或 blocked 显示证据提交 |
 | FX-22 | done | DeepSeek 自审 | 0 | FX-22 实现符合 DoD：新增负责人下拉、默认选中当前登录人、提交使用所选 ownerId，测试覆盖选项渲染/切换提交/默认值，四项检查全绿。 | $0.0515 | 测试通过 findAll('select')[2] 定位负责人下拉，依赖 DOM 顺序，后续新增字段可能破坏测试。 |
 | FX-05 | done | DeepSeek 自审 | 0 | FX-05 种子收口实现符合 DoD：三个 re-export 文件只做转发，seed-data.ts 与旧 seeds 文件零改动，测试覆盖行数、代码一致性、幂等与引用同一性，四项检查全绿。 | $0.0581 | TRUNCATE 表清单硬编码，若未来 seed-data.ts 新增种子表，测试不会自动覆盖，需手动同步。 |

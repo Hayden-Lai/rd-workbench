@@ -4973,7 +4973,7 @@
   "key": "fx-25",
   "title": "UI-1 组织管理页：创建团队/小组并分配成员",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4994,7 +4994,9 @@
    "apps/web/src/components/settings/**"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 2,
+  "review": "deepseek-self",
+  "costUSD": 0.2085
  },
  {
   "id": "FX-26",

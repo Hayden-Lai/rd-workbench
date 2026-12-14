@@ -135,6 +135,12 @@ export const routes: RouteRecordRaw[] = [
             meta: { title: '用户管理', permission: 'user.manage' },
           },
           {
+            path: 'org-units',
+            name: 'settings-org-units',
+            component: () => import('../views/settings/OrgUnitsView.vue'),
+            meta: { title: '组织管理', permission: 'user.manage' },
+          },
+          {
             path: 'roles',
             name: 'settings-roles',
             component: () => import('../views/settings/RolesView.vue'),

@@ -72,4 +72,22 @@ describe('route guard', () => {
 
     expect(router.currentRoute.value.path).toBe('/dashboard');
   });
+
+  it('组织管理路由需要 user.manage 权限', async () => {
+    setSession(['settings.view']);
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/settings/org-units');
+    await router.isReady();
+
+    expect(router.currentRoute.value.path).toBe('/403');
+  });
+
+  it('拥有 user.manage 可访问组织管理', async () => {
+    setSession(['settings.view', 'user.manage']);
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/settings/org-units');
+    await router.isReady();
+
+    expect(router.currentRoute.value.path).toBe('/settings/org-units');
+  });
 });

@@ -15,6 +15,7 @@ const groups = [
     title: '用户与权限',
     items: [
       { label: '用户管理', path: '/settings/users' },
+      { label: '组织单元', path: '/settings/org-units' },
       { label: '角色与权限', path: '/settings/roles' },
     ],
   },
