@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-14B | done | DeepSeek 自审 | 0 | 删除规则已按用户拍板收紧：仅提交人本人或数据范围真正包含该需求者可删，评审队列例外可见不再导致越权删除；测试覆盖三种场景且原有用例不回归，四项检查全绿。 | $0.0545 | — |
 | FX-24B | needs_changes | DeepSeek 自审（总管编写） | 0 | FX-24B 的核心要求（前端档位下拉传 tier、后端 evaluate 接收可选 tier）未实现：前端 evaluateTier 仍无 tier 参数且无下拉，后端 evaluate 未加 @Body 校验也未按 tier 更新工单； | $0.0085 | formatTime 改为正则截取 UTC 字符串前段，未做 Asia/Shanghai 时区转换，显示时间可能偏差 8 |
 | FX-14 | done | DeepSeek 自审 | 1 | FX-14 删除接口实现符合 DoD：权限、范围、状态校验、审计、事务、契约与测试均到位，四项检查全绿。 | $0.0994 | 删除前未显式检查需求是否已关联 task_id 与状态校验的顺序：当前先查 task_id 再查状态，两者错误码相同，逻；测试中直接 INSERT content_demand 未设置 task_id 字段，依赖数据库默认 NULL，若未来该 |
 | FX-13 | blocked | DeepSeek 自审 | 3 | 筛选实现主体正确，但 lint/typecheck/build 三项检查失败，根因是 controller 中未使用的 z 导入与 Zod 类型推断不兼容，需修复后才能合入。 | $0.2468 | `escapeLike` 函数对 `\`、`%`、`_` 的转义正确，但 `ESCAPE '\'` 在 SQL 字符串中 |

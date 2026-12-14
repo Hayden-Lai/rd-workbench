@@ -14,6 +14,8 @@ let fastify!: FastifyInstance;
 
 let engineerId!: number;
 let otherEngineerId!: number;
+let managerId!: number;
+let teamMemberId!: number;
 
 function cookie(userId: number, username: string): string {
   const token = fastify.jwt.sign({ sub: userId, username, tv: 0 });
@@ -137,6 +139,31 @@ beforeAll(async () => {
 
   engineerId = await insertUser('delete_engineer_user', engineerRole);
   otherEngineerId = await insertUser('delete_other_engineer', noDeleteRole);
+
+  const managerRole = await seedRole('delete_manager_role', 'team');
+  await grant(managerRole, 'content.request.create');
+  await grant(managerRole, 'content.request.view');
+  await grant(managerRole, 'content.request.delete');
+  managerId = await insertUser('delete_manager_user', managerRole);
+
+  const teamMemberRole = await seedRole('delete_team_member_role', 'self');
+  await grant(teamMemberRole, 'content.request.create');
+  await grant(teamMemberRole, 'content.request.view');
+  teamMemberId = await insertUser('delete_team_member_user', teamMemberRole);
+
+  const unit = await db.pool.query<IdRow>(
+    `INSERT INTO org_unit (name) VALUES ($1) RETURNING id`,
+    ['content-delete-team'],
+  );
+  const unitId = unit.rows[0]!.id;
+  await db.pool.query(
+    `UPDATE app_user SET org_unit_id = $1 WHERE id = $2`,
+    [unitId, managerId],
+  );
+  await db.pool.query(
+    `UPDATE app_user SET org_unit_id = $1 WHERE id = $2`,
+    [unitId, teamMemberId],
+  );
 }, 120000);
 
 afterAll(async () => {
@@ -231,5 +258,69 @@ describe('content delete', () => {
       'delete_engineer_user',
     );
     expect(detail.statusCode).toBe(404);
+  });
+});
+
+describe('content delete scope', () => {
+  it('经理对范围外他人 SUBMITTED 需求删除返回 404 且记录仍在', async () => {
+    const demandId = await createDemand(
+      otherEngineerId,
+      'delete_other_engineer',
+      '经理范围外提交需求',
+    );
+
+    const res = await inject(
+      'DELETE',
+      `/api/content/${demandId}`,
+      managerId,
+      'delete_manager_user',
+    );
+    expect(res.statusCode).toBe(404);
+    expect(res.json<{ code: string }>().code).toBe('NOT_FOUND');
+
+    const row = await db.pool.query(
+      `SELECT id FROM content_demand WHERE id = $1`,
+      [demandId],
+    );
+    expect(row.rows).toHaveLength(1);
+  });
+
+  it('提交人删自己的 DRAFT 返回 204', async () => {
+    const demandId = await insertDraftDemand(engineerId, 'scope-self-draft');
+    const res = await inject(
+      'DELETE',
+      `/api/content/${demandId}`,
+      engineerId,
+      'delete_engineer_user',
+    );
+    expect(res.statusCode).toBe(204);
+
+    const row = await db.pool.query(
+      `SELECT id FROM content_demand WHERE id = $1`,
+      [demandId],
+    );
+    expect(row.rows).toHaveLength(0);
+  });
+
+  it('经理删本团队成员的 SUBMITTED 返回 204', async () => {
+    const demandId = await createDemand(
+      teamMemberId,
+      'delete_team_member_user',
+      '经理删团队成员需求',
+    );
+
+    const res = await inject(
+      'DELETE',
+      `/api/content/${demandId}`,
+      managerId,
+      'delete_manager_user',
+    );
+    expect(res.statusCode).toBe(204);
+
+    const row = await db.pool.query(
+      `SELECT id FROM content_demand WHERE id = $1`,
+      [demandId],
+    );
+    expect(row.rows).toHaveLength(0);
   });
 });

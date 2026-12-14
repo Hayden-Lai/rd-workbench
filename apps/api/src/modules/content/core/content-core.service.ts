@@ -9,6 +9,7 @@ import { AuditService } from '../../audit/audit.service';
 import { NotificationService } from '../../notifications/notification.service';
 import { PermissionService } from '../../rbac/permission.service';
 import {
+  isDemandInContentScope,
   listGroupMemberIds,
   listTeamMemberIds,
   pickContentScope,
@@ -336,7 +337,16 @@ export class ContentCoreService {
 
   async remove(actor: Actor, id: number): Promise<void> {
     await this.db.tx(async (q) => {
-      const demand = await this.requireVisible(actor, id, q);
+      const demand = await this.repository.findById(q, id);
+      if (!demand) {
+        throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
+      }
+
+      const ctx = await this.resolveContentScope(actor.id, q);
+      if (!isDemandInContentScope(demand, ctx)) {
+        throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
+      }
+
       if (demand.task_id !== null) {
         throw new AppError(
           'RULE_TASK_STATE_INVALID',
