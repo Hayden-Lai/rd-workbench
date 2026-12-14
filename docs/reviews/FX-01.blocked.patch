@@ -1,0 +1,1154 @@
+diff --git a/apps/api/src/jobs/handlers/index.ts b/apps/api/src/jobs/handlers/index.ts
+index 6888bf6..28fee78 100644
+--- a/apps/api/src/jobs/handlers/index.ts
++++ b/apps/api/src/jobs/handlers/index.ts
+@@ -1,6 +1,7 @@
+ export { acceptanceAutoPassHandler } from './acceptance-auto-pass.handler';
+ export { cycleTimeoutReminderHandler } from './cycle-timeout-reminder.handler';
+ export { evidenceReminderHandler } from './evidence-reminder.handler';
++export { periodEnsureHandler } from './period-ensure.handler';
+ export { planAutoLockHandler } from './plan-auto-lock.handler';
+ export { settlementOverdueReminderHandler } from './settlement-overdue-reminder.handler';
+ export type { JobDeps } from './types';
+diff --git a/apps/api/src/jobs/handlers/period-ensure.handler.ts b/apps/api/src/jobs/handlers/period-ensure.handler.ts
+new file mode 100644
+index 0000000..0b48332
+--- /dev/null
++++ b/apps/api/src/jobs/handlers/period-ensure.handler.ts
+@@ -0,0 +1,66 @@
++import type { JobDeps } from './types';
++
++const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
++
++const INSERT_PERIOD_SQL = [
++  'INSERT INTO period (month, status)',
++  "VALUES ($1, 'active')",
++  'ON CONFLICT (month) DO NOTHING',
++  'RETURNING id, month, status',
++].join('\n');
++
++function pad2(value: number): string {
++  return String(value).padStart(2, '0');
++}
++
++/** 用 UTC 偏移换算 Asia/Shanghai 的自然月。 */
++function shanghaiMonth(date: Date): string {
++  const shanghai = new Date(date.getTime() + SHANGHAI_OFFSET_MS);
++  return `${shanghai.getUTCFullYear()}-${pad2(shanghai.getUTCMonth() + 1)}`;
++}
++
++function nextMonth(month: string): string {
++  const [yearText, monthText] = month.split('-');
++  const year = Number(yearText);
++  const monthNumber = Number(monthText);
++  return monthNumber === 12 ? `${year + 1}-01` : `${year}-${pad2(monthNumber + 1)}`;
++}
++
++/** 确保当前月与下月 period 存在；为每个实际新建的月份写系统审计。 */
++export async function periodEnsureHandler(
++  now: Date,
++  deps: JobDeps,
++): Promise<number> {
++  const current = shanghaiMonth(now);
++  const months = [current, nextMonth(current)];
++
++  return deps.db.tx(async (q) => {
++    let created = 0;
++
++    for (const month of months) {
++      const result = await q.query<{ id: number; month: string; status: string }>(
++        INSERT_PERIOD_SQL,
++        [month],
++      );
++      const row = result.rows[0];
++      if (!row) {
++        continue;
++      }
++
++      created += 1;
++      await deps.audit.write(
++        {
++          actorId: null,
++          action: 'period.create',
++          targetType: 'period',
++          targetId: String(row.id),
++          after: { month: row.month, status: row.status },
++          reason: '定时任务确保周期',
++        },
++        q,
++      );
++    }
++
++    return created;
++  });
++}
+diff --git a/apps/api/src/jobs/registry.ts b/apps/api/src/jobs/registry.ts
+index e95713d..5e8326c 100644
+--- a/apps/api/src/jobs/registry.ts
++++ b/apps/api/src/jobs/registry.ts
+@@ -4,6 +4,7 @@ import {
+   acceptanceAutoPassHandler,
+   cycleTimeoutReminderHandler,
+   evidenceReminderHandler,
++  periodEnsureHandler,
+   planAutoLockHandler,
+   settlementOverdueReminderHandler,
+   type JobDeps,
+@@ -27,6 +28,7 @@ export const JOB_NAMES = {
+   suggestionsDaily: 'suggestions.daily',
+   digestWeekly: 'digest.weekly',
+   cdReminder: 'cd.reminder',
++  periodEnsure: 'period.ensure',
+ } as const;
+ 
+ /** 任务处理函数接收固定 now，便于测试注入时间。 */
+@@ -92,6 +94,11 @@ export function coreJobDefinitions(deps: JobDeps): JobDefinition[] {
+       handler: (now) =>
+         settlementOverdueReminderHandler(now, deps).then(() => undefined),
+     },
++    {
++      name: JOB_NAMES.periodEnsure,
++      cron: '5 0 1 * *',
++      handler: (now) => periodEnsureHandler(now, deps).then(() => undefined),
++    },
+   ];
+ }
+ 
+diff --git a/apps/api/src/modules/period/period.controller.ts b/apps/api/src/modules/period/period.controller.ts
+index b3f2f50..784ce04 100644
+--- a/apps/api/src/modules/period/period.controller.ts
++++ b/apps/api/src/modules/period/period.controller.ts
+@@ -1,11 +1,20 @@
+-import { Controller, Get, Param } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, Post, Request } from '@nestjs/common';
++import type { FastifyRequest } from 'fastify';
+ 
++import { AppError } from '../../common/errors/app-error';
+ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+-import { PeriodMonthParamSchema } from './period.dto';
++import { PeriodCreateBodySchema, PeriodMonthParamSchema, type PeriodCreateBody } from './period.dto';
++import { type PeriodEnsureResult, type PeriodRow } from './period.repository';
+ import { PeriodService } from './period.service';
+ import type { PeriodCurrentResponse, PeriodTimeline } from './period.types';
+ 
++type AuthedRequest = FastifyRequest & {
++  user: {
++    id: number;
++  };
++};
++
+ @Controller('periods')
+ @RequirePerm('workbench.view')
+ export class PeriodController {
+@@ -16,10 +25,31 @@ export class PeriodController {
+     return this.periodService.getCurrent();
+   }
+ 
++  @Get(':month')
++  async getMonth(
++    @Param('month', new ZodValidationPipe(PeriodMonthParamSchema)) month: string,
++  ): Promise<PeriodRow> {
++    const period = await this.periodService.findByMonth(month);
++    if (!period) {
++      throw new AppError('NOT_FOUND', '期间不存在');
++    }
++    return period;
++  }
++
+   @Get(':month/timeline')
+   getTimeline(
+     @Param('month', new ZodValidationPipe(PeriodMonthParamSchema)) month: string,
+   ): Promise<PeriodTimeline> {
+     return this.periodService.getTimeline(month);
+   }
++
++  @Post()
++  @HttpCode(201)
++  @RequirePerm('config.admin')
++  createPeriod(
++    @Body(new ZodValidationPipe(PeriodCreateBodySchema)) body: PeriodCreateBody,
++    @Request() request: AuthedRequest,
++  ): Promise<PeriodEnsureResult> {
++    return this.periodService.ensurePeriod(body.month, { id: request.user.id });
++  }
+ }
+diff --git a/apps/api/src/modules/period/period.dto.ts b/apps/api/src/modules/period/period.dto.ts
+index e00dc5b..8850397 100644
+--- a/apps/api/src/modules/period/period.dto.ts
++++ b/apps/api/src/modules/period/period.dto.ts
+@@ -9,3 +9,9 @@ export const PeriodMonthParamSchema = z
+   }, '月份必须在 01–12 之间');
+ 
+ export type PeriodMonthParam = z.infer<typeof PeriodMonthParamSchema>;
++
++export const PeriodCreateBodySchema = z.object({
++  month: PeriodMonthParamSchema,
++});
++
++export type PeriodCreateBody = z.infer<typeof PeriodCreateBodySchema>;
+diff --git a/apps/api/src/modules/period/period.module.ts b/apps/api/src/modules/period/period.module.ts
+index a415334..2bda20e 100644
+--- a/apps/api/src/modules/period/period.module.ts
++++ b/apps/api/src/modules/period/period.module.ts
+@@ -1,15 +1,34 @@
+-import { Module } from '@nestjs/common';
++import { Module, type OnApplicationBootstrap } from '@nestjs/common';
+ 
+ import { Clock, clock } from '../../common/clock/clock';
++import { AuditModule } from '../audit/audit.module';
+ import { CalendarModule } from '../calendar/calendar.module';
+ import { ParamsModule } from '../params/params.module';
+ import { PeriodController } from './period.controller';
++import { PeriodRepository } from './period.repository';
+ import { PeriodService } from './period.service';
+ 
+ @Module({
+-  imports: [ParamsModule, CalendarModule],
++  imports: [ParamsModule, CalendarModule, AuditModule],
+   controllers: [PeriodController],
+-  providers: [PeriodService, { provide: Clock, useValue: clock }],
++  providers: [PeriodService, PeriodRepository, { provide: Clock, useValue: clock }],
+   exports: [PeriodService],
+ })
+-export class PeriodModule {}
++export class PeriodModule implements OnApplicationBootstrap {
++  constructor(private readonly periodService: PeriodService) {}
++
++  async onApplicationBootstrap(): Promise<void> {
++    if (process.env.NODE_ENV === 'test' || process.env.VITEST) {
++      return;
++    }
++
++    try {
++      await this.periodService.ensureCurrentAndNextMonth();
++    } catch (error) {
++      console.error(
++        '启动期间确保失败：',
++        error instanceof Error ? error.message : String(error),
++      );
++    }
++  }
++}
+diff --git a/apps/api/src/modules/period/period.repository.ts b/apps/api/src/modules/period/period.repository.ts
+new file mode 100644
+index 0000000..b5afb54
+--- /dev/null
++++ b/apps/api/src/modules/period/period.repository.ts
+@@ -0,0 +1,48 @@
++import { Injectable } from '@nestjs/common';
++
++import type { Queryable } from '../../db/types';
++
++export interface PeriodRow {
++  id: number;
++  month: string;
++  status: string;
++}
++
++export interface PeriodEnsureResult extends PeriodRow {
++  created: boolean;
++}
++
++const INSERT_PERIOD_SQL = `
++  INSERT INTO period (month, status)
++  VALUES ($1, 'active')
++  ON CONFLICT (month) DO NOTHING
++  RETURNING id, month, status
++`;
++
++const SELECT_PERIOD_SQL = 'SELECT id, month, status FROM period WHERE month = $1 LIMIT 1';
++
++@Injectable()
++export class PeriodRepository {
++  async ensurePeriod(q: Queryable, month: string): Promise<PeriodEnsureResult> {
++    const insertResult = await q.query<Omit<PeriodEnsureResult, 'created'>>(
++      INSERT_PERIOD_SQL,
++      [month],
++    );
++    const inserted = insertResult.rows[0];
++    if (inserted) {
++      return { ...inserted, created: true };
++    }
++
++    const selectResult = await q.query<PeriodRow>(SELECT_PERIOD_SQL, [month]);
++    const existing = selectResult.rows[0];
++    if (!existing) {
++      throw new Error('期间创建失败');
++    }
++    return { ...existing, created: false };
++  }
++
++  async findByMonth(q: Queryable, month: string): Promise<PeriodRow | null> {
++    const result = await q.query<PeriodRow>(SELECT_PERIOD_SQL, [month]);
++    return result.rows[0] ?? null;
++  }
++}
+diff --git a/apps/api/src/modules/period/period.service.ts b/apps/api/src/modules/period/period.service.ts
+index 7cf7b4b..246dbe8 100644
+--- a/apps/api/src/modules/period/period.service.ts
++++ b/apps/api/src/modules/period/period.service.ts
+@@ -1,10 +1,18 @@
+-import { Inject, Injectable } from '@nestjs/common';
++import { Inject, Injectable, Optional } from '@nestjs/common';
+ 
+ import { AppError } from '../../common/errors/app-error';
+ import { Clock } from '../../common/clock/clock';
++import { DbService } from '../../db/db.service';
++import type { Queryable } from '../../db/types';
++import { AuditService } from '../audit/audit.service';
+ import { CalendarService } from '../calendar/calendar.service';
+ import type { CalendarDayRecord, CalendarKind } from '../calendar/calendar.repository';
+ import { ParamsService } from '../params/params.service';
++import {
++  PeriodRepository,
++  type PeriodEnsureResult,
++  type PeriodRow,
++} from './period.repository';
+ import type {
+   PeriodCurrentResponse,
+   PeriodStage,
+@@ -56,12 +64,19 @@ function numberParam(
+     : fallback;
+ }
+ 
++export interface PeriodActor {
++  id: number;
++}
++
+ @Injectable()
+ export class PeriodService {
+   constructor(
+     private readonly paramsService: ParamsService,
+     private readonly calendarService: CalendarService,
+     @Inject(Clock) private readonly clock: Clock,
++    @Optional() private readonly db?: DbService,
++    @Optional() private readonly periodRepository?: PeriodRepository,
++    @Optional() private readonly auditService?: AuditService,
+   ) {}
+ 
+   async getTimeline(month: string): Promise<PeriodTimeline> {
+@@ -89,6 +104,35 @@ export class PeriodService {
+     };
+   }
+ 
++  async ensurePeriod(
++    month: string,
++    actor: PeriodActor | null = null,
++    _q?: Queryable,
++  ): Promise<PeriodEnsureResult> {
++    // 兼容历史调用方传入事务连接的能力；事务边界统一由 db.tx 管理。
++    void _q;
++
++    const repository = this.requirePeriodRepository();
++    const db = this.requireDb();
++    return db.tx((tx) => this.doEnsurePeriod(tx, month, actor, repository));
++  }
++
++  async findByMonth(month: string): Promise<PeriodRow | null> {
++    const repository = this.requirePeriodRepository();
++    const db = this.requireDb();
++    return repository.findByMonth(db, month);
++  }
++
++  /** 启动时确保上海时区当前月与下个月期间存在。 */
++  async ensureCurrentAndNextMonth(actor: PeriodActor | null = null): Promise<void> {
++    const now = this.clock.now();
++    const current = this.formatShanghaiMonth(now);
++    const next = this.nextMonth(current);
++
++    await this.ensurePeriod(current, actor);
++    await this.ensurePeriod(next, actor);
++  }
++
+   /**
+    * 纯计算：给定月份、参数与当月+次月日历，计算各阶段截止时间与当前阶段。
+    */
+@@ -148,6 +192,32 @@ export class PeriodService {
+     };
+   }
+ 
++  private async doEnsurePeriod(
++    q: Queryable,
++    month: string,
++    actor: PeriodActor | null,
++    repository: PeriodRepository,
++  ): Promise<PeriodEnsureResult> {
++    const ensured = await repository.ensurePeriod(q, month);
++
++    if (ensured.created) {
++      const audit = this.requireAuditService();
++      await audit.write(
++        {
++          actorId: actor?.id ?? null,
++          action: 'period.create',
++          targetType: 'period',
++          targetId: String(ensured.id),
++          after: { month: ensured.month, status: ensured.status },
++          reason: '周期创建入口',
++        },
++        q,
++      );
++    }
++
++    return ensured;
++  }
++
+   private resolveCurrentStage(
+     stages: Record<PeriodStage, string>,
+     now: Date,
+@@ -211,4 +281,30 @@ export class PeriodService {
+     const shanghai = new Date(date.getTime() + SHANGHAI_OFFSET_MS);
+     return `${shanghai.getUTCFullYear()}-${pad2(shanghai.getUTCMonth() + 1)}`;
+   }
++
++  private nextMonth(month: string): string {
++    const { year, month: monthNumber } = monthParts(month);
++    return monthNumber === 12 ? `${year + 1}-01` : `${year}-${pad2(monthNumber + 1)}`;
++  }
++
++  private requireDb(): DbService {
++    if (!this.db) {
++      throw new Error('PeriodService 未注入 DbService');
++    }
++    return this.db;
++  }
++
++  private requirePeriodRepository(): PeriodRepository {
++    if (!this.periodRepository) {
++      throw new Error('PeriodService 未注入 PeriodRepository');
++    }
++    return this.periodRepository;
++  }
++
++  private requireAuditService(): AuditService {
++    if (!this.auditService) {
++      throw new Error('PeriodService 未注入 AuditService');
++    }
++    return this.auditService;
++  }
+ }
+diff --git a/apps/api/test/period-ensure.spec.ts b/apps/api/test/period-ensure.spec.ts
+new file mode 100644
+index 0000000..84aedf6
+--- /dev/null
++++ b/apps/api/test/period-ensure.spec.ts
+@@ -0,0 +1,313 @@
++import { readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { CanActivate, ExecutionContext, Injectable, Module } from '@nestjs/common';
++import { APP_FILTER, APP_GUARD } from '@nestjs/core';
++import {
++  FastifyAdapter,
++  type NestFastifyApplication,
++} from '@nestjs/platform-fastify';
++import { Test } from '@nestjs/testing';
++import { Pool } from 'pg';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++
++import { AppError } from '../src/common/errors/app-error';
++import { Clock } from '../src/common/clock/clock';
++import { REQUIRED_PERMISSIONS_METADATA_KEY } from '../src/common/decorators/require-perm.decorator';
++import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
++import { DbService } from '../src/db/db.service';
++import { AuditService } from '../src/modules/audit/audit.service';
++import { CalendarService } from '../src/modules/calendar/calendar.service';
++import { ParamsService } from '../src/modules/params/params.service';
++import { PeriodController } from '../src/modules/period/period.controller';
++import { PeriodRepository } from '../src/modules/period/period.repository';
++import { PeriodService } from '../src/modules/period/period.service';
++import { periodEnsureHandler } from '../src/jobs/handlers/period-ensure.handler';
++
++type TestRequest = {
++  headers: Record<string, string | undefined>;
++  user?: { id: number };
++};
++
++const COUNT_PERMISSION_SQL = [
++  'SELECT count(DISTINCT p.code)::int AS count',
++  '  FROM app_user u',
++  '  JOIN user_role ur ON ur.user_id = u.id',
++  '  JOIN role_permission rp ON rp.role_id = ur.role_id',
++  '  JOIN permission p ON p.id = rp.permission_id',
++  " WHERE u.id = $1 AND u.status = 'active' AND p.code = ANY($2::text[])",
++].join('\n');
++
++@Injectable()
++class TestAuthGuard implements CanActivate {
++  constructor(private readonly db: DbService) {}
++
++  async canActivate(context: ExecutionContext): Promise<boolean> {
++    const classPerms = Reflect.getMetadata(
++      REQUIRED_PERMISSIONS_METADATA_KEY,
++      context.getClass(),
++    ) as string[] | undefined;
++    const handlerPerms = Reflect.getMetadata(
++      REQUIRED_PERMISSIONS_METADATA_KEY,
++      context.getHandler(),
++    ) as string[] | undefined;
++    const required = [...new Set([...(classPerms ?? []), ...(handlerPerms ?? [])])];
++
++    const request = context.switchToHttp().getRequest<TestRequest>();
++    const userId = Number(request.headers['x-test-user-id'] ?? '');
++    if (!Number.isInteger(userId) || userId <= 0) {
++      throw new AppError('AUTH_UNAUTHENTICATED', '未登录', undefined, 401);
++    }
++
++    if (required.length > 0) {
++      const result = await this.db.query<{ count: number }>(
++        COUNT_PERMISSION_SQL,
++        [userId, required],
++      );
++
++      if ((result.rows[0]?.count ?? 0) < required.length) {
++        throw new AppError('PERM_FORBIDDEN', '无权限', undefined, 403);
++      }
++    }
++
++    request.user = { id: userId };
++    return true;
++  }
++}
++
++const fixedNow = new Date('2026-12-15T10:00:00.000Z');
++
++const paramsStub = {
++  getParams: async (): Promise<Record<string, unknown>> => ({}),
++};
++const calendarStub = {
++  getMonth: async (): Promise<{
++    items: [];
++    page: number;
++    pageSize: number;
++    total: number;
++  }> => ({
++    items: [],
++    page: 1,
++    pageSize: 31,
++    total: 0,
++  }),
++};
++
++@Module({
++  controllers: [PeriodController],
++  providers: [
++    PeriodService,
++    PeriodRepository,
++    AuditService,
++    { provide: ParamsService, useValue: paramsStub },
++    { provide: CalendarService, useValue: calendarStub },
++    { provide: Clock, useValue: new Clock(() => fixedNow) },
++    { provide: DbService, useFactory: () => new DbService(pool) },
++    { provide: APP_FILTER, useClass: HttpExceptionFilter },
++    { provide: APP_GUARD, useClass: TestAuthGuard },
++  ],
++})
++class PeriodEnsureTestModule {}
++
++const databaseUrl = process.env.TEST_DATABASE_URL;
++if (!databaseUrl) {
++  throw new Error('TEST_DATABASE_URL 未配置，期间 ensure 集成测试未运行');
++}
++
++const pool = new Pool({
++  connectionString: databaseUrl,
++  options: '-c search_path=period_ensure',
++});
++
++const migrationPath = fileURLToPath(
++  new URL('../migrations/0005_plan_task.sql', import.meta.url),
++);
++const migrationSql = readFileSync(migrationPath, 'utf8');
++
++function extractCreateTablePeriod(sql: string): string {
++  const match = sql.match(/create table period\s*\([^;]*\);/i);
++  if (!match) {
++    throw new Error('从 0005_plan_task.sql 中提取 period 建表语句失败');
++  }
++  return match[0];
++}
++
++const CREATE_PERIOD_SQL = extractCreateTablePeriod(migrationSql);
++
++const CREATE_BASE_TABLES_SQL = [
++  'CREATE TABLE app_user (',
++  '  id bigint primary key,',
++  '  status text not null',
++  ');',
++  'CREATE TABLE role (',
++  '  id bigint primary key,',
++  '  code text unique not null',
++  ');',
++  'CREATE TABLE permission (',
++  '  id bigint primary key,',
++  '  code text unique not null',
++  ');',
++  'CREATE TABLE user_role (',
++  '  user_id bigint not null,',
++  '  role_id bigint not null',
++  ');',
++  'CREATE TABLE role_permission (',
++  '  role_id bigint not null,',
++  '  permission_id bigint not null',
++  ');',
++  'CREATE TABLE audit_log (',
++  '  id bigint generated always as identity primary key,',
++  '  actor_id bigint,',
++  '  action text not null,',
++  '  target_type text not null,',
++  '  target_id text,',
++  '  before jsonb,',
++  '  after jsonb,',
++  '  reason text,',
++  '  result text,',
++  '  request_id text',
++  ');',
++].join('\n');
++
++const CREATE_TABLES_SQL = `${CREATE_BASE_TABLES_SQL}\n${CREATE_PERIOD_SQL}`;
++
++const INSERT_USERS_SQL =
++  "INSERT INTO app_user (id, status) VALUES ($1, 'active'), ($2, 'active')";
++const INSERT_ROLES_SQL =
++  "INSERT INTO role (id, code) VALUES ($1, 'admin'), ($2, 'member')";
++const INSERT_PERMISSIONS_SQL =
++  "INSERT INTO permission (id, code) VALUES ($1, 'workbench.view'), ($2, 'config.admin')";
++const INSERT_USER_ROLES_SQL =
++  'INSERT INTO user_role (user_id, role_id) VALUES ($1, $2), ($3, $4)';
++const INSERT_ROLE_PERMISSIONS_SQL =
++  'INSERT INTO role_permission (role_id, permission_id) VALUES ($1, $2), ($1, $3), ($4, $2)';
++
++const SELECT_PERIOD_COUNT_SQL =
++  'SELECT count(*)::int AS count FROM period WHERE month = $1';
++const SELECT_PERIOD_MONTHS_SQL =
++  'SELECT month FROM period WHERE month = ANY($1::text[]) ORDER BY month';
++
++describe('period ensure', () => {
++  let app: NestFastifyApplication;
++  let dbService: DbService;
++  let auditService: AuditService;
++  let periodService: PeriodService;
++
++  beforeAll(async () => {
++    await pool.query('DROP SCHEMA IF EXISTS period_ensure CASCADE');
++    await pool.query('CREATE SCHEMA period_ensure');
++    await pool.query(CREATE_TABLES_SQL);
++
++    await pool.query(INSERT_USERS_SQL, [1, 2]);
++    await pool.query(INSERT_ROLES_SQL, [10, 20]);
++    await pool.query(INSERT_PERMISSIONS_SQL, [100, 200]);
++    await pool.query(INSERT_USER_ROLES_SQL, [1, 10, 2, 20]);
++    await pool.query(INSERT_ROLE_PERMISSIONS_SQL, [10, 100, 200, 20]);
++
++    const moduleRef = await Test.createTestingModule({
++      imports: [PeriodEnsureTestModule],
++    }).compile();
++
++    app = moduleRef.createNestApplication<NestFastifyApplication>(
++      new FastifyAdapter({ genReqId: () => 'test-request-id' }),
++    );
++    app.setGlobalPrefix('api');
++    await app.init();
++
++    dbService = app.get(DbService);
++    auditService = app.get(AuditService);
++    periodService = app.get(PeriodService);
++  });
++
++  afterAll(async () => {
++    await app.close();
++    await pool.query('DROP SCHEMA IF EXISTS period_ensure CASCADE');
++    await pool.end();
++  });
++
++  it('POST 两次同一月份只产生一行，第二次 created=false', async () => {
++    const first = await app.inject({
++      method: 'POST',
++      url: '/api/periods',
++      headers: { 'x-test-user-id': '1' },
++      payload: { month: '2027-03' },
++    });
++    expect(first.statusCode).toBe(201);
++    expect(first.json<{ created: boolean }>().created).toBe(true);
++
++    const second = await app.inject({
++      method: 'POST',
++      url: '/api/periods',
++      headers: { 'x-test-user-id': '1' },
++      payload: { month: '2027-03' },
++    });
++    expect(second.statusCode).toBe(201);
++    expect(second.json<{ created: boolean }>().created).toBe(false);
++
++    const count = await pool.query<{ count: number }>(SELECT_PERIOD_COUNT_SQL, [
++      '2027-03',
++    ]);
++    expect(count.rows[0]?.count).toBe(1);
++  });
++
++  it('没有 config.admin 的用户 POST 返回 403 PERM_FORBIDDEN', async () => {
++    const res = await app.inject({
++      method: 'POST',
++      url: '/api/periods',
++      headers: { 'x-test-user-id': '2' },
++      payload: { month: '2027-04' },
++    });
++
++    expect(res.statusCode).toBe(403);
++    expect(res.json<{ code: string }>().code).toBe('PERM_FORBIDDEN');
++  });
++
++  it('GET /api/periods/2027-05 不存在 404，创建后返回 id', async () => {
++    const missing = await app.inject({
++      method: 'GET',
++      url: '/api/periods/2027-05',
++      headers: { 'x-test-user-id': '1' },
++    });
++    expect(missing.statusCode).toBe(404);
++
++    const createRes = await app.inject({
++      method: 'POST',
++      url: '/api/periods',
++      headers: { 'x-test-user-id': '1' },
++      payload: { month: '2027-05' },
++    });
++    expect(createRes.statusCode).toBe(201);
++
++    const getRes = await app.inject({
++      method: 'GET',
++      url: '/api/periods/2027-05',
++      headers: { 'x-test-user-id': '1' },
++    });
++    expect(getRes.statusCode).toBe(200);
++    const body = getRes.json<{ id: number; month: string; status: string }>();
++    expect(body.id).toBeTypeOf('number');
++    expect(body.month).toBe('2027-05');
++    expect(body.status).toBe('active');
++  });
++
++  it('启动时确保当前月与下月 period 存在', async () => {
++    await periodService.ensureCurrentAndNextMonth();
++
++    const result = await pool.query<{ month: string }>(SELECT_PERIOD_MONTHS_SQL, [
++      ['2026-12', '2027-01'],
++    ]);
++    expect(result.rows.map((row) => row.month)).toEqual(['2026-12', '2027-01']);
++  });
++
++  it('periodEnsureHandler 以 now=2026-12-31T17:00:00Z 确保 2027-01 与 2027-02', async () => {
++    await periodEnsureHandler(new Date('2026-12-31T17:00:00.000Z'), {
++      db: dbService,
++      audit: auditService,
++    });
++
++    const result = await pool.query<{ month: string }>(SELECT_PERIOD_MONTHS_SQL, [
++      ['2027-01', '2027-02'],
++    ]);
++    expect(result.rows.map((row) => row.month)).toEqual(['2027-01', '2027-02']);
++  });
++});
+diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
+index cf5171f..15724d2 100644
+--- a/docs/api/openapi.yaml
++++ b/docs/api/openapi.yaml
+@@ -2817,6 +2817,70 @@ paths:
+           $ref: "#/components/responses/Unauthorized"
+         "403":
+           $ref: "#/components/responses/Forbidden"
++  /periods/{month}:
++    parameters:
++      - name: month
++        in: path
++        required: true
++        description: 考核月，格式 YYYY-MM。
++        schema:
++          type: string
++          pattern: ^\d{4}-\d{2}$
++    get:
++      summary: 查询考核月
++      description: 返回指定月份的期间 id、月份与状态；不存在时返回 404。
++      security:
++        - cookieAuth: []
++      responses:
++        "200":
++          description: 期间信息
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - id
++                  - month
++                  - status
++                properties:
++                  id:
++                    type: integer
++                    format: int64
++                  month:
++                    type: string
++                    pattern: ^\d{4}-\d{2}$
++                  status:
++                    type: string
++                    enum:
++                      - draft
++                      - active
++                      - locked
++                      - closed
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
++        "404":
++          description: 期间不存在
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - code
++                  - message
++                properties:
++                  code:
++                    type: string
++                    example: NOT_FOUND
++                  message:
++                    type: string
++                    example: 期间不存在
++                  details: {}
++                  requestId:
++                    type: string
+   /periods/{month}/timeline:
+     parameters:
+       - name: month
+@@ -2844,6 +2908,59 @@ paths:
+           $ref: "#/components/responses/Unauthorized"
+         "403":
+           $ref: "#/components/responses/Forbidden"
++  /periods:
++    post:
++      summary: 创建或确认考核月
++      description: 幂等创建考核月期间，已存在时返回现有记录且 created=false。
++      security:
++        - cookieAuth: []
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - month
++              properties:
++                month:
++                  type: string
++                  pattern: ^\d{4}-\d{2}$
++                  example: 2027-01
++      responses:
++        "201":
++          description: 期间信息（新建或已存在）
++          content:
++            application/json:
++              schema:
++                type: object
++                required:
++                  - id
++                  - month
++                  - status
++                  - created
++                properties:
++                  id:
++                    type: integer
++                    format: int64
++                  month:
++                    type: string
++                    pattern: ^\d{4}-\d{2}$
++                  status:
++                    type: string
++                    enum:
++                      - draft
++                      - active
++                      - locked
++                      - closed
++                  created:
++                    type: boolean
++        "400":
++          $ref: "#/components/responses/BadRequest"
++        "401":
++          $ref: "#/components/responses/Unauthorized"
++        "403":
++          $ref: "#/components/responses/Forbidden"
+   /plans/my:
+     get:
+       summary: 我的月度计划
+diff --git a/docs/api/paths/period.yaml b/docs/api/paths/period.yaml
+index 83c8f94..dec3736 100644
+--- a/docs/api/paths/period.yaml
++++ b/docs/api/paths/period.yaml
+@@ -16,6 +16,67 @@
+       '403':
+         $ref: '#/components/responses/Forbidden'
+ 
++'/periods/{month}':
++  parameters:
++    - name: month
++      in: path
++      required: true
++      description: 考核月，格式 YYYY-MM。
++      schema:
++        type: string
++        pattern: '^\d{4}-\d{2}$'
++  get:
++    summary: 查询考核月
++    description: 返回指定月份的期间 id、月份与状态；不存在时返回 404。
++    security:
++      - cookieAuth: []
++    responses:
++      '200':
++        description: 期间信息
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - id
++                - month
++                - status
++              properties:
++                id:
++                  type: integer
++                  format: int64
++                month:
++                  type: string
++                  pattern: '^\d{4}-\d{2}$'
++                status:
++                  type: string
++                  enum: ['draft', 'active', 'locked', 'closed']
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
++      '404':
++        description: 期间不存在
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - code
++                - message
++              properties:
++                code:
++                  type: string
++                  example: NOT_FOUND
++                message:
++                  type: string
++                  example: 期间不存在
++                details: {}
++                requestId:
++                  type: string
++
+ '/periods/{month}/timeline':
+   parameters:
+     - name: month
+@@ -43,3 +104,53 @@
+         $ref: '#/components/responses/Unauthorized'
+       '403':
+         $ref: '#/components/responses/Forbidden'
++
++'/periods':
++  post:
++    summary: 创建或确认考核月
++    description: 幂等创建考核月期间，已存在时返回现有记录且 created=false。
++    security:
++      - cookieAuth: []
++    requestBody:
++      required: true
++      content:
++        application/json:
++          schema:
++            type: object
++            required:
++              - month
++            properties:
++              month:
++                type: string
++                pattern: '^\d{4}-\d{2}$'
++                example: '2027-01'
++    responses:
++      '201':
++        description: 期间信息（新建或已存在）
++        content:
++          application/json:
++            schema:
++              type: object
++              required:
++                - id
++                - month
++                - status
++                - created
++              properties:
++                id:
++                  type: integer
++                  format: int64
++                month:
++                  type: string
++                  pattern: '^\d{4}-\d{2}$'
++                status:
++                  type: string
++                  enum: ['draft', 'active', 'locked', 'closed']
++                created:
++                  type: boolean
++      '400':
++        $ref: '#/components/responses/BadRequest'
++      '401':
++        $ref: '#/components/responses/Unauthorized'
++      '403':
++        $ref: '#/components/responses/Forbidden'
+diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
+index 08b4e1d..3eac73b 100644
+--- a/packages/shared/src/api-types.gen.ts
++++ b/packages/shared/src/api-types.gen.ts
+@@ -2796,6 +2796,76 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/periods/{month}": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                /** @description 考核月，格式 YYYY-MM。 */
++                month: string;
++            };
++            cookie?: never;
++        };
++        /**
++         * 查询考核月
++         * @description 返回指定月份的期间 id、月份与状态；不存在时返回 404。
++         */
++        get: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path: {
++                    /** @description 考核月，格式 YYYY-MM。 */
++                    month: string;
++                };
++                cookie?: never;
++            };
++            requestBody?: never;
++            responses: {
++                /** @description 期间信息 */
++                200: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            /** Format: int64 */
++                            id: number;
++                            month: string;
++                            /** @enum {string} */
++                            status: "draft" | "active" | "locked" | "closed";
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++                /** @description 期间不存在 */
++                404: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            /** @example NOT_FOUND */
++                            code: string;
++                            /** @example 期间不存在 */
++                            message: string;
++                            details?: unknown;
++                            requestId?: string;
++                        };
++                    };
++                };
++            };
++        };
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+     "/periods/{month}/timeline": {
+         parameters: {
+             query?: never;
+@@ -2844,6 +2914,62 @@ export interface paths {
+         patch?: never;
+         trace?: never;
+     };
++    "/periods": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /**
++         * 创建或确认考核月
++         * @description 幂等创建考核月期间，已存在时返回现有记录且 created=false。
++         */
++        post: {
++            parameters: {
++                query?: never;
++                header?: never;
++                path?: never;
++                cookie?: never;
++            };
++            requestBody: {
++                content: {
++                    "application/json": {
++                        /** @example 2027-01 */
++                        month: string;
++                    };
++                };
++            };
++            responses: {
++                /** @description 期间信息（新建或已存在） */
++                201: {
++                    headers: {
++                        [name: string]: unknown;
++                    };
++                    content: {
++                        "application/json": {
++                            /** Format: int64 */
++                            id: number;
++                            month: string;
++                            /** @enum {string} */
++                            status: "draft" | "active" | "locked" | "closed";
++                            created: boolean;
++                        };
++                    };
++                };
++                400: components["responses"]["BadRequest"];
++                401: components["responses"]["Unauthorized"];
++                403: components["responses"]["Forbidden"];
++            };
++        };
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
+     "/plans/my": {
+         parameters: {
+             query?: never;

@@ -4238,7 +4238,7 @@
   "key": "fx-01",
   "title": "周期创建入口：确保月份 period 存在（接口 + 启动时 + 每月定时任务）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "blocked",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4269,7 +4269,9 @@
    "apps/api/test/period-ensure.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 3,
+  "review": "deepseek-self",
+  "costUSD": 0.251
  },
  {
   "id": "FX-02",

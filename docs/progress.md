@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-01 | blocked | DeepSeek 自审 | 3 | 核心功能与测试基本满足 DoD，但 typecheck 失败（import.meta 在 CJS 输出中不允许）且全量 test 失败（前端 LoginView 两个用例失败，疑似与本次改动无关但阻塞合入），需修复后才能通过。 | $0.2510 | ensurePeriod 在 INSERT 未返回行时再 SELECT，存在极小概率的竞态窗口（虽然 ON CONFLI；AuthedRequest 类型仅包含 user.id，但实际请求可能包含更多字段；类型定义过于狭窄，可能在未来扩展时导 |
 | TK-56 | done | DeepSeek 自审 | 1 | TK-56 通知模块实现符合 DoD，四项检查与额外检查全绿，迁移、契约、测试均满足要求，无 P0/P1 问题。 | $0.1572 | resolveTemplate 中 channel 字段从数据库读取时仅支持 'wecom' 或 'in_app' 单值；findRecentByEvent 使用 created_at >= $3 - interval '24 hours'，；RequestWithUser 类型定义在 controller 内，若其他 controller 需要复用可提取到 c |
 | TK-48 | done | 总管修复+亲审（接管后） | 2 | 接管后修复：下载不再要求写头、上传缺头用 details.reason 判 422、非 owner 但有 task.create 可上传；补迁移 0010（stored_name text）与 0011（允许空附件）。15 个文件测试与四项检查全绿。 | $0.3115 | — |
 | TK-49 | done | 总管实现+亲审（接管后） | 0 | 新增 evidence 模块：50 字校验、支持单三项校验、版本递增、迟交标记、验收后锁定；补迁移 0013（attachment_ids/created_at/索引）与 2 个错误码。4 个测试与四项检查全绿。 | — | — |
