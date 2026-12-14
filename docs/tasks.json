@@ -4369,5 +4369,133 @@
   ],
   "cut": "",
   "reworkCount": 0
+ },
+ {
+  "id": "FX-05",
+  "key": "fx-05",
+  "title": "种子单一来源：init 改为导入 apps/api/seeds，补 kpi-roles / suggestion-rules 与种子测试",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "apps/api/seeds 为唯一数据来源，seed-data.ts 只剩写库函数",
+    "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
+   },
+   {
+    "id": "D2",
+    "text": "补 kpi-roles、suggestion-rules；65 个权限码；种子幂等",
+    "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
+   },
+   {
+    "id": "D3",
+    "text": "init 与 e2e 相关现有测试不回归",
+    "verify": "pnpm --filter @rdw/api test -t init"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/seeds/**",
+   "apps/api/src/modules/init/seeds/seed-data.ts",
+   "apps/api/test/seeds.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-06",
+  "key": "fx-06",
+  "title": "初始化接口收紧：未初始化时 HTTP 不能 seed / create-boss，只走命令行",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "HTTP 无法在未初始化时创建 BOSS 或跑种子；初始化后 seed 需 config.admin",
+    "verify": "pnpm --filter @rdw/api test -t \"init http hardening\""
+   },
+   {
+    "id": "D2",
+    "text": "现有 init 测试同步通过",
+    "verify": "pnpm --filter @rdw/api test -t init"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/init/init.controller.ts",
+   "apps/api/src/modules/init/init-endpoint.guard.ts",
+   "apps/api/src/modules/init/init.service.ts",
+   "docs/api/paths/init.yaml",
+   "apps/api/test/init-http.spec.ts",
+   "apps/api/test/init*.spec.ts",
+   "apps/web/src/api/init.ts",
+   "README.md",
+   "docs/delivery/deployment.md"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-07",
+  "key": "fx-07",
+  "title": "内容需求数据范围补全（self/group/team/related/all）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "内容需求列表与详情按 self/group/team/related/all 过滤",
+    "verify": "pnpm --filter @rdw/api test -t \"content scope\""
+   },
+   {
+    "id": "D2",
+    "text": "现有 content 测试不回归",
+    "verify": "pnpm --filter @rdw/api test -t content"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/content/**",
+   "apps/api/test/content-scope.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-08",
+  "key": "fx-08",
+  "title": "申诉理由改正式列（迁移 0020，只加不改）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "appeal 有 reason、decided_at 列，代码读写列且兼容旧数据",
+    "verify": "pnpm --filter @rdw/api test -t \"appeal columns\""
+   },
+   {
+    "id": "D2",
+    "text": "现有申诉测试与迁移测试通过",
+    "verify": "pnpm --filter @rdw/api test -t appeal"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/migrations/0020_appeal_columns.sql",
+   "apps/api/src/modules/appeals/**",
+   "apps/api/test/appeals*.spec.ts",
+   "docs/api/paths/appeals.yaml",
+   "docs/architecture/data-model.md"
+  ],
+  "cut": "",
+  "reworkCount": 0
  }
 ]

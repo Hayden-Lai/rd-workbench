@@ -293,5 +293,282 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "FX-05": {
+  "title": "种子单一来源：init 改为导入 apps/api/seeds，补 kpi-roles / suggestion-rules 与种子测试",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "权限（权限码与角色默认授权）",
+  "allowed": [
+   "apps/api/seeds/**",
+   "apps/api/src/modules/init/seeds/seed-data.ts",
+   "apps/api/test/seeds.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/init/seeds/seed-data.ts",
+   "apps/api/seeds/permissions.ts",
+   "apps/api/seeds/roles.ts",
+   "apps/api/seeds/work-types.ts",
+   "apps/api/seeds/params.ts",
+   "apps/api/seeds/dod-templates.ts",
+   "apps/api/seeds/notification-templates.ts",
+   "apps/api/src/modules/init/init.service.ts",
+   "apps/api/scripts/seed-init.ts"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断）：种子有两份。init 实际使用 apps/api/src/modules/init/seeds/seed-data.ts（约 1400 行，内含权限、角色、工作类型、参数、KPI 角色、DoD 模板、通知模板、建议规则的数据和 seedXxx(q) 函数）；apps/api/seeds/*.ts 另有一份数据（permissions/roles/work-types/params/dod-templates/notification-templates），缺 kpi-roles 和 suggestion-rules。两份会漂移。plan §7.x 已在 12/14 补入 task.evidence、task.progress（工/组/经/B 默认有，非敏感，菜单 mywork，动作 evidence/progress），权限码共 65 个。\n\n目标：apps/api/seeds/ 是唯一数据来源，seed-data.ts 只保留 seedXxx(q) 写库函数并从 ../../../../seeds/* 导入数据（导入路径按实际相对层级）。\n1. 逐项比对两份数据，以「当前 init 实际写库的数据」为准（它是已经过 e2e 的版本，例如工作类型 A3+B3+C12+D1 共 19 类、权限含 task.evidence/task.progress），把差异合并进 apps/api/seeds/*.ts；如两边对同一项取值不同且无法判断，以 seed-data.ts 为准，并在文件顶部注释列出差异项。\n2. 新建 apps/api/seeds/kpi-roles.ts 与 apps/api/seeds/suggestion-rules.ts，数据从 seed-data.ts 中 seedKpiRoles / seedSuggestionRules 所用的数据原样搬过来，导出常量。\n3. seed-data.ts：删除重复的数据常量，改为导入；各 seedXxx 函数的 SQL 与幂等行为不变（参数化 SQL，不得拼接）。init.service.ts 的导入不变（若必须改，告知理由；本任务不允许写 init.service.ts）。\n4. 新增 apps/api/test/seeds.spec.ts，describe 'seeds single source'：(a) PERMISSION_CODES 共 65 个且唯一，含 task.evidence 与 task.progress；(b) BOSS 拥有全部权限，engineer 默认含 task.evidence/task.progress/points.view，不含 task.create；(c) 工作类型 19 个，A3 B3 C12 D1；(d) kpi-roles 与 suggestion-rules 非空且 code 唯一；(e) 在测试库上执行一次 init 种子（沿用现有测试库启动方式）两次，各表行数不变（幂等），permission 表 65 行。\n5. 不改迁移、不改业务模块。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "apps/api/seeds 为唯一数据来源，seed-data.ts 只剩写库函数",
+    "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
+   },
+   {
+    "id": "D2",
+    "text": "补 kpi-roles、suggestion-rules；65 个权限码；种子幂等",
+    "verify": "pnpm --filter @rdw/api test -t \"seeds single source\""
+   },
+   {
+    "id": "D3",
+    "text": "init 与 e2e 相关现有测试不回归",
+    "verify": "pnpm --filter @rdw/api test -t init"
+   }
+  ],
+  "extra_checks": [
+   [
+    "seeds test",
+    "pnpm --filter @rdw/api test -t \"seeds single source\""
+   ],
+   [
+    "init tests",
+    "pnpm --filter @rdw/api test -t init"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "refactor(api): 种子单一来源，补 KPI 角色与建议规则种子",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-06": {
+  "title": "初始化接口收紧：未初始化时 HTTP 不能 seed / create-boss，只走命令行",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "认证、权限（初始化）",
+  "allowed": [
+   "apps/api/src/modules/init/init.controller.ts",
+   "apps/api/src/modules/init/init-endpoint.guard.ts",
+   "apps/api/src/modules/init/init.service.ts",
+   "docs/api/paths/init.yaml",
+   "apps/api/test/init-http.spec.ts",
+   "apps/api/test/init*.spec.ts",
+   "apps/web/src/api/init.ts",
+   "README.md",
+   "docs/delivery/deployment.md"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/init/init.controller.ts",
+   "apps/api/src/modules/init/init-endpoint.guard.ts",
+   "apps/api/src/modules/init/init.service.ts",
+   "apps/api/src/modules/init/init-gate.middleware.ts",
+   "apps/api/scripts/create-boss.ts",
+   "apps/api/scripts/seed-init.ts",
+   "docs/api/paths/init.yaml",
+   "apps/web/src/api/init.ts",
+   "README.md",
+   "docs/delivery/deployment.md"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断，安全）：init.controller.ts 的 POST /api/init/seed 与 POST /api/init/create-boss 是 @Public + InitEndpointGuard，系统「未初始化」时任何人都能通过 HTTP 调用，谁先访问谁成为 BOSS。plan 中初始化本就是命令行（apps/api/scripts/seed-init.ts、create-boss.ts，已存在且 e2e 在用）。按 IP 放行本机不可行：生产经 nginx 反代，所有请求来源都是 127.0.0.1。\n\n要求：\n1. 删除 HTTP POST /api/init/create-boss（控制器方法与 init.yaml 中的定义都删）；InitService 中 createBoss 方法保留（命令行在用）。\n2. POST /api/init/seed：去掉 @Public，改为必须登录且 @RequirePerm('config.admin')；未初始化时（还没有 BOSS，没人能登录）自然无法调用。初始化后管理员重跑种子的现有行为保持（幂等）。仍要求 X-Requested-With（沿用现有校验）。\n3. GET /api/init/status 保持公开，但响应只含 { initialized: boolean }（以及现有已公开且不敏感的字段；不得包含用户名、数量等信息）。未初始化时响应里加 hint：'请在服务器上执行 pnpm --filter @rdw/api exec tsx scripts/seed-init.ts 和 scripts/create-boss.ts 完成初始化'。\n4. InitEndpointGuard 若只剩 status 使用，简化之；不要影响 init-gate.middleware 的 RULE_INIT_REQUIRED 行为。\n5. 测试 apps/api/test/init-http.spec.ts（describe 'init http hardening'）：(a) 未初始化时 POST /api/init/create-boss 404；(b) 未初始化时 POST /api/init/seed 401；(c) 初始化后无 config.admin 用户 403、BOSS 200；(d) status 公开且只含允许字段。如现有 init*.spec.ts 断言了被删除的行为，同步修改这些用例（只改与本变更直接相关的断言）。\n6. apps/web/src/api/init.ts 不再调用 create-boss（若有）；README 与 docs/delivery/deployment.md 中初始化步骤改为命令行，一两句即可。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "HTTP 无法在未初始化时创建 BOSS 或跑种子；初始化后 seed 需 config.admin",
+    "verify": "pnpm --filter @rdw/api test -t \"init http hardening\""
+   },
+   {
+    "id": "D2",
+    "text": "现有 init 测试同步通过",
+    "verify": "pnpm --filter @rdw/api test -t init"
+   }
+  ],
+  "extra_checks": [
+   [
+    "init http test",
+    "pnpm --filter @rdw/api test -t \"init http hardening\""
+   ],
+   [
+    "init tests",
+    "pnpm --filter @rdw/api test -t init"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(api): 初始化只走命令行，HTTP seed 需 config.admin",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-07": {
+  "title": "内容需求数据范围补全（self/group/team/related/all）",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "数据范围",
+  "allowed": [
+   "apps/api/src/modules/content/**",
+   "apps/api/test/content-scope.spec.ts"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/src/modules/rbac/scope.ts",
+   "apps/api/src/modules/rbac/permission.service.ts",
+   "apps/api/src/modules/content/core/content-core.service.ts",
+   "apps/api/src/modules/content/core/content-core.repository.ts",
+   "apps/api/src/modules/content/flow/content-flow.service.ts",
+   "apps/api/src/modules/content/flow/content-flow.repository.ts",
+   "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
+   "apps/api/migrations/0017_content_flow_states.sql"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断）：content-core.service.ts resolveScope() 只区分 'all' 与 'self'（context.scopes 含 all 则 all，否则 self），组长/经理看不到组内/团队的内容需求，违反 R-ROLE 数据范围约定。项目已有通用实现：apps/api/src/modules/rbac/scope.ts 的 Scope('self'|'group'|'team'|'related'|'all')、ScopeContext、buildScopeClause；tasks-crud.service.ts 的 resolveScopeFromContext 是正确用法范例（从权限上下文取最宽范围并带上 groupId/teamId 等）。\n\n要求：\n1. content-core.service.ts 的 resolveScope 改为与 tasks-crud 相同的范围解析（最宽者生效，带齐 buildScopeClause 需要的上下文字段）；repository 的 SCOPE 列映射：本人 = 提交人 submitter_id；related = 提交人或当前处理人/认领人（按内容需求表实际列名）；group/team 按提交人所在组/团队（沿用 scope.ts 的子查询约定）。\n2. 详情、编辑、流转等单条访问的校验（如第 333 行 ctx.scope !== 'all' && submitter_id !== actor.id）改为「该条在列表范围内可见」的统一判断（可复用 list 的 WHERE 加 id 条件），不可见返回 NOT_FOUND（与 tasks 一致，不泄露存在性）。content-flow 中的同类校验一并处理。\n3. 写操作权限码不变（content.request.*）。参数化 SQL，不得拼接。\n4. 测试 apps/api/test/content-scope.spec.ts（describe 'content scope'，沿用现有 content 测试的建库与登录方式）：组长看得到本组成员的需求、看不到他组；经理看得到团队；工程师只看自己（及 related）；BOSS 全部；越权查看详情 404。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "内容需求列表与详情按 self/group/team/related/all 过滤",
+    "verify": "pnpm --filter @rdw/api test -t \"content scope\""
+   },
+   {
+    "id": "D2",
+    "text": "现有 content 测试不回归",
+    "verify": "pnpm --filter @rdw/api test -t content"
+   }
+  ],
+  "extra_checks": [
+   [
+    "content scope test",
+    "pnpm --filter @rdw/api test -t \"content scope\""
+   ],
+   [
+    "content tests",
+    "pnpm --filter @rdw/api test -t content"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "fix(api): 内容需求数据范围补全",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "FX-08": {
+  "title": "申诉理由改正式列（迁移 0020，只加不改）",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "结算（申诉）",
+  "allowed": [
+   "apps/api/migrations/0020_appeal_columns.sql",
+   "apps/api/src/modules/appeals/**",
+   "apps/api/test/appeals*.spec.ts",
+   "docs/api/paths/appeals.yaml",
+   "docs/architecture/data-model.md"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0006_settlement.sql",
+   "apps/api/src/modules/appeals/appeals.controller.ts",
+   "apps/api/src/modules/appeals/appeals.service.ts",
+   "apps/api/src/modules/appeals/appeals.repository.ts",
+   "apps/api/src/modules/appeals/appeals.dto.ts",
+   "apps/api/test/appeals.spec.ts",
+   "docs/api/paths/appeals.yaml",
+   "docs/decisions/ADR-0010-user-decisions-1214.md"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景：用户 12/14 拍板（ADR-0010 第 1 条）申诉理由改为正式列。现状：appeal 表（0006）没有 reason/decided_at，代码把申诉理由塞进 target jsonb（target.reason），处理时间无列。\n\n要求：\n1. 新迁移 apps/api/migrations/0020_appeal_columns.sql（只加不改）：alter table appeal add column reason text, add column decided_at timestamptz；回填 update appeal set reason = target->>'reason' where reason is null and target ? 'reason'；回填 decided_at = updated_at where status in ('resolved','closed') and decided_at is null。不删 target 中的旧键（兼容），不加 not null 约束（旧数据可能为空），但新建申诉在应用层必须写入 reason。迁移需能被现有 migrate 脚本按文件名顺序执行（看 0019 的写法）。\n2. appeals 模块：创建申诉时 reason 写入新列（target 中不再写 reason）；读取一律用列（列为空时回退 target->>'reason' 以兼容旧数据）；处理（resolve/close/escalate 等终结动作）时写 decided_at。状态映射逻辑不在本任务范围，保持不变。参数化 SQL。\n3. docs/api/paths/appeals.yaml：响应增加 reason、decided_at 字段（如已有 reason 则保持字段名不变）。docs/architecture/data-model.md 的 appeal 表补两列（若该文件不存在则跳过）。\n4. 测试：在现有 appeals 测试中补 describe 'appeal columns'：(a) 新建申诉后数据库 reason 列有值、target 无 reason；(b) 处理后 decided_at 非空；(c) 手工插入一条只有 target.reason 的旧数据，接口读取返回该 reason。现有用例不回归。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "appeal 有 reason、decided_at 列，代码读写列且兼容旧数据",
+    "verify": "pnpm --filter @rdw/api test -t \"appeal columns\""
+   },
+   {
+    "id": "D2",
+    "text": "现有申诉测试与迁移测试通过",
+    "verify": "pnpm --filter @rdw/api test -t appeal"
+   }
+  ],
+  "extra_checks": [
+   [
+    "appeal columns test",
+    "pnpm --filter @rdw/api test -t \"appeal columns\""
+   ],
+   [
+    "appeal tests",
+    "pnpm --filter @rdw/api test -t appeal"
+   ],
+   [
+    "openapi-merge-check",
+    "node scripts/openapi-merge.mjs --check"
+   ],
+   [
+    "redocly-lint",
+    "pnpm exec redocly lint docs/api/openapi.yaml"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 申诉理由与处理时间改为正式列（0020）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
