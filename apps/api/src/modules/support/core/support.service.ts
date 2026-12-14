@@ -168,7 +168,8 @@ export class SupportService {
     }
     if (!isSales) {
       const ctx = await this.resolveScope(actor.id);
-      this.assertVisible(ticket, ctx);
+      const canSeePool = await this.canViewPool(actor.id);
+      this.assertVisible(ticket, ctx, canSeePool);
     }
     return this.viewFor(actor, ticket, isSales);
   }
@@ -184,16 +185,22 @@ export class SupportService {
   }> {
     const roles = await this.repository.findRoleCodes(this.db, actor.id);
     const isSales = roles.includes('sales_ops');
-    const ctx = isSales
-      ? { userId: actor.id, scope: 'self' as Scope }
+    const ctx: ScopeContext = isSales
+      ? { userId: actor.id, scope: 'self' }
       : await this.resolveScope(actor.id);
+
+    let includeAssigneeAndPool = false;
+    if (!isSales) {
+      includeAssigneeAndPool = await this.canViewPool(actor.id);
+    }
+
     const status = filter.status ? API_TO_DB[filter.status] : undefined;
     const result = await this.repository.list(this.db, ctx, {
       page: filter.page,
       pageSize: filter.pageSize,
       ...(status ? { status } : {}),
       ...(isSales ? { submitterId: actor.id } : {}),
-      includeAssigneeAndPool: !isSales,
+      includeAssigneeAndPool,
     });
     return {
       items: result.items.map((ticket) => this.viewFor(actor, ticket, isSales)),
@@ -398,7 +405,18 @@ export class SupportService {
     return limited;
   }
 
-  private assertVisible(ticket: SupportTicketRow, ctx: ScopeContext): void {
+  private async canViewPool(userId: number): Promise<boolean> {
+    const perms = await this.permissionService.getEffectivePermissions(userId);
+    return perms.permissions.some((code) =>
+      ['support.claim', 'support.evaluate', 'support.review'].includes(code),
+    );
+  }
+
+  private assertVisible(
+    ticket: SupportTicketRow,
+    ctx: ScopeContext,
+    canSeePool: boolean,
+  ): void {
     if (ctx.scope === 'all') {
       return;
     }
@@ -414,6 +432,10 @@ export class SupportService {
     }
     if (ctx.scope === 'team' && teamIds.includes(ticket.submitter_id)) {
       return;
+    }
+
+    if (!canSeePool) {
+      throw new AppError('NOT_FOUND', '支持单不存在');
     }
 
     if (ticket.assignee_id !== null) {

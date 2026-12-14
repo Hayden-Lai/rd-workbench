@@ -17,12 +17,14 @@ let sales2Id!: number;
 let engineerId!: number;
 let engineer2Id!: number;
 let managerId!: number;
+let viewerId!: number;
 
 const SALES = 'vis_sales';
 const SALES2 = 'vis_sales2';
 const ENGINEER = 'vis_engineer';
 const ENGINEER2 = 'vis_engineer2';
 const MANAGER = 'vis_manager';
+const VIEWER = 'vis_viewer';
 
 function cookie(userId: number, username: string): string {
   const token = fastify.jwt.sign({ sub: userId, username, tv: 0 });
@@ -122,12 +124,15 @@ beforeAll(async () => {
   const salesRole = await seedRole('sales_ops', 'related');
   const engineerRole = await seedRole('engineer', 'self');
   const managerRole = await seedRole('manager', 'team');
+  const viewerRole = await seedRole('support_viewer', 'self');
 
-  for (const roleId of [salesRole, engineerRole, managerRole]) {
+  for (const roleId of [salesRole, engineerRole, managerRole, viewerRole]) {
     await grant(roleId, 'support.view');
   }
   await grant(salesRole, 'support.create');
   await grant(engineerRole, 'support.claim');
+  // 保留原有用例：manager 在旧规则下可看未领取池，现改为需具备 support.claim
+  await grant(managerRole, 'support.claim');
 
   const salesTeam = await db.pool.query<IdRow>(
     `INSERT INTO org_unit (type, name) VALUES ('team', '销售团队') RETURNING id`,
@@ -143,6 +148,7 @@ beforeAll(async () => {
   engineerId = await insertUser(ENGINEER, engineerRole, rdTeamId);
   engineer2Id = await insertUser(ENGINEER2, engineerRole, rdTeamId);
   managerId = await insertUser(MANAGER, managerRole, rdTeamId);
+  viewerId = await insertUser(VIEWER, viewerRole, rdTeamId);
 }, 120000);
 
 afterAll(async () => {
@@ -219,5 +225,43 @@ describe('support visibility', () => {
       SALES2,
     );
     expect(sales2Get.statusCode).toBe(404);
+  });
+});
+
+describe('support visibility perms', () => {
+  it('只有 support.view 的非销售用户看不到范围外未领取的单', async () => {
+    const ticket = await createTicket(salesId, SALES);
+
+    const viewerGet = await inject(
+      'GET',
+      `/api/support/tickets/${ticket.id}`,
+      viewerId,
+      VIEWER,
+    );
+    expect(viewerGet.statusCode).toBe(404);
+
+    const viewerList = await inject(
+      'GET',
+      '/api/support/tickets',
+      viewerId,
+      VIEWER,
+    );
+    expect(viewerList.statusCode).toBe(200);
+    const listIds = viewerList
+      .json<{ items: Array<{ id: number }> }>()
+      .items.map((item) => item.id);
+    expect(listIds).not.toContain(ticket.id);
+  });
+
+  it('有 support.claim 的工程师能看到未领取的单', async () => {
+    const ticket = await createTicket(salesId, SALES);
+
+    const engineerGet = await inject(
+      'GET',
+      `/api/support/tickets/${ticket.id}`,
+      engineerId,
+      ENGINEER,
+    );
+    expect(engineerGet.statusCode).toBe(200);
   });
 });
