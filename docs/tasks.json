@@ -4863,7 +4863,7 @@
   "key": "fx-21",
   "title": "UI-2a 新增接口 GET /tasks/owner-options（可指派的负责人）",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4880,7 +4880,9 @@
    "docs/api/paths/tasks.yaml"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 1,
+  "review": "deepseek-self",
+  "costUSD": 0.1836
  },
  {
   "id": "FX-22",

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-21 | done | DeepSeek 自审 | 1 | FX-21 实现符合 DoD：新增 GET /tasks/owner-options 按数据范围返回启用用户且不泄露敏感字段，路由未被 /tasks/:id 吞掉，POST /tasks 越权校验保持生效，契约已同步，四项检查全绿。 | $0.1836 | listOwnerOptions 中 group/team 分支使用 `scopeCtx.groupIds ?? sco；三个 owner-options SQL 常量存在大量重复（SELECT 列、JOIN、GROUP BY、ORDER B |
 | FX-20 | done | DeepSeek 自审 | 0 | DoD 已满足：锁定目标改为第一个已确认且无硬阻塞的计划，按钮显示成员姓名，阻塞原因列表展示，测试覆盖目标选择与全阻塞禁用场景，四项检查通过。 | $0.0516 | blockingItems 使用 flatMap 将每个计划的 hardBlocks 映射为 `${userName}： |
 | FX-19 | done | DeepSeek 自审 | 0 | GET /plans/my 已改为只读，无计划时返回虚拟草稿（id=null），confirm 仍走写路径创建行；测试覆盖了只读、团队列表排除、confirm 后创建并 confirmed、已有计划不受影响，四项检查与专项测试均通过。 | $0.0739 | virtualPlan 的 PlanDetailRecord 类型通过 Omit<PlanRecord,'id'> &  |
 | FX-18 | done | DeepSeek 自审 | 1 | FX-18 实现符合 DoD：读取接口允许负责人或数据范围内验收人，范围外 404、无权限 403，POST/PUT 仍限 task.evidence；测试覆盖完整且四项检查通过。 | $0.1325 | resolveScope 中 SCOPE_RANK 与 isScope 在 service 内重复定义，若 rbac/s |

@@ -277,6 +277,51 @@
       '422':
         $ref: '#/components/responses/UnprocessableEntity'
 
+/tasks/owner-options:
+  get:
+    operationId: listTaskOwnerOptions
+    tags:
+      - tasks
+    summary: 可指派的负责人选项
+    description: 按当前用户在任务上的数据范围返回可指派为负责人的启用用户；self/related 仅本人，group 本组，team 本团队，all 全部启用用户。
+    security:
+      - cookieAuth: []
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - id
+                      - display_name
+                      - org_unit_name
+                      - roles
+                    properties:
+                      id:
+                        type: integer
+                        format: int64
+                      display_name:
+                        type: string
+                      org_unit_name:
+                        type: [string, 'null']
+                      roles:
+                        type: array
+                        items:
+                          type: string
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+
 /tasks/{id}:
   parameters:
     - name: id

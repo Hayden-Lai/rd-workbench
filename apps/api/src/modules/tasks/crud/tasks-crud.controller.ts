@@ -39,6 +39,12 @@ export class TasksCrudController {
     return this.tasksCrudService.create(dto, request.user);
   }
 
+  @Get('owner-options')
+  @RequirePerm('task.create')
+  async ownerOptions(@Req() request: AuthedRequest) {
+    return this.tasksCrudService.listOwnerOptions(request.user);
+  }
+
   @Get(':id')
   @RequirePerm('mywork.view')
   async get(

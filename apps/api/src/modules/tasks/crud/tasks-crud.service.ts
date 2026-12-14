@@ -10,6 +10,7 @@ import { PermissionService } from '../../rbac/permission.service';
 import type { Scope, ScopeContext } from '../../rbac/scope';
 import {
   TasksCrudRepository,
+  type OwnerOptionRow,
   type TaskCreateInput,
   type TaskMonthAllocInput,
   type TaskMonthAllocRecord,
@@ -333,6 +334,28 @@ export class TasksCrudService {
 
     const monthAllocs = await this.repository.listMonthAllocs(this.db, id);
     return { ...task, month_allocs: monthAllocs };
+  }
+
+  async listOwnerOptions(actor: Actor): Promise<{ items: OwnerOptionRow[] }> {
+    const scopeCtx = await this.resolveScopeFromContext(actor.id);
+
+    if (scopeCtx.scope === 'all') {
+      return { items: await this.repository.findActiveOwnerOptions(this.db) };
+    }
+
+    if (scopeCtx.scope === 'group' || scopeCtx.scope === 'team') {
+      const userIds = scopeCtx.groupIds ?? scopeCtx.teamIds ?? [];
+      return {
+        items: await this.repository.findOwnerOptionsByIds(
+          this.db,
+          userIds.length > 0 ? userIds : [actor.id],
+        ),
+      };
+    }
+
+    return {
+      items: await this.repository.findOwnerOptionsSelf(this.db, actor.id),
+    };
   }
 
   private async insertWithRetry(

@@ -100,6 +100,13 @@ export interface TaskUpdateInput {
   period_id?: number;
 }
 
+export interface OwnerOptionRow {
+  id: number;
+  display_name: string;
+  org_unit_name: string | null;
+  roles: string[];
+}
+
 const TASK_COLUMNS = `
   id,
   task_no,
@@ -229,6 +236,50 @@ const ROLE_CODES_SQL = `
     FROM role r
     JOIN user_role ur ON ur.role_id = r.id
    WHERE ur.user_id = $1
+`;
+
+const SELECT_OWNER_OPTIONS_SELF_SQL = `
+  SELECT u.id,
+         u.display_name,
+         ou.name AS org_unit_name,
+         COALESCE(array_agg(r.code ORDER BY r.code) FILTER (WHERE r.code IS NOT NULL), '{}') AS roles
+    FROM app_user u
+    LEFT JOIN org_unit ou ON ou.id = u.org_unit_id
+    LEFT JOIN user_role ur ON ur.user_id = u.id
+    LEFT JOIN role r ON r.id = ur.role_id
+   WHERE u.status = 'active'
+     AND u.id = $1
+   GROUP BY u.id, u.display_name, ou.name
+   ORDER BY u.display_name
+`;
+
+const SELECT_OWNER_OPTIONS_BY_IDS_SQL = `
+  SELECT u.id,
+         u.display_name,
+         ou.name AS org_unit_name,
+         COALESCE(array_agg(r.code ORDER BY r.code) FILTER (WHERE r.code IS NOT NULL), '{}') AS roles
+    FROM app_user u
+    LEFT JOIN org_unit ou ON ou.id = u.org_unit_id
+    LEFT JOIN user_role ur ON ur.user_id = u.id
+    LEFT JOIN role r ON r.id = ur.role_id
+   WHERE u.status = 'active'
+     AND u.id = ANY($1::bigint[])
+   GROUP BY u.id, u.display_name, ou.name
+   ORDER BY u.display_name
+`;
+
+const SELECT_ACTIVE_OWNER_OPTIONS_SQL = `
+  SELECT u.id,
+         u.display_name,
+         ou.name AS org_unit_name,
+         COALESCE(array_agg(r.code ORDER BY r.code) FILTER (WHERE r.code IS NOT NULL), '{}') AS roles
+    FROM app_user u
+    LEFT JOIN org_unit ou ON ou.id = u.org_unit_id
+    LEFT JOIN user_role ur ON ur.user_id = u.id
+    LEFT JOIN role r ON r.id = ur.role_id
+   WHERE u.status = 'active'
+   GROUP BY u.id, u.display_name, ou.name
+   ORDER BY u.display_name
 `;
 
 const SELECT_MONTH_ALLOCS_SQL = `
@@ -463,5 +514,31 @@ export class TasksCrudRepository {
   async findRoleCodesByUser(q: Queryable, userId: number): Promise<string[]> {
     const result = await q.query<{ code: string }>(ROLE_CODES_SQL, [userId]);
     return result.rows.map((row) => row.code);
+  }
+
+  async findOwnerOptionsSelf(
+    q: Queryable,
+    userId: number,
+  ): Promise<OwnerOptionRow[]> {
+    const result = await q.query<OwnerOptionRow>(SELECT_OWNER_OPTIONS_SELF_SQL, [
+      userId,
+    ]);
+    return result.rows;
+  }
+
+  async findOwnerOptionsByIds(
+    q: Queryable,
+    userIds: number[],
+  ): Promise<OwnerOptionRow[]> {
+    const result = await q.query<OwnerOptionRow>(
+      SELECT_OWNER_OPTIONS_BY_IDS_SQL,
+      [userIds],
+    );
+    return result.rows;
+  }
+
+  async findActiveOwnerOptions(q: Queryable): Promise<OwnerOptionRow[]> {
+    const result = await q.query<OwnerOptionRow>(SELECT_ACTIVE_OWNER_OPTIONS_SQL);
+    return result.rows;
   }
 }
