@@ -2469,33 +2469,13 @@ export interface paths {
         put?: never;
         /**
          * 初始化基础数据（幂等）
-         * @description 写操作必须携带请求头 `X-Requested-With: rdw`。
-         *     系统未初始化时公开用于引导初始化；已初始化后需要登录且具备 config.admin 权限。
+         * @description 仅允许已登录且具备 config.admin 权限的用户通过 HTTP 调用；
+         *     系统未初始化时也返回 401，首位 BOSS 与基础数据必须通过命令行创建：
+         *     `pnpm --filter @rdw/api exec tsx scripts/seed-init.ts`。
+         *     写操作必须携带请求头 `X-Requested-With: rdw`。
          *     重复执行不会产生重复数据。
          */
         post: operations["initSeed"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/init/create-boss": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 创建首个 BOSS 用户
-         * @description 系统未初始化时公开用于引导初始化，但服务层会进一步检查并返回 RULE_INIT_REQUIRED；
-         *     已初始化且不存在主 BOSS 时需登录并具备 config.admin 权限。
-         *     写操作必须携带请求头 `X-Requested-With: rdw`。
-         */
-        post: operations["initCreateBoss"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6458,7 +6438,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 初始化状态；未初始化时 initialized=false。 */
+            /**
+             * @description 初始化状态。未初始化时返回 initialized=false 与命令行提示 hint；
+             *     初始化后返回 initialized=true 与基础版本信息。
+             *     不包含用户名、用户数量等敏感信息。
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6466,6 +6450,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         initialized: boolean;
+                        /** @description 未初始化时给出的命令行初始化提示。 */
+                        hint?: string;
                         baseline?: {
                             version?: string;
                             /** Format: date-time */
@@ -6504,7 +6490,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
+            /** @description 未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6523,87 +6509,6 @@ export interface operations {
                 };
             };
             /** @description 业务规则不满足（RULE_*）。 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    initCreateBoss: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description 写操作防护头，固定值 rdw。 */
-                "X-Requested-With": "rdw";
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    username: string;
-                    /**
-                     * Format: password
-                     * @description 至少 8 位，且同时包含字母和数字。
-                     */
-                    password: string;
-                    displayName: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 创建成功；返回不含密码哈希的用户信息。 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: int64 */
-                        id: number;
-                        username: string;
-                        displayName: string;
-                        mustChangePassword: boolean;
-                    };
-                };
-            };
-            /** @description 字段校验失败（VALIDATION_FAILED）。 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 系统已初始化后未登录或会话失效（AUTH_UNAUTHENTICATED）。 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 已登录但缺少 config.admin 权限（PERM_FORBIDDEN）。 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /**
-             * @description 业务规则不满足，可能错误码：
-             *     - RULE_INIT_REQUIRED：系统尚未初始化或服务层初始化检查失败
-             *     - RULE_LAST_BOSS：已存在老板用户
-             */
             422: {
                 headers: {
                     [name: string]: unknown;

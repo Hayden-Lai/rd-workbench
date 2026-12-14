@@ -4419,7 +4419,7 @@
   "key": "fx-06",
   "title": "初始化接口收紧：未初始化时 HTTP 不能 seed / create-boss，只走命令行",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4447,7 +4447,9 @@
    "docs/delivery/deployment.md"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0802
  },
  {
   "id": "FX-07",

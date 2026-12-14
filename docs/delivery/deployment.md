@@ -45,11 +45,15 @@ sudo bash deploy/scripts/install.sh
 
 `install.sh` 依次完成：创建 `rdworkbench` 用户、创建 `/www/devman` 与 `uploads`（750）、复制前后端构建产物、生成 `.env`（不存在时）、安装生产依赖、执行迁移、安装 systemd 单元与 nginx 配置、`systemctl enable --now rd-workbench-api`。
 
-迁移完成后，手动创建 BOSS：
+迁移完成后，在服务器上通过命令行完成初始化与创建 BOSS：
 
 ```bash
-cd /www/devman/api && node dist/scripts/create-boss.js
+cd /www/devman/api
+node dist/scripts/seed-init.js
+node dist/scripts/create-boss.js --username boss --password '...' --display-name 'BOSS'
 ```
+
+HTTP 不提供初始化入口：未初始化时 `/api/init/status` 只展示状态与命令行提示，`POST /api/init/seed` 需要 config.admin 登录后才可调用。
 
 ## 4. 健康检查
 

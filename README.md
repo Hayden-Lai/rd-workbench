@@ -25,6 +25,8 @@ pnpm --filter @rdw/web dev
 
 打开 http://127.0.0.1:5173，使用初始化流程创建的 BOSS 账号登录。
 
+> HTTP 不提供初始化入口：`POST /api/init/seed` 仅允许已登录的 config.admin 调用，未初始化时不可用；首位 BOSS 只能通过上面的命令行创建。
+>
 > 注意：API 主进程不能用 `tsx` 运行——tsx（esbuild）不支持 `emitDecoratorMetadata`，会导致 Nest 依赖注入失效。开发用 `pnpm dev:api`（tsc watch + node --watch），生产用 `pnpm --filter @rdw/api build && pnpm --filter @rdw/api start`。两种方式都会读取 `apps/api/.env`，也可用 `ENV_FILE` 环境变量指定其他路径。
 
 ## 2. 测试
@@ -64,10 +66,12 @@ pnpm build
 sudo bash deploy/scripts/install.sh
 ```
 
-随后手动创建 BOSS：
+随后命令行完成初始化与创建 BOSS：
 
 ```bash
-cd /www/devman/api && node dist/scripts/create-boss.js --username boss --password '...' --display-name 'BOSS'
+cd /www/devman/api
+node dist/scripts/seed-init.js
+node dist/scripts/create-boss.js --username boss --password '...' --display-name 'BOSS'
 ```
 
 健康检查、环境变量、备份与回滚详见 `docs/delivery/deployment.md`。部署脚本与目标机校验项（`nginx -t`、`systemd-analyze verify`、`shellcheck`）需在目标机执行。

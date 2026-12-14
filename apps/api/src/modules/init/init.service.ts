@@ -17,6 +17,8 @@ import {
 } from './seeds/seed-data';
 
 const DEMO_PASSWORD = 'Demo@123';
+const INIT_HINT =
+  '请在服务器上执行 pnpm --filter @rdw/api exec tsx scripts/seed-init.ts 和 scripts/create-boss.ts 完成初始化';
 
 interface DemoUserSpec {
   username: string;
@@ -51,11 +53,12 @@ export class InitService {
 
   async getStatus(): Promise<{
     initialized: boolean;
+    hint?: string;
     baseline?: { version: string; appliedAt: string };
   }> {
     const completed = await this.initRepository.findInitCompleted();
     if (!completed?.initialized) {
-      return { initialized: false };
+      return { initialized: false, hint: INIT_HINT };
     }
 
     return {

@@ -2,6 +2,7 @@ import { get, post } from './client';
 
 export interface InitStatus {
   initialized: boolean;
+  hint?: string;
   baselineVersion?: string;
   baselineKind?: string;
   initializedAt?: string;
@@ -10,12 +11,14 @@ export interface InitStatus {
 
 interface InitStatusApiResponse {
   initialized: boolean;
+  hint?: string;
   baseline?: { version: string; appliedAt: string };
 }
 
 function toStatus(response: InitStatusApiResponse): InitStatus {
   return {
     initialized: response.initialized,
+    ...(response.hint ? { hint: response.hint } : {}),
     ...(response.baseline
       ? {
           baselineVersion: response.baseline.version,

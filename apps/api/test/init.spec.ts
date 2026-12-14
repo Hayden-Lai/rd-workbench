@@ -170,7 +170,10 @@ describe('init gate', () => {
       url: '/api/init/status',
     });
     expect(status.statusCode).toBe(200);
-    expect(status.json()).toEqual({ initialized: false });
+    expect(status.json()).toMatchObject({
+      initialized: false,
+      hint: expect.stringContaining('scripts/seed-init.ts'),
+    });
 
     const business = await app.inject({
       method: 'GET',
