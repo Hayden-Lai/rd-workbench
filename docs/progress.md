@@ -317,3 +317,12 @@
 - 12/14 00:58 接上「团队计划」(/team-plan, team_plan.view) 与「内容需求」(/content-demand, content.request.view) 路由和菜单，BOSS 实测两页正常渲染；四项检查全绿（api 954 passed / 9 skipped）。
 - 12/14 01:20 工作台接入 A/B/C/D 结构图（points 接口补 planCaps）；AiRuntimeModule 注册 AppModule；BossLifecycle 装配核心任务与建议任务定义（真实 Suggestions/Notification 依赖）。API 启动依赖修复（AI 超时 token）。三项 E2E 重新全绿；四项检查全绿（api 954 passed / 9 skipped，web 213）。
 - 12/14 14:02 已推送 GitHub：https://github.com/Hayden-Lai/rd-workbench（main 分支，f1066f8）；SSH 经 ssh.github.com:443。第二台电脑可直接 clone。
+
+## 12/14 总管接手核对（基线切到 home/main）
+
+- 本地分支 main = home/main e93d57b（旧 master 保留）。12/13 遗留流水线进程已清理。
+- main 上四项检查实测全绿（lint/typecheck/test/build）。
+- 盒子 master 独有 27 个提交：6 个功能提交已被 home/main 自己的实现覆盖，不 cherry-pick；其余是流水线记录。
+- 差异报告：docs/reviews/deepseek-harness-diff.md。任务实况：完成 82 / 部分 18 / 可接受 1（自报 101 done）。
+- 核心闭环阻断点：周期无创建入口、工程师拿不到工作类型、结算 periodId 未打通、/settlement/me 未实现、启动不读 .env、无可用 dev 启动方式。
+- 当前状态（12/14 Asia/Shanghai）：第 2 步完成，等用户确认「需用户决定」项后开始第 3 步。
