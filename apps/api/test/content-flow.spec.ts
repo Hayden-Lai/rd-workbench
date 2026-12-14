@@ -81,13 +81,17 @@ async function grant(roleId: number, code: string): Promise<void> {
   );
 }
 
-async function insertUser(username: string, roleId: number): Promise<number> {
+async function insertUser(
+  username: string,
+  roleId: number,
+  orgUnitId: number | null = null,
+): Promise<number> {
   const result = await db.pool.query<IdRow>(
     `INSERT INTO app_user
-       (username, display_name, password_hash, status, primary_role_id, token_version)
-     VALUES ($1, $1, 'hash', 'active', $2, 0)
+       (username, display_name, password_hash, status, primary_role_id, token_version, org_unit_id)
+     VALUES ($1, $1, 'hash', 'active', $2, 0, $3)
      RETURNING id`,
-    [username, roleId],
+    [username, roleId, orgUnitId],
   );
   const id = result.rows[0]!.id;
   await db.pool.query(
@@ -179,10 +183,15 @@ beforeAll(async () => {
   await grant(managerRole, 'content.request.claim');
   await grant(outsiderRole, 'content.request.view');
 
-  salesId = await insertUser(SALES, salesRole);
+  const teamInsert = await db.pool.query<IdRow>(
+    `INSERT INTO org_unit (type, name, parent_id) VALUES ('team', '内容测试组', NULL) RETURNING id`,
+  );
+  const teamId = teamInsert.rows[0]!.id;
+
+  salesId = await insertUser(SALES, salesRole, teamId);
   engineerId = await insertUser(ENGINEER, engineerRole);
   engineer2Id = await insertUser(ENGINEER2, engineerRole);
-  managerId = await insertUser(MANAGER, managerRole);
+  managerId = await insertUser(MANAGER, managerRole, teamId);
   outsiderId = await insertUser(OUTSIDER, outsiderRole);
 
   await db.pool.query(

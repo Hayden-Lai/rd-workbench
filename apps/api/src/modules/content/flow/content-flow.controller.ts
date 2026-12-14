@@ -30,14 +30,14 @@ export class ContentFlowController {
 
   @Get('overdue/review')
   @RequirePerm('content.request.review')
-  overdueReview() {
-    return this.service.overdueForReview();
+  overdueReview(@Req() request: AuthedRequest) {
+    return this.service.overdueForReview(request.user);
   }
 
   @Get('overdue/upgrade')
   @RequirePerm('content.request.review')
-  overdueUpgrade() {
-    return this.service.overdueForUpgrade();
+  overdueUpgrade(@Req() request: AuthedRequest) {
+    return this.service.overdueForUpgrade(request.user);
   }
 
   @Post(':id/claim')

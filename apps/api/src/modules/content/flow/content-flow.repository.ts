@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
 import type { Queryable } from '../../../db/types';
+import {
+  buildContentScopeClause,
+  type ContentScopeContext,
+} from '../content-scope';
 
 export interface FlowDemandRow {
   id: number;
@@ -87,13 +91,7 @@ const TASKS_ACCEPTED_SQL = `
    WHERE source_type = 'content_demand' AND source_id = $1
 `;
 
-const OVERDUE_SQL = `
-  SELECT ${COLUMNS}
-    FROM content_demand
-   WHERE status IN ('POOLED', 'APPROVED')
-     AND updated_at < $1
-   ORDER BY updated_at ASC, id ASC
-`;
+const OVERDUE_BASE = `SELECT ${COLUMNS} FROM content_demand`;
 
 const PERIOD_SQL = `SELECT id, month FROM period WHERE month = $1`;
 
@@ -119,6 +117,30 @@ const ROLE_CODES_SQL = `
 export class ContentFlowRepository {
   async findById(q: Queryable, id: number): Promise<FlowDemandRow | null> {
     const result = await q.query<FlowDemandRow>(FIND_SQL, [id]);
+    return result.rows[0] ?? null;
+  }
+
+  async findByIdVisible(
+    q: Queryable,
+    id: number,
+    ctx: ContentScopeContext,
+  ): Promise<FlowDemandRow | null> {
+    const scope = buildContentScopeClause(ctx, 2);
+    const sql = `SELECT ${COLUMNS} FROM content_demand WHERE id = $1 AND ${scope.sql}`;
+    const result = await q.query<FlowDemandRow>(sql, [id, ...scope.params]);
+    return result.rows[0] ?? null;
+  }
+
+  async findByIdForQueueAction(
+    q: Queryable,
+    id: number,
+    ctx: ContentScopeContext,
+  ): Promise<FlowDemandRow | null> {
+    const scope = buildContentScopeClause(ctx, 2);
+    const sql = `SELECT ${COLUMNS} FROM content_demand
+       WHERE id = $1
+         AND (${scope.sql} OR status IN ('POOLED', 'APPROVED'))`;
+    const result = await q.query<FlowDemandRow>(sql, [id, ...scope.params]);
     return result.rows[0] ?? null;
   }
 
@@ -222,9 +244,17 @@ export class ContentFlowRepository {
 
   async listOverdue(
     q: Queryable,
+    ctx: ContentScopeContext,
     cutoff: Date,
   ): Promise<FlowDemandRow[]> {
-    const result = await q.query<FlowDemandRow>(OVERDUE_SQL, [cutoff]);
+    const scope = buildContentScopeClause(ctx, 1);
+    const params: unknown[] = [...scope.params, cutoff];
+    const sql = `${OVERDUE_BASE}
+      WHERE (${scope.sql})
+        AND status IN ('POOLED', 'APPROVED')
+        AND updated_at < $${params.length}
+      ORDER BY updated_at ASC, id ASC`;
+    const result = await q.query<FlowDemandRow>(sql, params);
     return result.rows;
   }
 

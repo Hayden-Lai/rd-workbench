@@ -8,7 +8,12 @@ import type { Queryable } from '../../../db/types';
 import { AuditService } from '../../audit/audit.service';
 import { NotificationService } from '../../notifications/notification.service';
 import { PermissionService } from '../../rbac/permission.service';
-import type { Scope, ScopeContext } from '../../rbac/scope';
+import {
+  listGroupMemberIds,
+  listTeamMemberIds,
+  pickContentScope,
+  type ContentScopeContext,
+} from '../content-scope';
 import {
   type CreateContentDemandDto,
   type UpdateContentDemandDto,
@@ -132,7 +137,7 @@ export class ContentCoreService {
     pageSize: number;
     total: number;
   }> {
-    const ctx = await this.resolveScope(actor.id);
+    const ctx = await this.resolveContentScope(actor.id);
     const status = filter.status ? API_TO_DB[filter.status] : undefined;
     const result = await this.repository.list(this.db, ctx, {
       page: filter.page,
@@ -152,7 +157,9 @@ export class ContentCoreService {
   }
 
   async get(actor: Actor, id: number): Promise<Record<string, unknown>> {
-    const demand = await this.requireVisible(actor, id);
+    const demand = await this.requireVisible(actor, id, this.db, {
+      allowPoolView: true,
+    });
     return this.view(demand);
   }
 
@@ -258,10 +265,9 @@ export class ContentCoreService {
     let title = '';
 
     const reviewed = await this.db.tx(async (q) => {
-      const demand = await this.repository.findById(q, id);
-      if (!demand) {
-        throw new AppError('NOT_FOUND', '内容需求不存在');
-      }
+      const demand = await this.requireVisible(actor, id, q, {
+        allowSubmittedReview: true,
+      });
       if (demand.submitter_id === actor.id) {
         throw new AppError('PERM_SELF_REVIEW');
       }
@@ -325,14 +331,12 @@ export class ContentCoreService {
     actor: Actor,
     id: number,
     q: Queryable = this.db,
+    opts: { allowSubmittedReview?: boolean; allowPoolView?: boolean } = {},
   ): Promise<ContentDemandRow> {
-    const demand = await this.repository.findById(q, id);
+    const ctx = await this.resolveContentScope(actor.id, q);
+    const demand = await this.repository.findByIdVisible(q, id, ctx, opts);
     if (!demand) {
-      throw new AppError('NOT_FOUND', '内容需求不存在');
-    }
-    const ctx = await this.resolveScope(actor.id);
-    if (ctx.scope !== 'all' && demand.submitter_id !== actor.id) {
-      throw new AppError('NOT_FOUND', '内容需求不存在');
+      throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
     }
     return demand;
   }
@@ -370,9 +374,23 @@ export class ContentCoreService {
     };
   }
 
-  private async resolveScope(userId: number): Promise<ScopeContext> {
+  private async resolveContentScope(
+    userId: number,
+    q: Queryable = this.db,
+  ): Promise<ContentScopeContext> {
     const context = await this.permissionService.getCurrentUserContext(userId);
-    const scope: Scope = context.scopes.includes('all') ? 'all' : 'self';
-    return { userId, scope };
+    const scope = pickContentScope(context.scopes);
+    const result: ContentScopeContext = {
+      userId,
+      scope,
+      memberIds: [],
+      hasPoolView: context.permissions.includes('content.pool.view'),
+    };
+    if (scope === 'group') {
+      result.memberIds = await listGroupMemberIds(q, userId);
+    } else if (scope === 'team') {
+      result.memberIds = await listTeamMemberIds(q, userId);
+    }
+    return result;
   }
 }

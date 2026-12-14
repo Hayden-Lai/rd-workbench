@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
 import type { Queryable } from '../../../db/types';
-import { buildScopeClause, type ScopeContext } from '../../rbac/scope';
+import {
+  buildContentScopeClause,
+  type ContentScopeContext,
+} from '../content-scope';
 
 export interface ContentDemandRow {
   id: number;
@@ -15,6 +18,8 @@ export interface ContentDemandRow {
   submitter_id: number;
   status: string;
   reviewer_id: number | null;
+  claimer_id: number | null;
+  collaborator_id: number | null;
   review_result: string | null;
   review_reason: string | null;
   version: number;
@@ -34,8 +39,8 @@ export interface ContentEventRow {
 
 const COLUMNS = `
   id, demand_no, title, audience, expected_at, kind, refs, format,
-  submitter_id, status, reviewer_id, review_result, review_reason,
-  version, created_at, updated_at
+  submitter_id, status, reviewer_id, claimer_id, collaborator_id,
+  review_result, review_reason, version, created_at, updated_at
 `;
 
 const INSERT_SQL = `
@@ -91,8 +96,6 @@ const LIST_EVENTS_SQL = `
    ORDER BY created_at ASC, id ASC
 `;
 
-const SCOPE = { ownerCol: 'submitter_id' };
-
 @Injectable()
 export class ContentCoreRepository {
   async create(
@@ -128,9 +131,32 @@ export class ContentCoreRepository {
     return result.rows[0] ?? null;
   }
 
+  async findByIdVisible(
+    q: Queryable,
+    id: number,
+    ctx: ContentScopeContext,
+    opts: { allowSubmittedReview?: boolean; allowPoolView?: boolean } = {},
+  ): Promise<ContentDemandRow | null> {
+    const scope = buildContentScopeClause(ctx, 2);
+    const exceptions: string[] = [];
+    if (opts.allowSubmittedReview) {
+      exceptions.push(`status = 'SUBMITTED'`);
+    }
+    if (opts.allowPoolView && ctx.hasPoolView) {
+      exceptions.push(`status = 'POOLED'`);
+    }
+    const visibility =
+      exceptions.length > 0
+        ? `(${scope.sql} OR ${exceptions.join(' OR ')})`
+        : scope.sql;
+    const sql = `SELECT ${COLUMNS} FROM content_demand WHERE id = $1 AND ${visibility}`;
+    const result = await q.query<ContentDemandRow>(sql, [id, ...scope.params]);
+    return result.rows[0] ?? null;
+  }
+
   async list(
     q: Queryable,
-    ctx: ScopeContext,
+    ctx: ContentScopeContext,
     filter: {
       page: number;
       pageSize: number;
@@ -139,9 +165,12 @@ export class ContentCoreRepository {
       submitter?: number;
     },
   ): Promise<{ items: ContentDemandRow[]; total: number }> {
-    const scope = buildScopeClause(ctx, SCOPE, 1);
+    const scope = buildContentScopeClause(ctx, 1);
+    const baseCondition = ctx.hasPoolView
+      ? `(${scope.sql} OR status = 'POOLED')`
+      : scope.sql;
+    const conditions = [baseCondition];
     const params: unknown[] = [...scope.params];
-    const conditions = [scope.sql];
     if (filter.status) {
       conditions.push(`status = $${params.push(filter.status)}`);
     }

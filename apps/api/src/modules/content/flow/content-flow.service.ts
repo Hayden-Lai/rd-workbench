@@ -7,6 +7,13 @@ import { Clock } from '../../../common/clock/clock';
 import { DbService } from '../../../db/db.service';
 import type { Queryable } from '../../../db/types';
 import { AuditService } from '../../audit/audit.service';
+import { PermissionService } from '../../rbac/permission.service';
+import {
+  listGroupMemberIds,
+  listTeamMemberIds,
+  pickContentScope,
+  type ContentScopeContext,
+} from '../content-scope';
 import {
   ContentFlowRepository,
   type FlowDemandRow,
@@ -67,6 +74,7 @@ export class ContentFlowService {
   constructor(
     private readonly db: DbService,
     private readonly repository: ContentFlowRepository,
+    private readonly permissionService: PermissionService,
     private readonly auditService: AuditService,
     @Inject(Clock) private readonly clock: Clock,
   ) {}
@@ -75,6 +83,12 @@ export class ContentFlowService {
     const now = this.clock.now();
 
     return this.db.tx(async (q) => {
+      const ctx = await this.resolveContentScope(actor.id, q);
+      const existing = await this.repository.findByIdForQueueAction(q, demandId, ctx);
+      if (!existing) {
+        throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
+      }
+
       const updated = await this.repository.claim(q, demandId, actor.id, now);
       if (!updated) {
         await this.classifyClaimFailure(q, demandId);
@@ -111,6 +125,12 @@ export class ContentFlowService {
     const now = this.clock.now();
 
     return this.db.tx(async (q) => {
+      const ctx = await this.resolveContentScope(actor.id, q);
+      const existing = await this.repository.findByIdForQueueAction(q, demandId, ctx);
+      if (!existing) {
+        throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
+      }
+
       const updated = await this.repository.assign(q, demandId, assigneeId, now);
       if (!updated) {
         await this.classifyClaimFailure(q, demandId);
@@ -143,7 +163,8 @@ export class ContentFlowService {
     const now = this.clock.now();
 
     return this.db.tx(async (q) => {
-      const demand = await this.requireDemand(q, demandId);
+      const ctx = await this.resolveContentScope(actor.id, q);
+      const demand = await this.requireDemand(q, demandId, ctx);
       this.assertClaimer(demand, actor);
       if (demand.status !== 'CLAIMED') {
         throw new AppError('RULE_TASK_STATE_INVALID', '仅已认领需求可开始执行');
@@ -188,7 +209,8 @@ export class ContentFlowService {
     const now = this.clock.now();
 
     return this.db.tx(async (q) => {
-      const demand = await this.requireDemand(q, demandId);
+      const ctx = await this.resolveContentScope(actor.id, q);
+      const demand = await this.requireDemand(q, demandId, ctx);
       this.assertClaimer(demand, actor);
       if (demand.status !== 'EXECUTING') {
         throw new AppError('RULE_TASK_STATE_INVALID', '仅执行中需求可提交');
@@ -233,7 +255,8 @@ export class ContentFlowService {
     const now = this.clock.now();
 
     return this.db.tx(async (q) => {
-      const demand = await this.requireDemand(q, demandId);
+      const ctx = await this.resolveContentScope(actor.id, q);
+      const demand = await this.requireDemand(q, demandId, ctx);
       this.assertClaimer(demand, actor);
       if (demand.status !== 'PENDING_REVIEW') {
         throw new AppError('RULE_TASK_STATE_INVALID', '仅待审核需求可发布');
@@ -278,7 +301,8 @@ export class ContentFlowService {
     const now = this.clock.now();
 
     return this.db.tx(async (q) => {
-      const demand = await this.requireDemand(q, demandId);
+      const ctx = await this.resolveContentScope(actor.id, q);
+      const demand = await this.requireDemand(q, demandId, ctx);
       const roles = await this.repository.findRoleCodes(q, actor.id);
       if (demand.submitter_id !== actor.id && !roles.includes('sales_ops')) {
         throw new AppError('PERM_FORBIDDEN', '仅提交人或销售可确认');
@@ -319,18 +343,22 @@ export class ContentFlowService {
   }
 
   async overdueForReview(
+    actor: Actor,
     now: Date = this.clock.now(),
   ): Promise<Array<Record<string, unknown>>> {
+    const ctx = await this.resolveContentScope(actor.id);
     const cutoff = this.cutoff(now, 2);
-    const rows = await this.repository.listOverdue(this.db, cutoff);
+    const rows = await this.repository.listOverdue(this.db, ctx, cutoff);
     return rows.map((row) => this.view(row));
   }
 
   async overdueForUpgrade(
+    actor: Actor,
     now: Date = this.clock.now(),
   ): Promise<Array<Record<string, unknown>>> {
+    const ctx = await this.resolveContentScope(actor.id);
     const cutoff = this.cutoff(now, 5);
-    const rows = await this.repository.listOverdue(this.db, cutoff);
+    const rows = await this.repository.listOverdue(this.db, ctx, cutoff);
     return rows.map((row) => this.view(row));
   }
 
@@ -420,7 +448,7 @@ export class ContentFlowService {
   ): Promise<never> {
     const row = await this.repository.findById(q, demandId);
     if (!row) {
-      throw new AppError('NOT_FOUND', '内容需求不存在');
+      throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
     }
     if (row.claimer_id !== null) {
       throw new AppError('CONFLICT_CLAIMED');
@@ -431,10 +459,11 @@ export class ContentFlowService {
   private async requireDemand(
     q: Queryable,
     id: number,
+    ctx: ContentScopeContext,
   ): Promise<FlowDemandRow> {
-    const demand = await this.repository.findById(q, id);
+    const demand = await this.repository.findByIdVisible(q, id, ctx);
     if (!demand) {
-      throw new AppError('NOT_FOUND', '内容需求不存在');
+      throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
     }
     return demand;
   }
@@ -464,5 +493,25 @@ export class ContentFlowService {
       updatedAt: demand.updated_at,
       createdAt: demand.created_at,
     };
+  }
+
+  private async resolveContentScope(
+    userId: number,
+    q: Queryable = this.db,
+  ): Promise<ContentScopeContext> {
+    const context = await this.permissionService.getCurrentUserContext(userId);
+    const scope = pickContentScope(context.scopes);
+    const result: ContentScopeContext = {
+      userId,
+      scope,
+      memberIds: [],
+      hasPoolView: context.permissions.includes('content.pool.view'),
+    };
+    if (scope === 'group') {
+      result.memberIds = await listGroupMemberIds(q, userId);
+    } else if (scope === 'team') {
+      result.memberIds = await listTeamMemberIds(q, userId);
+    }
+    return result;
   }
 }

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-07 | done | DeepSeek 自审 | 1 | FX-07 内容需求数据范围实现符合规格：范围定义、工作队列例外、空成员退化 self 均正确，测试覆盖完整且全部通过。 | $0.2559 | isDemandInContentScope 函数未被任何代码引用，属于死代码；findByIdVisible 中 allowSubmittedReview 例外未校验调用方是否持有 content. |
 | FX-21 | done | DeepSeek 自审 | 1 | FX-21 实现符合 DoD：新增 GET /tasks/owner-options 按数据范围返回启用用户且不泄露敏感字段，路由未被 /tasks/:id 吞掉，POST /tasks 越权校验保持生效，契约已同步，四项检查全绿。 | $0.1836 | listOwnerOptions 中 group/team 分支使用 `scopeCtx.groupIds ?? sco；三个 owner-options SQL 常量存在大量重复（SELECT 列、JOIN、GROUP BY、ORDER B |
 | FX-20 | done | DeepSeek 自审 | 0 | DoD 已满足：锁定目标改为第一个已确认且无硬阻塞的计划，按钮显示成员姓名，阻塞原因列表展示，测试覆盖目标选择与全阻塞禁用场景，四项检查通过。 | $0.0516 | blockingItems 使用 flatMap 将每个计划的 hardBlocks 映射为 `${userName}： |
 | FX-19 | done | DeepSeek 自审 | 0 | GET /plans/my 已改为只读，无计划时返回虚拟草稿（id=null），confirm 仍走写路径创建行；测试覆盖了只读、团队列表排除、confirm 后创建并 confirmed、已有计划不受影响，四项检查与专项测试均通过。 | $0.0739 | virtualPlan 的 PlanDetailRecord 类型通过 Omit<PlanRecord,'id'> &  |
@@ -17,7 +18,6 @@
 | FX-17 | done | DeepSeek 自审 | 0 | DoD 全部满足，后端 schema 用 .default({}) 正确处理空体，前端 accept 发送 {}，测试覆盖空体/非法体/前端请求体，四项检查全绿。 | $0.0533 | 测试中新增的 vi.mock('../../api/client') 与 vi.mock('./acceptanceAp |
 | FX-16 | done | DeepSeek 自审 | 0 | DoD 已满足：登录与 /auth/me 均返回真实启用角色 code 列表，前端 session.roles 正确写入，契约已同步，测试覆盖完整且四项检查通过。 | $0.0623 | 测试中 carolId 变量被赋值但未使用（仅用于插入用户，后续未引用），存在轻微冗余。；LoginResponse.roles 定义为可选（roles?: string[]），但后端契约已将其设为必填（req |
 | FX-13 | blocked | DeepSeek 自审 | 3 | 筛选逻辑与参数化基本正确，但测试文件引用了不存在的 helpers 导致 typecheck 失败，且测试未真正验证数据范围过滤（所有用户均为提交人，无法证明越权单被排除）。 | $0.2083 | tier 的 transform 中，非 PROJECT 的值统一转大写后直接 pipe 到 enum，若输入为 's2；keyword 的 ILIKE 模式中，escapeLike 对 % _ \ 做了转义，但 ESCAPE '\' 在 S |
-| FX-07 | blocked | DeepSeek 自审 | 3 | FX-07 主体实现与测试通过，但存在两处 P1 缺陷：resolveReviewScope 在成员集合为空时错误放宽为 all（违反“空集合退化为 self”的规格），以及 resolveClaimScope 将 self 放宽为 all | $0.2875 | — |
 | FX-05 | blocked | DeepSeek 自审 | 3 | 种子单一来源主体已实现，但 DoD 模板数据被擅自改写且与原始 seed-data.ts 不一致，违反「以 seed-data.ts 为准」的硬性要求；测试虽通过但断言的是被改写后的错误数据。 | $0.3803 | 测试文件直接 new pg.Pool 并手动执行迁移，未复用现有测试辅助（createTestDatabase/crea |
 | FX-12 | done | DeepSeek 自审 | 0 | ForbiddenView.spec.ts 的 waitForPath 已改为按时间等待（最长 5000ms，每次 flushPromises + setTimeout(20)），与 LoginView.spec.ts 一致，连跑 3 次通 | $0.0137 | — |
 | FX-09 | done | DeepSeek 自审 | 0 | FX-09 仅修改 points.spec.ts，新增 describe('estimated rate') 并包含封顶与按比例两例，满足 D1 且未超范围；四项检查及定向测试均通过。 | $0.0213 | — |
