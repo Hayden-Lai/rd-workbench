@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-24D | blocked | DeepSeek 自审 | 3 | 详情页按钮补齐基本实现，但存在多个与后端真实状态机/权限规则不一致的缺陷，且测试断言与 DoD 要求存在偏差，需修正后才能合入。 | $0.3062 | hasPerm 函数中 permissions.includes('*') 的兜底逻辑可能掩盖权限配置错误，且与后端 @；actionsTicket 通过 tierStatus ref 覆盖 ticket.tierStatus，但 handl |
 | FX-24C | done | DeepSeek 自审 | 1 | FX-24C 按要求完成：后端 evaluate 支持可选 tier 并正确校验/更新/评估，前端档位下拉与请求体传递到位，测试新增且保留全部既有用例，四项检查与额外检查均通过。 | $0.1760 | evaluate 中当 tier 传入且工单 tier_status 为 approved 或已转项目时，不更新 tie |
 | FX-29 | done | DeepSeek 自审 | 0 | FX-29 实现符合 DoD：非销售角色的详情与列表可见规则一致，销售规则不变，测试覆盖全部五个场景且四项检查通过。 | $0.0682 | includeAssigneeAndPool 分支中 submitterColumns 与 assigneeColumn |
 | FX-24B | blocked | DeepSeek 自审 | 3 | 核心功能与测试基本满足 DoD，但 openapi-merge-check 失败（openapi.yaml 未重新生成），且前端测试改动删除了原有销售脱敏测试用例，存在测试覆盖回退风险。 | $0.3832 | evaluate 方法中 tier 参数类型为 'S1' / 'S2' / 'S2L'，但 createScoredTa |
