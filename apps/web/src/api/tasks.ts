@@ -43,6 +43,24 @@ export interface TaskListParams {
   month?: string;
 }
 
+export interface TaskOwnerOption {
+  id: number;
+  displayName: string;
+  orgUnitName: string | null;
+  roles: string[];
+}
+
+interface TaskOwnerOptionRow {
+  id: number;
+  display_name: string;
+  org_unit_name: string | null;
+  roles: string[];
+}
+
+interface TaskOwnerOptionsResponse {
+  items: TaskOwnerOptionRow[];
+}
+
 function toTask(row: TaskApiRow): Task {
   return {
     id: row.id,
@@ -56,6 +74,15 @@ function toTask(row: TaskApiRow): Task {
     planDays: row.plan_days,
     ownerName: row.owner_name,
     periodMonth: row.period_month,
+  };
+}
+
+function toOwnerOption(row: TaskOwnerOptionRow): TaskOwnerOption {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    orgUnitName: row.org_unit_name,
+    roles: row.roles,
   };
 }
 
@@ -111,6 +138,11 @@ export function submitForAcceptance(id: string): Promise<Task> {
   return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
     body: { to: 'pending' },
   }).then(toTask);
+}
+
+export async function listOwnerOptions(): Promise<TaskOwnerOption[]> {
+  const response = await get<TaskOwnerOptionsResponse>('/tasks/owner-options');
+  return response.items.map(toOwnerOption);
 }
 
 export interface CreateTaskInput {

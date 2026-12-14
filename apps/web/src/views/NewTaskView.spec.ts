@@ -12,15 +12,17 @@ vi.mock('../api/work-types', () => ({
 }));
 vi.mock('../api/tasks', () => ({
   createTask: vi.fn(),
+  listOwnerOptions: vi.fn(),
 }));
 
 import NewTaskView from './NewTaskView.vue';
 import { listWorkTypeOptions } from '../api/work-types';
-import { createTask } from '../api/tasks';
+import { createTask, listOwnerOptions } from '../api/tasks';
 import { useSessionStore } from '../stores/session';
 
 const mockedTypes = vi.mocked(listWorkTypeOptions);
 const mockedCreate = vi.mocked(createTask);
+const mockedOwnerOptions = vi.mocked(listOwnerOptions);
 
 const WORK_TYPES = [
   {
@@ -45,6 +47,21 @@ const WORK_TYPES = [
   },
 ];
 
+const OWNER_OPTIONS = [
+  {
+    id: 7,
+    displayName: '爱丽丝',
+    orgUnitName: null,
+    roles: ['engineer'],
+  },
+  {
+    id: 8,
+    displayName: '鲍勃',
+    orgUnitName: null,
+    roles: ['engineer'],
+  },
+];
+
 function mountView() {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -62,6 +79,7 @@ function mountView() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedTypes.mockResolvedValue(WORK_TYPES);
+  mockedOwnerOptions.mockResolvedValue(OWNER_OPTIONS);
   mockedCreate.mockResolvedValue({
     id: 9,
     taskNo: 'T-9',
@@ -129,5 +147,48 @@ describe('new task validation', () => {
     await flushPromises();
     expect(mockedCreate).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith('/tasks/9');
+  });
+});
+
+describe('new task assignee', () => {
+  it('渲染负责人选项并默认选中当前登录人', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const ownerSelect = wrapper.findAll('select')[2];
+    if (!ownerSelect) {
+      throw new Error('负责人下拉框未渲染');
+    }
+
+    const options = ownerSelect.findAll('option').map((option) => option.text());
+    expect(options).toEqual(['爱丽丝', '鲍勃']);
+    expect(ownerSelect.element.value).toBe('7');
+  });
+
+  it('选择另一人后提交，createTask 收到该人 id', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.findAll('select')[0]?.setValue('A_S');
+    await wrapper.find('input').setValue('指派任务');
+    const dateInputs = wrapper.findAll('input[type="date"]');
+    await dateInputs[0]?.setValue('2026-12-15');
+    await dateInputs[1]?.setValue('2026-12-20');
+
+    const ownerSelect = wrapper.findAll('select')[2];
+    if (!ownerSelect) {
+      throw new Error('负责人下拉框未渲染');
+    }
+    await ownerSelect.setValue('8');
+
+    const submit = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '创建任务');
+    expect(submit?.attributes('disabled')).toBeUndefined();
+
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mockedCreate).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 8 }));
   });
 });

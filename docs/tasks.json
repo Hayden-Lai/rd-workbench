@@ -4891,7 +4891,7 @@
   "key": "fx-22",
   "title": "UI-2b 新建任务页可选择负责人",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4908,7 +4908,9 @@
    "apps/web/src/api/tasks.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0515
  },
  {
   "id": "FX-23",

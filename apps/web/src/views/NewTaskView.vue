@@ -11,7 +11,7 @@ import FormTextarea from '../components/form/FormTextarea.vue';
 import DodEditor, { type DodItem } from '../components/tasks/DodEditor.vue';
 import MonthAlloc, { type MonthAllocItem } from '../components/tasks/MonthAlloc.vue';
 import { ApiError } from '../api/client';
-import { createTask } from '../api/tasks';
+import { createTask, listOwnerOptions, type TaskOwnerOption } from '../api/tasks';
 import { listWorkTypeOptions, type WorkType } from '../api/work-types';
 import { useSessionStore } from '../stores/session';
 
@@ -21,6 +21,7 @@ const sessionStore = useSessionStore();
 const title = ref('');
 const workTypeCode = ref('');
 const priority = ref('P2');
+const ownerId = ref<number | ''>('');
 const startDate = ref('');
 const dueDate = ref('');
 const planDays = ref(1);
@@ -29,8 +30,11 @@ const dod = ref<DodItem[]>([]);
 const allocs = ref<MonthAllocItem[]>([]);
 
 const workTypes = ref<WorkType[]>([]);
+const ownerOptions = ref<TaskOwnerOption[]>([]);
 const typesLoading = ref(true);
 const typesError = ref('');
+const ownersLoading = ref(true);
+const ownersError = ref('');
 const forbidden = ref(false);
 const submitting = ref(false);
 const submitError = ref('');
@@ -92,6 +96,7 @@ const canSubmit = computed(
   () =>
     title.value.trim().length > 0 &&
     selectedType.value !== null &&
+    ownerId.value !== '' &&
     startDate.value.length > 0 &&
     dueDate.value.length > 0 &&
     Number(planDays.value) > 0 &&
@@ -102,6 +107,19 @@ const canSubmit = computed(
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '请求失败，请稍后重试';
+}
+
+function ownerLabel(owner: TaskOwnerOption): string {
+  return owner.orgUnitName ? `${owner.displayName}（${owner.orgUnitName}）` : owner.displayName;
+}
+
+function setDefaultOwner(): void {
+  const currentUserId = sessionStore.user?.id;
+  if (currentUserId && ownerOptions.value.some((item) => item.id === currentUserId)) {
+    ownerId.value = currentUserId;
+    return;
+  }
+  ownerId.value = ownerOptions.value[0]?.id ?? '';
 }
 
 async function loadTypes(): Promise<void> {
@@ -121,12 +139,33 @@ async function loadTypes(): Promise<void> {
   }
 }
 
+async function loadOwners(): Promise<void> {
+  ownersLoading.value = true;
+  ownersError.value = '';
+  try {
+    ownerOptions.value = await listOwnerOptions();
+    setDefaultOwner();
+  } catch (cause) {
+    ownersError.value = messageOf(cause);
+  } finally {
+    ownersLoading.value = false;
+  }
+}
+
+async function loadOptions(): Promise<void> {
+  await Promise.all([loadTypes(), loadOwners()]);
+}
+
 function onTypeChange(value: string | number): void {
   workTypeCode.value = String(value);
   const type = selectedType.value;
   if (!type) return;
   planDays.value = type.defaultDays;
   dod.value = type.dodTemplate.map((item) => ({ ...item }));
+}
+
+function onOwnerChange(value: string | number): void {
+  ownerId.value = typeof value === 'number' ? value : '';
 }
 
 function onDatesChange(): void {
@@ -142,9 +181,9 @@ function onDatesChange(): void {
 
 async function submit(): Promise<void> {
   if (!canSubmit.value || !selectedType.value) return;
-  const ownerId = sessionStore.user?.id;
-  if (!ownerId) {
-    submitError.value = '登录状态已失效，请重新登录';
+  const ownerIdValue = ownerId.value;
+  if (ownerIdValue === '') {
+    submitError.value = '请选择负责人';
     return;
   }
   submitting.value = true;
@@ -155,7 +194,7 @@ async function submit(): Promise<void> {
       category: selectedType.value.category,
       workTypeCode: selectedType.value.code,
       priority: priority.value,
-      ownerId,
+      ownerId: ownerIdValue,
       startDate: startDate.value,
       dueDate: dueDate.value,
       planDays: Number(planDays.value),
@@ -171,7 +210,7 @@ async function submit(): Promise<void> {
   }
 }
 
-onMounted(loadTypes);
+onMounted(loadOptions);
 </script>
 
 <template>
@@ -186,10 +225,16 @@ onMounted(loadTypes);
       </BaseButton>
     </header>
 
-    <BaseLoading v-if="typesLoading" text="工作类型加载中..." />
+    <BaseLoading v-if="typesLoading || ownersLoading" text="选项加载中..." />
     <BaseEmpty v-else-if="forbidden" description="没有获取工作类型的权限" />
-    <BaseError v-else-if="typesError" retryable :description="typesError" @retry="loadTypes" />
+    <BaseError
+      v-else-if="typesError || ownersError"
+      retryable
+      :description="typesError || ownersError"
+      @retry="loadOptions"
+    />
     <BaseEmpty v-else-if="workTypes.length === 0" description="暂无可选工作类型" />
+    <BaseEmpty v-else-if="ownerOptions.length === 0" description="暂无可选负责人" />
 
     <form v-else class="new-task-form" @submit.prevent="submit">
       <div class="new-task-grid">
@@ -202,6 +247,13 @@ onMounted(loadTypes);
           @update:model-value="onTypeChange"
         />
         <FormSelect v-model="priority" label="优先级" required :options="priorityOptions" />
+        <FormSelect
+          :model-value="ownerId"
+          label="负责人"
+          required
+          :options="ownerOptions.map((item) => ({ value: item.id, label: ownerLabel(item) }))"
+          @update:model-value="onOwnerChange"
+        />
         <FormInput
           v-model="startDate"
           type="date"
