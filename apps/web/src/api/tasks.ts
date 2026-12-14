@@ -61,6 +61,36 @@ interface TaskOwnerOptionsResponse {
   items: TaskOwnerOptionRow[];
 }
 
+export interface TaskDetail extends Task {
+  ownerId: number;
+  startDate: string;
+  fixedPoints: number;
+  isCrossMonth: boolean;
+  dod?: Array<{ name: string; criteria: string; evidence: string }>;
+  monthAllocs?: Array<{
+    month: string;
+    planDays: number;
+    prepaidPoints: number;
+  }>;
+  blockedReason?: string;
+  blockedFollowUpDate?: string;
+}
+
+interface TaskDetailApiRow extends TaskApiRow {
+  owner_id: number;
+  start_date: string;
+  fixed_points: number;
+  is_cross_month: boolean;
+  dod?: Array<{ name: string; criteria: string; evidence: string }>;
+  month_allocs?: Array<{
+    month: string;
+    plan_days: number;
+    prepaid_points: number;
+  }>;
+  blocked_reason?: string;
+  blocked_follow_up_date?: string;
+}
+
 function toTask(row: TaskApiRow): Task {
   return {
     id: row.id,
@@ -74,6 +104,30 @@ function toTask(row: TaskApiRow): Task {
     planDays: row.plan_days,
     ownerName: row.owner_name,
     periodMonth: row.period_month,
+  };
+}
+
+function toTaskDetail(row: TaskDetailApiRow): TaskDetail {
+  return {
+    ...toTask(row),
+    ownerId: row.owner_id,
+    startDate: row.start_date,
+    fixedPoints: row.fixed_points,
+    isCrossMonth: row.is_cross_month,
+    ...(row.dod ? { dod: row.dod } : {}),
+    ...(row.month_allocs
+      ? {
+          monthAllocs: row.month_allocs.map((alloc) => ({
+            month: alloc.month,
+            planDays: alloc.plan_days,
+            prepaidPoints: alloc.prepaid_points,
+          })),
+        }
+      : {}),
+    ...(row.blocked_reason ? { blockedReason: row.blocked_reason } : {}),
+    ...(row.blocked_follow_up_date
+      ? { blockedFollowUpDate: row.blocked_follow_up_date }
+      : {}),
   };
 }
 
@@ -112,9 +166,24 @@ export async function getTask(id: string): Promise<Task> {
   return toTask(row);
 }
 
+export async function getTaskDetail(id: string): Promise<TaskDetail> {
+  const row = await get<TaskDetailApiRow>(`/tasks/${encodeURIComponent(id)}`);
+  return toTaskDetail(row);
+}
+
 export function updateProgress(id: string, progress: number): Promise<Task> {
   return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/progress`, {
     body: { progress },
+  }).then(toTask);
+}
+
+export function transitionTask(
+  id: string,
+  to: string,
+  reason?: string,
+): Promise<Task> {
+  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
+    body: reason ? { to, reason } : { to },
   }).then(toTask);
 }
 

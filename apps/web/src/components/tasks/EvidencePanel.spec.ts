@@ -27,8 +27,8 @@ beforeEach(() => {
   mockedSubmit.mockResolvedValue(created);
 });
 
-describe('evidence counter', () => {
-  it('49 字禁用、50 字可用并可提交', async () => {
+describe('evidence panel', () => {
+  it('49 字禁用、50 字可提交', async () => {
     const wrapper = mount(EvidencePanel, {
       props: { taskId: '9', canSubmit: true },
     });
@@ -36,7 +36,7 @@ describe('evidence counter', () => {
     expect(wrapper.text()).toContain('49/50');
     const button = wrapper
       .findAll('button')
-      .find((item) => item.text() === '提交验收');
+      .find((item) => item.text() === '提交证据');
     expect(button?.attributes('disabled')).toBeDefined();
 
     await wrapper.find('textarea').setValue('证'.repeat(50));
@@ -47,5 +47,22 @@ describe('evidence counter', () => {
     await flushPromises();
     expect(mockedSubmit).toHaveBeenCalledWith('9', { text: '证'.repeat(50) });
     expect(wrapper.emitted('submitted')).toHaveLength(1);
+  });
+
+  it('列表显示版本号、提交时间与文字', () => {
+    const wrapper = mount(EvidencePanel, {
+      props: { taskId: '9', evidence: [created], canSubmit: false },
+    });
+    expect(wrapper.text()).toContain('V1');
+    expect(wrapper.text()).toContain(created.submittedAt);
+    expect(wrapper.text()).toContain(created.text);
+  });
+
+  it('canSubmit 为 false 时不显示表单与提交按钮', () => {
+    const wrapper = mount(EvidencePanel, {
+      props: { taskId: '9', evidence: [created], canSubmit: false },
+    });
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('提交证据');
   });
 });

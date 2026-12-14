@@ -11,23 +11,20 @@ const props = defineProps<{
 const emit = defineEmits<{
   progress: [];
   block: [];
-  submit: [];
+  start: [];
   cancel: [];
 }>();
 
 const { hasPermission } = usePermission();
-const canEdit = computed(() => hasPermission('task.create'));
+const canEdit = computed(() => hasPermission('task.progress'));
 
+const canStart = computed(
+  () => canEdit.value && ['draft', 'todo'].includes(props.status),
+);
 const canProgress = computed(
   () => canEdit.value && (props.status === 'active' || props.status === 'blocked'),
 );
 const canBlock = computed(() => canEdit.value && props.status === 'active');
-const canSubmit = computed(
-  () =>
-    canEdit.value &&
-    (props.status === 'active' || props.status === 'blocked') &&
-    props.progress >= 100,
-);
 const canCancel = computed(
   () =>
     canEdit.value &&
@@ -35,12 +32,21 @@ const canCancel = computed(
 );
 
 const hasAny = computed(
-  () => canProgress.value || canBlock.value || canSubmit.value || canCancel.value,
+  () => canStart.value || canProgress.value || canBlock.value || canCancel.value,
 );
 </script>
 
 <template>
   <div v-if="hasAny" class="status-actions">
+    <BaseButton
+      v-if="canStart"
+      type="button"
+      variant="primary"
+      size="sm"
+      @click="emit('start')"
+    >
+      开始
+    </BaseButton>
     <BaseButton
       v-if="canProgress"
       type="button"
@@ -58,15 +64,6 @@ const hasAny = computed(
       @click="emit('block')"
     >
       阻塞
-    </BaseButton>
-    <BaseButton
-      v-if="canSubmit"
-      type="button"
-      variant="primary"
-      size="sm"
-      @click="emit('submit')"
-    >
-      提交验收
     </BaseButton>
     <BaseButton
       v-if="canCancel"

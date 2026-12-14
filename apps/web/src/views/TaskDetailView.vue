@@ -8,38 +8,24 @@ import TaskHeader, {
   type CrossMonthSummary,
 } from '../components/tasks/TaskHeader.vue';
 import StatusActions from '../components/tasks/StatusActions.vue';
-import { get, post, ApiError } from '../api/client';
-
-interface TaskAllocApi {
-  month: string;
-  plan_days: number;
-  prepaid_points: number;
-}
-
-interface TaskDetailApi {
-  id: number;
-  task_no: string;
-  title: string;
-  status: string;
-  priority: string;
-  owner_name: string;
-  start_date: string;
-  due_date: string;
-  plan_days: number;
-  progress: number;
-  fixed_points: number;
-  is_cross_month: boolean;
-  category: string;
-  dod?: Array<{ name: string; criteria: string; evidence: string }>;
-  month_allocs?: TaskAllocApi[];
-  blocked_reason?: string;
-  blocked_follow_up_date?: string;
-}
+import EvidencePanel from '../components/tasks/EvidencePanel.vue';
+import { ApiError } from '../api/client';
+import {
+  blockTask as blockTaskApi,
+  getTaskDetail,
+  transitionTask,
+  updateProgress as updateProgressApi,
+  type TaskDetail,
+} from '../api/tasks';
+import { getEvidence, type Evidence } from '../api/evidence';
+import { useSessionStore } from '../stores/session';
 
 const route = useRoute();
 const router = useRouter();
+const sessionStore = useSessionStore();
 
-const task = ref<TaskDetailApi | null>(null);
+const task = ref<TaskDetail | null>(null);
+const evidence = ref<Evidence[]>([]);
 const loading = ref(true);
 const error = ref('');
 const notFound = ref(false);
@@ -48,27 +34,78 @@ const submitting = ref(false);
 
 const crossMonth = computed<CrossMonthSummary | null>(() => {
   const current = task.value;
-  if (!current?.is_cross_month || !current.month_allocs?.length) {
+  if (!current?.isCrossMonth || !current.monthAllocs?.length) {
     return null;
   }
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  const prepaid = current.month_allocs.reduce(
-    (sum, alloc) => sum + Number(alloc.prepaid_points),
+  const currentMonth = current.periodMonth;
+  const prepaid = current.monthAllocs.reduce(
+    (sum, alloc) => sum + Number(alloc.prepaidPoints),
     0,
   );
-  const currentAlloc = current.month_allocs.find(
+  const currentAlloc = current.monthAllocs.find(
     (alloc) => alloc.month === currentMonth,
   );
   return {
     prepaid: Math.round(prepaid * 10) / 10,
-    currentMonthPlanDays: Number(currentAlloc?.plan_days ?? 0),
-    currentMonthPrepaid: Number(currentAlloc?.prepaid_points ?? 0),
-    remaining: Math.round((Number(current.fixed_points) - prepaid) * 10) / 10,
+    currentMonthPlanDays: Number(currentAlloc?.planDays ?? 0),
+    currentMonthPrepaid: Number(currentAlloc?.prepaidPoints ?? 0),
+    remaining: Math.round((Number(current.fixedPoints) - prepaid) * 10) / 10,
   };
 });
 
-function messageOf(cause: unknown): string {
-  return cause instanceof ApiError ? cause.message : '加载任务失败，请稍后重试';
+const currentUserId = computed(() => sessionStore.user?.id ?? null);
+const isOwner = computed(() => {
+  const current = task.value;
+  return current != null && currentUserId.value != null && current.ownerId === currentUserId.value;
+});
+const hasEvidencePermission = computed(() =>
+  sessionStore.hasPermission('task.evidence'),
+);
+
+/** 证据提交区：只有进行中或阻塞且为负责人时显示表单与列表。 */
+const showEvidencePanel = computed(() => {
+  const current = task.value;
+  return (
+    isOwner.value &&
+    hasEvidencePermission.value &&
+    current != null &&
+    ['active', 'blocked'].includes(current.status)
+  );
+});
+
+/** 提交后等其他状态：仅显示证据版本列表，不显示提交表单。 */
+const showEvidenceListOnly = computed(() => {
+  const current = task.value;
+  return (
+    isOwner.value &&
+    hasEvidencePermission.value &&
+    current != null &&
+    ['pending', 'accepted', 'rejected'].includes(current.status)
+  );
+});
+
+const showEvidenceSection = computed(
+  () => showEvidencePanel.value || showEvidenceListOnly.value,
+);
+
+const canSubmitEvidence = computed(
+  () =>
+    isOwner.value &&
+    hasEvidencePermission.value &&
+    (task.value?.status === 'active' || task.value?.status === 'blocked'),
+);
+
+function messageOf(cause: unknown, fallback = '操作失败，请稍后重试'): string {
+  return cause instanceof ApiError ? cause.message : fallback;
+}
+
+async function loadEvidence(): Promise<void> {
+  if (!task.value || !showEvidenceSection.value) return;
+  try {
+    evidence.value = await getEvidence(String(task.value.id));
+  } catch {
+    evidence.value = [];
+  }
 }
 
 async function load(): Promise<void> {
@@ -76,19 +113,22 @@ async function load(): Promise<void> {
   error.value = '';
   notFound.value = false;
   try {
-    task.value = await get<TaskDetailApi>(
-      `/tasks/${encodeURIComponent(String(route.params.id))}`,
-    );
+    task.value = await getTaskDetail(String(route.params.id ?? ''));
   } catch (cause) {
+    task.value = null;
+    evidence.value = [];
     if (cause instanceof ApiError && cause.status === 404) {
       notFound.value = true;
     } else if (cause instanceof ApiError && cause.status === 403) {
       error.value = '没有查看该任务的权限';
     } else {
-      error.value = messageOf(cause);
+      error.value = messageOf(cause, '加载任务失败，请稍后重试');
     }
   } finally {
     loading.value = false;
+  }
+  if (task.value && showEvidenceSection.value) {
+    await loadEvidence();
   }
 }
 
@@ -98,15 +138,28 @@ async function runAction(action: () => Promise<unknown>): Promise<void> {
   actionError.value = '';
   try {
     await action();
-    await load();
   } catch (cause) {
     actionError.value = messageOf(cause);
   } finally {
     submitting.value = false;
   }
+  await load();
 }
 
-function updateProgress(): void {
+function onStartTask(): void {
+  const current = task.value;
+  if (!current) return;
+  void runAction(async () => {
+    if (current.status === 'draft') {
+      await transitionTask(String(current.id), 'todo');
+      await transitionTask(String(current.id), 'active');
+    } else if (current.status === 'todo') {
+      await transitionTask(String(current.id), 'active');
+    }
+  });
+}
+
+function onUpdateProgress(): void {
   const input = window.prompt('请输入进度（0-100）', String(task.value?.progress ?? 0));
   if (input === null) return;
   const progress = Number(input);
@@ -115,36 +168,31 @@ function updateProgress(): void {
     return;
   }
   void runAction(() =>
-    post(`/tasks/${task.value?.id}/progress`, { body: { progress } }),
+    updateProgressApi(String(task.value?.id), progress),
   );
 }
 
-function blockTask(): void {
+function onBlockTask(): void {
   const reason = window.prompt('请输入阻塞原因');
   if (!reason) return;
   const followUp = window.prompt('请输入跟进日期（YYYY-MM-DD）');
   if (!followUp) return;
   void runAction(() =>
-    post(`/tasks/${task.value?.id}/block`, {
-      body: { reason, follow_up_date: followUp },
-    }),
+    blockTaskApi(String(task.value?.id), reason, followUp),
   );
 }
 
-function submitForAcceptance(): void {
-  void runAction(() =>
-    post(`/tasks/${task.value?.id}/transition`, { body: { to: 'pending' } }),
-  );
-}
-
-function cancelTask(): void {
+function onCancelTask(): void {
   const reason = window.prompt('请输入取消原因');
   if (!reason) return;
   void runAction(() =>
-    post(`/tasks/${task.value?.id}/transition`, {
-      body: { to: 'cancelled', reason },
-    }),
+    transitionTask(String(task.value?.id), 'cancelled', reason),
   );
+}
+
+async function onEvidenceSubmitted(): Promise<void> {
+  actionError.value = '';
+  await load();
 }
 
 onMounted(load);
@@ -167,13 +215,13 @@ onMounted(load);
     <template v-else-if="task">
       <TaskHeader
         :title="task.title"
-        :task-no="task.task_no"
+        :task-no="task.taskNo"
         :status="task.status"
         :priority="task.priority"
-        :owner-name="task.owner_name"
-        :start-date="task.start_date"
-        :due-date="task.due_date"
-        :plan-days="Number(task.plan_days)"
+        :owner-name="task.ownerName"
+        :start-date="task.startDate"
+        :due-date="task.dueDate"
+        :plan-days="Number(task.planDays)"
         :progress="task.progress"
         :cross-month="crossMonth"
       />
@@ -181,19 +229,42 @@ onMounted(load);
       <StatusActions
         :status="task.status"
         :progress="task.progress"
-        @progress="updateProgress"
-        @block="blockTask"
-        @submit="submitForAcceptance"
-        @cancel="cancelTask"
+        @start="onStartTask"
+        @progress="onUpdateProgress"
+        @block="onBlockTask"
+        @cancel="onCancelTask"
       />
 
       <p v-if="actionError" class="task-detail-error" role="alert">{{ actionError }}</p>
 
-      <section v-if="task.blocked_reason" class="task-detail-card">
+      <EvidencePanel
+        v-if="showEvidencePanel"
+        :task-id="String(task.id)"
+        :evidence="evidence"
+        :can-submit="canSubmitEvidence"
+        @submitted="onEvidenceSubmitted"
+      />
+
+      <section v-else-if="showEvidenceListOnly" class="task-detail-card">
+        <h2>证据与验收</h2>
+        <BaseEmpty v-if="evidence.length === 0" description="暂未提交证据" />
+        <ul v-else class="evidence-list">
+          <li v-for="item in evidence" :key="item.id">
+            <div class="evidence-version">
+              V{{ item.version }}
+              <span v-if="item.isLate" class="evidence-late">迟交</span>
+            </div>
+            <p class="evidence-time">{{ item.submittedAt }}</p>
+            <p class="evidence-text">{{ item.text }}</p>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="task.blockedReason" class="task-detail-card">
         <h2>阻塞信息</h2>
-        <p>{{ task.blocked_reason }}</p>
-        <p v-if="task.blocked_follow_up_date" class="task-detail-muted">
-          跟进日期：{{ task.blocked_follow_up_date }}
+        <p>{{ task.blockedReason }}</p>
+        <p v-if="task.blockedFollowUpDate" class="task-detail-muted">
+          跟进日期：{{ task.blockedFollowUpDate }}
         </p>
       </section>
 
@@ -283,5 +354,40 @@ onMounted(load);
   background: var(--surface);
   color: var(--muted);
   font-size: 11px;
+}
+
+.evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.evidence-list li {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.evidence-version {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.evidence-late {
+  color: var(--state-danger);
+  margin-left: 5px;
+}
+
+.evidence-time {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.evidence-text {
+  margin-top: 3px;
+  font-size: 11.5px;
+  white-space: pre-wrap;
 }
 </style>
