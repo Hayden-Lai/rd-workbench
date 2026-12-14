@@ -1,0 +1,990 @@
+diff --git a/apps/web/src/api/tasks.ts b/apps/web/src/api/tasks.ts
+index f4570e4..bd4ad9b 100644
+--- a/apps/web/src/api/tasks.ts
++++ b/apps/web/src/api/tasks.ts
+@@ -14,6 +14,32 @@ export interface Task {
+   periodMonth: string;
+ }
+ 
++export interface TaskDetail {
++  id: number;
++  task_no: string;
++  title: string;
++  status: string;
++  priority: string;
++  owner_id?: number;
++  owner_name: string;
++  period_month?: string;
++  start_date: string;
++  due_date: string;
++  plan_days: number;
++  progress: number;
++  fixed_points: number;
++  is_cross_month: boolean;
++  category: string;
++  dod?: Array<{ name: string; criteria: string; evidence: string }>;
++  month_allocs?: Array<{
++    month: string;
++    plan_days: number;
++    prepaid_points: number;
++  }>;
++  blocked_reason?: string;
++  blocked_follow_up_date?: string;
++}
++
+ interface TaskApiRow {
+   id: number;
+   task_no: string;
+@@ -112,6 +138,24 @@ export async function getTask(id: string): Promise<Task> {
+   return toTask(row);
+ }
+ 
++export async function getTaskDetail(id: string): Promise<TaskDetail> {
++  return get<TaskDetail>(`/tasks/${encodeURIComponent(id)}`);
++}
++
++export function transitionTask(
++  id: string,
++  to: string,
++  reason?: string,
++): Promise<Task> {
++  const body: { to: string; reason?: string } = { to };
++  if (reason) {
++    body.reason = reason;
++  }
++  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
++    body,
++  }).then(toTask);
++}
++
+ export function updateProgress(id: string, progress: number): Promise<Task> {
+   return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/progress`, {
+     body: { progress },
+@@ -129,15 +173,13 @@ export function blockTask(
+ }
+ 
+ export function unblockTask(id: string): Promise<Task> {
+-  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
+-    body: { to: 'active' },
+-  }).then(toTask);
++  return transitionTask(id, 'active');
+ }
+ 
++// 保留旧提交验收入口：MyWorkView 仍引用此导出，本次任务不在其可写范围内。
++// 新流程请使用 evidenceApi.submitEvidence，不要调用此函数发送 to:'pending'。
+ export function submitForAcceptance(id: string): Promise<Task> {
+-  return post<TaskApiRow>(`/tasks/${encodeURIComponent(id)}/transition`, {
+-    body: { to: 'pending' },
+-  }).then(toTask);
++  return transitionTask(id, 'pending');
+ }
+ 
+ export async function listOwnerOptions(): Promise<TaskOwnerOption[]> {
+diff --git a/apps/web/src/components/tasks/EvidencePanel.spec.ts b/apps/web/src/components/tasks/EvidencePanel.spec.ts
+index b52fc09..0c7186f 100644
+--- a/apps/web/src/components/tasks/EvidencePanel.spec.ts
++++ b/apps/web/src/components/tasks/EvidencePanel.spec.ts
+@@ -48,4 +48,37 @@ describe('evidence counter', () => {
+     expect(mockedSubmit).toHaveBeenCalledWith('9', { text: '证'.repeat(50) });
+     expect(wrapper.emitted('submitted')).toHaveLength(1);
+   });
++
++  it('canSubmit false 时不显示提交表单', () => {
++    const wrapper = mount(EvidencePanel, {
++      props: { taskId: '9', canSubmit: false },
++    });
++    expect(wrapper.find('textarea').exists()).toBe(false);
++    expect(wrapper.text()).not.toContain('提交验收');
++  });
++
++  it('提交证据时携带可选链接', async () => {
++    const wrapper = mount(EvidencePanel, {
++      props: { taskId: '9', canSubmit: true },
++    });
++    await wrapper.find('textarea').setValue('证'.repeat(50));
++    await wrapper.find('input[type="url"]').setValue('https://example.com');
++
++    const add = wrapper
++      .findAll('button')
++      .find((item) => item.text() === '添加链接');
++    await add?.trigger('click');
++    await wrapper.vm.$nextTick();
++
++    const submit = wrapper
++      .findAll('button')
++      .find((item) => item.text() === '提交验收');
++    await submit?.trigger('click');
++    await flushPromises();
++
++    expect(mockedSubmit).toHaveBeenCalledWith('9', {
++      text: '证'.repeat(50),
++      links: ['https://example.com'],
++    });
++  });
+ });
+diff --git a/apps/web/src/components/tasks/EvidencePanel.vue b/apps/web/src/components/tasks/EvidencePanel.vue
+index 608472e..3270747 100644
+--- a/apps/web/src/components/tasks/EvidencePanel.vue
++++ b/apps/web/src/components/tasks/EvidencePanel.vue
+@@ -20,6 +20,8 @@ const emit = defineEmits<{
+ }>();
+ 
+ const text = ref('');
++const linkInput = ref('');
++const links = ref<string[]>([]);
+ const submitting = ref(false);
+ const error = ref('');
+ 
+@@ -31,13 +33,48 @@ function messageOf(cause: unknown): string {
+   return cause instanceof ApiError ? cause.message : '提交证据失败，请稍后重试';
+ }
+ 
++function isHttpLink(link: string): boolean {
++  return /^https?:\/\//i.test(link);
++}
++
++function addLink(): void {
++  const value = linkInput.value.trim();
++  if (!value) return;
++  if (!isHttpLink(value)) {
++    error.value = '仅支持 http 或 https 链接';
++    return;
++  }
++  if (!links.value.includes(value)) {
++    links.value.push(value);
++  }
++  linkInput.value = '';
++}
++
++function removeLink(link: string): void {
++  links.value = links.value.filter((item) => item !== link);
++}
++
+ async function submit(): Promise<void> {
+   if (disabled.value) return;
++  if (links.value.some((link) => !isHttpLink(link))) {
++    error.value = '仅支持 http 或 https 链接';
++    return;
++  }
+   submitting.value = true;
+   error.value = '';
+   try {
+-    const created = await submitEvidence(props.taskId, { text: text.value });
++    const payload: {
++      text: string;
++      links?: string[];
++      attachmentIds?: string[];
++    } = { text: text.value };
++    if (links.value.length > 0) {
++      payload.links = [...links.value];
++    }
++    const created = await submitEvidence(props.taskId, payload);
+     text.value = '';
++    links.value = [];
++    linkInput.value = '';
+     emit('submitted', created);
+   } catch (cause) {
+     error.value = messageOf(cause);
+@@ -51,32 +88,61 @@ async function submit(): Promise<void> {
+   <section class="evidence-panel">
+     <header class="evidence-head">
+       <h2>证据与验收</h2>
+-      <span class="evidence-count" :class="{ 'evidence-count--danger': tooShort }">
++      <span v-if="canSubmit" class="evidence-count" :class="{ 'evidence-count--danger': tooShort }">
+         {{ length }}/50
+       </span>
+     </header>
+ 
+-    <FormTextarea
+-      v-model="text"
+-      label="证据说明"
+-      :rows="4"
+-      placeholder="请填写 ≥50 字的证据说明"
+-    />
+-
+-    <p v-if="error" class="evidence-error" role="alert">{{ error }}</p>
+-
+-    <div class="evidence-actions">
+-      <BaseButton
+-        type="button"
+-        variant="primary"
+-        size="sm"
+-        :disabled="disabled"
+-        :loading="submitting"
+-        @click="submit"
+-      >
+-        提交验收
+-      </BaseButton>
+-    </div>
++    <template v-if="canSubmit">
++      <FormTextarea
++        v-model="text"
++        label="证据说明"
++        :rows="4"
++        placeholder="请填写 ≥50 字的证据说明"
++      />
++
++      <div class="evidence-link-input">
++        <input
++          v-model="linkInput"
++          type="url"
++          placeholder="可选：补充链接（https://...）"
++          @keyup.enter="addLink"
++        />
++        <BaseButton
++          type="button"
++          variant="secondary"
++          size="sm"
++          :disabled="!linkInput.trim()"
++          @click="addLink"
++        >
++          添加链接
++        </BaseButton>
++      </div>
++
++      <ul v-if="links.length > 0" class="evidence-link-list">
++        <li v-for="link in links" :key="link">
++          <span class="evidence-link-text">{{ link }}</span>
++          <button type="button" class="evidence-link-remove" @click="removeLink(link)">
++            移除
++          </button>
++        </li>
++      </ul>
++
++      <p v-if="error" class="evidence-error" role="alert">{{ error }}</p>
++
++      <div class="evidence-actions">
++        <BaseButton
++          type="button"
++          variant="primary"
++          size="sm"
++          :disabled="disabled"
++          :loading="submitting"
++          @click="submit"
++        >
++          提交验收
++        </BaseButton>
++      </div>
++    </template>
+ 
+     <BaseEmpty v-if="evidence.length === 0" description="暂未提交证据" />
+     <ul v-else class="evidence-list">
+@@ -86,6 +152,19 @@ async function submit(): Promise<void> {
+           <span v-if="item.isLate" class="evidence-late">迟交</span>
+         </div>
+         <p class="evidence-text">{{ item.text }}</p>
++        <ul v-if="item.links.length > 0" class="evidence-links-history">
++          <li v-for="link in item.links" :key="link">
++            <a
++              v-if="isHttpLink(link)"
++              :href="link"
++              target="_blank"
++              rel="noopener noreferrer"
++            >
++              {{ link }}
++            </a>
++            <span v-else>{{ link }}</span>
++          </li>
++        </ul>
+       </li>
+     </ul>
+   </section>
+@@ -137,6 +216,47 @@ async function submit(): Promise<void> {
+   justify-content: flex-end;
+ }
+ 
++.evidence-link-input {
++  display: flex;
++  gap: 6px;
++}
++
++.evidence-link-input input {
++  flex: 1;
++  height: 28px;
++  padding: 0 8px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-sm);
++  background: var(--surface);
++  color: var(--text);
++  font-size: 11px;
++}
++
++.evidence-link-list {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 5px;
++}
++
++.evidence-link-list li {
++  display: flex;
++  align-items: center;
++  gap: 5px;
++  padding: 3px 7px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface-2);
++  font-size: 10.5px;
++}
++
++.evidence-link-remove {
++  border: 0;
++  background: none;
++  color: var(--muted);
++  cursor: pointer;
++  font-size: 10px;
++}
++
+ .evidence-list {
+   display: flex;
+   flex-direction: column;
+@@ -165,4 +285,16 @@ async function submit(): Promise<void> {
+   font-size: 11.5px;
+   white-space: pre-wrap;
+ }
++
++.evidence-links-history {
++  display: flex;
++  flex-direction: column;
++  gap: 3px;
++  margin-top: 3px;
++}
++
++.evidence-links-history a {
++  color: var(--accent);
++  font-size: 10.5px;
++}
+ </style>
+diff --git a/apps/web/src/components/tasks/StatusActions.spec.ts b/apps/web/src/components/tasks/StatusActions.spec.ts
+index 10957a4..ff8f229 100644
+--- a/apps/web/src/components/tasks/StatusActions.spec.ts
++++ b/apps/web/src/components/tasks/StatusActions.spec.ts
+@@ -8,13 +8,14 @@ function mountWithPermissions(
+   status: string,
+   progress: number,
+   permissions: string[],
++  isOwner = true,
+ ) {
+   const pinia = createPinia();
+   setActivePinia(pinia);
+   const store = useSessionStore();
+   store.$patch({ permissions });
+   return mount(StatusActions, {
+-    props: { status, progress },
++    props: { status, progress, isOwner },
+     global: { plugins: [pinia] },
+   });
+ }
+@@ -24,34 +25,53 @@ beforeEach(() => {
+ });
+ 
+ describe('task actions', () => {
+-  it('active 显示进度/阻塞/取消，进度 100 显示提交验收', () => {
+-    const active = mountWithPermissions('active', 40, ['task.create']);
++  it('todo 负责人显示开始，点击发出 start 事件', async () => {
++    const wrapper = mountWithPermissions('todo', 0, ['task.progress'], true);
++    expect(wrapper.text()).toContain('开始');
++    expect(wrapper.text()).not.toContain('提交验收');
++
++    const start = wrapper
++      .findAll('button')
++      .find((item) => item.text() === '开始');
++    await start?.trigger('click');
++    expect(wrapper.emitted('start')).toHaveLength(1);
++  });
++
++  it('todo 非负责人不显示开始', () => {
++    const wrapper = mountWithPermissions('todo', 0, ['task.progress'], false);
++    expect(wrapper.text()).not.toContain('开始');
++  });
++
++  it('active 显示进度/阻塞/取消，不显示开始与提交验收', () => {
++    const active = mountWithPermissions('active', 40, ['task.progress'], true);
+     expect(active.text()).toContain('更新进度');
+     expect(active.text()).toContain('阻塞');
+     expect(active.text()).toContain('取消任务');
++    expect(active.text()).not.toContain('开始');
+     expect(active.text()).not.toContain('提交验收');
+ 
+-    const done = mountWithPermissions('active', 100, ['task.create']);
+-    expect(done.text()).toContain('提交验收');
++    const done = mountWithPermissions('active', 100, ['task.progress'], true);
++    expect(done.text()).not.toContain('提交验收');
+   });
+ 
+-  it('blocked 显示进度/提交验收/取消，不显示阻塞', () => {
+-    const blocked = mountWithPermissions('blocked', 100, ['task.create']);
++  it('blocked 显示进度/取消，不显示阻塞、开始与提交验收', () => {
++    const blocked = mountWithPermissions('blocked', 100, ['task.progress'], true);
+     expect(blocked.text()).toContain('更新进度');
+-    expect(blocked.text()).toContain('提交验收');
+     expect(blocked.text()).toContain('取消任务');
+     expect(blocked.text()).not.toContain('阻塞');
++    expect(blocked.text()).not.toContain('开始');
++    expect(blocked.text()).not.toContain('提交验收');
+   });
+ 
+   it('pending/accepted/cancelled 不显示操作', () => {
+     for (const status of ['pending', 'accepted', 'cancelled']) {
+-      const wrapper = mountWithPermissions(status, 100, ['task.create']);
++      const wrapper = mountWithPermissions(status, 100, ['task.progress'], true);
+       expect(wrapper.text()).toBe('');
+     }
+   });
+ 
+-  it('无 task.create 权限时不显示操作区', () => {
+-    const wrapper = mountWithPermissions('active', 100, ['mywork.view']);
++  it('无 task.progress 权限时不显示操作区', () => {
++    const wrapper = mountWithPermissions('active', 100, ['mywork.view'], true);
+     expect(wrapper.text()).toBe('');
+   });
+ });
+diff --git a/apps/web/src/components/tasks/StatusActions.vue b/apps/web/src/components/tasks/StatusActions.vue
+index a94c814..d8f0793 100644
+--- a/apps/web/src/components/tasks/StatusActions.vue
++++ b/apps/web/src/components/tasks/StatusActions.vue
+@@ -6,28 +6,26 @@ import { usePermission } from '../../composables/usePermission';
+ const props = defineProps<{
+   status: string;
+   progress: number;
++  isOwner?: boolean;
+ }>();
+ 
+ const emit = defineEmits<{
++  start: [];
+   progress: [];
+   block: [];
+-  submit: [];
+   cancel: [];
+ }>();
+ 
+ const { hasPermission } = usePermission();
+-const canEdit = computed(() => hasPermission('task.create'));
++const canEdit = computed(() => hasPermission('task.progress'));
+ 
++const canStart = computed(
++  () => canEdit.value && props.isOwner === true && props.status === 'todo',
++);
+ const canProgress = computed(
+   () => canEdit.value && (props.status === 'active' || props.status === 'blocked'),
+ );
+ const canBlock = computed(() => canEdit.value && props.status === 'active');
+-const canSubmit = computed(
+-  () =>
+-    canEdit.value &&
+-    (props.status === 'active' || props.status === 'blocked') &&
+-    props.progress >= 100,
+-);
+ const canCancel = computed(
+   () =>
+     canEdit.value &&
+@@ -35,12 +33,25 @@ const canCancel = computed(
+ );
+ 
+ const hasAny = computed(
+-  () => canProgress.value || canBlock.value || canSubmit.value || canCancel.value,
++  () =>
++    canStart.value ||
++    canProgress.value ||
++    canBlock.value ||
++    canCancel.value,
+ );
+ </script>
+ 
+ <template>
+   <div v-if="hasAny" class="status-actions">
++    <BaseButton
++      v-if="canStart"
++      type="button"
++      variant="primary"
++      size="sm"
++      @click="emit('start')"
++    >
++      开始
++    </BaseButton>
+     <BaseButton
+       v-if="canProgress"
+       type="button"
+@@ -59,15 +70,6 @@ const hasAny = computed(
+     >
+       阻塞
+     </BaseButton>
+-    <BaseButton
+-      v-if="canSubmit"
+-      type="button"
+-      variant="primary"
+-      size="sm"
+-      @click="emit('submit')"
+-    >
+-      提交验收
+-    </BaseButton>
+     <BaseButton
+       v-if="canCancel"
+       type="button"
+diff --git a/apps/web/src/views/TaskDetailView.spec.ts b/apps/web/src/views/TaskDetailView.spec.ts
+new file mode 100644
+index 0000000..1c07529
+--- /dev/null
++++ b/apps/web/src/views/TaskDetailView.spec.ts
+@@ -0,0 +1,208 @@
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { flushPromises, mount } from '@vue/test-utils';
++import { createPinia, setActivePinia } from 'pinia';
++import { nextTick } from 'vue';
++import EvidencePanel from '../components/tasks/EvidencePanel.vue';
++import TaskDetailView from './TaskDetailView.vue';
++import { useSessionStore } from '../stores/session';
++
++const apiMocks = vi.hoisted(() => ({
++  get: vi.fn(),
++  post: vi.fn(),
++}));
++
++const evidenceMocks = vi.hoisted(() => ({
++  getEvidence: vi.fn(),
++  submitEvidence: vi.fn(),
++}));
++
++vi.mock('vue-router', () => ({
++  useRoute: () => ({ params: { id: '9' } }),
++  useRouter: () => ({ back: vi.fn() }),
++  RouterLink: { template: '<a><slot /></a>' },
++}));
++
++vi.mock('../api/client', () => {
++  class ApiError extends Error {
++    code: string;
++    status: number;
++    details?: Record<string, unknown>;
++    requestId?: string;
++
++    constructor(params: {
++      code: string;
++      message: string;
++      status: number;
++      details?: Record<string, unknown>;
++      requestId?: string;
++    }) {
++      super(params.message);
++      this.code = params.code;
++      this.status = params.status;
++      this.details = params.details;
++      this.requestId = params.requestId;
++    }
++  }
++
++  return { ApiError, get: apiMocks.get, post: apiMocks.post };
++});
++
++vi.mock('../api/evidence', () => ({
++  getEvidence: evidenceMocks.getEvidence,
++  submitEvidence: evidenceMocks.submitEvidence,
++}));
++
++function makeTask(status: string, ownerId: number) {
++  return {
++    id: 9,
++    task_no: 'T-9',
++    title: '测试任务',
++    status,
++    priority: 'P1',
++    owner_name: '负责人',
++    start_date: '2026-12-01',
++    due_date: '2026-12-31',
++    plan_days: 2,
++    progress: 0,
++    fixed_points: 5,
++    is_cross_month: false,
++    category: 'A',
++    period_month: '2026-12',
++    owner_id: ownerId,
++    dod: [],
++    month_allocs: [],
++  };
++}
++
++function patchSession(userId: number) {
++  const pinia = createPinia();
++  setActivePinia(pinia);
++  const session = useSessionStore();
++  session.$patch({
++    user: {
++      id: userId,
++      username: 'owner',
++      displayName: '负责人',
++      mustChangePassword: false,
++    },
++    permissions: ['task.progress'],
++  });
++  return pinia;
++}
++
++async function mountTaskDetail(pinia: ReturnType<typeof patchSession>) {
++  const wrapper = mount(TaskDetailView, {
++    global: {
++      plugins: [pinia],
++      stubs: {
++        RouterLink: true,
++        TaskHeader: true,
++        BaseLoading: true,
++        BaseEmpty: true,
++        BaseError: true,
++      },
++    },
++  });
++  await flushPromises();
++  return wrapper;
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  apiMocks.get.mockReset();
++  apiMocks.post.mockReset();
++  evidenceMocks.getEvidence.mockReset();
++  evidenceMocks.submitEvidence.mockReset();
++  evidenceMocks.getEvidence.mockResolvedValue([]);
++});
++
++describe('task detail start and evidence', () => {
++  it('todo 且负责人显示开始，点击调用 transition 到 active', async () => {
++    const task = makeTask('todo', 7);
++    apiMocks.get.mockResolvedValue(task);
++    apiMocks.post.mockResolvedValue({ ...task, status: 'active' });
++
++    const wrapper = await mountTaskDetail(patchSession(7));
++
++    const start = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '开始');
++    expect(start).toBeDefined();
++
++    await start?.trigger('click');
++    await flushPromises();
++
++    expect(apiMocks.post).toHaveBeenCalledWith('/tasks/9/transition', {
++      body: { to: 'active' },
++    });
++    expect(apiMocks.get).toHaveBeenCalledWith('/tasks/9');
++  });
++
++  it('todo 非负责人不显示开始', async () => {
++    apiMocks.get.mockResolvedValue(makeTask('todo', 7));
++
++    const wrapper = await mountTaskDetail(patchSession(8));
++
++    expect(wrapper.text()).not.toContain('开始');
++  });
++
++  it('active 且负责人显示证据表单，过短禁用，提交调用 submitEvidence 并刷新', async () => {
++    const task = makeTask('active', 7);
++    apiMocks.get.mockResolvedValue(task);
++    evidenceMocks.getEvidence.mockResolvedValue([]);
++    evidenceMocks.submitEvidence.mockResolvedValue({
++      id: '1',
++      taskId: '9',
++      version: 1,
++      text: '证'.repeat(50),
++      links: [],
++      attachmentIds: [],
++      submittedAt: '2026-12-13T10:00:00Z',
++      isLate: false,
++    });
++
++    const wrapper = await mountTaskDetail(patchSession(7));
++
++    const panel = wrapper.findComponent(EvidencePanel);
++    expect(panel.exists()).toBe(true);
++    expect(panel.props('canSubmit')).toBe(true);
++    expect(panel.props('taskId')).toBe('9');
++
++    const textarea = wrapper.find('textarea');
++    expect(textarea.exists()).toBe(true);
++
++    await textarea.setValue('证'.repeat(49));
++    await nextTick();
++    let submit = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '提交验收');
++    expect(submit?.attributes('disabled')).toBeDefined();
++
++    await textarea.setValue('证'.repeat(50));
++    await nextTick();
++    submit = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '提交验收');
++    expect(submit?.attributes('disabled')).toBeUndefined();
++
++    await submit?.trigger('click');
++    await flushPromises();
++
++    expect(evidenceMocks.submitEvidence).toHaveBeenCalledWith('9', {
++      text: '证'.repeat(50),
++    });
++    expect(apiMocks.get).toHaveBeenCalledTimes(2);
++    expect(wrapper.text()).toContain('已提交，等待验收');
++  });
++
++  it('pending 状态不显示证据表单', async () => {
++    apiMocks.get.mockResolvedValue(makeTask('pending', 7));
++
++    const wrapper = await mountTaskDetail(patchSession(7));
++
++    const panel = wrapper.findComponent(EvidencePanel);
++    expect(panel.exists()).toBe(true);
++    expect(panel.props('canSubmit')).toBe(false);
++    expect(wrapper.find('textarea').exists()).toBe(false);
++  });
++});
+diff --git a/apps/web/src/views/TaskDetailView.vue b/apps/web/src/views/TaskDetailView.vue
+index 8ab3e4e..8d40687 100644
+--- a/apps/web/src/views/TaskDetailView.vue
++++ b/apps/web/src/views/TaskDetailView.vue
+@@ -1,6 +1,6 @@
+ <script setup lang="ts">
+ import { computed, onMounted, ref } from 'vue';
+-import { useRoute, useRouter } from 'vue-router';
++import { RouterLink, useRoute, useRouter } from 'vue-router';
+ import BaseEmpty from '../components/base/BaseEmpty.vue';
+ import BaseError from '../components/base/BaseError.vue';
+ import BaseLoading from '../components/base/BaseLoading.vue';
+@@ -8,50 +8,56 @@ import TaskHeader, {
+   type CrossMonthSummary,
+ } from '../components/tasks/TaskHeader.vue';
+ import StatusActions from '../components/tasks/StatusActions.vue';
+-import { get, post, ApiError } from '../api/client';
+-
+-interface TaskAllocApi {
+-  month: string;
+-  plan_days: number;
+-  prepaid_points: number;
+-}
+-
+-interface TaskDetailApi {
+-  id: number;
+-  task_no: string;
+-  title: string;
+-  status: string;
+-  priority: string;
+-  owner_name: string;
+-  start_date: string;
+-  due_date: string;
+-  plan_days: number;
+-  progress: number;
+-  fixed_points: number;
+-  is_cross_month: boolean;
+-  category: string;
+-  dod?: Array<{ name: string; criteria: string; evidence: string }>;
+-  month_allocs?: TaskAllocApi[];
+-  blocked_reason?: string;
+-  blocked_follow_up_date?: string;
+-}
++import EvidencePanel from '../components/tasks/EvidencePanel.vue';
++import { ApiError } from '../api/client';
++import { getEvidence, type Evidence } from '../api/evidence';
++import {
++  blockTask as blockTaskApi,
++  getTaskDetail,
++  transitionTask,
++  updateProgress as updateTaskProgress,
++} from '../api/tasks';
++import type { TaskDetail } from '../api/tasks';
++import { useSessionStore } from '../stores/session';
+ 
+ const route = useRoute();
+ const router = useRouter();
++const sessionStore = useSessionStore();
+ 
+-const task = ref<TaskDetailApi | null>(null);
++const task = ref<TaskDetail | null>(null);
+ const loading = ref(true);
+ const error = ref('');
+ const notFound = ref(false);
+ const actionError = ref('');
++const notice = ref('');
++const evidenceError = ref('');
++const evidence = ref<Evidence[]>([]);
+ const submitting = ref(false);
+ 
++const isOwner = computed(() => {
++  const ownerId = task.value?.owner_id;
++  const userId = sessionStore.user?.id;
++  return typeof ownerId === 'number' && typeof userId === 'number' && ownerId === userId;
++});
++
++const showEvidence = computed(() => {
++  if (!isOwner.value || !task.value) return false;
++  return ['active', 'blocked', 'pending', 'accepted', 'rejected'].includes(
++    task.value.status,
++  );
++});
++
++const canSubmitEvidence = computed(() => {
++  if (!isOwner.value || !task.value) return false;
++  return task.value.status === 'active' || task.value.status === 'blocked';
++});
++
+ const crossMonth = computed<CrossMonthSummary | null>(() => {
+   const current = task.value;
+   if (!current?.is_cross_month || !current.month_allocs?.length) {
+     return null;
+   }
+-  const currentMonth = new Date().toISOString().slice(0, 7);
++  const currentMonth = current.period_month ?? '';
+   const prepaid = current.month_allocs.reduce(
+     (sum, alloc) => sum + Number(alloc.prepaid_points),
+     0,
+@@ -67,18 +73,34 @@ const crossMonth = computed<CrossMonthSummary | null>(() => {
+   };
+ });
+ 
++function currentTaskId(): string | null {
++  const id = task.value?.id;
++  return typeof id === 'number' ? String(id) : null;
++}
++
+ function messageOf(cause: unknown): string {
+   return cause instanceof ApiError ? cause.message : '加载任务失败，请稍后重试';
+ }
+ 
++async function loadEvidence(): Promise<void> {
++  evidence.value = [];
++  evidenceError.value = '';
++  if (!task.value || !isOwner.value || !showEvidence.value) return;
++  try {
++    evidence.value = await getEvidence(String(task.value.id));
++  } catch (cause) {
++    evidenceError.value = messageOf(cause);
++  }
++}
++
+ async function load(): Promise<void> {
+   loading.value = true;
+   error.value = '';
+   notFound.value = false;
++  notice.value = '';
+   try {
+-    task.value = await get<TaskDetailApi>(
+-      `/tasks/${encodeURIComponent(String(route.params.id))}`,
+-    );
++    task.value = await getTaskDetail(String(route.params.id));
++    await loadEvidence();
+   } catch (cause) {
+     if (cause instanceof ApiError && cause.status === 404) {
+       notFound.value = true;
+@@ -96,6 +118,7 @@ async function runAction(action: () => Promise<unknown>): Promise<void> {
+   if (submitting.value) return;
+   submitting.value = true;
+   actionError.value = '';
++  notice.value = '';
+   try {
+     await action();
+     await load();
+@@ -106,7 +129,22 @@ async function runAction(action: () => Promise<unknown>): Promise<void> {
+   }
+ }
+ 
++async function onEvidenceSubmitted(): Promise<void> {
++  await load();
++  if (task.value) {
++    notice.value = '已提交，等待验收';
++  }
++}
++
++function startTask(): void {
++  const id = currentTaskId();
++  if (id === null) return;
++  void runAction(() => transitionTask(id, 'active'));
++}
++
+ function updateProgress(): void {
++  const id = currentTaskId();
++  if (id === null) return;
+   const input = window.prompt('请输入进度（0-100）', String(task.value?.progress ?? 0));
+   if (input === null) return;
+   const progress = Number(input);
+@@ -114,37 +152,25 @@ function updateProgress(): void {
+     actionError.value = '进度需为 0-100 的整数';
+     return;
+   }
+-  void runAction(() =>
+-    post(`/tasks/${task.value?.id}/progress`, { body: { progress } }),
+-  );
++  void runAction(() => updateTaskProgress(id, progress));
+ }
+ 
+ function blockTask(): void {
++  const id = currentTaskId();
++  if (id === null) return;
+   const reason = window.prompt('请输入阻塞原因');
+   if (!reason) return;
+   const followUp = window.prompt('请输入跟进日期（YYYY-MM-DD）');
+   if (!followUp) return;
+-  void runAction(() =>
+-    post(`/tasks/${task.value?.id}/block`, {
+-      body: { reason, follow_up_date: followUp },
+-    }),
+-  );
+-}
+-
+-function submitForAcceptance(): void {
+-  void runAction(() =>
+-    post(`/tasks/${task.value?.id}/transition`, { body: { to: 'pending' } }),
+-  );
++  void runAction(() => blockTaskApi(id, reason, followUp));
+ }
+ 
+ function cancelTask(): void {
++  const id = currentTaskId();
++  if (id === null) return;
+   const reason = window.prompt('请输入取消原因');
+   if (!reason) return;
+-  void runAction(() =>
+-    post(`/tasks/${task.value?.id}/transition`, {
+-      body: { to: 'cancelled', reason },
+-    }),
+-  );
++  void runAction(() => transitionTask(id, 'cancelled', reason));
+ }
+ 
+ onMounted(load);
+@@ -181,13 +207,24 @@ onMounted(load);
+       <StatusActions
+         :status="task.status"
+         :progress="task.progress"
++        :is-owner="isOwner"
++        @start="startTask"
+         @progress="updateProgress"
+         @block="blockTask"
+-        @submit="submitForAcceptance"
+         @cancel="cancelTask"
+       />
+ 
+       <p v-if="actionError" class="task-detail-error" role="alert">{{ actionError }}</p>
++      <p v-if="notice" class="task-detail-notice" role="status">{{ notice }}</p>
++
++      <p v-if="evidenceError" class="task-detail-error" role="alert">{{ evidenceError }}</p>
++      <EvidencePanel
++        v-if="showEvidence"
++        :task-id="String(task.id)"
++        :evidence="evidence"
++        :can-submit="canSubmitEvidence"
++        @submitted="onEvidenceSubmitted"
++      />
+ 
+       <section v-if="task.blocked_reason" class="task-detail-card">
+         <h2>阻塞信息</h2>
+@@ -244,6 +281,15 @@ onMounted(load);
+   font-size: 11px;
+ }
+ 
++.task-detail-notice {
++  padding: 7px 10px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--accent);
++  font-size: 11px;
++}
++
+ .task-detail-card {
+   padding: 12px 14px;
+   border: 1px solid var(--border);
