@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-02 | done | DeepSeek 自审 | 1 | FX-02 实现符合 DoD：新增 /work-types/options 接口（task.create 权限、仅 active、按 code 排序、不分页），前端 NewTaskView 改用新接口，测试与契约同步更新，四项检查全部通过。 | $0.0862 | LIST_ACTIVE_OPTIONS_SQL 中 COALESCE(dod_template, '[]'::jsonb；listWorkTypeOptions() 复用 toWorkType() 映射，但 options 接口不返回 is_ |
 | FX-01 | done | DeepSeek 自审 | 0 | FX-01 实现符合 DoD，四项检查与 openapi/redocly 检查均通过，SQL 参数化、幂等、并发安全，启动与定时任务共用 repository 与纯函数，测试覆盖 DoD 场景。 | $0.1105 | ensurePeriodRow 在 INSERT 未返回行且 SELECT 也未返回行时抛出通用 Error('期间创建；ensureCurrentAndNextMonth 中 created 计数在事务回调内累加，若事务回滚则计数不准确，但；shanghaiMonthAndNext 使用固定 UTC+8 偏移，未处理上海时区历史/未来夏令时变化（中国无夏令时， |
 | FX-00 | done | DeepSeek 自审 | 0 | 测试文件改动符合 DoD，waitForPath 改为按时间等待（最长 5000ms，间隔 20ms），未改变断言语义、未删用例、未改业务代码，四项检查及连续 3 次运行均通过。 | $0.0208 | waitForPath 使用 Date.now() 而非 Clock，但这是测试文件，且任务要求只改测试文件，不涉及业务 |
 | TK-56 | done | DeepSeek 自审 | 1 | TK-56 通知模块实现符合 DoD，四项检查与额外检查全绿，迁移、契约、测试均满足要求，无 P0/P1 问题。 | $0.1572 | resolveTemplate 中 channel 字段从数据库读取时仅支持 'wecom' 或 'in_app' 单值；findRecentByEvent 使用 created_at >= $3 - interval '24 hours'，；RequestWithUser 类型定义在 controller 内，若其他 controller 需要复用可提取到 c |

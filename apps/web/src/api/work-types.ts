@@ -44,6 +44,10 @@ interface WorkTypeListResponse {
   total: number;
 }
 
+interface WorkTypeOptionsResponse {
+  items: WorkTypeApiRow[];
+}
+
 function toWorkType(row: WorkTypeApiRow): WorkType {
   return {
     id: row.id,
@@ -67,6 +71,11 @@ export async function listWorkTypes(): Promise<WorkType[]> {
   const response = await get<WorkTypeListResponse>('/work-types', {
     query: { page: 1, pageSize: 100 },
   });
+  return response.items.map(toWorkType);
+}
+
+export async function listWorkTypeOptions(): Promise<WorkType[]> {
+  const response = await get<WorkTypeOptionsResponse>('/work-types/options');
   return response.items.map(toWorkType);
 }
 

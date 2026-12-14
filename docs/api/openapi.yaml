@@ -5921,6 +5921,74 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+  /work-types/options:
+    get:
+      operationId: listWorkTypeOptions
+      tags:
+        - work-types
+      summary: 新建任务可选工作类型
+      description: 返回启用中的工作类型及 DoD 模板，供拥有 task.create 权限的工程师使用。
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - code
+                        - name
+                        - category
+                        - fixed_points
+                        - default_days
+                        - accept_mode
+                        - dod_template
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        code:
+                          type: string
+                        name:
+                          type: string
+                        category:
+                          type: string
+                        fixed_points:
+                          type: number
+                        default_days:
+                          type: number
+                        accept_mode:
+                          type: string
+                          enum:
+                            - full
+                            - sample
+                        dod_template:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                              - deliverable
+                              - criteria
+                              - evidence_req
+                            properties:
+                              deliverable:
+                                type: string
+                              criteria:
+                                type: string
+                              evidence_req:
+                                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /work-types/{id}:
     parameters:
       - name: id

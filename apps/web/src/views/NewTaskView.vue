@@ -12,7 +12,7 @@ import DodEditor, { type DodItem } from '../components/tasks/DodEditor.vue';
 import MonthAlloc, { type MonthAllocItem } from '../components/tasks/MonthAlloc.vue';
 import { ApiError } from '../api/client';
 import { createTask } from '../api/tasks';
-import { listWorkTypes, type WorkType } from '../api/work-types';
+import { listWorkTypeOptions, type WorkType } from '../api/work-types';
 import { useSessionStore } from '../stores/session';
 
 const router = useRouter();
@@ -109,7 +109,7 @@ async function loadTypes(): Promise<void> {
   typesError.value = '';
   forbidden.value = false;
   try {
-    workTypes.value = await listWorkTypes();
+    workTypes.value = await listWorkTypeOptions();
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 403) {
       forbidden.value = true;

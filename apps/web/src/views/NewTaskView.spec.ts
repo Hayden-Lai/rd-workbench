@@ -8,18 +8,18 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock, back: vi.fn() }),
 }));
 vi.mock('../api/work-types', () => ({
-  listWorkTypes: vi.fn(),
+  listWorkTypeOptions: vi.fn(),
 }));
 vi.mock('../api/tasks', () => ({
   createTask: vi.fn(),
 }));
 
 import NewTaskView from './NewTaskView.vue';
-import { listWorkTypes } from '../api/work-types';
+import { listWorkTypeOptions } from '../api/work-types';
 import { createTask } from '../api/tasks';
 import { useSessionStore } from '../stores/session';
 
-const mockedTypes = vi.mocked(listWorkTypes);
+const mockedTypes = vi.mocked(listWorkTypeOptions);
 const mockedCreate = vi.mocked(createTask);
 
 const WORK_TYPES = [

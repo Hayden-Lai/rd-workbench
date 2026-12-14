@@ -5773,6 +5773,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-types/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 新建任务可选工作类型
+         * @description 返回启用中的工作类型及 DoD 模板，供拥有 task.create 权限的工程师使用。
+         */
+        get: operations["listWorkTypeOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/work-types/{id}": {
         parameters: {
             query?: never;
@@ -7117,6 +7137,45 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listWorkTypeOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: int64 */
+                            id: number;
+                            code: string;
+                            name: string;
+                            category: string;
+                            fixed_points: number;
+                            default_days: number;
+                            /** @enum {string} */
+                            accept_mode: "full" | "sample";
+                            dod_template: {
+                                deliverable: string;
+                                criteria: string;
+                                evidence_req: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getWorkType: {

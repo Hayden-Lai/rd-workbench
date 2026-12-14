@@ -91,6 +91,20 @@ const COUNT_SQL = `
   ${LIST_WHERE_SQL}
 `;
 
+const LIST_ACTIVE_OPTIONS_SQL = `
+  SELECT id,
+         code,
+         category,
+         name,
+         fixed_points,
+         default_days,
+         accept_mode,
+         COALESCE(dod_template, '[]'::jsonb) AS dod_template
+    FROM work_type
+   WHERE is_active = true
+   ORDER BY code ASC
+`;
+
 const INSERT_SQL = `
   INSERT INTO work_type
     (code, category, name, fixed_points, default_days, accept_mode, is_system, is_active)
@@ -128,6 +142,21 @@ const COUNT_TASK_REFS_SQL = `
    WHERE work_type_code = (SELECT code FROM work_type WHERE id = $1)
 `;
 
+export interface WorkTypeOptionRecord {
+  id: number;
+  code: string;
+  category: string;
+  name: string;
+  fixed_points: number;
+  default_days: number;
+  accept_mode: AcceptanceMode;
+  dod_template: Array<{
+    deliverable: string;
+    criteria: string;
+    evidence_req: string;
+  }>;
+}
+
 @Injectable()
 export class WorkTypesRepository {
   async list(
@@ -148,6 +177,11 @@ export class WorkTypesRepository {
       items: itemsResult.rows,
       total: countResult.rows[0]?.total ?? 0,
     };
+  }
+
+  async listActiveOptions(q: Queryable): Promise<WorkTypeOptionRecord[]> {
+    const result = await q.query<WorkTypeOptionRecord>(LIST_ACTIVE_OPTIONS_SQL);
+    return result.rows;
   }
 
   async findById(q: Queryable, id: number): Promise<WorkTypeRecord | null> {

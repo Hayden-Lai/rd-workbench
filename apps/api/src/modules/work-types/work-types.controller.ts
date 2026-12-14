@@ -34,6 +34,12 @@ type AuthedRequest = FastifyRequest & { user: { id: number } };
 export class WorkTypesController {
   constructor(private readonly workTypesService: WorkTypesService) {}
 
+  @Get('options')
+  @RequirePerm('task.create')
+  async options() {
+    return this.workTypesService.options();
+  }
+
   @Get()
   async list(
     @Query(new ZodValidationPipe(WorkTypeListQuerySchema))

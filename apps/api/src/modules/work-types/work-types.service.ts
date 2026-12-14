@@ -29,6 +29,25 @@ export interface WorkTypeListResult {
   total: number;
 }
 
+export interface WorkTypeOption {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  fixed_points: number;
+  default_days: number;
+  accept_mode: WorkTypeRecord['accept_mode'];
+  dod_template: Array<{
+    deliverable: string;
+    criteria: string;
+    evidence_req: string;
+  }>;
+}
+
+export interface WorkTypeOptionsResult {
+  items: WorkTypeOption[];
+}
+
 @Injectable()
 export class WorkTypesService {
   constructor(
@@ -52,6 +71,22 @@ export class WorkTypesService {
 
     const { items, total } = await this.workTypesRepository.list(this.db, filter);
     return { items, page: query.page, pageSize: query.pageSize, total };
+  }
+
+  async options(): Promise<WorkTypeOptionsResult> {
+    const items = await this.workTypesRepository.listActiveOptions(this.db);
+    return {
+      items: items.map((item) => ({
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        category: item.category,
+        fixed_points: item.fixed_points,
+        default_days: item.default_days,
+        accept_mode: item.accept_mode,
+        dod_template: item.dod_template,
+      })),
+    };
   }
 
   async getById(id: number): Promise<WorkTypeRecord> {
