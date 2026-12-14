@@ -9,13 +9,16 @@ import { useSessionStore } from '../stores/session';
 type TestRouter = ReturnType<typeof createAppRouter>;
 
 async function waitForPath(router: TestRouter, path: string): Promise<void> {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  const deadline = Date.now() + 5000;
+
+  while (Date.now() < deadline) {
     if (router.currentRoute.value.path === path) {
       return;
     }
     await flushPromises();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
+
   await router.isReady();
   expect(router.currentRoute.value.path).toBe(path);
 }

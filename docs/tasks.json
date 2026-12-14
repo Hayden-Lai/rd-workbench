@@ -4623,7 +4623,7 @@
   "key": "fx-12",
   "title": "修复 ForbiddenView.spec 跳转等待不稳定",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4638,7 +4638,9 @@
    "apps/web/src/views/ForbiddenView.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0137
  },
  {
   "id": "FX-13",
