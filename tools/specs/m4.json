@@ -2359,5 +2359,69 @@
     "checks": true,
     "max_rework": 3,
     "sensitive": true
+  },
+  "FX-31": {
+    "title": "支持单：开始处理与提交证据仅限当前处理人（后端 403）",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/tier/tier.service.ts",
+      "apps/api/test/support-handler-only.spec.ts",
+      "apps/api/test/support-tier.spec.ts",
+      "apps/api/test/support-core.spec.ts"
+    ],
+    "deny": [
+      "apps/api/src/modules/rbac/**",
+      "apps/api/migrations/**",
+      "apps/api/src/modules/init/**",
+      "packages/shared/**"
+    ],
+    "context": [
+      "apps/api/src/modules/support/core/support.service.ts",
+      "apps/api/src/modules/support/tier/tier.service.ts",
+      "apps/api/src/modules/support/tier/tier.controller.ts",
+      "apps/api/test/support-tier.spec.ts",
+      "apps/api/test/support-core.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts"
+    ],
+    "instructions": "用户 12/15 02:38 拍板：后端也要限制，只有工单当前处理人（support_ticket.assignee_id === actor.id）才能「开始处理」和「提交处理证据」，其他人一律 403（AppError('PERM_FORBIDDEN', '仅当前处理人可操作')）。\n具体：\n1. SupportService.transition（POST /support/tickets/:id/transition）：当 from==='claimed' && to==='processing'，以及 from==='processing' && to==='pending_rd_acceptance' 时，在原有权限校验之外，再要求 ticket.assignee_id === actor.id，否则 403。support.assign 权限不能替代处理人身份（support.assign 只用于改派，不得代别人开始处理或交证据；原 assertPermission 里 claimed→processing 允许 support.assign 的分支保留权限码检查但必须同时是处理人）。不要改其它流转（认领、研发验收、关闭、重开、作废）的规则。\n2. TierService.submitEvidence（POST /support/:id/evidence）：在事务内读取工单后，要求 ticket.assignee_id === actor.id，否则 403；同时要求工单状态为处理中（IN_PROGRESS），否则 AppError('RULE_TASK_STATE_INVALID','仅处理中的支持单可提交证据')。三项必填校验与成功后的行为不变。TierTicketRow 如缺 assignee_id 字段，参数化补查。\n3. 不改权限码，不改 controller 装饰器，不改前端。\n4. 测试：新建 apps/api/test/support-handler-only.spec.ts（describe('support handler only')）：①工程师 A 认领并开始处理成功；②同样有 support.claim 的工程师 B 对 A 的单开始处理 → 403；③有 support.assign 的组长对 A 的单开始处理 → 403；④B 对 A 处理中的单提交证据 → 403；⑤组长（support.assign）提交证据 → 403；⑥A 提交证据成功进入 pending_rd_acceptance；⑦非处理中状态提交证据 → 422 类业务错误（RULE_TASK_STATE_INVALID）。已有测试（support-tier.spec.ts、support-core.spec.ts）里的用例标题全部保留，若它们的建数据方式会被新规则卡住（例如没有先认领就交证据），只允许调整其前置步骤（先认领、再开始处理），不得删除、改名或弱化断言。测试辅助只用 createTestDatabase/resetDb/createTestApp，参考现有写法。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "开始处理/交证据仅处理人",
+        "verify": "pnpm --filter @rdw/api test -t \"support handler only\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "support handler only",
+        "pnpm --filter @rdw/api test -t \"support handler only\""
+      ],
+      [
+        "support",
+        "pnpm --filter @rdw/api test -t support"
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/api/test/support-core.spec.ts apps/api/test/support-tier.spec.ts apps/api/test/support-visibility.spec.ts apps/api/test/support-detail-fields.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(support): 开始处理与提交证据仅限当前处理人（FX-31）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
   }
 }
