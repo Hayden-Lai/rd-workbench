@@ -826,9 +826,9 @@
   "sensitive": "数据范围（列表）",
   "allowed": [
    "apps/api/src/modules/support/core/**",
-   "docs/api/paths/support.yaml",
    "apps/api/test/support-list-filter.spec.ts",
-   "apps/web/src/api/support.ts"
+   "apps/web/src/api/support.ts",
+   "docs/api/paths/support.yaml"
   ],
   "context": [
    "apps/api/AGENTS.md",
@@ -839,12 +839,15 @@
    "docs/api/paths/support.yaml",
    "apps/web/src/api/support.ts",
    "apps/api/migrations/0007_support_content.sql",
-   "apps/api/test/support.spec.ts"
+   "apps/api/test/support.spec.ts",
+   "apps/api/test/helpers/test-db.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "apps/api/test/helpers/factories.ts"
   ],
   "agents": [
    "apps/api/AGENTS.md"
   ],
-  "instructions": "背景：前端 apps/web/src/api/support.ts 列表传 keyword/priority/tier，但 SupportListQuerySchema 只有 page/pageSize/status，后端忽略筛选；列表也没有提交人姓名。\n要求：\n1. SupportListQuerySchema 增加 keyword（trim，1–100 字符，可选）、priority（P0–P3，可选）、tier（S1|S2|S2L|PROJECT，大小写都接受，统一转成库里存的值，可选）。\n2. repository.list 增加条件，全部参数化：keyword 用 ILIKE 匹配 ticket_no（若有该列）/customer/model/issue，模式在参数里拼 '%'+escape(keyword)+'%'，并对 % _ \\ 做转义（ESCAPE '\\'）；priority = $n；tier = $n。保持现有数据范围条件（buildScopeClause）与 status 筛选不变，count 与 items 用同一组条件。\n3. 列表每行增加 submitter_name（LEFT JOIN app_user 取 display_name）。注意 JOIN 后列名加表别名，避免歧义；数据范围条件中的列也要带别名。\n4. docs/api/paths/support.yaml 补 query 参数与 submitter_name 字段（生成文件由 post_cmds 产出）。前端 support.ts 只在需要时修正参数名使之与后端一致，并映射 submitterName。\n5. 测试 apps/api/test/support-list-filter.spec.ts（describe 'support list filter'）：keyword 命中客户名/问题；keyword 含 % 不被当通配；priority、tier 各一例；组合筛选；返回 submitter_name；无权范围的单不出现在结果里。",
+  "instructions": "背景：前端 apps/web/src/api/support.ts 列表传 keyword/priority/tier，但 SupportListQuerySchema 只有 page/pageSize/status，后端忽略筛选；列表也没有提交人姓名。\n要求：\n1. SupportListQuerySchema 增加 keyword（trim，1–100 字符，可选）、priority（P0–P3，可选）、tier（S1|S2|S2L|PROJECT，大小写都接受，统一转成库里存的值，可选）。\n2. repository.list 增加条件，全部参数化：keyword 用 ILIKE 匹配 ticket_no（若有该列）/customer/model/issue，模式在参数里拼 '%'+escape(keyword)+'%'，并对 % _ \\ 做转义（ESCAPE '\\'）；priority = $n；tier = $n。保持现有数据范围条件（buildScopeClause）与 status 筛选不变，count 与 items 用同一组条件。\n3. 列表每行增加 submitter_name（LEFT JOIN app_user 取 display_name）。注意 JOIN 后列名加表别名，避免歧义；数据范围条件中的列也要带别名。\n4. docs/api/paths/support.yaml 补 query 参数与 submitter_name 字段（生成文件由 post_cmds 产出）。前端 support.ts 只在需要时修正参数名使之与后端一致，并映射 submitterName。\n5. 测试 apps/api/test/support-list-filter.spec.ts（describe 'support list filter'）：keyword 命中客户名/问题；keyword 含 % 不被当通配；priority、tier 各一例；组合筛选；返回 submitter_name；无权范围的单不出现在结果里。\n\n## 总管补充诊断（最新，与上文任何冲突处以此为准）\n上一轮（3 次返工后 blocked）问题：\n1. 【P0】测试引用了不存在的 ./helpers/db 与 ./helpers/app。现有测试辅助是 apps/api/test/helpers/test-db.ts（createTestDatabase）、test-app.ts（createTestApp）、factories.ts，照 apps/api/test/support*.spec.ts 或 appeals.spec.ts 的写法使用，不要新建 helpers。\n2. 【P1】数据范围测试必须构造真实越权场景：销售 A 与销售 B 各提交一张单（销售为 related 范围，只看自己提交的），A 用 keyword/priority/tier 筛选时，B 的单即使匹配条件也不得出现在结果里；再用 BOSS（all）同样筛选能看到两张。\n3. 关键词测试覆盖含 % 与 _ 的输入（按字面匹配）。\n筛选实现主体可保留，不要推倒重写。",
   "dod": [
    {
     "id": "D1",
@@ -885,7 +888,9 @@
   "commit": "feat(api): 支持单列表筛选 keyword/priority/tier 与提交人姓名（TK-78）",
   "install": false,
   "checks": true,
-  "max_rework": 3
+  "max_rework": 3,
+  "escalated": true,
+  "escalations": 1
  },
  "FX-14": {
   "title": "TK-80 内容需求删除接口",
