@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-13 | blocked | DeepSeek 自审 | 3 | 筛选实现主体正确，但 lint/typecheck/build 三项检查失败，根因是 controller 中未使用的 z 导入与 Zod 类型推断不兼容，需修复后才能合入。 | $0.2468 | `escapeLike` 函数对 `\`、`%`、`_` 的转义正确，但 `ESCAPE '\'` 在 SQL 字符串中 |
 | FX-15 | done | DeepSeek 自审 | 0 | FX-15 修复了 UPDATE_APPEAL_SQL 中 decided_at 在非终结状态被错误写入的问题，测试覆盖了升级、后续处理、BOSS override 三种场景，DoD 全部满足。 | $0.0438 | — |
 | FX-26 | done | DeepSeek 自审 | 0 | 四个脚本入口统一调用 loadEnvFile，package.json 增加别名，README 命令与地址已更正，DoD 满足且四项检查通过。 | $0.0460 | 生产部署段落中 pnpm --filter @rdw/api seed-init 等命令在部署目录 /www/devma |
 | FX-23 | blocked | DeepSeek 自审 | 3 | 核心功能（开始按钮、证据提交、权限判断）基本实现且测试通过，但存在一个 P0 级缺陷：runAction 在 action 失败时仍会调用 load()，导致失败后状态被刷新，与任务要求「中途失败显示后端 message 并刷新详情」不符； | $0.2487 | loadEvidence 函数在 catch 块中静默将 evidence 置为空数组，未向用户提示证据列表加载失败，可；onStartTask 中 draft 状态连续调用两次 transitionTask，若第一次成功第二次失败，任务会停 |
@@ -25,7 +26,6 @@
 | FX-18 | done | DeepSeek 自审 | 1 | FX-18 实现符合 DoD：读取接口允许负责人或数据范围内验收人，范围外 404、无权限 403，POST/PUT 仍限 task.evidence；测试覆盖完整且四项检查通过。 | $0.1325 | resolveScope 中 SCOPE_RANK 与 isScope 在 service 内重复定义，若 rbac/s |
 | FX-17 | done | DeepSeek 自审 | 0 | DoD 全部满足，后端 schema 用 .default({}) 正确处理空体，前端 accept 发送 {}，测试覆盖空体/非法体/前端请求体，四项检查全绿。 | $0.0533 | 测试中新增的 vi.mock('../../api/client') 与 vi.mock('./acceptanceAp |
 | FX-16 | done | DeepSeek 自审 | 0 | DoD 已满足：登录与 /auth/me 均返回真实启用角色 code 列表，前端 session.roles 正确写入，契约已同步，测试覆盖完整且四项检查通过。 | $0.0623 | 测试中 carolId 变量被赋值但未使用（仅用于插入用户，后续未引用），存在轻微冗余。；LoginResponse.roles 定义为可选（roles?: string[]），但后端契约已将其设为必填（req |
-| FX-13 | blocked | DeepSeek 自审 | 3 | 筛选逻辑与参数化基本正确，但测试文件引用了不存在的 helpers 导致 typecheck 失败，且测试未真正验证数据范围过滤（所有用户均为提交人，无法证明越权单被排除）。 | $0.2083 | tier 的 transform 中，非 PROJECT 的值统一转大写后直接 pipe 到 enum，若输入为 's2；keyword 的 ILIKE 模式中，escapeLike 对 % _ \ 做了转义，但 ESCAPE '\' 在 S |
 | FX-12 | done | DeepSeek 自审 | 0 | ForbiddenView.spec.ts 的 waitForPath 已改为按时间等待（最长 5000ms，每次 flushPromises + setTimeout(20)），与 LoginView.spec.ts 一致，连跑 3 次通 | $0.0137 | — |
 | FX-09 | done | DeepSeek 自审 | 0 | FX-09 仅修改 points.spec.ts，新增 describe('estimated rate') 并包含封顶与按比例两例，满足 D1 且未超范围；四项检查及定向测试均通过。 | $0.0213 | — |
 | FX-08 | done | DeepSeek 自审 | 1 | FX-08 迁移、代码、契约与测试均符合 DoD，四项检查及 appeal 相关测试通过，未发现 P0/P1 问题。 | $0.1463 | 将 $ref: '#/components/schemas/Appeal' 替换为内联对象，导致同一响应结构在多个路径重 |

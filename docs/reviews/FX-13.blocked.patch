@@ -1,8 +1,16 @@
 diff --git a/apps/api/src/modules/support/core/support.controller.ts b/apps/api/src/modules/support/core/support.controller.ts
-index 4fdbcdc..2c8840f 100644
+index 4fdbcdc..f92c541 100644
 --- a/apps/api/src/modules/support/core/support.controller.ts
 +++ b/apps/api/src/modules/support/core/support.controller.ts
-@@ -18,12 +18,12 @@ import {
+@@ -9,6 +9,7 @@ import {
+   Req,
+ } from '@nestjs/common';
+ import type { FastifyRequest } from 'fastify';
++import { z } from 'zod';
+ 
+ import { RequirePerm } from '../../../common/decorators/require-perm.decorator';
+ import { ZodValidationPipe } from '../../../common/pipes/zod-validation.pipe';
+@@ -18,12 +19,12 @@ import {
    SupportListQuerySchema,
    SupportTransitionSchema,
    type CreateSupportTicketDto,
@@ -16,7 +24,7 @@ index 4fdbcdc..2c8840f 100644
  
  @Controller('support/tickets')
  export class SupportController {
-@@ -43,7 +43,8 @@ export class SupportController {
+@@ -43,7 +44,8 @@ export class SupportController {
    @Get()
    @RequirePerm('support.view')
    list(
@@ -27,10 +35,10 @@ index 4fdbcdc..2c8840f 100644
    ) {
      return this.supportService.listTickets(request.user, query);
 diff --git a/apps/api/src/modules/support/core/support.dto.ts b/apps/api/src/modules/support/core/support.dto.ts
-index f956015..19eff0c 100644
+index f956015..3123fc9 100644
 --- a/apps/api/src/modules/support/core/support.dto.ts
 +++ b/apps/api/src/modules/support/core/support.dto.ts
-@@ -52,6 +52,24 @@ export const SupportListQuerySchema = z.object({
+@@ -52,6 +52,18 @@ export const SupportListQuerySchema = z.object({
    page: z.coerce.number().int().min(1).default(1),
    pageSize: z.coerce.number().int().min(1).max(100).default(20),
    status: z.string().max(40).optional(),
@@ -43,26 +51,20 @@ index f956015..19eff0c 100644
 +    .transform((value) => (value === '' ? undefined : value)),
 +  priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
 +  tier: z
-+    .string()
-+    .trim()
++    .enum(['S1', 'S2', 'S2L', 'PROJECT', 's1', 's2', 's2l', 'project'])
 +    .optional()
-+    .transform((value) => {
-+      if (value === undefined || value === '') return undefined;
-+      const upper = value.toUpperCase();
-+      return upper === 'PROJECT' ? 'PROJECT' : upper;
-+    })
-+    .pipe(z.enum(['S1', 'S2', 'S2L', 'PROJECT']).optional()),
++    .transform((value) => (value ? value.toUpperCase() : undefined)),
  });
  
  export const SupportIdParamSchema = z.coerce.number().int().positive();
-@@ -59,3 +77,5 @@ export const SupportIdParamSchema = z.coerce.number().int().positive();
+@@ -59,3 +71,5 @@ export const SupportIdParamSchema = z.coerce.number().int().positive();
  export type CreateSupportTicketDto = z.infer<typeof CreateSupportTicketSchema>;
  export type UpdateSupportTicketDto = z.infer<typeof UpdateSupportTicketSchema>;
  export type SupportTransitionDto = z.infer<typeof SupportTransitionSchema>;
++export type SupportListQueryDto = z.infer<typeof SupportListQuerySchema>;
 +export type SupportListQueryInput = z.input<typeof SupportListQuerySchema>;
-+export type SupportListQueryDto = z.output<typeof SupportListQuerySchema>;
 diff --git a/apps/api/src/modules/support/core/support.repository.ts b/apps/api/src/modules/support/core/support.repository.ts
-index ad04c23..61d8e50 100644
+index ad04c23..1ddc0da 100644
 --- a/apps/api/src/modules/support/core/support.repository.ts
 +++ b/apps/api/src/modules/support/core/support.repository.ts
 @@ -27,6 +27,10 @@ export interface SupportTicketRow {
@@ -70,7 +72,7 @@ index ad04c23..61d8e50 100644
  }
  
 +export interface SupportTicketListRow extends SupportTicketRow {
-+  submitter_name: string;
++  submitter_name: string | null;
 +}
 +
  export interface SupportEventRow {
@@ -90,7 +92,7 @@ index ad04c23..61d8e50 100644
  `;
  
  const INSERT_TICKET_SQL = `
-@@ -54,12 +59,13 @@ const INSERT_TICKET_SQL = `
+@@ -54,36 +59,37 @@ const INSERT_TICKET_SQL = `
  `;
  
  const FIND_TICKET_SQL = `
@@ -107,6 +109,44 @@ index ad04c23..61d8e50 100644
  `;
  
  const UPDATE_TICKET_SQL = `
+-  UPDATE support_ticket
+-     SET customer = COALESCE($2, customer),
+-         model = COALESCE($3, model),
+-         fw_version = COALESCE($4, fw_version),
+-         issue = COALESCE($5, issue),
+-         repro = COALESCE($6, repro),
+-         expected_at = COALESCE($7, expected_at),
+-         contact = COALESCE($8, contact),
+-         priority = COALESCE($9, priority),
+-         tier = COALESCE($10, tier),
++  UPDATE support_ticket t
++     SET customer = COALESCE($2, t.customer),
++         model = COALESCE($3, t.model),
++         fw_version = COALESCE($4, t.fw_version),
++         issue = COALESCE($5, t.issue),
++         repro = COALESCE($6, t.repro),
++         expected_at = COALESCE($7, t.expected_at),
++         contact = COALESCE($8, t.contact),
++         priority = COALESCE($9, t.priority),
++         tier = COALESCE($10, t.tier),
+          updated_at = $11
+-   WHERE id = $1
++   WHERE t.id = $1
+    RETURNING ${TICKET_COLUMNS}
+ `;
+ 
+ const UPDATE_STATUS_SQL = `
+-  UPDATE support_ticket
++  UPDATE support_ticket t
+      SET status = $2,
+-         assignee_id = COALESCE($3, assignee_id),
++         assignee_id = COALESCE($3, t.assignee_id),
+          updated_at = $4
+-   WHERE id = $1
++   WHERE t.id = $1
+    RETURNING ${TICKET_COLUMNS}
+ `;
+ 
 @@ -122,11 +128,15 @@ const ROLE_CODES_SQL = `
  `;
  
@@ -153,22 +193,22 @@ index ad04c23..61d8e50 100644
 -      conditions.push(`status = $${params.push(filter.status)}`);
 +      conditions.push(`t.status = $${params.push(filter.status)}`);
 +    }
-+    if (filter.keyword) {
-+      const pattern = `%${escapeLike(filter.keyword)}%`;
-+      conditions.push(
-+        `(t.ticket_no ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.customer ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.model ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.issue ILIKE $${params.push(pattern)} ESCAPE '\\')`,
-+      );
-+    }
 +    if (filter.priority) {
 +      conditions.push(`t.priority = $${params.push(filter.priority)}`);
 +    }
 +    if (filter.tier) {
 +      conditions.push(`t.tier = $${params.push(filter.tier)}`);
++    }
++    if (filter.keyword) {
++      const pattern = `%${escapeLike(filter.keyword)}%`;
++      conditions.push(
++        `(t.ticket_no ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.customer ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.model ILIKE $${params.push(pattern)} ESCAPE '\\' OR t.issue ILIKE $${params.push(pattern)} ESCAPE '\\')`,
++      );
      }
-+    const whereClause = conditions.join(' AND ');
++    const where = conditions.join(' AND ');
      const countResult = await q.query<{ count: number }>(
 -      `SELECT count(*)::int AS count FROM support_ticket WHERE ${conditions.join(' AND ')}`,
-+      `SELECT count(*)::int AS count FROM support_ticket t WHERE ${whereClause}`,
++      `SELECT count(*)::int AS count FROM support_ticket t WHERE ${where}`,
        [...params],
      );
      params.push(filter.pageSize, (filter.page - 1) * filter.pageSize);
@@ -179,13 +219,13 @@ index ad04c23..61d8e50 100644
        `${LIST_TICKETS_BASE}
 -        WHERE ${conditions.join(' AND ')}
 -        ORDER BY created_at DESC, id DESC
-+        WHERE ${whereClause}
++        WHERE ${where}
 +        ORDER BY t.created_at DESC, t.id DESC
          LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
        params,
      );
 diff --git a/apps/api/src/modules/support/core/support.service.ts b/apps/api/src/modules/support/core/support.service.ts
-index 7b1f1f6..2cc0740 100644
+index 7b1f1f6..24ccba3 100644
 --- a/apps/api/src/modules/support/core/support.service.ts
 +++ b/apps/api/src/modules/support/core/support.service.ts
 @@ -11,11 +11,13 @@ import type { Scope, ScopeContext } from '../../rbac/scope';
@@ -202,7 +242,15 @@ index 7b1f1f6..2cc0740 100644
    type SupportTicketRow,
  } from './support.repository';
  
-@@ -175,7 +177,7 @@ export class SupportService {
+@@ -56,6 +58,7 @@ const SALES_FIELDS = [
+   'priority',
+   'tier',
+   'status',
++  'submitterName',
+   'createdAt',
+   'updatedAt',
+ ] as const;
+@@ -175,7 +178,7 @@ export class SupportService {
  
    async listTickets(
      actor: Actor,
@@ -211,8 +259,17 @@ index 7b1f1f6..2cc0740 100644
    ): Promise<{
      items: Array<Record<string, unknown>>;
      page: number;
-@@ -193,9 +195,14 @@ export class SupportService {
-       pageSize: filter.pageSize,
+@@ -188,16 +191,23 @@ export class SupportService {
+       ? { userId: actor.id, scope: 'self' as Scope }
+       : await this.resolveScope(actor.id);
+     const status = filter.status ? API_TO_DB[filter.status] : undefined;
++    const page = filter.page ?? 1;
++    const pageSize = filter.pageSize ?? 20;
+     const result = await this.repository.list(this.db, ctx, {
+-      page: filter.page,
+-      pageSize: filter.pageSize,
++      page,
++      pageSize,
        ...(status ? { status } : {}),
        ...(isSales ? { submitterId: actor.id } : {}),
 +      ...(filter.keyword ? { keyword: filter.keyword } : {}),
@@ -221,13 +278,17 @@ index 7b1f1f6..2cc0740 100644
      });
      return {
 -      items: result.items.map((ticket) => this.viewFor(actor, ticket, isSales)),
+-      page: filter.page,
+-      pageSize: filter.pageSize,
 +      items: result.items.map((ticket) =>
 +        this.viewFor(actor, ticket, isSales),
 +      ),
-       page: filter.page,
-       pageSize: filter.pageSize,
++      page,
++      pageSize,
        total: result.total,
-@@ -361,10 +368,10 @@ export class SupportService {
+     };
+   }
+@@ -361,7 +371,7 @@ export class SupportService {
  
    private viewFor(
      actor: Actor,
@@ -235,254 +296,459 @@ index 7b1f1f6..2cc0740 100644
 +    ticket: SupportTicketRow | SupportTicketListRow,
      salesOnly = false,
    ): Record<string, unknown> {
--    const full = {
-+    const full: Record<string, unknown> = {
-       id: ticket.id,
-       ticketNo: ticket.ticket_no,
-       customer: ticket.customer,
-@@ -386,6 +393,9 @@ export class SupportService {
+     const full = {
+@@ -383,6 +393,8 @@ export class SupportService {
+       verification: ticket.verification,
+       isInternal: ticket.is_internal,
+       isDuplicate: ticket.is_duplicate,
++      submitterName:
++        'submitter_name' in ticket ? (ticket.submitter_name ?? '') : '',
        createdAt: ticket.created_at,
        updatedAt: ticket.updated_at,
      };
-+    if ('submitter_name' in ticket) {
-+      full.submitterName = ticket.submitter_name;
-+    }
-     if (!salesOnly) {
-       return full;
-     }
 diff --git a/apps/api/test/support-list-filter.spec.ts b/apps/api/test/support-list-filter.spec.ts
 new file mode 100644
-index 0000000..a47303c
+index 0000000..a678f4a
 --- /dev/null
 +++ b/apps/api/test/support-list-filter.spec.ts
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,432 @@
 +import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-+import { createTestDb, type TestDb } from './helpers/db';
-+import { createTestApp, type TestApp } from './helpers/app';
++import type { Pool } from 'pg';
++
++import { createTestDatabase, resetDb, type TestDatabase } from './helpers/test-db';
++import { createTestApp, type TestApp } from './helpers/test-app';
++
++interface TicketInput {
++  customer: string;
++  model: string;
++  issue: string;
++  priority: string;
++  tier: string;
++}
++
++async function insertUser(
++  pool: Pool,
++  username: string,
++  displayName: string,
++  roleCode: string,
++): Promise<number> {
++  const roleResult = await pool.query<{ id: number }>(
++    `SELECT id FROM role WHERE code = $1`,
++    [roleCode],
++  );
++  let roleId = roleResult.rows[0]?.id;
++  if (!roleId) {
++    const insertRole = await pool.query<{ id: number }>(
++      `INSERT INTO role (code, name, data_scope, is_active, is_immutable, is_default)
++       VALUES ($1, $2, 'all', true, false, false)
++       RETURNING id`,
++      [roleCode, roleCode],
++    );
++    roleId = insertRole.rows[0]?.id;
++  }
++  if (!roleId) {
++    throw new Error('无法创建角色');
++  }
++  const userResult = await pool.query<{ id: number }>(
++    `INSERT INTO app_user (username, display_name, password_hash, status, must_change_password)
++     VALUES ($1, $2, 'x', 'active', false)
++     RETURNING id`,
++    [username, displayName],
++  );
++  const userId = userResult.rows[0]?.id;
++  if (!userId) {
++    throw new Error('无法创建用户');
++  }
++  await pool.query(
++    `INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)`,
++    [userId, roleId],
++  );
++  return userId;
++}
++
++async function insertTicket(
++  pool: Pool,
++  submitterId: number,
++  input: TicketInput,
++): Promise<void> {
++  await pool.query(
++    `INSERT INTO support_ticket
++       (ticket_no, customer, model, fw_version, issue, repro, expected_at, contact,
++        submitter_id, priority, tier, status, created_at, updated_at)
++     VALUES ($1, $2, $3, '1.0', $4, '复现', '2026-12-31', '联系人', $5, $6, $7, 'PENDING_EVAL', now(), now())`,
++    [
++      `ST-TEST-${Math.random().toString(16).slice(2)}`,
++      input.customer,
++      input.model,
++      input.issue,
++      submitterId,
++      input.priority,
++      input.tier,
++    ],
++  );
++}
++
++async function loginAs(
++  app: TestApp,
++  db: TestDatabase,
++  username: string,
++): Promise<{ cookie: string; userId: number }> {
++  const userResult = await db.pool.query<{ id: number }>(
++    `SELECT id FROM app_user WHERE username = $1`,
++    [username],
++  );
++  const userId = userResult.rows[0]?.id;
++  if (!userId) {
++    throw new Error('用户不存在');
++  }
++
++  const response = await app.inject({
++    method: 'POST',
++    url: '/api/auth/login',
++    payload: { username, password: 'x' },
++  });
++  expect(response.statusCode).toBe(200);
++  const setCookie = response.headers['set-cookie'];
++  const cookieValue = Array.isArray(setCookie) ? setCookie[0] : setCookie;
++  if (!cookieValue) {
++    throw new Error('登录未返回 Cookie');
++  }
++  return { cookie: cookieValue.split(';')[0] ?? '', userId };
++}
 +
 +describe('support list filter', () => {
-+  let db: TestDb;
++  let db: TestDatabase;
 +  let app: TestApp;
 +
 +  beforeAll(async () => {
-+    db = await createTestDb();
-+    app = await createTestApp(db);
++    db = await createTestDatabase();
++    await resetDb(db.pool);
++    app = await createTestApp({ databaseUrl: db.url });
 +  });
 +
 +  afterAll(async () => {
-+    await app?.close();
-+    await db?.close();
++    await app.close();
++    await db.drop();
 +  });
 +
 +  it('keyword 命中客户名', async () => {
-+    const user = await app.createUser({ displayName: '张三' });
-+    const ticket = await app.createSupportTicket(user, {
-+      customer: '华为技术有限公司',
-+      model: 'Mate 60',
-+      fw_version: '1.0',
++    const salesA = await insertUser(db.pool, 'sales_a', '销售A', 'sales_ops');
++    await insertUser(db.pool, 'boss_user', '老板', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '华为技术',
++      model: 'X1',
 +      issue: '无法开机',
-+      repro: '按电源键无反应',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '李四',
++      priority: 'P1',
++      tier: 'S1',
++    });
++    await insertTicket(db.pool, salesA, {
++      customer: '小米科技',
++      model: 'Y2',
++      issue: '屏幕闪烁',
 +      priority: 'P2',
 +      tier: 'S2',
 +    });
-+    const result = await app.listSupportTickets(user, { keyword: '华为' });
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.id).toBe(ticket.id);
++
++    const { cookie } = await loginAs(app, db, 'boss_user');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=华为',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ customer: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.customer).toBe('华为技术');
 +  });
 +
 +  it('keyword 命中问题', async () => {
-+    const user = await app.createUser({ displayName: '王五' });
-+    await app.createSupportTicket(user, {
-+      customer: '小米科技',
-+      model: '14 Pro',
-+      fw_version: '2.0',
-+      issue: '屏幕闪烁',
-+      repro: '低亮度下闪烁',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '赵六',
++    const salesA = await insertUser(db.pool, 'sales_a2', '销售A2', 'sales_ops');
++    await insertUser(db.pool, 'boss_user2', '老板2', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '客户甲',
++      model: 'M1',
++      issue: '蓝牙连接失败',
 +      priority: 'P1',
 +      tier: 'S1',
 +    });
-+    const result = await app.listSupportTickets(user, { keyword: '闪烁' });
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.issue).toBe('屏幕闪烁');
++    await insertTicket(db.pool, salesA, {
++      customer: '客户乙',
++      model: 'M2',
++      issue: 'WiFi 掉线',
++      priority: 'P2',
++      tier: 'S2',
++    });
++
++    const { cookie } = await loginAs(app, db, 'boss_user2');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=蓝牙',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ issue: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.issue).toBe('蓝牙连接失败');
 +  });
 +
 +  it('keyword 含 % 不被当通配', async () => {
-+    const user = await app.createUser({ displayName: '钱七' });
-+    await app.createSupportTicket(user, {
-+      customer: 'OPPO',
-+      model: 'Find X7',
-+      fw_version: '3.0',
-+      issue: '充电 100% 后自动关机',
-+      repro: '充满电后关机',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '孙八',
-+      priority: 'P3',
-+      tier: 'S2L',
++    const salesA = await insertUser(db.pool, 'sales_a3', '销售A3', 'sales_ops');
++    await insertUser(db.pool, 'boss_user3', '老板3', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '客户100%',
++      model: 'M1',
++      issue: '问题A',
++      priority: 'P1',
++      tier: 'S1',
 +    });
-+    await app.createSupportTicket(user, {
-+      customer: 'vivo',
-+      model: 'X100',
-+      fw_version: '3.1',
-+      issue: '信号弱',
-+      repro: '地下室无信号',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '周九',
-+      priority: 'P3',
-+      tier: 'S2L',
++    await insertTicket(db.pool, salesA, {
++      customer: '客户100X',
++      model: 'M2',
++      issue: '问题B',
++      priority: 'P2',
++      tier: 'S2',
 +    });
-+    const result = await app.listSupportTickets(user, { keyword: '100%' });
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.issue).toContain('100%');
++
++    const { cookie } = await loginAs(app, db, 'boss_user3');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=100%25',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ customer: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.customer).toBe('客户100%');
++  });
++
++  it('keyword 含 _ 不被当通配', async () => {
++    const salesA = await insertUser(db.pool, 'sales_a4', '销售A4', 'sales_ops');
++    await insertUser(db.pool, 'boss_user4', '老板4', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '客户_A',
++      model: 'M1',
++      issue: '问题A',
++      priority: 'P1',
++      tier: 'S1',
++    });
++    await insertTicket(db.pool, salesA, {
++      customer: '客户XA',
++      model: 'M2',
++      issue: '问题B',
++      priority: 'P2',
++      tier: 'S2',
++    });
++
++    const { cookie } = await loginAs(app, db, 'boss_user4');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=客户_A',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ customer: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.customer).toBe('客户_A');
 +  });
 +
 +  it('priority 筛选', async () => {
-+    const user = await app.createUser({ displayName: '吴十' });
-+    await app.createSupportTicket(user, {
-+      customer: '荣耀',
-+      model: 'Magic 6',
-+      fw_version: '4.0',
-+      issue: '摄像头无法对焦',
-+      repro: '打开相机模糊',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '郑一',
++    const salesA = await insertUser(db.pool, 'sales_a5', '销售A5', 'sales_ops');
++    await insertUser(db.pool, 'boss_user5', '老板5', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '客户P0',
++      model: 'M1',
++      issue: '问题A',
 +      priority: 'P0',
 +      tier: 'S1',
 +    });
-+    await app.createSupportTicket(user, {
-+      customer: '一加',
-+      model: '12',
-+      fw_version: '4.1',
-+      issue: '扬声器杂音',
-+      repro: '播放音乐有杂音',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '冯二',
-+      priority: 'P3',
++    await insertTicket(db.pool, salesA, {
++      customer: '客户P1',
++      model: 'M2',
++      issue: '问题B',
++      priority: 'P1',
 +      tier: 'S2',
 +    });
-+    const result = await app.listSupportTickets(user, { priority: 'P0' });
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.priority).toBe('P0');
++
++    const { cookie } = await loginAs(app, db, 'boss_user5');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?priority=P0',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ priority: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.priority).toBe('P0');
 +  });
 +
-+  it('tier 筛选（大小写统一）', async () => {
-+    const user = await app.createUser({ displayName: '陈三' });
-+    await app.createSupportTicket(user, {
-+      customer: '魅族',
-+      model: '21',
-+      fw_version: '5.0',
-+      issue: '蓝牙连接不稳定',
-+      repro: '连接耳机断连',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '褚四',
-+      priority: 'P2',
-+      tier: 'PROJECT',
++  it('tier 筛选（小写转大写）', async () => {
++    const salesA = await insertUser(db.pool, 'sales_a6', '销售A6', 'sales_ops');
++    await insertUser(db.pool, 'boss_user6', '老板6', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '客户S1',
++      model: 'M1',
++      issue: '问题A',
++      priority: 'P1',
++      tier: 'S1',
 +    });
-+    await app.createSupportTicket(user, {
-+      customer: '努比亚',
-+      model: 'Z60',
-+      fw_version: '5.1',
-+      issue: 'GPS 定位漂移',
-+      repro: '导航路线偏移',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '卫五',
++    await insertTicket(db.pool, salesA, {
++      customer: '客户S2',
++      model: 'M2',
++      issue: '问题B',
 +      priority: 'P2',
 +      tier: 'S2',
 +    });
-+    const result = await app.listSupportTickets(user, { tier: 'project' });
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.tier).toBe('PROJECT');
++
++    const { cookie } = await loginAs(app, db, 'boss_user6');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?tier=s1',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ tier: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.tier).toBe('S1');
 +  });
 +
 +  it('组合筛选', async () => {
-+    const user = await app.createUser({ displayName: '蒋六' });
-+    await app.createSupportTicket(user, {
-+      customer: '联想',
-+      model: '拯救者',
-+      fw_version: '6.0',
-+      issue: '风扇异响',
-+      repro: '高负载时异响',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '沈七',
-+      priority: 'P1',
++    const salesA = await insertUser(db.pool, 'sales_a7', '销售A7', 'sales_ops');
++    await insertUser(db.pool, 'boss_user7', '老板7', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '组合客户',
++      model: 'M1',
++      issue: '组合问题',
++      priority: 'P0',
 +      tier: 'S1',
 +    });
-+    await app.createSupportTicket(user, {
-+      customer: '戴尔',
-+      model: 'XPS',
-+      fw_version: '6.1',
-+      issue: '键盘失灵',
-+      repro: '部分按键无响应',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '韩八',
++    await insertTicket(db.pool, salesA, {
++      customer: '组合客户',
++      model: 'M2',
++      issue: '其他问题',
 +      priority: 'P1',
 +      tier: 'S2',
 +    });
-+    const result = await app.listSupportTickets(user, {
-+      priority: 'P1',
-+      tier: 'S1',
-+      keyword: '风扇',
++
++    const { cookie } = await loginAs(app, db, 'boss_user7');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=组合&priority=P0&tier=S1',
++      headers: { cookie },
 +    });
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.issue).toBe('风扇异响');
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ customer: string; priority: string; tier: string }>;
++      total: number;
++    }>();
++    expect(body.total).toBe(1);
++    expect(body.items[0]?.customer).toBe('组合客户');
++    expect(body.items[0]?.priority).toBe('P0');
++    expect(body.items[0]?.tier).toBe('S1');
 +  });
 +
 +  it('返回 submitter_name', async () => {
-+    const user = await app.createUser({ displayName: '杨九' });
-+    await app.createSupportTicket(user, {
-+      customer: '华硕',
-+      model: 'ROG',
-+      fw_version: '7.0',
-+      issue: '屏幕漏光',
-+      repro: '暗环境下可见',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '朱十',
-+      priority: 'P2',
-+      tier: 'S2',
++    const salesA = await insertUser(db.pool, 'sales_a8', '销售A8', 'sales_ops');
++    await insertUser(db.pool, 'boss_user8', '老板8', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '姓名客户',
++      model: 'M1',
++      issue: '问题A',
++      priority: 'P1',
++      tier: 'S1',
 +    });
-+    const result = await app.listSupportTickets(user, {});
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.submitterName).toBe('杨九');
++
++    const { cookie } = await loginAs(app, db, 'boss_user8');
++    const response = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=姓名',
++      headers: { cookie },
++    });
++    expect(response.statusCode).toBe(200);
++    const body = response.json<{
++      items: Array<{ submitterName: string }>;
++    }>();
++    expect(body.items[0]?.submitterName).toBe('销售A8');
 +  });
 +
 +  it('无权范围的单不出现在结果里', async () => {
-+    const userA = await app.createUser({ displayName: '用户A' });
-+    const userB = await app.createUser({ displayName: '用户B' });
-+    await app.createSupportTicket(userA, {
-+      customer: '客户A',
-+      model: '型号A',
-+      fw_version: '8.0',
-+      issue: '问题A',
-+      repro: '复现A',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '联系人A',
-+      priority: 'P2',
-+      tier: 'S2',
++    const salesA = await insertUser(db.pool, 'sales_a9', '销售A9', 'sales_ops');
++    const salesB = await insertUser(db.pool, 'sales_b9', '销售B9', 'sales_ops');
++    await insertUser(db.pool, 'boss_user9', '老板9', 'boss');
++    await insertTicket(db.pool, salesA, {
++      customer: '越权客户',
++      model: 'M1',
++      issue: '越权问题',
++      priority: 'P0',
++      tier: 'S1',
 +    });
-+    await app.createSupportTicket(userB, {
-+      customer: '客户B',
-+      model: '型号B',
-+      fw_version: '8.1',
-+      issue: '问题B',
-+      repro: '复现B',
-+      expected_at: '2026-12-31T00:00:00Z',
-+      contact: '联系人B',
-+      priority: 'P2',
-+      tier: 'S2',
++    await insertTicket(db.pool, salesB, {
++      customer: '越权客户',
++      model: 'M2',
++      issue: '越权问题',
++      priority: 'P0',
++      tier: 'S1',
 +    });
-+    const result = await app.listSupportTickets(userA, {});
-+    expect(result.total).toBe(1);
-+    expect(result.items[0]?.customer).toBe('客户A');
++
++    const salesLogin = await loginAs(app, db, 'sales_a9');
++    const salesResponse = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=越权&priority=P0&tier=S1',
++      headers: { cookie: salesLogin.cookie },
++    });
++    expect(salesResponse.statusCode).toBe(200);
++    const salesBody = salesResponse.json<{
++      items: Array<{ customer: string; submitterName: string }>;
++      total: number;
++    }>();
++    expect(salesBody.total).toBe(1);
++    expect(salesBody.items).toHaveLength(1);
++    expect(salesBody.items[0]?.customer).toBe('越权客户');
++    expect(salesBody.items[0]?.submitterName).toBe('销售A9');
++    expect(salesBody.items.some((item) => item.submitterName === '销售B9')).toBe(
++      false,
++    );
++
++    const bossLogin = await loginAs(app, db, 'boss_user9');
++    const bossResponse = await app.inject({
++      method: 'GET',
++      url: '/api/support/tickets?keyword=越权&priority=P0&tier=S1',
++      headers: { cookie: bossLogin.cookie },
++    });
++    expect(bossResponse.statusCode).toBe(200);
++    const bossBody = bossResponse.json<{
++      items: Array<{ customer: string; submitterName: string }>;
++      total: number;
++    }>();
++    expect(bossBody.total).toBe(2);
++    expect(bossBody.items).toHaveLength(2);
++    const submitterNames = bossBody.items.map((item) => item.submitterName);
++    expect(submitterNames).toContain('销售A9');
++    expect(submitterNames).toContain('销售B9');
 +  });
 +});
 diff --git a/docs/api/openapi.yaml b/docs/api/openapi.yaml
-index 952a38c..f17c3b3 100644
+index 159b201..2287847 100644
 --- a/docs/api/openapi.yaml
 +++ b/docs/api/openapi.yaml
-@@ -4667,7 +4667,7 @@ paths:
+@@ -4712,7 +4712,7 @@ paths:
    /support/tickets:
      get:
        summary: 支持单列表
@@ -491,16 +757,17 @@ index 952a38c..f17c3b3 100644
        security:
          - cookieAuth: []
        parameters:
-@@ -4678,6 +4678,34 @@ paths:
+@@ -4723,6 +4723,39 @@ paths:
            required: false
            schema:
              type: string
 +        - name: keyword
 +          in: query
 +          required: false
-+          description: 关键词，匹配支持单号、客户、型号、问题，最长 100 字符。
++          description: 按单号、客户、型号、问题模糊匹配，1-100 字符。
 +          schema:
 +            type: string
++            minLength: 1
 +            maxLength: 100
 +        - name: priority
 +          in: query
@@ -515,7 +782,7 @@ index 952a38c..f17c3b3 100644
 +        - name: tier
 +          in: query
 +          required: false
-+          description: 支持层级，大小写均可，后端统一转为大写。
++          description: 大小写均可，服务端统一转为大写。
 +          schema:
 +            type: string
 +            enum:
@@ -523,10 +790,14 @@ index 952a38c..f17c3b3 100644
 +              - S2
 +              - S2L
 +              - PROJECT
++              - s1
++              - s2
++              - s2l
++              - project
        responses:
          "200":
            description: 列表
-@@ -4695,7 +4723,92 @@ paths:
+@@ -4740,7 +4773,92 @@ paths:
                      type: array
                      items:
                        type: object
@@ -621,7 +892,7 @@ index 952a38c..f17c3b3 100644
                      type: integer
                    pageSize:
 diff --git a/docs/api/paths/support.yaml b/docs/api/paths/support.yaml
-index 470764b..f5e46e6 100644
+index 470764b..d1a71ab 100644
 --- a/docs/api/paths/support.yaml
 +++ b/docs/api/paths/support.yaml
 @@ -1,7 +1,7 @@
@@ -633,16 +904,17 @@ index 470764b..f5e46e6 100644
      security:
        - cookieAuth: []
      parameters:
-@@ -12,6 +12,34 @@
+@@ -12,6 +12,39 @@
          required: false
          schema:
            type: string
 +      - name: keyword
 +        in: query
 +        required: false
-+        description: 关键词，匹配支持单号、客户、型号、问题，最长 100 字符。
++        description: 按单号、客户、型号、问题模糊匹配，1-100 字符。
 +        schema:
 +          type: string
++          minLength: 1
 +          maxLength: 100
 +      - name: priority
 +        in: query
@@ -657,7 +929,7 @@ index 470764b..f5e46e6 100644
 +      - name: tier
 +        in: query
 +        required: false
-+        description: 支持层级，大小写均可，后端统一转为大写。
++        description: 大小写均可，服务端统一转为大写。
 +        schema:
 +          type: string
 +          enum:
@@ -665,10 +937,14 @@ index 470764b..f5e46e6 100644
 +            - S2
 +            - S2L
 +            - PROJECT
++            - s1
++            - s2
++            - s2l
++            - project
      responses:
        '200':
          description: 列表
-@@ -29,7 +57,92 @@
+@@ -29,7 +62,92 @@
                    type: array
                    items:
                      type: object
@@ -763,10 +1039,10 @@ index 470764b..f5e46e6 100644
                    type: integer
                  pageSize:
 diff --git a/packages/shared/src/api-types.gen.ts b/packages/shared/src/api-types.gen.ts
-index 26d0a2e..9663ae1 100644
+index ae3ed04..75e4caa 100644
 --- a/packages/shared/src/api-types.gen.ts
 +++ b/packages/shared/src/api-types.gen.ts
-@@ -4830,7 +4830,7 @@ export interface paths {
+@@ -4848,7 +4848,7 @@ export interface paths {
          };
          /**
           * 支持单列表
@@ -775,19 +1051,19 @@ index 26d0a2e..9663ae1 100644
           */
          get: {
              parameters: {
-@@ -4840,6 +4840,11 @@ export interface paths {
+@@ -4858,6 +4858,11 @@ export interface paths {
                      /** @description 每页条数，默认 20，最大 100。 */
                      pageSize?: components["parameters"]["PageSize"];
                      status?: string;
-+                    /** @description 关键词，匹配支持单号、客户、型号、问题，最长 100 字符。 */
++                    /** @description 按单号、客户、型号、问题模糊匹配，1-100 字符。 */
 +                    keyword?: string;
 +                    priority?: "P0" | "P1" | "P2" | "P3";
-+                    /** @description 支持层级，大小写均可，后端统一转为大写。 */
-+                    tier?: "S1" | "S2" | "S2L" | "PROJECT";
++                    /** @description 大小写均可，服务端统一转为大写。 */
++                    tier?: "S1" | "S2" | "S2L" | "PROJECT" | "s1" | "s2" | "s2l" | "project";
                  };
                  header?: never;
                  path?: never;
-@@ -4855,7 +4860,32 @@ export interface paths {
+@@ -4873,7 +4878,32 @@ export interface paths {
                      content: {
                          "application/json": {
                              items: {
