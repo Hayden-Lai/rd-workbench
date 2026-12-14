@@ -10,12 +10,12 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-05 | blocked | DeepSeek 自审 | 3 | 种子单一来源主体已实现，但 DoD 模板数据被擅自改写且与原始 seed-data.ts 不一致，违反「以 seed-data.ts 为准」的硬性要求；测试虽通过但断言的是被改写后的错误数据。 | $0.3803 | 测试文件直接 new pg.Pool 并手动执行迁移，未复用现有测试辅助（createTestDatabase/crea |
 | FX-12 | done | DeepSeek 自审 | 0 | ForbiddenView.spec.ts 的 waitForPath 已改为按时间等待（最长 5000ms，每次 flushPromises + setTimeout(20)），与 LoginView.spec.ts 一致，连跑 3 次通 | $0.0137 | — |
 | FX-09 | done | DeepSeek 自审 | 0 | FX-09 仅修改 points.spec.ts，新增 describe('estimated rate') 并包含封顶与按比例两例，满足 D1 且未超范围；四项检查及定向测试均通过。 | $0.0213 | — |
 | FX-08 | done | DeepSeek 自审 | 1 | FX-08 迁移、代码、契约与测试均符合 DoD，四项检查及 appeal 相关测试通过，未发现 P0/P1 问题。 | $0.1463 | 将 $ref: '#/components/schemas/Appeal' 替换为内联对象，导致同一响应结构在多个路径重 |
 | FX-07 | blocked | DeepSeek 自审 | 3 | 范围解析与单条可见性校验已按 tasks-crud 模式实现，测试覆盖了主要场景，但存在 group/team 范围 SQL 语义错误、related 范围与任务卡要求不符、以及测试未覆盖 flow 单条校验等 P0/P1 问题。 | $0.3418 | DIRECT_GROUP_USER_IDS_SQL 和 TEAM_USER_IDS_SQL 在 content-core |
 | FX-06 | done | DeepSeek 自审 | 0 | FX-06 按要求删除了 HTTP create-boss、将 seed 改为登录+config.admin 保护、status 公开且只含允许字段，测试覆盖 DoD 场景，四项检查与 openapi/redocly 均通过。 | $0.0802 | InitEndpointGuard 现在仅用于 status 和 seed-demo，但 status 分支直接 ret |
-| FX-05 | blocked | DeepSeek 自审 | 3 | 种子单一来源重构基本完成，但测试失败：seeds.spec.ts 的幂等测试在未建表/未迁移的测试库上直接执行 init 种子，导致 relation system_setting does not exist；且 web 侧 Forbid | $0.2672 | 测试直接 new pg.Pool 并手动组装 InitService，与现有测试库启动方式不一致，且未清理测试数据，可能 |
 | FX-11 | done | DeepSeek 自审 | 0 | 修复了 /work-types/options 引用不存在列的问题，SQL 改为从 dod_template 表左连接取默认 DoD，类型与映射同步更新，测试覆盖了非空 dod_template 且不再引用旧列，四项检查全部通过。 | $0.0440 | zipDodTemplate 中 Math.min 取三个数组最短长度，若三个数组长度不一致会静默截断，可能丢失部分 D |
 | FX-10 | done | DeepSeek 自审 | 0 | 修复符合 DoD：PeriodService 三个依赖改为必选注入，移除 @Optional 与 requireInfra，行为与 SQL/权限/路由不变；lint/typecheck/test/build 及 period ensure、 | $0.0327 | — |
 | FX-03 | done | DeepSeek 自审 | 3 | FX-03 已满足 DoD：后端 /settlement/me 只返回本人已发布行、草稿不泄露、权限正确；前端按月份解析 periodId 并禁用缺失期间操作；测试覆盖到位且四项检查通过。 | $0.2910 | month 正则只校验格式，未校验月份范围（如 2026-99 会通过校验后查库返回 null）。；handleCheck 未设置 submitting，检查期间可重复点击；与其它操作按钮的 loading 状态不一致。 |
