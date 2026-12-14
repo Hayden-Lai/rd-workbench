@@ -128,6 +128,10 @@ export const useSessionStore = defineStore('session', {
         const loginResponse: LoginResponse = await loginApi(payload);
         this.user = parseSessionUser(loginResponse.user);
 
+        if (Array.isArray(loginResponse.roles)) {
+          this.roles = loginResponse.roles.filter(isRoleCode);
+        }
+
         const meData: MeResponse = await getMeApi();
         const parsed = parseMeResponse(meData);
         this.user = parsed.user;

@@ -1,6 +1,9 @@
+import { setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getMe, login, logout } from './auth';
 import { get, post } from './client';
+import { createAppPinia } from '../stores';
+import { useSessionStore } from '../stores/session';
 
 vi.mock('./client', () => ({
   get: vi.fn(),
@@ -52,5 +55,22 @@ describe('auth api', () => {
       scopes: {},
     });
     expect(get).toHaveBeenCalledWith('/auth/me');
+  });
+
+  it('服务端返回 roles 时 session 取到', async () => {
+    vi.mocked(get).mockResolvedValue({
+      user,
+      roles: ['engineer', 'sales_ops'],
+      permissions: [],
+      scopes: {},
+    });
+
+    const pinia = createAppPinia();
+    setActivePinia(pinia);
+    const session = useSessionStore();
+
+    await session.fetchMe();
+
+    expect(session.roles).toEqual(['engineer', 'sales_ops']);
   });
 });

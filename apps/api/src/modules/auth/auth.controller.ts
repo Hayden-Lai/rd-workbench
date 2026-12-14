@@ -140,7 +140,7 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Body(new ZodValidationPipe(LoginDtoSchema)) body: LoginDto,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<{ user: SafeUser }> {
+  ): Promise<{ user: SafeUser; roles: string[] }> {
     this.assertWriteRequest(request);
 
     const result = await this.authService.login(body.username, body.password, body.remember);
@@ -153,7 +153,7 @@ export class AuthController {
       maxAge: result.expiresInSeconds,
     });
 
-    return { user: result.user };
+    return { user: result.user, roles: result.roles };
   }
 
   @Public()
@@ -175,9 +175,11 @@ export class AuthController {
     permissions: string[];
     scopes: string[];
   }> {
+    const roles = await this.authService.getActiveRoleCodes(request.user.id);
+
     return {
       user: request.user,
-      roles: [],
+      roles,
       permissions: request.permissions ?? [],
       scopes: request.scopes ?? [],
     };

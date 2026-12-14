@@ -4723,7 +4723,7 @@
   "key": "fx-16",
   "title": "UI-7 登录信息与 /auth/me 返回真实角色列表",
   "milestone": "M4",
-  "status": "todo",
+  "status": "done",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
@@ -4743,7 +4743,9 @@
    "apps/web/src/api/auth.spec.ts"
   ],
   "cut": "",
-  "reworkCount": 0
+  "reworkCount": 0,
+  "review": "deepseek-self",
+  "costUSD": 0.0623
  },
  {
   "id": "FX-17",

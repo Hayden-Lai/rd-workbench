@@ -177,3 +177,119 @@ describe('write request header', () => {
     expect(body.message).toBe('缺少 X-Requested-With 请求头');
   });
 });
+
+describe('auth roles', () => {
+  const BOB_USERNAME = 'bob';
+  const BOB_PASSWORD = 'Password2';
+  const NO_ROLE_USERNAME = 'carol';
+
+  async function upsertRole(code: string, name: string, dataScope: string, isActive: boolean): Promise<{ id: number; code: string }> {
+    const result = await db.pool.query<{ id: number; code: string }>(
+      `INSERT INTO role (code, name, data_scope, is_active)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (code) DO UPDATE SET is_active = EXCLUDED.is_active
+       RETURNING id, code`,
+      [code, name, dataScope, isActive],
+    );
+    const row = result.rows[0];
+    if (!row) {
+      throw new Error(`插入角色失败: ${code}`);
+    }
+    return row;
+  }
+
+  beforeAll(async () => {
+    const engineerRole = await upsertRole('engineer', '工程师', 'self', true);
+    const salesOpsRole = await upsertRole('sales_ops', '销售运营', 'team', true);
+    const inactiveRole = await upsertRole('inactive_role', '停用角色', 'self', false);
+
+    const bobHash = await hashPassword(BOB_PASSWORD);
+    const bobResult = await db.pool.query<{ id: number }>(
+      `INSERT INTO app_user (username, display_name, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [BOB_USERNAME, '销售鲍勃', bobHash],
+    );
+    const bobId = bobResult.rows[0]?.id;
+    if (typeof bobId !== 'number') {
+      throw new Error('插入 bob 用户失败');
+    }
+
+    for (const [roleId, isPrimary] of [
+      [engineerRole.id, true],
+      [salesOpsRole.id, false],
+      [inactiveRole.id, false],
+    ] as Array<[number, boolean]>) {
+      await db.pool.query(
+        `INSERT INTO user_role (user_id, role_id, is_primary)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, role_id) DO NOTHING`,
+        [bobId, roleId, isPrimary],
+      );
+    }
+
+    const carolHash = await hashPassword(BOB_PASSWORD);
+    const carolResult = await db.pool.query<{ id: number }>(
+      `INSERT INTO app_user (username, display_name, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [NO_ROLE_USERNAME, '无角色卡罗尔', carolHash],
+    );
+    const carolId = carolResult.rows[0]?.id;
+    if (typeof carolId !== 'number') {
+      throw new Error('插入 carol 用户失败');
+    }
+  });
+
+  it('登录与 /auth/me 返回启用角色 code 列表；停用角色不返回；无角色用户返回空数组', async () => {
+    const bobLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: {
+        'x-requested-with': 'rdw',
+        'content-type': 'application/json',
+      },
+      payload: { username: BOB_USERNAME, password: BOB_PASSWORD },
+    });
+    expect(bobLogin.statusCode).toBe(200);
+
+    const bobBody = bobLogin.json<{ user: { username: string }; roles: string[] }>();
+    expect(bobBody.user.username).toBe(BOB_USERNAME);
+    expect(bobBody.roles).toEqual(['engineer', 'sales_ops']);
+
+    const bobMe = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { cookie: readSessionCookie(bobLogin.headers) },
+    });
+    expect(bobMe.statusCode).toBe(200);
+    expect(bobMe.json()).toMatchObject({
+      roles: ['engineer', 'sales_ops'],
+    });
+
+    const carolLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: {
+        'x-requested-with': 'rdw',
+        'content-type': 'application/json',
+      },
+      payload: { username: NO_ROLE_USERNAME, password: BOB_PASSWORD },
+    });
+    expect(carolLogin.statusCode).toBe(200);
+
+    const carolBody = carolLogin.json<{ user: { username: string }; roles: string[] }>();
+    expect(carolBody.user.username).toBe(NO_ROLE_USERNAME);
+    expect(carolBody.roles).toEqual([]);
+
+    const carolMe = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { cookie: readSessionCookie(carolLogin.headers) },
+    });
+    expect(carolMe.statusCode).toBe(200);
+    expect(carolMe.json()).toMatchObject({
+      roles: [],
+    });
+  });
+});

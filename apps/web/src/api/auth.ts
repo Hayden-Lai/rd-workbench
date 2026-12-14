@@ -15,6 +15,7 @@ export interface LoginUser {
 
 export interface LoginResponse {
   user: LoginUser;
+  roles?: string[];
 }
 
 export interface MeResponse {

@@ -58,6 +58,15 @@ const BUMP_TOKEN_VERSION_SQL = `
    WHERE id = $1
 `;
 
+const FIND_ACTIVE_ROLE_CODES_SQL = `
+  SELECT r.code
+    FROM user_role ur
+    JOIN role r ON r.id = ur.role_id
+   WHERE ur.user_id = $1
+     AND r.is_active = true
+   ORDER BY r.code
+`;
+
 @Injectable()
 export class AuthRepository {
   constructor(@Inject(DbService) private readonly db: DbService) {}
@@ -90,5 +99,10 @@ export class AuthRepository {
 
   async bumpTokenVersion(userId: number): Promise<void> {
     await this.db.query(BUMP_TOKEN_VERSION_SQL, [userId]);
+  }
+
+  async findActiveRoleCodes(userId: number): Promise<string[]> {
+    const result = await this.db.query<{ code: string }>(FIND_ACTIVE_ROLE_CODES_SQL, [userId]);
+    return result.rows.map((row) => row.code);
   }
 }

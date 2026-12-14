@@ -64,7 +64,7 @@ export class AuthService {
     username: string,
     password: string,
     remember: boolean,
-  ): Promise<{ user: SafeUser; payload: TokenPayload; expiresInSeconds: number }> {
+  ): Promise<{ user: SafeUser; payload: TokenPayload; expiresInSeconds: number; roles: string[] }> {
     const user = await this.authRepository.findByUsername(username);
 
     if (!user) {
@@ -102,11 +102,13 @@ export class AuthService {
     const expiresInSeconds = remember
       ? REMEMBER_EXPIRES_IN_SECONDS
       : SESSION_EXPIRES_IN_SECONDS;
+    const roles = await this.authRepository.findActiveRoleCodes(user.id);
 
     return {
       user: toSafeUser(user),
       payload: { sub: user.id, username: user.username, tv: user.token_version },
       expiresInSeconds,
+      roles,
     };
   }
 
@@ -118,6 +120,10 @@ export class AuthService {
     }
 
     return toSafeUser(user);
+  }
+
+  async getActiveRoleCodes(userId: number): Promise<string[]> {
+    return this.authRepository.findActiveRoleCodes(userId);
   }
 
   async changePassword(userId: number, oldPassword: string, newPassword: string): Promise<void> {

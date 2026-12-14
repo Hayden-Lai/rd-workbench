@@ -49,7 +49,7 @@
           application/json:
             schema:
               type: object
-              required: [user]
+              required: [user, roles]
               properties:
                 user:
                   type: object
@@ -64,6 +64,11 @@
                       type: string
                     mustChangePassword:
                       type: boolean
+                roles:
+                  type: array
+                  description: 用户启用状态的角色 code 列表，按 code 排序。
+                  items:
+                    type: string
       '400':
         $ref: '#/components/responses/BadRequest'
       '401':
@@ -119,7 +124,7 @@
           application/json:
             schema:
               type: object
-              required: [user]
+              required: [user, roles]
               properties:
                 user:
                   type: object
@@ -134,6 +139,11 @@
                       type: string
                     mustChangePassword:
                       type: boolean
+                roles:
+                  type: array
+                  description: 用户启用状态的角色 code 列表，按 code 排序。
+                  items:
+                    type: string
       '401':
         description: 未登录或会话已失效（AUTH_UNAUTHENTICATED）。
         content:

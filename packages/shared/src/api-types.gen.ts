@@ -6234,6 +6234,8 @@ export interface operations {
                             displayName: string;
                             mustChangePassword: boolean;
                         };
+                        /** @description 用户启用状态的角色 code 列表，按 code 排序。 */
+                        roles: string[];
                     };
                 };
             };
@@ -6315,6 +6317,8 @@ export interface operations {
                             displayName: string;
                             mustChangePassword: boolean;
                         };
+                        /** @description 用户启用状态的角色 code 列表，按 code 排序。 */
+                        roles: string[];
                     };
                 };
             };
