@@ -1477,7 +1477,7 @@
   "max_rework": 3
  },
  "FX-23": {
-  "title": "UI-3 任务详情：开始按钮与提交证据",
+  "title": "UI-3 任务详情：开始按钮与提交证据（规格第 2 版）",
   "model": "pro",
   "thinking": true,
   "allowed": [
@@ -1507,11 +1507,11 @@
    "packages/shared/src/enums.ts"
   ],
   "agents": [],
-  "instructions": "背景：2026-12-14 对提交 2bad397 做真实浏览器演示，发现 UI 无法走完核心闭环（对照 docs/requirements.md，属于缺口而非新增范围）。本任务修其中一项。注意：时间一律注入 Clock，不要 new Date()；SQL 参数化；前端调用接口要与后端控制器/DTO 的真实路径与字段一致（先读 DTO 与控制器，不要凭名字猜）。\n\n现状：任务详情页没有「开始」按钮（任务状态 todo 时无法变 active），也没有提交证据的入口（EvidencePanel 组件存在但详情页没有使用；StatusActions 的『提交验收』发的是 transition to 'pending'，而后端真实流程是提交证据后由 evidence.service 自动把任务置为 pending）。\n要求：\n1. 先读 apps/api/src/modules/tasks/flow/task-status.ts，弄清允许的状态流转与角色。任务负责人本人在状态 todo 时看到「开始」按钮 → POST /tasks/:id/transition {to:'active'}，成功后刷新。非负责人看不到。\n2. 任务为 active 或 blocked 且当前用户是负责人时，详情页显示证据提交区（使用 EvidencePanel：文字证据，长度校验与后端 evidence.service/dto 的最小长度一致；可选链接），提交调用 POST /tasks/:id/evidence，成功后刷新并提示「已提交，等待验收」；任务变为 pending。已有证据版本列表（GET /tasks/:id/evidence，owner 可读）显示在下方。\n3. 去掉或改正 StatusActions 里不符合后端流程的「提交验收」（不要发 to:'pending'；用证据提交取代）。其他按钮（进度/阻塞/取消）保持。\n4. 判断「负责人本人」使用任务详情返回的 owner_id 与 session 用户 id（先确认详情接口返回了哪个字段；没有就用 owner_name 之外的可靠字段，不要凭名字比较）。\n5. 测试 describe('task detail start and evidence')（新增 TaskDetailView.spec.ts，mock api）：todo+负责人 → 有「开始」，点击调用 transition active；todo+非负责人 → 无；active+负责人 → 有证据表单，过短文本禁用提交，提交调用 submitEvidence 并刷新；pending 状态不显示表单。现有用例不回归。",
+  "instructions": "背景：2026-12-14 真实浏览器演示发现任务详情页没有「开始」按钮，也没有提交证据的入口。上一版规格有误（只写了待处理时显示开始、把提示当验收依据），本版为准，旧审核意见中与本版冲突的一律作废。\n\n规则（用户 12/15 拍板，按 plan §7.x）：\n1. 权限：开始/推进类按钮（开始、更新进度、阻塞、取消等 StatusActions 中的流转按钮）用 task.progress（StatusActions 里原来的 task.create 改为 task.progress 是正确的，不要改回）；提交证据用 task.evidence。\n2. 谁能看到这些按钮：任务负责人本人，或持有对应权限且任务在其数据范围内的人。任务详情 GET /tasks/:id 本身已按数据范围过滤（能打开详情即在范围内），所以前端判断 = hasPermission(对应权限码) && (是负责人 || 详情已成功加载)。提交证据另需是负责人本人（后端 evidence.service 只允许负责人提交），非负责人不显示证据表单。负责人判断用详情返回的 owner_id 与 session 用户 id（先确认字段名；不要按姓名比较）。\n3. 状态流转：计划锁定后任务仍可能是 draft（草稿）。状态为 draft 或 todo（待处理）时显示「开始」。点击：draft → 先 POST /tasks/:id/transition {to:'todo'}，成功后再 {to:'active'}；todo → 直接 {to:'active'}。只用后端 apps/api/src/modules/tasks/flow/task-status.ts 已允许的流转（todo 可来自 draft，active 可来自 todo）。中途失败显示后端 message 并刷新详情。\n4. 证据：状态 active 或 blocked 且是负责人、有 task.evidence 时显示证据提交区（复用 EvidencePanel；文字最少字数与后端一致，MIN_EVIDENCE_CHARS=50 字符）；提交调用 POST /tasks/:id/evidence，成功后重新加载任务详情和证据列表（GET /tasks/:id/evidence）。页面下方显示证据版本列表（版本号、提交时间、文字）。成功后的提示可有可无，验收以「刷新后证据列表里出现刚提交的内容、任务状态变为 pending」为准。\n5. StatusActions 里旧的『提交验收』按钮（发 transition to:'pending'）删除，由提交证据取代（后端提交证据会自动把任务置为 pending）。\n6. 测试 describe('task detail start and evidence')（TaskDetailView.spec.ts，mock api 与 session）：(a) draft + 负责人 + task.progress → 有「开始」，点击依次调用 transition todo、active；(b) todo → 只调用 active；(c) 无 task.progress → 无「开始」；(d) active + 负责人 + task.evidence → 有证据表单，少于 50 字禁用提交；提交后重新请求证据列表，列表渲染出新内容；(e) active + 非负责人 → 无证据表单；(f) pending → 无证据表单、无开始。StatusActions.spec 相应更新为 task.progress。现有其他用例不回归。",
   "dod": [
    {
     "id": "D1",
-    "text": "任务可开始并提交证据",
+    "text": "草稿/待处理可开始；负责人可提交证据，刷新后列表可见",
     "verify": "pnpm --filter @rdw/web test -t \"task detail start and evidence\""
    }
   ],

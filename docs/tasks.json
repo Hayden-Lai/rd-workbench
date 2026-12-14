@@ -4915,16 +4915,16 @@
  {
   "id": "FX-23",
   "key": "fx-23",
-  "title": "UI-3 任务详情：开始按钮与提交证据",
+  "title": "UI-3 任务详情：开始按钮与提交证据（规格第 2 版）",
   "milestone": "M4",
-  "status": "blocked",
+  "status": "todo",
   "dependsOn": [],
   "owner": "DS",
   "model": "deepseek-v4-pro",
   "dod": [
    {
     "id": "D1",
-    "text": "任务可开始并提交证据",
+    "text": "草稿/待处理可开始；负责人可提交证据，刷新后列表可见",
     "verify": "pnpm --filter @rdw/web test -t \"task detail start and evidence\""
    }
   ],
@@ -4939,7 +4939,7 @@
    "apps/web/src/api/evidence.ts"
   ],
   "cut": "",
-  "reworkCount": 3,
+  "reworkCount": 0,
   "review": "deepseek-self",
   "costUSD": 0.2804
  },
