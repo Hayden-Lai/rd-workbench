@@ -90,12 +90,12 @@ function toRow(row: RowApiRow): SettlementRow {
   };
 }
 
-export async function getSettlement(periodId: string): Promise<{
+export async function getSettlement(periodId: number): Promise<{
   batch: SettlementBatch;
   rows: SettlementRow[];
 }> {
   const response = await get<{ batch: BatchApiRow; rows: RowApiRow[] }>(
-    `/settlement/${encodeURIComponent(periodId)}`,
+    `/settlement/${periodId}`,
   );
   return {
     batch: toBatch(response.batch),
@@ -103,11 +103,11 @@ export async function getSettlement(periodId: string): Promise<{
   };
 }
 
-export function generateDraft(periodId: string): Promise<unknown> {
+export function generateDraft(periodId: number): Promise<unknown> {
   return post('/settlement/draft', { body: { periodId } });
 }
 
-export async function checkSettlement(periodId: string): Promise<{
+export async function checkSettlement(periodId: number): Promise<{
   blocked: boolean;
   reason?: string;
   unacceptedCount?: number;
@@ -115,10 +115,10 @@ export async function checkSettlement(periodId: string): Promise<{
   return get('/settlement/check', { query: { periodId } });
 }
 
-export function publishSettlement(periodId: string): Promise<unknown> {
+export function publishSettlement(periodId: number): Promise<unknown> {
   return post('/settlement/publish', { body: { periodId } });
 }
 
-export function createNewVersion(periodId: string): Promise<unknown> {
+export function createNewVersion(periodId: number): Promise<unknown> {
   return post('/settlement/new-version', { body: { periodId } });
 }

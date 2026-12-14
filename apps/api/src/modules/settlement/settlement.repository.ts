@@ -49,6 +49,10 @@ const FIND_PERIOD_SQL = `
   SELECT id, month, status FROM period WHERE id = $1
 `;
 
+const FIND_PERIOD_BY_MONTH_SQL = `
+  SELECT id, month, status FROM period WHERE month = $1
+`;
+
 const FIND_LATEST_BATCH_SQL = `
   SELECT ${BATCH_COLUMNS}
     FROM settlement_batch
@@ -151,6 +155,14 @@ const ROW_BY_USER_SQL = `
 export class SettlementRepository {
   async findPeriod(q: Queryable, periodId: number): Promise<PeriodRow | null> {
     const result = await q.query<PeriodRow>(FIND_PERIOD_SQL, [periodId]);
+    return result.rows[0] ?? null;
+  }
+
+  async findPeriodByMonth(
+    q: Queryable,
+    month: string,
+  ): Promise<PeriodRow | null> {
+    const result = await q.query<PeriodRow>(FIND_PERIOD_BY_MONTH_SQL, [month]);
     return result.rows[0] ?? null;
   }
 

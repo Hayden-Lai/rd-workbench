@@ -14,6 +14,7 @@ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   SettlementCheckQuerySchema,
+  SettlementMeQuerySchema,
   SettlementPeriodBodySchema,
   SettlementPeriodParamSchema,
 } from './settlement.dto';
@@ -21,6 +22,7 @@ import { SettlementService } from './settlement.service';
 
 type AuthedRequest = FastifyRequest & { user: { id: number } };
 type PeriodBody = { periodId: number };
+type MeQuery = { month: string };
 
 @Controller('settlement')
 export class SettlementController {
@@ -73,6 +75,18 @@ export class SettlementController {
     @Req() request: AuthedRequest,
   ) {
     return this.settlementService.createNewVersion(request.user, body.periodId);
+  }
+
+  @Get('me')
+  @RequirePerm('points.view')
+  me(
+    @Query(new ZodValidationPipe(SettlementMeQuerySchema)) query: MeQuery,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.settlementService.getMyPublishedRow(
+      request.user.id,
+      query.month,
+    );
   }
 
   @Get(':periodId')

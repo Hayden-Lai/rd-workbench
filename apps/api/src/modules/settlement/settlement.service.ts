@@ -207,6 +207,21 @@ export class SettlementService {
     return { batch, rows: await this.repository.findRows(this.db, batch.id) };
   }
 
+  async getMyPublishedRow(
+    userId: number,
+    month: string,
+  ): Promise<SettlementRow | null> {
+    const period = await this.repository.findPeriodByMonth(this.db, month);
+    if (!period) {
+      return null;
+    }
+    return this.repository.findPublishedRowByUser(
+      this.db,
+      period.id,
+      userId,
+    );
+  }
+
   async getPublishedRow(
     periodId: number,
     userId: number,

@@ -9,3 +9,7 @@ export const SettlementCheckQuerySchema = z.object({
 });
 
 export const SettlementPeriodParamSchema = z.coerce.number().int().positive();
+
+export const SettlementMeQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+});
