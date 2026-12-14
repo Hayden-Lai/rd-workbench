@@ -14,16 +14,17 @@ import { usePermission } from '../../composables/usePermission';
 import { useSessionStore } from '../../stores/session';
 import { ApiError } from '../../api/client';
 import {
-  claimSupportTicket,
+  approveTier,
   confirmSupportTicket,
   evaluateTier,
   getSupportEvents,
   getSupportTicket,
   reopenSupportTicket,
-  startSupportTicket,
   submitSupportAcceptance,
+  transitionTicket,
   type SupportEvent,
   type SupportTicket,
+  type SupportTransitionTarget,
 } from '../../api/support';
 
 const route = useRoute();
@@ -108,23 +109,36 @@ function handleEvaluate(tier: 'S1' | 'S2' | 'S2L'): void {
   void run(() => evaluateTier(ticketId.value, tier));
 }
 
+function handleApprove(approve: boolean): void {
+  void run(() => approveTier(ticketId.value, approve));
+}
+
+function handleTransition(to: SupportTransitionTarget): void {
+  void run(() => transitionTicket(ticketId.value, to));
+}
+
 function handleClaim(): void {
-  void run(() => claimSupportTicket(ticketId.value));
+  handleTransition('claimed');
 }
 
 function handleProcess(): void {
-  void run(() => startSupportTicket(ticketId.value));
+  handleTransition('processing');
 }
 
-function handleSubmit(): void {
-  if (!ticket.value) return;
-  void run(() =>
-    submitSupportAcceptance(ticketId.value, {
-      rootCause: ticket.value?.rootCause ?? '',
-      action: ticket.value?.action ?? '',
-      verification: ticket.value?.verification ?? '',
-    }),
-  );
+function handleAccept(): void {
+  handleTransition('pending_review');
+}
+
+function handleClose(): void {
+  handleTransition('closed');
+}
+
+function handleSubmitEvidence(evidence: {
+  rootCause: string;
+  action: string;
+  verification: string;
+}): void {
+  void run(() => submitSupportAcceptance(ticketId.value, evidence));
 }
 
 function handleConfirm(): void {
@@ -197,9 +211,12 @@ onMounted(load);
           :current-user="currentUser"
           :loading="actionLoading"
           @evaluate="handleEvaluate"
+          @approve="handleApprove"
           @claim="handleClaim"
           @process="handleProcess"
-          @submit="handleSubmit"
+          @submit-evidence="handleSubmitEvidence"
+          @accept="handleAccept"
+          @close="handleClose"
           @confirm="handleConfirm"
           @reopen="handleReopen"
         />

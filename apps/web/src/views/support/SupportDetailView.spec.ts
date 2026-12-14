@@ -14,8 +14,8 @@ vi.mock('../../api/support', () => ({
   getSupportTicket: vi.fn(),
   getSupportEvents: vi.fn(),
   evaluateTier: vi.fn(),
-  claimSupportTicket: vi.fn(),
-  startSupportTicket: vi.fn(),
+  approveTier: vi.fn(),
+  transitionTicket: vi.fn(),
   submitSupportAcceptance: vi.fn(),
   confirmSupportTicket: vi.fn(),
   reopenSupportTicket: vi.fn(),
@@ -23,14 +23,14 @@ vi.mock('../../api/support', () => ({
 
 import SupportDetailView from './SupportDetailView.vue';
 import {
-  claimSupportTicket,
+  approveTier,
   confirmSupportTicket,
   evaluateTier,
   getSupportEvents,
   getSupportTicket,
   reopenSupportTicket,
-  startSupportTicket,
   submitSupportAcceptance,
+  transitionTicket,
 } from '../../api/support';
 import type { SupportTicket } from '../../api/support';
 import { useSessionStore } from '../../stores/session';
@@ -38,8 +38,8 @@ import { useSessionStore } from '../../stores/session';
 const mockedGet = vi.mocked(getSupportTicket);
 const mockedEvents = vi.mocked(getSupportEvents);
 const mockedEvaluate = vi.mocked(evaluateTier);
-const mockedClaim = vi.mocked(claimSupportTicket);
-const mockedStart = vi.mocked(startSupportTicket);
+const mockedApprove = vi.mocked(approveTier);
+const mockedTransition = vi.mocked(transitionTicket);
 const mockedSubmit = vi.mocked(submitSupportAcceptance);
 const mockedConfirm = vi.mocked(confirmSupportTicket);
 const mockedReopen = vi.mocked(reopenSupportTicket);
@@ -58,13 +58,15 @@ const BASE: SupportTicket = {
   priority: 'P2',
   tier: 'S2',
   status: 'pending_evaluation',
+  tierStatus: 'approved',
   submitterId: 9,
-  assigneeId: 5,
+  assigneeId: null,
   rootCause: '电源板故障',
   action: '更换电源板',
   verification: '连续运行 24h',
   isInternal: false,
   isDuplicate: false,
+  confirmedAt: null,
   submitterName: '销售一',
   createdAt: '2026-12-14T10:00:00Z',
   updatedAt: '2026-12-14T10:00:00Z',
@@ -100,8 +102,8 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedEvaluate.mockResolvedValue(undefined);
-  mockedClaim.mockResolvedValue(undefined);
-  mockedStart.mockResolvedValue(undefined);
+  mockedApprove.mockResolvedValue(undefined);
+  mockedTransition.mockResolvedValue(undefined);
   mockedSubmit.mockResolvedValue(undefined);
   mockedConfirm.mockResolvedValue(undefined);
   mockedReopen.mockResolvedValue(undefined);
@@ -115,27 +117,33 @@ describe('support detail actions', () => {
       BASE,
     );
     await flushPromises();
-    await buttonByText(claim, '领取')?.trigger('click');
+    await buttonByText(claim, '认领')?.trigger('click');
     await flushPromises();
-    expect(mockedClaim).toHaveBeenCalledWith('1');
+    expect(mockedTransition).toHaveBeenCalledWith('1', 'claimed');
 
     const process = mountView(
       ['engineer'],
       ['support.view', 'support.claim'],
-      { ...BASE, status: 'claimed' },
+      { ...BASE, status: 'claimed', assigneeId: 5 },
     );
     await flushPromises();
-    await buttonByText(process, '处理')?.trigger('click');
+    await buttonByText(process, '开始处理')?.trigger('click');
     await flushPromises();
-    expect(mockedStart).toHaveBeenCalledWith('1');
+    expect(mockedTransition).toHaveBeenCalledWith('1', 'processing');
 
     const submit = mountView(
       ['engineer'],
       ['support.view', 'support.claim'],
-      { ...BASE, status: 'processing' },
+      { ...BASE, status: 'processing', assigneeId: 5 },
     );
     await flushPromises();
-    await buttonByText(submit, '提交验收')?.trigger('click');
+
+    const submitTextareas = submit.findAll('textarea');
+    expect(submitTextareas).toHaveLength(3);
+    await submitTextareas[0]?.setValue('电源板故障');
+    await submitTextareas[1]?.setValue('更换电源板');
+    await submitTextareas[2]?.setValue('连续运行 24h');
+    await buttonByText(submit, '提交处理证据')?.trigger('click');
     await flushPromises();
     expect(mockedSubmit).toHaveBeenCalledWith('1', {
       rootCause: '电源板故障',
@@ -146,7 +154,7 @@ describe('support detail actions', () => {
     const confirm = mountView(
       ['sales_ops'],
       ['support.view'],
-      { ...BASE, status: 'closed' },
+      { ...BASE, status: 'closed', confirmedAt: null },
     );
     await flushPromises();
     await buttonByText(confirm, '销售确认')?.trigger('click');
@@ -168,11 +176,13 @@ describe('support detail actions', () => {
     const wrapper = mountView(
       ['engineer'],
       ['support.view', 'support.claim'],
-      { ...BASE, status: 'processing', rootCause: '' },
+      { ...BASE, status: 'processing', assigneeId: 5 },
     );
     await flushPromises();
-    expect(buttonByText(wrapper, '提交验收')?.attributes('disabled')).toBeDefined();
-    expect(wrapper.text()).toContain('需先填写根因、动作、验证三项证据');
+    expect(
+      buttonByText(wrapper, '提交处理证据')?.attributes('disabled'),
+    ).toBeDefined();
+    expect(wrapper.text()).toContain('需先填写根因、处理动作、验证结果三项证据');
   });
 
   it('选择档位 S2L 后点击评估档位，按选中档位调用 evaluateTier', async () => {
@@ -193,6 +203,253 @@ describe('support detail actions', () => {
 
     expect(mockedEvaluate).toHaveBeenCalledWith('1', 'S2L');
     expect(mockedEvaluate).toHaveBeenCalledTimes(1);
+  });
+
+  it('评估档位仅在待评估且有权限时显示', async () => {
+    const shown = mountView(
+      ['engineer'],
+      ['support.view', 'support.evaluate'],
+      BASE,
+    );
+    await flushPromises();
+    expect(buttonByText(shown, '评估档位')).toBeTruthy();
+
+    const noPerm = mountView(['engineer'], ['support.view'], BASE);
+    await flushPromises();
+    expect(buttonByText(noPerm, '评估档位')).toBeUndefined();
+
+    const claimed = mountView(
+      ['engineer'],
+      ['support.view', 'support.evaluate'],
+      { ...BASE, status: 'claimed' },
+    );
+    await flushPromises();
+    expect(buttonByText(claimed, '评估档位')).toBeUndefined();
+  });
+
+  it('S2 待审批且经理/BOSS有 support.review 时显示审批和驳回，否则不显示', async () => {
+    const pending = { ...BASE, tier: 'S2' as const, tierStatus: 'pending' };
+
+    const manager = mountView(
+      ['manager'],
+      ['support.view', 'support.review'],
+      pending,
+    );
+    await flushPromises();
+    expect(buttonByText(manager, '审批通过')).toBeTruthy();
+    expect(buttonByText(manager, '驳回')).toBeTruthy();
+
+    const boss = mountView(
+      ['boss'],
+      ['support.view', 'support.review'],
+      pending,
+    );
+    await flushPromises();
+    expect(buttonByText(boss, '审批通过')).toBeTruthy();
+    expect(buttonByText(boss, '驳回')).toBeTruthy();
+
+    const leader = mountView(
+      ['group_leader'],
+      ['support.view', 'support.review'],
+      pending,
+    );
+    await flushPromises();
+    expect(buttonByText(leader, '审批通过')).toBeUndefined();
+    expect(buttonByText(leader, '驳回')).toBeUndefined();
+
+    const wrongTier = mountView(
+      ['manager'],
+      ['support.view', 'support.review'],
+      { ...BASE, tier: 'S1', tierStatus: 'pending' },
+    );
+    await flushPromises();
+    expect(buttonByText(wrongTier, '审批通过')).toBeUndefined();
+    expect(buttonByText(wrongTier, '驳回')).toBeUndefined();
+  });
+
+  it('待评估且未领取且有 support.claim 时显示认领，已领取不显示', async () => {
+    const shown = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      { ...BASE, assigneeId: null },
+    );
+    await flushPromises();
+    expect(buttonByText(shown, '认领')).toBeTruthy();
+
+    const claimed = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      { ...BASE, assigneeId: 5 },
+    );
+    await flushPromises();
+    expect(buttonByText(claimed, '认领')).toBeUndefined();
+
+    const noPerm = mountView(
+      ['engineer'],
+      ['support.view'],
+      { ...BASE, assigneeId: null },
+    );
+    await flushPromises();
+    expect(buttonByText(noPerm, '认领')).toBeUndefined();
+  });
+
+  it('仅处理人本人且有 claim 或 assign 权限时显示开始处理', async () => {
+    const shown = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      { ...BASE, status: 'claimed', assigneeId: 5 },
+    );
+    await flushPromises();
+    expect(buttonByText(shown, '开始处理')).toBeTruthy();
+
+    const notAssignee = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      { ...BASE, status: 'claimed', assigneeId: 6 },
+    );
+    await flushPromises();
+    expect(buttonByText(notAssignee, '开始处理')).toBeUndefined();
+
+    const noPerm = mountView(
+      ['engineer'],
+      ['support.view'],
+      { ...BASE, status: 'claimed', assigneeId: 5 },
+    );
+    await flushPromises();
+    expect(buttonByText(noPerm, '开始处理')).toBeUndefined();
+  });
+
+  it('仅处理人本人且有 claim 权限时显示提交处理证据，且三项非空才可点', async () => {
+    const shown = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      { ...BASE, status: 'processing', assigneeId: 5 },
+    );
+    await flushPromises();
+    expect(
+      buttonByText(shown, '提交处理证据')?.attributes('disabled'),
+    ).toBeDefined();
+
+    const notAssignee = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      { ...BASE, status: 'processing', assigneeId: 6 },
+    );
+    await flushPromises();
+    expect(buttonByText(notAssignee, '提交处理证据')).toBeUndefined();
+
+    const noPerm = mountView(
+      ['engineer'],
+      ['support.view'],
+      { ...BASE, status: 'processing', assigneeId: 5 },
+    );
+    await flushPromises();
+    expect(buttonByText(noPerm, '提交处理证据')).toBeUndefined();
+  });
+
+  it('仅经理/BOSS且有 support.review 时在待研发验收显示研发验收，组长不显示', async () => {
+    const manager = mountView(
+      ['manager'],
+      ['support.view', 'support.review'],
+      { ...BASE, status: 'pending_rd_acceptance' },
+    );
+    await flushPromises();
+    expect(buttonByText(manager, '研发验收')).toBeTruthy();
+
+    const leader = mountView(
+      ['group_leader'],
+      ['support.view', 'support.review'],
+      { ...BASE, status: 'pending_rd_acceptance' },
+    );
+    await flushPromises();
+    expect(buttonByText(leader, '研发验收')).toBeUndefined();
+
+    const wrongStatus = mountView(
+      ['manager'],
+      ['support.view', 'support.review'],
+      { ...BASE, status: 'processing' },
+    );
+    await flushPromises();
+    expect(buttonByText(wrongStatus, '研发验收')).toBeUndefined();
+  });
+
+  it('仅经理/BOSS且有 support.review 时在待审核显示关闭，组长不显示', async () => {
+    const manager = mountView(
+      ['manager'],
+      ['support.view', 'support.review'],
+      { ...BASE, status: 'pending_review' },
+    );
+    await flushPromises();
+    expect(buttonByText(manager, '关闭')).toBeTruthy();
+
+    const leader = mountView(
+      ['group_leader'],
+      ['support.view', 'support.review'],
+      { ...BASE, status: 'pending_review' },
+    );
+    await flushPromises();
+    expect(buttonByText(leader, '关闭')).toBeUndefined();
+
+    const wrongStatus = mountView(
+      ['manager'],
+      ['support.view', 'support.review'],
+      { ...BASE, status: 'pending_rd_acceptance' },
+    );
+    await flushPromises();
+    expect(buttonByText(wrongStatus, '关闭')).toBeUndefined();
+  });
+
+  it('仅提交人销售在已关闭且未确认时显示销售确认，非提交人或已确认不显示', async () => {
+    const shown = mountView(
+      ['sales_ops'],
+      ['support.view'],
+      { ...BASE, status: 'closed', confirmedAt: null, submitterId: 9 },
+    );
+    await flushPromises();
+    expect(buttonByText(shown, '销售确认')).toBeTruthy();
+
+    const nonSubmitter = mountView(
+      ['sales_ops'],
+      ['support.view'],
+      { ...BASE, status: 'closed', confirmedAt: null, submitterId: 10 },
+    );
+    await flushPromises();
+    expect(buttonByText(nonSubmitter, '销售确认')).toBeUndefined();
+
+    const confirmed = mountView(
+      ['sales_ops'],
+      ['support.view'],
+      {
+        ...BASE,
+        status: 'closed',
+        confirmedAt: new Date().toISOString(),
+        submitterId: 9,
+      },
+    );
+    await flushPromises();
+    expect(buttonByText(confirmed, '销售确认')).toBeUndefined();
+  });
+
+  it('重开保留 7 天窗口：已确认且窗口内显示，超窗外不显示', async () => {
+    const now = new Date();
+    const within = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
+    const expired = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000).toISOString();
+
+    const shown = mountView(
+      ['sales_ops'],
+      ['support.view'],
+      { ...BASE, status: 'closed', confirmedAt: within, submitterId: 9 },
+    );
+    await flushPromises();
+    expect(buttonByText(shown, '重开')).toBeTruthy();
+
+    const hidden = mountView(
+      ['sales_ops'],
+      ['support.view'],
+      { ...BASE, status: 'closed', confirmedAt: expired, submitterId: 9 },
+    );
+    await flushPromises();
+    expect(buttonByText(hidden, '重开')).toBeUndefined();
   });
 });
 

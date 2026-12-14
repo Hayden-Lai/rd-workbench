@@ -26,6 +26,7 @@ export interface SupportTicket {
   priority: SupportTicketPriority;
   tier: SupportTicketTier;
   status: SupportTicketStatus;
+  tierStatus?: string | null;
   submitterId?: number;
   assigneeId?: number | null;
   rootCause?: string | null;
@@ -82,6 +83,7 @@ interface SupportTicketApiRow {
   priority: string;
   tier: string;
   status: string;
+  tierStatus?: string | null;
   submitterId?: number;
   assigneeId?: number | null;
   rootCause?: string | null;
@@ -110,6 +112,7 @@ function toTicket(row: SupportTicketApiRow): SupportTicket {
     priority: row.priority as SupportTicketPriority,
     tier: (row.tier === 'PROJECT' ? 'PROJECT' : row.tier) as SupportTicketTier,
     status: row.status as SupportTicketStatus,
+    ...(row.tierStatus !== undefined ? { tierStatus: row.tierStatus } : {}),
     ...(row.submitterId !== undefined ? { submitterId: row.submitterId } : {}),
     ...(row.assigneeId !== undefined ? { assigneeId: row.assigneeId } : {}),
     ...(row.rootCause !== undefined ? { rootCause: row.rootCause } : {}),
@@ -195,16 +198,34 @@ export async function getSupportEvents(id: string): Promise<SupportEvent[]> {
   return rows;
 }
 
-export function claimSupportTicket(id: string): Promise<unknown> {
+export type SupportTransitionTarget =
+  | 'pending_evaluation'
+  | 'claimed'
+  | 'processing'
+  | 'pending_rd_acceptance'
+  | 'pending_review'
+  | 'closed'
+  | 'cancelled';
+
+export function transitionTicket(
+  id: string,
+  to: SupportTransitionTarget,
+  note?: string,
+): Promise<unknown> {
   return post(`/support/tickets/${encodeURIComponent(id)}/transition`, {
-    body: { to: 'claimed' },
+    body: {
+      to,
+      ...(note !== undefined ? { note } : {}),
+    },
   });
 }
 
+export function claimSupportTicket(id: string): Promise<unknown> {
+  return transitionTicket(id, 'claimed');
+}
+
 export function startSupportTicket(id: string): Promise<unknown> {
-  return post(`/support/tickets/${encodeURIComponent(id)}/transition`, {
-    body: { to: 'processing' },
-  });
+  return transitionTicket(id, 'processing');
 }
 
 export function submitSupportAcceptance(
@@ -216,6 +237,19 @@ export function submitSupportAcceptance(
       root_cause: evidence.rootCause,
       action: evidence.action,
       verification: evidence.verification,
+    },
+  });
+}
+
+export function approveTier(
+  id: string,
+  approve: boolean,
+  reason?: string,
+): Promise<unknown> {
+  return post(`/support/${encodeURIComponent(id)}/tier/approve`, {
+    body: {
+      approve,
+      ...(reason !== undefined ? { reason } : {}),
     },
   });
 }
