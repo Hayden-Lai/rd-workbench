@@ -656,5 +656,107 @@
   "install": false,
   "checks": true,
   "max_rework": 2
+ },
+ "FX-10": {
+  "title": "修复期间服务 DI：Optional|null 导致运行时 db 为 null（冒烟 500）",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "权限（期间创建）",
+  "allowed": [
+   "apps/api/src/modules/period/period.service.ts",
+   "apps/api/test/period-ensure.spec.ts"
+  ],
+  "context": [
+   "apps/api/src/modules/period/period.service.ts",
+   "apps/api/src/modules/period/period.module.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/modules/audit/audit.service.ts",
+   "apps/api/test/period-ensure.spec.ts",
+   "apps/api/AGENTS.md"
+  ],
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "instructions": "背景（总管诊断，冒烟实锤）：core_loop 对 GET /api/periods/2026-12 与 POST /api/periods 均返回 500 INTERNAL_ERROR。根因：PeriodService 构造函数把 DbService / AuditService / PeriodRepository 写成 `@Optional() private readonly db: DbService | null` 这类「类 | null」联合类型。Nest 依赖 emitDecoratorMetadata，联合类型会把 design:paramtypes 变成 Object，导致运行时注入失败、三个依赖全是 null；requireInfra() 抛「期间服务数据库依赖未初始化」，被过滤器变成 500。单测用 createTestApp 时偶发仍能工作或测的是别的路径，所以四项检查绿了但真启动挂。\n\n要求：\n1. 去掉这三个依赖的 @Optional() 与 `| null`，改为必选注入：constructor(..., private readonly db: DbService, private readonly auditService: AuditService, private readonly periodRepository: PeriodRepository)。Clock 保持 @Inject(Clock)。\n2. 删除 requireInfra()，所有方法直接用 this.db / this.auditService / this.periodRepository。\n3. onApplicationBootstrap 只保留 shouldEnsureOnBoot 判断与 try/catch；不要再判断 this.db 是否为空。\n4. 行为与 SQL、权限、路由不变。period-ensure.spec.ts 若因构造签名变化需要改 providers，按 Nest 常规提供 DbService/AuditService/PeriodRepository；现有「period ensure」用例必须继续全绿。\n5. 不要改 period.controller / repository / utils（除非测试必须）。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "PeriodService 必选注入 db/audit/repository，GET/POST periods 不再因依赖为空 500",
+    "verify": "pnpm --filter @rdw/api test -t \"period ensure\""
+   },
+   {
+    "id": "D2",
+    "text": "现有 period 测试不回归",
+    "verify": "pnpm --filter @rdw/api test -t period"
+   }
+  ],
+  "extra_checks": [
+   [
+    "period ensure",
+    "pnpm --filter @rdw/api test -t \"period ensure\""
+   ],
+   [
+    "period",
+    "pnpm --filter @rdw/api test -t period"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "fix(api): PeriodService 必选注入 db，修复期间接口 500",
+  "install": false,
+  "checks": true,
+  "max_rework": 2
+ },
+ "FX-11": {
+  "title": "修复 /work-types/options：从 dod_template 表取默认模板（冒烟 column does not exist）",
+  "model": "pro",
+  "thinking": false,
+  "sensitive": "",
+  "allowed": [
+   "apps/api/src/modules/work-types/work-types.repository.ts",
+   "apps/api/src/modules/work-types/work-types.service.ts",
+   "apps/api/test/work-types-options.spec.ts"
+  ],
+  "context": [
+   "apps/api/migrations/0004_config.sql",
+   "apps/api/src/modules/work-types/work-types.repository.ts",
+   "apps/api/src/modules/work-types/work-types.service.ts",
+   "apps/api/test/work-types-options.spec.ts",
+   "apps/api/src/modules/init/seeds/seed-data.ts"
+  ],
+  "instructions": "背景（总管诊断，冒烟实锤）：GET /api/work-types/options 500，PG 报错 `column \"dod_template\" does not exist`。work_type 表（0004_config.sql）没有 dod_template 列；DoD 在独立表 dod_template(work_type_code, name, deliverables, criteria, evidence_req, is_default)。FX-02 误在 LIST_ACTIVE_OPTIONS_SQL 里写了 COALESCE(dod_template, ...) FROM work_type。\n\n要求：\n1. listActiveOptions 的 SQL 改为只选 work_type 的 id/code/category/name/fixed_points/default_days/accept_mode；DoD 用左连接或二次查询从 dod_template 取该 work_type_code 且 is_default=true 的一行（若无默认则任取一条，再没有则 '[]'）。返回给前端的 dod_template 结构保持新建任务页可用：数组，元素含 deliverable/criteria/evidence_req（或与 NewTaskView / 现有 seed 一致的字段名；可从 deliverables/criteria/evidence_req jsonb 数组拼一行）。参数化 SQL。\n2. 同步改 WorkTypeOptionRecord 类型与 service 映射。\n3. work-types-options.spec.ts：种子里写入对应 dod_template 行，断言 options 返回非空 dod_template；并确认不再选 work_type.dod_template 列。现有 work type options 用例保持通过。\n4. 不要改迁移，不要改管理端 list/create 接口。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "/work-types/options 不再引用不存在的列，返回启用类型及默认 DoD",
+    "verify": "pnpm --filter @rdw/api test -t \"work type options\""
+   }
+  ],
+  "extra_checks": [
+   [
+    "work type options",
+    "pnpm --filter @rdw/api test -t \"work type options\""
+   ],
+   [
+    "work-types",
+    "pnpm --filter @rdw/api test -t \"work-types\""
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json"
+  ],
+  "commit": "fix(api): work-types/options 从 dod_template 表取默认模板",
+  "install": false,
+  "checks": true,
+  "max_rework": 2
  }
 }

@@ -338,3 +338,12 @@
 - 12/14 19:20 plan §7.x 补入权限码 task.evidence、task.progress（工/组/经/B 默认有，非敏感），权限码共 65 个；种子统一到 apps/api/seeds 排在 FX-06。
 
 - 当前状态（12/14 19:56 Asia/Shanghai）：FX-00/01/02 已合入；FX-03 进行中，FX-04 排队；之后自动跑核心闭环冒烟（rd-diag/core_loop.mjs），再跑 FX-05~08。M4 已花 $0.57。
+
+### 12/14 20:36 核心闭环冒烟（第一次）
+
+结果：30 ok / 20 fail。根因：
+1. PeriodService 把 DbService|null 写成 Optional，Nest 元数据丢失，运行时 db=null → GET/POST /periods 500（级联导致建任务/计划/结算全挂）。
+2. /work-types/options 误选 work_type.dod_template 列（表无此列，DoD 在 dod_template 表）→ 500。
+3. 支持单主流程基本能走通到 closed；档位审批因无周期失败；pending_rd_acceptance 流转一次 422（次要）。
+已开 FX-10/FX-11 修复后重跑冒烟。
+

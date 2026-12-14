@@ -4551,5 +4551,57 @@
   ],
   "cut": "",
   "reworkCount": 0
+ },
+ {
+  "id": "FX-10",
+  "key": "fx-10",
+  "title": "修复期间服务 DI：Optional|null 导致运行时 db 为 null（冒烟 500）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "PeriodService 必选注入 db/audit/repository，GET/POST periods 不再因依赖为空 500",
+    "verify": "pnpm --filter @rdw/api test -t \"period ensure\""
+   },
+   {
+    "id": "D2",
+    "text": "现有 period 测试不回归",
+    "verify": "pnpm --filter @rdw/api test -t period"
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/period/period.service.ts",
+   "apps/api/test/period-ensure.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
+ },
+ {
+  "id": "FX-11",
+  "key": "fx-11",
+  "title": "修复 /work-types/options：从 dod_template 表取默认模板（冒烟 column does not exist）",
+  "milestone": "M4",
+  "status": "todo",
+  "dependsOn": [],
+  "owner": "DS",
+  "model": "deepseek-v4-pro",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "/work-types/options 不再引用不存在的列，返回启用类型及默认 DoD",
+    "verify": "pnpm --filter @rdw/api test -t \"work type options\""
+   }
+  ],
+  "allowedPaths": [
+   "apps/api/src/modules/work-types/work-types.repository.ts",
+   "apps/api/src/modules/work-types/work-types.service.ts",
+   "apps/api/test/work-types-options.spec.ts"
+  ],
+  "cut": "",
+  "reworkCount": 0
  }
 ]
