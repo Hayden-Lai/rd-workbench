@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -75,6 +76,16 @@ export class ContentCoreController {
     @Req() request: AuthedRequest,
   ) {
     return this.service.update(request.user, id, body);
+  }
+
+  @Delete(':id')
+  @RequirePerm('content.request.delete')
+  @HttpCode(204)
+  remove(
+    @Param('id', new ZodValidationPipe(ContentIdParamSchema)) id: number,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.service.remove(request.user, id);
   }
 
   @Post(':id/withdraw')

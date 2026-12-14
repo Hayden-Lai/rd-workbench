@@ -20,6 +20,7 @@ export interface ContentDemandRow {
   reviewer_id: number | null;
   claimer_id: number | null;
   collaborator_id: number | null;
+  task_id: number | null;
   review_result: string | null;
   review_reason: string | null;
   version: number;
@@ -39,7 +40,7 @@ export interface ContentEventRow {
 
 const COLUMNS = `
   id, demand_no, title, audience, expected_at, kind, refs, format,
-  submitter_id, status, reviewer_id, claimer_id, collaborator_id,
+  submitter_id, status, reviewer_id, claimer_id, collaborator_id, task_id,
   review_result, review_reason, version, created_at, updated_at
 `;
 
@@ -95,6 +96,8 @@ const LIST_EVENTS_SQL = `
    WHERE demand_id = $1
    ORDER BY created_at ASC, id ASC
 `;
+
+const DELETE_SQL = `DELETE FROM content_demand WHERE id = $1`;
 
 @Injectable()
 export class ContentCoreRepository {
@@ -270,5 +273,9 @@ export class ContentCoreRepository {
   async listEvents(q: Queryable, demandId: number): Promise<ContentEventRow[]> {
     const result = await q.query<ContentEventRow>(LIST_EVENTS_SQL, [demandId]);
     return result.rows;
+  }
+
+  async remove(q: Queryable, id: number): Promise<void> {
+    await q.query(DELETE_SQL, [id]);
   }
 }

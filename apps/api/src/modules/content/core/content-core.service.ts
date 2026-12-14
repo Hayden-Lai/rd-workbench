@@ -43,6 +43,13 @@ const API_TO_DB: Record<string, string> = {
   withdrawn: 'WITHDRAWN',
 };
 
+const DELETABLE_STATUSES = new Set([
+  'DRAFT',
+  'SUBMITTED',
+  'WITHDRAWN',
+  'REJECTED',
+]);
+
 function shanghaiDate(now: Date): string {
   return new Date(now.getTime() + 8 * 60 * 60 * 1000)
     .toISOString()
@@ -325,6 +332,35 @@ export class ContentCoreService {
     }
 
     return this.view(reviewed);
+  }
+
+  async remove(actor: Actor, id: number): Promise<void> {
+    await this.db.tx(async (q) => {
+      const demand = await this.requireVisible(actor, id, q);
+      if (demand.task_id !== null) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '需求已进入处理流程，不能删除',
+        );
+      }
+      if (!DELETABLE_STATUSES.has(demand.status)) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '需求已进入处理流程，不能删除',
+        );
+      }
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'content.request.delete',
+          targetType: 'content_demand',
+          targetId: String(id),
+          before: this.view(demand),
+        },
+        q,
+      );
+      await this.repository.remove(q, id);
+    });
   }
 
   private async requireVisible(

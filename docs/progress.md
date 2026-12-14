@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-14 | done | DeepSeek 自审 | 1 | FX-14 删除接口实现符合 DoD：权限、范围、状态校验、审计、事务、契约与测试均到位，四项检查全绿。 | $0.0994 | 删除前未显式检查需求是否已关联 task_id 与状态校验的顺序：当前先查 task_id 再查状态，两者错误码相同，逻；测试中直接 INSERT content_demand 未设置 task_id 字段，依赖数据库默认 NULL，若未来该 |
 | FX-13 | blocked | DeepSeek 自审 | 3 | 筛选实现主体正确，但 lint/typecheck/build 三项检查失败，根因是 controller 中未使用的 z 导入与 Zod 类型推断不兼容，需修复后才能合入。 | $0.2468 | `escapeLike` 函数对 `\`、`%`、`_` 的转义正确，但 `ESCAPE '\'` 在 SQL 字符串中 |
 | FX-15 | done | DeepSeek 自审 | 0 | FX-15 修复了 UPDATE_APPEAL_SQL 中 decided_at 在非终结状态被错误写入的问题，测试覆盖了升级、后续处理、BOSS override 三种场景，DoD 全部满足。 | $0.0438 | — |
 | FX-26 | done | DeepSeek 自审 | 0 | 四个脚本入口统一调用 loadEnvFile，package.json 增加别名，README 命令与地址已更正，DoD 满足且四项检查通过。 | $0.0460 | 生产部署段落中 pnpm --filter @rdw/api seed-init 等命令在部署目录 /www/devma |
@@ -18,7 +19,6 @@
 | FX-25 | done | DeepSeek 自审 | 2 | DoD 已满足，四项检查通过，路由权限断言与视图测试覆盖了创建团队/小组、分配成员及错误展示，未发现 P0/P1 问题。 | $0.2085 | loadActiveUsers 分页循环中若 total 为 0 或 pageSize 为 0 时 Math.ceil ；成员展示依赖 GET /users 返回的 orgUnitId/orgUnitName 字段，若后端字段名与前端 Use |
 | FX-22 | done | DeepSeek 自审 | 0 | FX-22 实现符合 DoD：新增负责人下拉、默认选中当前登录人、提交使用所选 ownerId，测试覆盖选项渲染/切换提交/默认值，四项检查全绿。 | $0.0515 | 测试通过 findAll('select')[2] 定位负责人下拉，依赖 DOM 顺序，后续新增字段可能破坏测试。 |
 | FX-05 | done | DeepSeek 自审 | 0 | FX-05 种子收口实现符合 DoD：三个 re-export 文件只做转发，seed-data.ts 与旧 seeds 文件零改动，测试覆盖行数、代码一致性、幂等与引用同一性，四项检查全绿。 | $0.0581 | TRUNCATE 表清单硬编码，若未来 seed-data.ts 新增种子表，测试不会自动覆盖，需手动同步。 |
-| FX-14 | blocked | DeepSeek 自审 | 3 | 删除接口实现基本符合 DoD，但测试文件使用了不存在的测试辅助 API，导致 typecheck 失败；redocly lint 报错需确认是否为本任务引入。 | $0.1348 | 删除前先写审计再删除，若审计写入失败则删除不执行，符合事务要求；但审计 before 使用 this.view(dema |
 | FX-07 | done | DeepSeek 自审 | 1 | FX-07 内容需求数据范围实现符合规格：范围定义、工作队列例外、空成员退化 self 均正确，测试覆盖完整且全部通过。 | $0.2559 | isDemandInContentScope 函数未被任何代码引用，属于死代码；findByIdVisible 中 allowSubmittedReview 例外未校验调用方是否持有 content. |
 | FX-21 | done | DeepSeek 自审 | 1 | FX-21 实现符合 DoD：新增 GET /tasks/owner-options 按数据范围返回启用用户且不泄露敏感字段，路由未被 /tasks/:id 吞掉，POST /tasks 越权校验保持生效，契约已同步，四项检查全绿。 | $0.1836 | listOwnerOptions 中 group/team 分支使用 `scopeCtx.groupIds ?? sco；三个 owner-options SQL 常量存在大量重复（SELECT 列、JOIN、GROUP BY、ORDER B |
 | FX-20 | done | DeepSeek 自审 | 0 | DoD 已满足：锁定目标改为第一个已确认且无硬阻塞的计划，按钮显示成员姓名，阻塞原因列表展示，测试覆盖目标选择与全阻塞禁用场景，四项检查通过。 | $0.0516 | blockingItems 使用 flatMap 将每个计划的 hardBlocks 映射为 `${userName}： |
