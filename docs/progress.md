@@ -10,8 +10,8 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-24B | blocked | DeepSeek 自审 | 3 | 核心功能与测试基本满足 DoD，但 openapi-merge-check 失败（openapi.yaml 未重新生成），且前端测试改动删除了原有销售脱敏测试用例，存在测试覆盖回退风险。 | $0.3832 | evaluate 方法中 tier 参数类型为 'S1' / 'S2' / 'S2L'，但 createScoredTa |
 | FX-14B | done | DeepSeek 自审 | 0 | 删除规则已按用户拍板收紧：仅提交人本人或数据范围真正包含该需求者可删，评审队列例外可见不再导致越权删除；测试覆盖三种场景且原有用例不回归，四项检查全绿。 | $0.0545 | — |
-| FX-24B | needs_changes | DeepSeek 自审（总管编写） | 0 | FX-24B 的核心要求（前端档位下拉传 tier、后端 evaluate 接收可选 tier）未实现：前端 evaluateTier 仍无 tier 参数且无下拉，后端 evaluate 未加 @Body 校验也未按 tier 更新工单； | $0.0085 | formatTime 改为正则截取 UTC 字符串前段，未做 Asia/Shanghai 时区转换，显示时间可能偏差 8 |
 | FX-14 | done | DeepSeek 自审 | 1 | FX-14 删除接口实现符合 DoD：权限、范围、状态校验、审计、事务、契约与测试均到位，四项检查全绿。 | $0.0994 | 删除前未显式检查需求是否已关联 task_id 与状态校验的顺序：当前先查 task_id 再查状态，两者错误码相同，逻；测试中直接 INSERT content_demand 未设置 task_id 字段，依赖数据库默认 NULL，若未来该 |
 | FX-13 | blocked | DeepSeek 自审 | 3 | 筛选实现主体正确，但 lint/typecheck/build 三项检查失败，根因是 controller 中未使用的 z 导入与 Zod 类型推断不兼容，需修复后才能合入。 | $0.2468 | `escapeLike` 函数对 `\`、`%`、`_` 的转义正确，但 `ESCAPE '\'` 在 SQL 字符串中 |
 | FX-15 | done | DeepSeek 自审 | 0 | FX-15 修复了 UPDATE_APPEAL_SQL 中 decided_at 在非终结状态被错误写入的问题，测试覆盖了升级、后续处理、BOSS override 三种场景，DoD 全部满足。 | $0.0438 | — |

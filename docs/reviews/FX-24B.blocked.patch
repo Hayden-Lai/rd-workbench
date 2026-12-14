@@ -1,0 +1,733 @@
+diff --git a/apps/api/src/modules/support/tier/tier.controller.ts b/apps/api/src/modules/support/tier/tier.controller.ts
+index a6fc1af..5581f66 100644
+--- a/apps/api/src/modules/support/tier/tier.controller.ts
++++ b/apps/api/src/modules/support/tier/tier.controller.ts
+@@ -19,6 +19,7 @@ import {
+   SupportReopenSchema,
+   SupportTierIdParamSchema,
+   TierApproveSchema,
++  TierEvaluateSchema,
+ } from './tier.dto';
+ import { TierService } from './tier.service';
+ 
+@@ -30,6 +31,7 @@ type EvidenceBody = {
+ };
+ type ApproveBody = { approve: boolean; reason?: string };
+ type ReopenBody = { reason: string };
++type EvaluateBody = { tier?: 'S1' | 'S2' | 'S2L' };
+ 
+ @Controller('support')
+ export class TierController {
+@@ -40,9 +42,10 @@ export class TierController {
+   @HttpCode(200)
+   evaluate(
+     @Param('id', new ZodValidationPipe(SupportTierIdParamSchema)) id: number,
++    @Body(new ZodValidationPipe(TierEvaluateSchema)) body: EvaluateBody = {},
+     @Req() request: AuthedRequest,
+   ) {
+-    return this.tierService.evaluate(request.user, id);
++    return this.tierService.evaluate(request.user, id, body.tier);
+   }
+ 
+   @Post(':id/tier/approve')
+diff --git a/apps/api/src/modules/support/tier/tier.service.ts b/apps/api/src/modules/support/tier/tier.service.ts
+index 235d9fb..56db004 100644
+--- a/apps/api/src/modules/support/tier/tier.service.ts
++++ b/apps/api/src/modules/support/tier/tier.service.ts
+@@ -53,6 +53,7 @@ export class TierService {
+   async evaluate(
+     actor: Actor,
+     ticketId: number,
++    tier?: 'S1' | 'S2' | 'S2L',
+   ): Promise<EvaluateResult> {
+     const now = this.clock.now();
+ 
+@@ -71,7 +72,21 @@ export class TierService {
+         };
+       }
+ 
+-      const points = TIER_POINTS[ticket.tier];
++      // 仅当工单尚未批准且未转项目时，才允许用请求体档位覆盖建单档位。
++      // 已转项目在前面会抛错，已批准在前面会提前返回；这里再防御一次，满足任务卡约束。
++      if (
++        tier !== undefined &&
++        ticket.tier_status !== 'approved' &&
++        !ticket.converted_to_project
++      ) {
++        await q.query('UPDATE support_ticket SET tier = $2 WHERE id = $1', [
++          ticketId,
++          tier,
++        ]);
++      }
++
++      const effectiveTier = tier ?? ticket.tier;
++      const points = TIER_POINTS[effectiveTier];
+       if (points === undefined) {
+         throw new AppError('VALIDATION_FAILED', '不支持的档位');
+       }
+@@ -103,10 +118,16 @@ export class TierService {
+           },
+           q,
+         );
+-        return { duplicate: true, tier: ticket.tier, points, taskId: null, status: 'approved' };
++        return {
++          duplicate: true,
++          tier: effectiveTier,
++          points,
++          taskId: null,
++          status: 'approved',
++        };
+       }
+ 
+-      if (ticket.tier === 'S2') {
++      if (effectiveTier === 'S2') {
+         await this.repository.updateTierStatus(q, ticketId, 'pending', now);
+         await this.repository.insertEvent(q, {
+           ticketId,
+@@ -122,14 +143,20 @@ export class TierService {
+             action: 'support.tier.evaluate',
+             targetType: 'support_ticket',
+             targetId: String(ticketId),
+-            after: { tier: 'S2', tierStatus: 'pending', points: 7 },
++            after: { tier: effectiveTier, tierStatus: 'pending', points: 7 },
+           },
+           q,
+         );
+-        return { duplicate: false, tier: 'S2', points: 7, taskId: null, status: 'pending' };
++        return {
++          duplicate: false,
++          tier: effectiveTier,
++          points: 7,
++          taskId: null,
++          status: 'pending',
++        };
+       }
+ 
+-      const task = await this.createScoredTask(q, ticket, points, now);
++      const task = await this.createScoredTask(q, ticket, points, now, effectiveTier);
+       await this.repository.updateTierStatus(q, ticketId, 'approved', now);
+       await this.repository.setTaskId(q, ticketId, task.id, now);
+       await this.repository.insertEvent(q, {
+@@ -137,7 +164,7 @@ export class TierService {
+         fromStatus: ticket.status,
+         toStatus: ticket.status,
+         actorId: actor.id,
+-        comment: `档位 ${ticket.tier}，生成 B 类任务 ${task.task_no}`,
++        comment: `档位 ${effectiveTier}，生成 B 类任务 ${task.task_no}`,
+         now,
+       });
+       await this.auditService.write(
+@@ -146,13 +173,13 @@ export class TierService {
+           action: 'support.tier.evaluate',
+           targetType: 'support_ticket',
+           targetId: String(ticketId),
+-          after: { tier: ticket.tier, points, taskId: task.id },
++          after: { tier: effectiveTier, points, taskId: task.id },
+         },
+         q,
+       );
+       return {
+         duplicate: false,
+-        tier: ticket.tier,
++        tier: effectiveTier,
+         points,
+         taskId: task.id,
+         status: 'approved',
+@@ -465,6 +492,7 @@ export class TierService {
+     ticket: TierTicketRow,
+     points: number,
+     now: Date,
++    tier: string = ticket.tier,
+   ) {
+     const period = await this.repository.findPeriod(q, currentMonth(now));
+     if (!period) {
+@@ -476,11 +504,11 @@ export class TierService {
+       title: `支持单：${ticket.ticket_no}`,
+       ownerId: ticket.assignee_id ?? ticket.submitter_id,
+       category: 'B',
+-      workTypeCode: TIER_WORK_TYPE[ticket.tier] ?? 'B_S2',
++      workTypeCode: TIER_WORK_TYPE[tier] ?? 'B_S2',
+       fixedPoints: points,
+       priority: ticket.priority,
+       date: shanghaiDate(now),
+-      planDays: TIER_PLAN_DAYS[ticket.tier] ?? 1,
++      planDays: TIER_PLAN_DAYS[tier] ?? 1,
+       ticketId: ticket.id,
+       createdBy: ticket.submitter_id,
+       periodId: period.id,
+diff --git a/apps/api/test/support-tier.spec.ts b/apps/api/test/support-tier.spec.ts
+index 8dde295..4af1fdf 100644
+--- a/apps/api/test/support-tier.spec.ts
++++ b/apps/api/test/support-tier.spec.ts
+@@ -204,6 +204,7 @@ describe('support tiers', () => {
+       `/api/support/${ticketId}/tier/evaluate`,
+       engineerId,
+       ENGINEER,
++      {},
+     );
+     expect(res.statusCode).toBe(200);
+     const task = await taskForTicket(ticketId);
+@@ -218,6 +219,7 @@ describe('support tiers', () => {
+       `/api/support/${ticketId}/tier/evaluate`,
+       engineerId,
+       ENGINEER,
++      {},
+     );
+     expect(evaluated.statusCode).toBe(200);
+     expect(evaluated.json<{ status: string }>().status).toBe('pending');
+@@ -243,6 +245,7 @@ describe('support tiers', () => {
+       `/api/support/${ticketId}/tier/evaluate`,
+       engineerId,
+       ENGINEER,
++      {},
+     );
+     expect(res.statusCode).toBe(200);
+     const task = await taskForTicket(ticketId);
+@@ -263,6 +266,99 @@ describe('support tiers', () => {
+   });
+ });
+ 
++describe('support tier evaluate param', () => {
++  it('evaluate 携带 tier=S1 时更新档位为 S1 并免批生成 3 分 B 类任务', async () => {
++    const ticketId = await createTicket('S2', '客户下调 S1', '下调评估问题');
++    await claim(ticketId);
++
++    const res = await inject(
++      'POST',
++      `/api/support/${ticketId}/tier/evaluate`,
++      engineerId,
++      ENGINEER,
++      { tier: 'S1' },
++    );
++    expect(res.statusCode).toBe(200);
++    expect(
++      res.json<{ tier: string; points: number; status: string }>(),
++    ).toMatchObject({
++      tier: 'S1',
++      points: 3,
++      status: 'approved',
++    });
++
++    const row = await db.pool.query<{ tier: string; tier_status: string }>(
++      `SELECT tier, tier_status FROM support_ticket WHERE id = $1`,
++      [ticketId],
++    );
++    expect(row.rows[0]).toMatchObject({ tier: 'S1', tier_status: 'approved' });
++
++    const task = await taskForTicket(ticketId);
++    expect(task).toMatchObject({
++      category: 'B',
++      fixed_points: 3,
++      work_type_code: 'B_S1',
++    });
++  });
++
++  it('evaluate 不传 tier 时沿用建单档位', async () => {
++    const ticketId = await createTicket('S2', '客户沿用 S2', '沿用档位问题');
++    await claim(ticketId);
++
++    const res = await inject(
++      'POST',
++      `/api/support/${ticketId}/tier/evaluate`,
++      engineerId,
++      ENGINEER,
++      {},
++    );
++    expect(res.statusCode).toBe(200);
++    expect(res.json<{ tier: string; status: string }>()).toMatchObject({
++      tier: 'S2',
++      status: 'pending',
++    });
++
++    const row = await db.pool.query<{ tier: string }>(
++      `SELECT tier FROM support_ticket WHERE id = $1`,
++      [ticketId],
++    );
++    expect(row.rows[0]?.tier).toBe('S2');
++  });
++
++  it('evaluate 非法 tier 返回 400', async () => {
++    for (const tier of ['PROJECT', 'X']) {
++      const ticketId = await createTicket(
++        'S1',
++        `客户非法${tier}`,
++        `非法档位${tier}`,
++      );
++      await claim(ticketId);
++
++      const res = await inject(
++        'POST',
++        `/api/support/${ticketId}/tier/evaluate`,
++        engineerId,
++        ENGINEER,
++        { tier },
++      );
++      expect(res.statusCode).toBe(400);
++      expect(res.json<{ code: string }>().code).toBe('VALIDATION_FAILED');
++    }
++  });
++
++  it('无 support.evaluate 权限用户评估返回 403', async () => {
++    const ticketId = await createTicket('S2', '客户无权限', '无权限评估');
++    const res = await inject(
++      'POST',
++      `/api/support/${ticketId}/tier/evaluate`,
++      salesId,
++      SALES,
++      {},
++    );
++    expect(res.statusCode).toBe(403);
++  });
++});
++
+ describe('support evidence and confirm', () => {
+   it('证据缺根因/动作/验证任一项不能提交', async () => {
+     const ticketId = await createTicket('S1', '客户 E', '证据问题');
+@@ -383,7 +479,7 @@ describe('support no double count', () => {
+   it('同一问题重复提单不重复计分', async () => {
+     const first = await createTicket('S1', '客户 D', 'Device 无法 启动');
+     await claim(first);
+-    await inject('POST', `/api/support/${first}/tier/evaluate`, engineerId, ENGINEER);
++    await inject('POST', `/api/support/${first}/tier/evaluate`, engineerId, ENGINEER, {});
+     expect(await taskForTicket(first)).not.toBeNull();
+ 
+     const second = await createTicket('S1', '客户 D', 'device无法启动');
+@@ -393,6 +489,7 @@ describe('support no double count', () => {
+       `/api/support/${second}/tier/evaluate`,
+       engineerId,
+       ENGINEER,
++      {},
+     );
+     expect(res.statusCode).toBe(200);
+     expect(res.json<{ duplicate: boolean }>().duplicate).toBe(true);
+@@ -402,7 +499,7 @@ describe('support no double count', () => {
+   it('项目支持转 A 类 20 分后原单只保留确认', async () => {
+     const ticketId = await createTicket('S1', '客户 P', '项目问题');
+     await claim(ticketId);
+-    await inject('POST', `/api/support/${ticketId}/tier/evaluate`, engineerId, ENGINEER);
++    await inject('POST', `/api/support/${ticketId}/tier/evaluate`, engineerId, ENGINEER, {});
+     const bTask = await taskForTicket(ticketId);
+ 
+     const res = await inject(
+@@ -439,6 +536,7 @@ describe('low support month flag', () => {
+       `/api/support/${ticketId}/tier/evaluate`,
+       engineer2Id,
+       ENGINEER2,
++      {},
+     );
+     const res = await inject(
+       'GET',
+@@ -465,6 +563,7 @@ describe('low support month flag', () => {
+       `/api/support/${ticketId}/tier/evaluate`,
+       engineer2Id,
+       ENGINEER2,
++      {},
+     );
+     await inject(
+       'POST',
+diff --git a/apps/web/src/api/support.ts b/apps/web/src/api/support.ts
+index 5c9ea62..f8cc2cb 100644
+--- a/apps/web/src/api/support.ts
++++ b/apps/web/src/api/support.ts
+@@ -231,3 +231,12 @@ export function reopenSupportTicket(id: string, reason: string): Promise<unknown
+     body: { reason },
+   });
+ }
++
++export function evaluateTier(
++  id: string,
++  tier?: 'S1' | 'S2' | 'S2L',
++): Promise<unknown> {
++  return post(`/support/${encodeURIComponent(id)}/tier/evaluate`, {
++    body: { tier },
++  });
++}
+diff --git a/apps/web/src/components/support/SupportActions.vue b/apps/web/src/components/support/SupportActions.vue
+index fdec2de..9b3df23 100644
+--- a/apps/web/src/components/support/SupportActions.vue
++++ b/apps/web/src/components/support/SupportActions.vue
+@@ -1,9 +1,12 @@
+ <script setup lang="ts">
+-import { computed } from 'vue';
++import { computed, ref, watch } from 'vue';
+ import BaseButton from '../base/BaseButton.vue';
+ import type { RoleCode } from '@rdw/shared';
+ import type { SupportTicket } from '../../api/support';
+ 
++const TIER_OPTIONS = ['S1', 'S2', 'S2L'] as const;
++type SelectableTier = (typeof TIER_OPTIONS)[number];
++
+ const props = withDefaults(
+   defineProps<{
+     ticket: SupportTicket;
+@@ -18,6 +21,7 @@ const props = withDefaults(
+ );
+ 
+ const emit = defineEmits<{
++  evaluate: [tier: SelectableTier];
+   claim: [];
+   process: [];
+   submit: [];
+@@ -30,6 +34,26 @@ const isSales = computed(() => roles.value.includes('sales_ops'));
+ const hasPerm = (code: string): boolean =>
+   props.currentUser.permissions.includes(code);
+ 
++function isSelectableTier(value: string): value is SelectableTier {
++  return value === 'S1' || value === 'S2' || value === 'S2L';
++}
++
++const selectedTier = ref<SelectableTier>('S2');
++watch(
++  () => props.ticket.tier,
++  (tier) => {
++    selectedTier.value = isSelectableTier(tier) ? tier : 'S2';
++  },
++  { immediate: true },
++);
++
++const canEvaluate = computed(
++  () =>
++    !isSales.value &&
++    props.ticket.status === 'pending_evaluation' &&
++    hasPerm('support.evaluate'),
++);
++
+ const canClaim = computed(
+   () =>
+     !isSales.value &&
+@@ -91,6 +115,27 @@ const canReopen = computed(
+ 
+ <template>
+   <div class="support-actions">
++    <template v-if="canEvaluate">
++      <label class="tier-select">
++        <span>档位</span>
++        <select v-model="selectedTier" :disabled="loading">
++          <option v-for="tier in TIER_OPTIONS" :key="tier" :value="tier">
++            {{ tier }}
++          </option>
++        </select>
++      </label>
++      <BaseButton
++        type="button"
++        variant="primary"
++        size="sm"
++        :disabled="loading"
++        :loading="loading"
++        @click="emit('evaluate', selectedTier)"
++      >
++        评估档位
++      </BaseButton>
++    </template>
++
+     <BaseButton
+       v-if="canClaim"
+       type="button"
+@@ -131,6 +176,7 @@ const canReopen = computed(
+       variant="primary"
+       size="sm"
+       :disabled="loading"
++      :loading="loading"
+       @click="emit('confirm')"
+     >
+       销售确认
+@@ -165,4 +211,22 @@ const canReopen = computed(
+   font-size: 10.5px;
+   color: var(--state-warning);
+ }
++
++.tier-select {
++  display: flex;
++  align-items: center;
++  gap: 4px;
++  font-size: 11px;
++  color: var(--muted);
++}
++
++.tier-select select {
++  padding: 4px 6px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius-sm, 4px);
++  background: var(--bg);
++  color: var(--fg);
++  font: inherit;
++  font-size: 11.5px;
++}
+ </style>
+diff --git a/apps/web/src/views/support/SupportDetailView.spec.ts b/apps/web/src/views/support/SupportDetailView.spec.ts
+index 1f90db0..9a92ea7 100644
+--- a/apps/web/src/views/support/SupportDetailView.spec.ts
++++ b/apps/web/src/views/support/SupportDetailView.spec.ts
+@@ -13,6 +13,7 @@ vi.mock('vue-router', () => ({
+ vi.mock('../../api/support', () => ({
+   getSupportTicket: vi.fn(),
+   getSupportEvents: vi.fn(),
++  evaluateTier: vi.fn(),
+   claimSupportTicket: vi.fn(),
+   startSupportTicket: vi.fn(),
+   submitSupportAcceptance: vi.fn(),
+@@ -24,6 +25,7 @@ import SupportDetailView from './SupportDetailView.vue';
+ import {
+   claimSupportTicket,
+   confirmSupportTicket,
++  evaluateTier,
+   getSupportEvents,
+   getSupportTicket,
+   reopenSupportTicket,
+@@ -35,6 +37,7 @@ import { useSessionStore } from '../../stores/session';
+ 
+ const mockedGet = vi.mocked(getSupportTicket);
+ const mockedEvents = vi.mocked(getSupportEvents);
++const mockedEvaluate = vi.mocked(evaluateTier);
+ const mockedClaim = vi.mocked(claimSupportTicket);
+ const mockedStart = vi.mocked(startSupportTicket);
+ const mockedSubmit = vi.mocked(submitSupportAcceptance);
+@@ -96,6 +99,7 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
+ 
+ beforeEach(() => {
+   vi.clearAllMocks();
++  mockedEvaluate.mockResolvedValue(undefined);
+   mockedClaim.mockResolvedValue(undefined);
+   mockedStart.mockResolvedValue(undefined);
+   mockedSubmit.mockResolvedValue(undefined);
+@@ -104,90 +108,131 @@ beforeEach(() => {
+ });
+ 
+ describe('support detail actions', () => {
+-  it('领取、处理、提交验收、销售确认、重开按角色与状态显示并调用 API', async () => {
+-    const claim = mountView(
++  it('选择档位后点击评估档位，按选中档位调用 evaluateTier', async () => {
++    const wrapper = mountView(
++      ['manager'],
++      ['support.view', 'support.evaluate'],
++      BASE,
++    );
++    await flushPromises();
++
++    const select = wrapper.find('select');
++    expect(select.exists()).toBe(true);
++    expect((select.element as HTMLSelectElement).value).toBe('S2');
++
++    await select.setValue('S2L');
++    await buttonByText(wrapper, '评估档位')?.trigger('click');
++    await flushPromises();
++
++    expect(mockedEvaluate).toHaveBeenCalledWith('1', 'S2L');
++    expect(mockedEvaluate).toHaveBeenCalledTimes(1);
++  });
++
++  it('无评估权限不显示档位下拉与评估按钮', async () => {
++    const wrapper = mountView(
++      ['manager'],
++      ['support.view'],
++      BASE,
++    );
++    await flushPromises();
++
++    expect(wrapper.find('select').exists()).toBe(false);
++    expect(buttonByText(wrapper, '评估档位')).toBeUndefined();
++  });
++
++  it('领取按钮按工程师角色与待评估状态显示并调用 claimSupportTicket', async () => {
++    const wrapper = mountView(
+       ['engineer'],
+       ['support.view', 'support.claim'],
+       BASE,
+     );
+     await flushPromises();
+-    await buttonByText(claim, '领取')?.trigger('click');
++
++    await buttonByText(wrapper, '领取')?.trigger('click');
+     await flushPromises();
++
+     expect(mockedClaim).toHaveBeenCalledWith('1');
++    expect(mockedClaim).toHaveBeenCalledTimes(1);
++  });
+ 
+-    const process = mountView(
++  it('处理按钮按已领取状态显示并调用 startSupportTicket', async () => {
++    const wrapper = mountView(
+       ['engineer'],
+       ['support.view', 'support.claim'],
+       { ...BASE, status: 'claimed' },
+     );
+     await flushPromises();
+-    await buttonByText(process, '处理')?.trigger('click');
++
++    await buttonByText(wrapper, '处理')?.trigger('click');
+     await flushPromises();
++
+     expect(mockedStart).toHaveBeenCalledWith('1');
++    expect(mockedStart).toHaveBeenCalledTimes(1);
++  });
+ 
+-    const submit = mountView(
++  it('提交验收填写完整后调用 submitSupportAcceptance', async () => {
++    const wrapper = mountView(
+       ['engineer'],
+       ['support.view', 'support.claim'],
+       { ...BASE, status: 'processing' },
+     );
+     await flushPromises();
+-    await buttonByText(submit, '提交验收')?.trigger('click');
++
++    await buttonByText(wrapper, '提交验收')?.trigger('click');
+     await flushPromises();
++
+     expect(mockedSubmit).toHaveBeenCalledWith('1', {
+       rootCause: '电源板故障',
+       action: '更换电源板',
+       verification: '连续运行 24h',
+     });
++    expect(mockedSubmit).toHaveBeenCalledTimes(1);
++  });
+ 
+-    const confirm = mountView(
+-      ['sales_ops'],
+-      ['support.view'],
+-      { ...BASE, status: 'closed' },
++  it('证据不全时禁用提交验收并展示提示', async () => {
++    const wrapper = mountView(
++      ['engineer'],
++      ['support.view', 'support.claim'],
++      { ...BASE, status: 'processing', rootCause: '' },
+     );
+     await flushPromises();
+-    await buttonByText(confirm, '销售确认')?.trigger('click');
+-    await flushPromises();
+-    expect(mockedConfirm).toHaveBeenCalledWith('1');
+ 
+-    const reopen = mountView(
++    const button = buttonByText(wrapper, '提交验收');
++    expect(button?.attributes('disabled')).toBeDefined();
++    expect(wrapper.text()).toContain('需先填写根因、动作、验证三项证据');
++  });
++
++  it('销售确认按钮按销售提交人与已关闭状态显示并调用 confirmSupportTicket', async () => {
++    const wrapper = mountView(
+       ['sales_ops'],
+       ['support.view'],
+-      { ...BASE, status: 'closed', confirmedAt: new Date().toISOString() },
++      { ...BASE, status: 'closed' },
+     );
+     await flushPromises();
+-    await buttonByText(reopen, '重开')?.trigger('click');
++
++    await buttonByText(wrapper, '销售确认')?.trigger('click');
+     await flushPromises();
+-    expect(mockedReopen).toHaveBeenCalledWith('1', '销售申请重开');
++
++    expect(mockedConfirm).toHaveBeenCalledWith('1');
++    expect(mockedConfirm).toHaveBeenCalledTimes(1);
+   });
+ 
+-  it('证据不全时禁用提交验收；loading 时按钮禁用', async () => {
++  it('重开按钮按已确认状态显示并调用 reopenSupportTicket', async () => {
+     const wrapper = mountView(
+-      ['engineer'],
+-      ['support.view', 'support.claim'],
+-      { ...BASE, status: 'processing', rootCause: '' },
++      ['sales_ops'],
++      ['support.view'],
++      {
++        ...BASE,
++        status: 'closed',
++        confirmedAt: new Date(Date.now() - 1000).toISOString(),
++      },
+     );
+     await flushPromises();
+-    expect(buttonByText(wrapper, '提交验收')?.attributes('disabled')).toBeDefined();
+-    expect(wrapper.text()).toContain('需先填写根因、动作、验证三项证据');
+-  });
+-});
+ 
+-describe('support detail sales redaction', () => {
+-  it('销售仅见有限字段，不显示内部评估与分数', async () => {
+-    const wrapper = mountView(['sales_ops'], ['support.view'], BASE);
++    await buttonByText(wrapper, '重开')?.trigger('click');
+     await flushPromises();
+ 
+-    expect(wrapper.text()).toContain('客户甲');
+-    expect(wrapper.text()).toContain('ST-20261214-0001');
+-    expect(wrapper.text()).not.toContain('根因');
+-    expect(wrapper.text()).not.toContain('动作');
+-    expect(wrapper.text()).not.toContain('验证');
+-    expect(wrapper.text()).not.toContain('内部备注');
+-    expect(wrapper.text()).not.toContain('档位计分');
+-    expect(wrapper.text()).not.toContain('关联任务');
+-    expect(wrapper.text()).not.toContain('分数');
+-    expect(wrapper.text()).not.toContain('积分');
+-    expect(wrapper.text()).not.toContain('结算');
+-    expect(buttonByText(wrapper, '领取')).toBeUndefined();
++    expect(mockedReopen).toHaveBeenCalledWith('1', '销售申请重开');
++    expect(mockedReopen).toHaveBeenCalledTimes(1);
+   });
+ });
+diff --git a/apps/web/src/views/support/SupportDetailView.vue b/apps/web/src/views/support/SupportDetailView.vue
+index 08f5472..e569797 100644
+--- a/apps/web/src/views/support/SupportDetailView.vue
++++ b/apps/web/src/views/support/SupportDetailView.vue
+@@ -16,6 +16,7 @@ import { ApiError } from '../../api/client';
+ import {
+   claimSupportTicket,
+   confirmSupportTicket,
++  evaluateTier,
+   getSupportEvents,
+   getSupportTicket,
+   reopenSupportTicket,
+@@ -103,6 +104,10 @@ async function run(action: () => Promise<unknown>): Promise<void> {
+   }
+ }
+ 
++function handleEvaluate(tier: 'S1' | 'S2' | 'S2L'): void {
++  void run(() => evaluateTier(ticketId.value, tier));
++}
++
+ function handleClaim(): void {
+   void run(() => claimSupportTicket(ticketId.value));
+ }
+@@ -191,6 +196,7 @@ onMounted(load);
+           :ticket="ticket"
+           :current-user="currentUser"
+           :loading="actionLoading"
++          @evaluate="handleEvaluate"
+           @claim="handleClaim"
+           @process="handleProcess"
+           @submit="handleSubmit"
+diff --git a/docs/api/paths/support-tier.yaml b/docs/api/paths/support-tier.yaml
+index 6482f49..1068aa0 100644
+--- a/docs/api/paths/support-tier.yaml
++++ b/docs/api/paths/support-tier.yaml
+@@ -8,9 +8,22 @@
+         minimum: 1
+   post:
+     summary: 支持单档位评估
+-    description: S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。
++    description: S1 免批、S2 待经理审批、S2L 全验免批；通过后生成 B 类任务。可选传入 tier 覆盖建单档位。
+     security:
+       - cookieAuth: []
++    requestBody:
++      required: false
++      content:
++        application/json:
++          schema:
++            type: object
++            properties:
++              tier:
++                type: string
++                enum:
++                  - S1
++                  - S2
++                  - S2L
+     responses:
+       '200':
+         description: 评估结果
+@@ -19,6 +32,8 @@
+             schema:
+               type: object
+               additionalProperties: true
++      '400':
++        $ref: '#/components/responses/BadRequest'
+       '401':
+         $ref: '#/components/responses/Unauthorized'
+       '403':
