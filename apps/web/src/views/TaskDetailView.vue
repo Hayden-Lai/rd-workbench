@@ -1,25 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
-import BaseModal from '../components/base/BaseModal.vue';
-import BaseButton from '../components/base/BaseButton.vue';
-import { type CrossMonthSummary } from '../components/tasks/TaskHeader.vue';
-import StatusActions from '../components/tasks/StatusActions.vue';
+import { ElMessage } from 'element-plus';
+import { MoreFilled } from '@element-plus/icons-vue';
+import TaskDetailProps from '../components/tasks/TaskDetailProps.vue';
 import EvidencePanel from '../components/tasks/EvidencePanel.vue';
 import { ApiError, get, patch } from '../api/client';
 import {
   blockTask as blockTaskApi,
   getTaskDetail,
   listOwnerOptions,
+  submitForAcceptance,
   transitionTask,
   updateProgress as updateProgressApi,
   type TaskDetail,
+  type TaskOwnerOption,
 } from '../api/tasks';
 import { getEvidence, type Evidence } from '../api/evidence';
 import { useSessionStore } from '../stores/session';
+import { confirmDanger } from '../utils/confirm';
+
+interface CrossMonthSummary {
+  prepaid: number;
+  currentMonthPlanDays: number;
+  currentMonthPrepaid: number;
+  remaining: number;
+}
 
 const route = useRoute();
 const router = useRouter();
@@ -30,8 +36,14 @@ const evidence = ref<Evidence[]>([]);
 const loading = ref(true);
 const error = ref('');
 const notFound = ref(false);
-const actionError = ref('');
 const submitting = ref(false);
+
+interface TaskExtra {
+  workTypeName: string;
+  createdBy: number | null;
+}
+const extra = ref<TaskExtra>({ workTypeName: '', createdBy: null });
+const ownerOptions = ref<TaskOwnerOption[]>([]);
 
 const crossMonth = computed<CrossMonthSummary | null>(() => {
   const current = task.value;
@@ -57,13 +69,19 @@ const crossMonth = computed<CrossMonthSummary | null>(() => {
 const currentUserId = computed(() => sessionStore.user?.id ?? null);
 const isOwner = computed(() => {
   const current = task.value;
-  return current != null && currentUserId.value != null && current.ownerId === currentUserId.value;
+  return (
+    current != null &&
+    currentUserId.value != null &&
+    current.ownerId === currentUserId.value
+  );
 });
 const hasEvidencePermission = computed(() =>
   sessionStore.hasPermission('task.evidence'),
 );
+const hasProgressPermission = computed(() =>
+  sessionStore.hasPermission('task.progress'),
+);
 
-/** 证据提交区：只有进行中或阻塞且为负责人时显示表单与列表。 */
 const showEvidencePanel = computed(() => {
   const current = task.value;
   return (
@@ -74,7 +92,6 @@ const showEvidencePanel = computed(() => {
   );
 });
 
-/** 提交后等其他状态：仅显示证据版本列表，不显示提交表单。 */
 const showEvidenceListOnly = computed(() => {
   const current = task.value;
   return (
@@ -96,45 +113,14 @@ const canSubmitEvidence = computed(
     (task.value?.status === 'active' || task.value?.status === 'blocked'),
 );
 
-
-// ===== 属性栏与行内编辑（草稿 / 未开始可编辑）=====
-interface TaskExtra {
-  workTypeName: string;
-  createdBy: number | null;
-}
-const extra = ref<TaskExtra>({ workTypeName: '', createdBy: null });
-const ownerNames = ref<Record<number, string>>({});
-
-async function loadExtra(): Promise<void> {
-  try {
-    const row = await get<{ work_type_snapshot?: { name?: string } | null; created_by?: number | null }>(
-      `/tasks/${encodeURIComponent(String(route.params.id ?? ''))}`,
-    );
-    extra.value = {
-      workTypeName: row.work_type_snapshot?.name ?? '',
-      createdBy: row.created_by ?? null,
-    };
-  } catch {
-    // 附加信息取不到时不影响详情展示
-  }
-}
-
-async function loadOwnerNames(): Promise<void> {
-  try {
-    const options = await listOwnerOptions();
-    const map: Record<number, string> = {};
-    for (const option of options) map[option.id] = option.displayName;
-    ownerNames.value = map;
-  } catch {
-    // 无权限时退回任务自带的负责人姓名
-  }
-}
-
-const ownerLabel = computed(() => {
+const canEditTask = computed(() => {
   const current = task.value;
-  if (!current) return '—';
-  return ownerNames.value[current.ownerId] || current.ownerName || `用户 ${current.ownerId}`;
+  if (!current || !['draft', 'todo'].includes(current.status)) return false;
+  return sessionStore.hasPermission('task.create');
 });
+const canEditCycle = computed(
+  () => canEditTask.value && task.value?.status === 'draft',
+);
 
 const STATUS_TEXT: Record<string, string> = {
   draft: '草稿',
@@ -150,168 +136,37 @@ function statusText(status: string): string {
   return STATUS_TEXT[status] ?? status;
 }
 
-const CATEGORY_TEXT: Record<string, string> = { A: 'A 类', B: 'B 类', C: 'C 类', D: 'D 类' };
-
-const canEditTask = computed(() => {
-  const current = task.value;
-  if (!current || !['draft', 'todo'].includes(current.status)) return false;
-  return sessionStore.hasPermission('task.create');
-});
-// 开发周期字段只有草稿可以改，生效后需走周期变更
-const canEditCycle = computed(() => canEditTask.value && task.value?.status === 'draft');
-
-type EditField = 'title' | 'priority' | 'startDate' | 'dueDate' | 'planDays';
-const editingField = ref<EditField | null>(null);
-const editValue = ref<string>('');
-const editError = ref('');
-const editSaving = ref(false);
-
-function startEdit(field: EditField): void {
-  const current = task.value;
-  if (!current) return;
-  if (field === 'startDate' || field === 'dueDate' || field === 'planDays') {
-    if (!canEditCycle.value) return;
-  } else if (!canEditTask.value) {
-    return;
-  }
-  editError.value = '';
-  editingField.value = field;
-  const raw = current[field];
-  editValue.value = raw == null ? '' : String(raw);
+function statusTagType(
+  status: string,
+): 'primary' | 'success' | 'warning' | 'danger' | 'info' {
+  if (status === 'active') return 'success';
+  if (status === 'blocked' || status === 'rejected') return 'danger';
+  if (status === 'pending') return 'warning';
+  if (status === 'accepted') return 'primary';
+  return 'info';
 }
 
-function cancelEdit(): void {
-  editingField.value = null;
-  editError.value = '';
-}
-
-async function saveEdit(): Promise<void> {
-  const current = task.value;
-  const field = editingField.value;
-  if (!current || !field || editSaving.value) return;
-  const value = String(editValue.value).trim();
-  const body: Record<string, unknown> = {};
-  if (field === 'title') {
-    if (!value) {
-      editError.value = '标题不能为空';
-      return;
-    }
-    body.title = value;
-  } else if (field === 'priority') {
-    body.priority = value;
-  } else if (field === 'planDays') {
-    const days = Number(value);
-    if (!Number.isFinite(days) || days <= 0) {
-      editError.value = '计划人天需大于 0';
-      return;
-    }
-    body.plan_days = days;
-  } else {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      editError.value = '请选择日期';
-      return;
-    }
-    body[field === 'startDate' ? 'start_date' : 'due_date'] = value;
-  }
-  editSaving.value = true;
-  editError.value = '';
+async function loadExtra(): Promise<void> {
   try {
-    await patch(`/tasks/${encodeURIComponent(String(current.id))}`, { body });
-    editingField.value = null;
-    await load();
-    await loadExtra();
-  } catch (cause) {
-    editError.value = messageOf(cause, '保存失败，请稍后重试');
-  } finally {
-    editSaving.value = false;
+    const row = await get<{
+      work_type_snapshot?: { name?: string } | null;
+      created_by?: number | null;
+    }>(`/tasks/${encodeURIComponent(String(route.params.id ?? ''))}`);
+    extra.value = {
+      workTypeName: row.work_type_snapshot?.name ?? '',
+      createdBy: row.created_by ?? null,
+    };
+  } catch {
+    extra.value = { workTypeName: '', createdBy: null };
   }
 }
 
-// ===== 弹窗：取消 / 更新进度 / 阻塞（替代浏览器自带输入框）=====
-const cancelModalVisible = ref(false);
-const cancelReason = ref('');
-const cancelError = ref('');
-const cancelSubmitting = ref(false);
-const cancelNeedsReason = computed(
-  () => !['draft', 'todo'].includes(task.value?.status ?? ''),
-);
-
-function openCancelModal(): void {
-  cancelReason.value = '';
-  cancelError.value = '';
-  cancelModalVisible.value = true;
-}
-
-async function confirmCancel(): Promise<void> {
-  const current = task.value;
-  if (!current || cancelSubmitting.value) return;
-  // 后端要求取消必须带原因；草稿 / 未开始不让用户填写，自动写入说明
-  // 取消原因选填；后端要求取消必须带原因，未填时自动写入说明
-  const reason =
-    cancelReason.value.trim() ||
-    (cancelNeedsReason.value ? '任务取消（未填写原因）' : '草稿或未开始任务取消');
-  cancelSubmitting.value = true;
-  cancelError.value = '';
+async function loadOwnerOptionsData(): Promise<void> {
   try {
-    await transitionTask(String(current.id), 'cancelled', reason);
-    cancelModalVisible.value = false;
-    await load();
-  } catch (cause) {
-    cancelError.value = messageOf(cause, '取消失败，请稍后重试');
-  } finally {
-    cancelSubmitting.value = false;
+    ownerOptions.value = await listOwnerOptions();
+  } catch {
+    ownerOptions.value = [];
   }
-}
-
-const progressModalVisible = ref(false);
-const progressValue = ref('0');
-const progressError = ref('');
-
-function openProgressModal(): void {
-  progressValue.value = String(task.value?.progress ?? 0);
-  progressError.value = '';
-  progressModalVisible.value = true;
-}
-
-async function confirmProgress(): Promise<void> {
-  const progress = Number(progressValue.value);
-  if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
-    progressError.value = '进度需为 0-100 的整数';
-    return;
-  }
-  progressModalVisible.value = false;
-  await runAction(() => updateProgressApi(String(task.value?.id), progress));
-}
-
-const blockModalVisible = ref(false);
-const blockReason = ref('');
-const blockFollowUp = ref('');
-const blockError = ref('');
-
-function openBlockModal(): void {
-  blockReason.value = '';
-  blockFollowUp.value = '';
-  blockError.value = '';
-  blockModalVisible.value = true;
-}
-
-async function confirmBlock(): Promise<void> {
-  if (!blockReason.value.trim()) {
-    blockError.value = '请填写阻塞原因';
-    return;
-  }
-  if (!blockFollowUp.value) {
-    blockError.value = '请选择跟进日期';
-    return;
-  }
-  blockModalVisible.value = false;
-  await runAction(() =>
-    blockTaskApi(String(task.value?.id), blockReason.value.trim(), blockFollowUp.value),
-  );
-}
-
-function messageOf(cause: unknown, fallback = '操作失败，请稍后重试'): string {
-  return cause instanceof ApiError ? cause.message : fallback;
 }
 
 async function loadEvidence(): Promise<void> {
@@ -347,121 +202,396 @@ async function load(): Promise<void> {
   }
 }
 
-async function runAction(action: () => Promise<unknown>): Promise<void> {
+function messageOf(cause: unknown, fallback = '操作失败，请稍后重试'): string {
+  return cause instanceof ApiError ? cause.message : fallback;
+}
+
+async function runAction(
+  action: () => Promise<unknown>,
+  successText = '操作成功',
+): Promise<void> {
   if (submitting.value) return;
   submitting.value = true;
-  actionError.value = '';
   try {
     await action();
+    ElMessage.success(successText);
   } catch (cause) {
-    actionError.value = messageOf(cause);
+    ElMessage.error(messageOf(cause));
   } finally {
     submitting.value = false;
   }
   await load();
 }
 
-function onStartTask(): void {
+const mainAction = computed<{
+  label: string;
+  key: 'start' | 'submit' | 'accept';
+} | null>(() => {
+  const current = task.value;
+  if (!current) return null;
+  if (
+    ['draft', 'todo'].includes(current.status) &&
+    hasProgressPermission.value
+  ) {
+    return { label: '开始', key: 'start' };
+  }
+  if (
+    current.status === 'active' &&
+    hasProgressPermission.value &&
+    isOwner.value
+  ) {
+    return { label: '提交验收', key: 'submit' };
+  }
+  if (current.status === 'pending' && sessionStore.hasPermission('task.accept')) {
+    return { label: '通过', key: 'accept' };
+  }
+  return null;
+});
+
+const canProgress = computed(
+  () =>
+    hasProgressPermission.value &&
+    ['active', 'blocked'].includes(task.value?.status ?? ''),
+);
+const canBlock = computed(
+  () => hasProgressPermission.value && task.value?.status === 'active',
+);
+const canCancel = computed(
+  () =>
+    hasProgressPermission.value &&
+    ['draft', 'todo', 'active', 'blocked'].includes(task.value?.status ?? ''),
+);
+const hasMoreActions = computed(
+  () => canProgress.value || canBlock.value || canCancel.value,
+);
+
+function onMainAction(): void {
+  const current = task.value;
+  const action = mainAction.value;
+  if (!current || !action) return;
+
+  if (action.key === 'start') {
+    void runAction(async () => {
+      if (current.status === 'draft') {
+        await transitionTask(String(current.id), 'todo');
+        await transitionTask(String(current.id), 'active');
+      } else if (current.status === 'todo') {
+        await transitionTask(String(current.id), 'active');
+      }
+    }, '已开始');
+    return;
+  }
+
+  if (action.key === 'submit') {
+    void runAction(
+      () => submitForAcceptance(String(current.id)),
+      '已提交验收',
+    );
+    return;
+  }
+
+  void runAction(
+    () => transitionTask(String(current.id), 'accepted'),
+    '已通过',
+  );
+}
+
+function handleCommand(command: string): void {
+  if (command === 'progress') {
+    openProgressModal();
+  } else if (command === 'block') {
+    openBlockModal();
+  } else if (command === 'cancel') {
+    openCancelTask();
+  }
+}
+
+// ===== 标题行内编辑（左侧） =====
+const editingTitle = ref(false);
+const titleValue = ref('');
+const titleError = ref('');
+const titleSaving = ref(false);
+
+function startTitleEdit(): void {
+  if (!canEditTask.value || !task.value) return;
+  titleValue.value = task.value.title;
+  titleError.value = '';
+  editingTitle.value = true;
+}
+
+function cancelTitleEdit(): void {
+  editingTitle.value = false;
+  titleError.value = '';
+}
+
+async function saveTitleEdit(): Promise<void> {
+  const current = task.value;
+  if (!current || !editingTitle.value || titleSaving.value) return;
+  const value = titleValue.value.trim();
+  if (!value) {
+    titleError.value = '标题不能为空';
+    return;
+  }
+  titleSaving.value = true;
+  titleError.value = '';
+  try {
+    await patch(`/tasks/${encodeURIComponent(String(current.id))}`, {
+      body: { title: value },
+    });
+    editingTitle.value = false;
+    ElMessage.success('已保存');
+    await load();
+    await loadExtra();
+  } catch (cause) {
+    const msg = messageOf(cause, '保存失败，请稍后重试');
+    titleError.value = msg;
+    ElMessage.error(msg);
+  } finally {
+    titleSaving.value = false;
+  }
+}
+
+// ===== 取消任务 =====
+const cancelModalVisible = ref(false);
+const cancelReason = ref('');
+const cancelError = ref('');
+const cancelSubmitting = ref(false);
+const cancelNeedsReason = computed(() =>
+  ['active', 'blocked'].includes(task.value?.status ?? ''),
+);
+
+function openCancelTask(): void {
+  if (!task.value) return;
+  if (!cancelNeedsReason.value) {
+    void confirmCancelDraft();
+    return;
+  }
+  cancelReason.value = '';
+  cancelError.value = '';
+  cancelModalVisible.value = true;
+}
+
+async function confirmCancelDraft(): Promise<void> {
   const current = task.value;
   if (!current) return;
-  void runAction(async () => {
-    if (current.status === 'draft') {
-      await transitionTask(String(current.id), 'todo');
-      await transitionTask(String(current.id), 'active');
-    } else if (current.status === 'todo') {
-      await transitionTask(String(current.id), 'active');
-    }
-  });
+  const ok = await confirmDanger(
+    `确定取消任务「${current.title}」吗？取消后任务不再执行，此操作不可撤销。`,
+    { title: '取消任务', confirmText: '取消任务' },
+  );
+  if (!ok) return;
+  await runAction(
+    () => transitionTask(String(current.id), 'cancelled', '草稿或未开始任务取消'),
+    '任务已取消',
+  );
 }
 
-function onUpdateProgress(): void {
-  openProgressModal();
+async function confirmCancel(): Promise<void> {
+  const current = task.value;
+  if (!current || cancelSubmitting.value) return;
+  const reason =
+    cancelReason.value.trim() || '任务取消（未填写原因）';
+  cancelSubmitting.value = true;
+  cancelError.value = '';
+  try {
+    await transitionTask(String(current.id), 'cancelled', reason);
+    cancelModalVisible.value = false;
+    ElMessage.success('任务已取消');
+    await load();
+  } catch (cause) {
+    const msg = messageOf(cause, '取消失败，请稍后重试');
+    cancelError.value = msg;
+    ElMessage.error(msg);
+  } finally {
+    cancelSubmitting.value = false;
+  }
 }
 
-function onBlockTask(): void {
-  openBlockModal();
+// ===== 更新进度 =====
+const progressModalVisible = ref(false);
+const progressValue = ref(0);
+const progressError = ref('');
+
+function openProgressModal(): void {
+  progressValue.value = Number(task.value?.progress ?? 0);
+  progressError.value = '';
+  progressModalVisible.value = true;
 }
 
-function onCancelTask(): void {
-  openCancelModal();
+async function confirmProgress(): Promise<void> {
+  const progress = Number(progressValue.value);
+  if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
+    progressError.value = '进度需为 0-100 的整数';
+    return;
+  }
+  progressModalVisible.value = false;
+  await runAction(
+    () => updateProgressApi(String(task.value?.id), progress),
+    '进度已保存',
+  );
+}
+
+// ===== 标记阻塞 =====
+const blockModalVisible = ref(false);
+const blockReason = ref('');
+const blockFollowUp = ref('');
+const blockError = ref('');
+
+function openBlockModal(): void {
+  blockReason.value = '';
+  blockFollowUp.value = '';
+  blockError.value = '';
+  blockModalVisible.value = true;
+}
+
+async function confirmBlock(): Promise<void> {
+  if (!blockReason.value.trim()) {
+    blockError.value = '请填写阻塞原因';
+    return;
+  }
+  if (!blockFollowUp.value) {
+    blockError.value = '请选择跟进日期';
+    return;
+  }
+  blockModalVisible.value = false;
+  await runAction(
+    () =>
+      blockTaskApi(
+        String(task.value?.id),
+        blockReason.value.trim(),
+        blockFollowUp.value,
+      ),
+    '任务已阻塞',
+  );
 }
 
 async function onEvidenceSubmitted(): Promise<void> {
-  actionError.value = '';
   await load();
 }
 
+function onTaskSaved(): void {
+  void load();
+  void loadExtra();
+}
+
 onMounted(() => {
-  void load().then(() => loadExtra());
-  void loadOwnerNames();
+  void load();
+  void loadExtra();
+  void loadOwnerOptionsData();
 });
 </script>
 
 <template>
   <section class="task-detail">
-    <nav class="task-detail-breadcrumb">
-      <RouterLink to="/dashboard">工作台</RouterLink>
-      <span>/</span>
-      <RouterLink to="/my-work">我的计划与任务</RouterLink>
-      <span>/</span>
-      <span>任务详情</span>
-    </nav>
+    <el-skeleton v-if="loading" :rows="8" animated />
 
-    <BaseLoading v-if="loading" size="lg" text="任务加载中..." />
-    <BaseEmpty v-else-if="notFound" description="任务不存在" />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
+    <el-result v-else-if="notFound" icon="warning" title="任务不存在" />
+
+    <el-result v-else-if="error" icon="error" :title="error">
+      <template #extra>
+        <el-button type="primary" size="small" @click="load">重试</el-button>
+      </template>
+    </el-result>
 
     <template v-else-if="task">
       <div class="td-topbar">
         <div class="td-topbar-id">
-          <span class="td-dot" :data-status="task.status" aria-hidden="true"></span>
+          <span
+            class="td-dot"
+            :data-status="task.status"
+            aria-hidden="true"
+          ></span>
           <span class="td-no">{{ task.taskNo }}</span>
-          <span class="td-status-pill" data-test="task-status" :data-status="task.status">{{ statusText(task.status) }}</span>
+          <el-tag
+            size="small"
+            :type="statusTagType(task.status)"
+            data-test="task-status"
+          >
+            {{ statusText(task.status) }}
+          </el-tag>
         </div>
+
         <div class="td-topbar-actions">
-          <StatusActions
-            :status="task.status"
-            :progress="task.progress"
-            @start="onStartTask"
-            @progress="onUpdateProgress"
-            @block="onBlockTask"
-            @cancel="onCancelTask"
-          />
+          <el-button
+            v-if="mainAction"
+            type="primary"
+            size="small"
+            :loading="submitting"
+            @click="onMainAction"
+          >
+            {{ mainAction.label }}
+          </el-button>
+
+          <el-dropdown
+            v-if="hasMoreActions"
+            trigger="click"
+            @command="handleCommand"
+          >
+            <el-button size="small" :icon="MoreFilled">更多</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="canProgress" command="progress">
+                  更新进度
+                </el-dropdown-item>
+                <el-dropdown-item v-if="canBlock" command="block">
+                  标记阻塞
+                </el-dropdown-item>
+                <el-dropdown-item v-if="canCancel" command="cancel" divided>
+                  <span class="td-danger-item">取消任务</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </div>
 
-      <p v-if="actionError" class="task-detail-error" role="alert">{{ actionError }}</p>
-
       <div class="td-layout">
         <div class="td-main">
-          <div v-if="editingField === 'title'" class="td-title-edit">
-            <input
-              v-model="editValue"
-              class="td-input td-title-input"
+          <div v-if="editingTitle" class="td-title-edit">
+            <el-input
+              v-model="titleValue"
+              size="small"
               maxlength="200"
               aria-label="任务标题"
-              @keydown.enter.prevent="saveEdit"
-              @keydown.esc="cancelEdit"
+              @keyup.enter="saveTitleEdit"
+              @keyup.esc="cancelTitleEdit"
             />
-            <BaseButton type="button" size="sm" variant="primary" :loading="editSaving" @click="saveEdit">保存标题</BaseButton>
-            <BaseButton type="button" size="sm" variant="secondary" @click="cancelEdit">取消</BaseButton>
+            <el-button
+              size="small"
+              type="primary"
+              :loading="titleSaving"
+              @click="saveTitleEdit"
+            >
+              保存标题
+            </el-button>
+            <el-button size="small" @click="cancelTitleEdit">取消</el-button>
           </div>
+
           <h1
             v-else
             class="td-title"
             :class="{ 'td-editable': canEditTask }"
             :title="canEditTask ? '点击修改标题' : undefined"
-            @click="startEdit('title')"
-          >{{ task.title }}</h1>
-          <p v-if="editError && editingField === 'title'" class="task-detail-error" role="alert">{{ editError }}</p>
+            @click="startTitleEdit"
+          >
+            {{ task.title }}
+          </h1>
+
+          <p v-if="titleError" class="task-detail-error" role="alert">
+            {{ titleError }}
+          </p>
 
           <section v-if="task.blockedReason" class="task-detail-card">
             <h2>阻塞信息</h2>
             <p>{{ task.blockedReason }}</p>
-            <p v-if="task.blockedFollowUpDate" class="task-detail-muted">跟进日期：{{ task.blockedFollowUpDate }}</p>
+            <p v-if="task.blockedFollowUpDate" class="task-detail-muted">
+              跟进日期：{{ task.blockedFollowUpDate }}
+            </p>
           </section>
 
-          <section v-if="task.dod && task.dod.length > 0" class="task-detail-card">
+          <section
+            v-if="task.dod && task.dod.length > 0"
+            class="task-detail-card"
+          >
             <h2>DoD 验收标准</h2>
             <ul class="task-dod-list">
               <li v-for="(item, index) in task.dod" :key="index">
@@ -482,7 +612,10 @@ onMounted(() => {
 
           <section v-else-if="showEvidenceListOnly" class="task-detail-card">
             <h2>证据与验收</h2>
-            <BaseEmpty v-if="evidence.length === 0" description="暂未提交证据" />
+            <el-empty
+              v-if="evidence.length === 0"
+              description="暂未提交证据"
+            />
             <ul v-else class="evidence-list">
               <li v-for="item in evidence" :key="item.id">
                 <div class="evidence-version">
@@ -497,149 +630,140 @@ onMounted(() => {
         </div>
 
         <aside class="td-side" aria-label="任务属性">
-          <h2 class="td-side-title">属性</h2>
-          <p v-if="canEditTask" class="td-side-hint">
-            {{ canEditCycle ? '草稿任务：点击属性即可修改' : '未开始任务：可修改标题和优先级' }}
-          </p>
-
-          <div class="td-prop">
-            <span class="td-prop-label">状态</span>
-            <span class="td-prop-value"><span class="td-dot" :data-status="task.status" aria-hidden="true"></span>{{ statusText(task.status) }}</span>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">负责人</span>
-            <span class="td-prop-value">{{ ownerLabel }}</span>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">优先级</span>
-            <span v-if="editingField === 'priority'" class="td-prop-edit">
-              <select v-model="editValue" class="td-input" aria-label="优先级" @change="saveEdit">
-                <option value="P0">P0</option>
-                <option value="P1">P1</option>
-                <option value="P2">P2</option>
-                <option value="P3">P3</option>
-              </select>
-            </span>
-            <button v-else type="button" class="td-prop-value td-prop-btn" :class="{ 'td-editable': canEditTask }" :disabled="!canEditTask" @click="startEdit('priority')">
-              <span class="td-priority" :data-priority="task.priority">{{ task.priority }}</span>
-            </button>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">起始日期</span>
-            <span v-if="editingField === 'startDate'" class="td-prop-edit">
-              <input v-model="editValue" type="date" class="td-input" aria-label="开始日期" @change="saveEdit" />
-            </span>
-            <button v-else type="button" class="td-prop-value td-prop-btn" :class="{ 'td-editable': canEditCycle }" :disabled="!canEditCycle" @click="startEdit('startDate')">{{ task.startDate || '—' }}</button>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">截止日期</span>
-            <span v-if="editingField === 'dueDate'" class="td-prop-edit">
-              <input v-model="editValue" type="date" class="td-input" aria-label="截止日期" @change="saveEdit" />
-            </span>
-            <button v-else type="button" class="td-prop-value td-prop-btn" :class="{ 'td-editable': canEditCycle }" :disabled="!canEditCycle" @click="startEdit('dueDate')">{{ task.dueDate || '—' }}</button>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">计划人天</span>
-            <span v-if="editingField === 'planDays'" class="td-prop-edit">
-              <input v-model="editValue" type="number" step="0.5" min="0.5" class="td-input" aria-label="计划人天" @keydown.enter.prevent="saveEdit" @change="saveEdit" />
-            </span>
-            <button v-else type="button" class="td-prop-value td-prop-btn" :class="{ 'td-editable': canEditCycle }" :disabled="!canEditCycle" @click="startEdit('planDays')">{{ Number(task.planDays) }} 人天</button>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">类别</span>
-            <span class="td-prop-value">{{ CATEGORY_TEXT[task.category] ?? task.category }}</span>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">工作类型</span>
-            <span class="td-prop-value">{{ extra.workTypeName || '—' }}</span>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">固定积分</span>
-            <span class="td-prop-value">{{ task.fixedPoints }}</span>
-          </div>
-
-          <div class="td-prop">
-            <span class="td-prop-label">进度</span>
-            <span class="td-prop-value td-progress">
-              <span class="td-progress-track"><span class="td-progress-bar" :style="{ width: Math.min(100, Math.max(0, task.progress)) + '%' }"></span></span>
-              {{ task.progress }}%
-            </span>
-          </div>
-
-          <div v-if="crossMonth" class="td-prop">
-            <span class="td-prop-label">跨月</span>
-            <span class="td-prop-value">预支 {{ crossMonth.prepaid }} 分</span>
-          </div>
-
-          <p v-if="editError && editingField !== 'title'" class="task-detail-error" role="alert">{{ editError }}</p>
-          <button v-if="editingField && editingField !== 'title'" type="button" class="td-cancel-edit" @click="cancelEdit">取消修改</button>
+          <TaskDetailProps
+            :task="task"
+            :extra="extra"
+            :can-edit-task="canEditTask"
+            :can-edit-cycle="canEditCycle"
+            :cross-month="crossMonth"
+            :owner-options="ownerOptions"
+            @saved="onTaskSaved"
+          />
         </aside>
       </div>
 
-      <button type="button" class="task-detail-back" @click="router.back()">返回</button>
+      <div class="td-bottom">
+        <el-button size="small" @click="router.back()">返回</el-button>
+      </div>
 
-    </template>
-
-    <BaseModal v-model:visible="cancelModalVisible" title="取消任务" :footer="false">
-      <div class="td-modal">
+      <el-dialog
+        v-model="cancelModalVisible"
+        title="取消任务"
+        width="420px"
+        append-to-body
+      >
         <p class="td-modal-text">
-          确定取消任务「{{ task?.title }}」吗？取消后任务不再执行，此操作不可撤销。
+          确定取消任务「{{ task.title }}」吗？取消后任务不再执行，此操作不可撤销。
         </p>
-        <label v-if="cancelNeedsReason" class="td-modal-field">
-          <span>取消原因（选填）</span>
-          <textarea v-model="cancelReason" class="td-input" rows="3" placeholder="可填写取消原因"></textarea>
-        </label>
-        <p v-if="cancelError" class="task-detail-error" role="alert">{{ cancelError }}</p>
-        <div class="td-modal-actions">
-          <BaseButton type="button" variant="secondary" size="sm" @click="cancelModalVisible = false">返回</BaseButton>
-          <BaseButton type="button" variant="danger" size="sm" :loading="cancelSubmitting" @click="confirmCancel">取消任务</BaseButton>
-        </div>
-      </div>
-    </BaseModal>
+        <el-form
+          v-if="cancelNeedsReason"
+          class="td-dialog-form"
+          label-position="top"
+        >
+          <el-form-item label="取消原因（选填）">
+            <el-input
+              v-model="cancelReason"
+              type="textarea"
+              :rows="3"
+              placeholder="可填写取消原因"
+            />
+          </el-form-item>
+        </el-form>
+        <p v-if="cancelError" class="task-detail-error" role="alert">
+          {{ cancelError }}
+        </p>
+        <template #footer>
+          <el-button size="small" @click="cancelModalVisible = false">
+            返回
+          </el-button>
+          <el-button
+            size="small"
+            type="danger"
+            :loading="cancelSubmitting"
+            @click="confirmCancel"
+          >
+            取消任务
+          </el-button>
+        </template>
+      </el-dialog>
 
-    <BaseModal v-model:visible="progressModalVisible" title="更新进度" :footer="false">
-      <div class="td-modal">
-        <label class="td-modal-field">
-          <span>当前进度（0-100）</span>
-          <input v-model="progressValue" type="number" min="0" max="100" class="td-input" />
-        </label>
-        <p v-if="progressError" class="task-detail-error" role="alert">{{ progressError }}</p>
-        <div class="td-modal-actions">
-          <BaseButton type="button" variant="secondary" size="sm" @click="progressModalVisible = false">取消</BaseButton>
-          <BaseButton type="button" variant="primary" size="sm" @click="confirmProgress">保存进度</BaseButton>
-        </div>
-      </div>
-    </BaseModal>
+      <el-dialog
+        v-model="progressModalVisible"
+        title="更新进度"
+        width="360px"
+        append-to-body
+      >
+        <el-form class="td-dialog-form" label-position="top">
+          <el-form-item label="当前进度（0-100）">
+            <el-input-number
+              v-model="progressValue"
+              :min="0"
+              :max="100"
+              :step="1"
+              step-strictly
+            />
+          </el-form-item>
+        </el-form>
+        <p v-if="progressError" class="task-detail-error" role="alert">
+          {{ progressError }}
+        </p>
+        <template #footer>
+          <el-button size="small" @click="progressModalVisible = false">
+            取消
+          </el-button>
+          <el-button size="small" type="primary" @click="confirmProgress">
+            保存进度
+          </el-button>
+        </template>
+      </el-dialog>
 
-    <BaseModal v-model:visible="blockModalVisible" title="阻塞任务" :footer="false">
-      <div class="td-modal">
-        <label class="td-modal-field">
-          <span>阻塞原因</span>
-          <textarea v-model="blockReason" class="td-input" rows="3" placeholder="请填写阻塞原因"></textarea>
-        </label>
-        <label class="td-modal-field">
-          <span>跟进日期</span>
-          <input v-model="blockFollowUp" type="date" class="td-input" />
-        </label>
-        <p v-if="blockError" class="task-detail-error" role="alert">{{ blockError }}</p>
-        <div class="td-modal-actions">
-          <BaseButton type="button" variant="secondary" size="sm" @click="blockModalVisible = false">取消</BaseButton>
-          <BaseButton type="button" variant="primary" size="sm" @click="confirmBlock">确认阻塞</BaseButton>
-        </div>
-      </div>
-    </BaseModal>
+      <el-dialog
+        v-model="blockModalVisible"
+        title="阻塞任务"
+        width="420px"
+        append-to-body
+      >
+        <el-form class="td-dialog-form" label-position="top">
+          <el-form-item label="阻塞原因">
+            <el-input
+              v-model="blockReason"
+              type="textarea"
+              :rows="3"
+              placeholder="请填写阻塞原因"
+            />
+          </el-form-item>
+          <el-form-item label="跟进日期">
+            <el-date-picker
+              v-model="blockFollowUp"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="选择日期"
+              style="width: 100%"
+            />
+          </el-form-item>
+        </el-form>
+        <p v-if="blockError" class="task-detail-error" role="alert">
+          {{ blockError }}
+        </p>
+        <template #footer>
+          <el-button size="small" @click="blockModalVisible = false">
+            取消
+          </el-button>
+          <el-button size="small" type="primary" @click="confirmBlock">
+            确认阻塞
+          </el-button>
+        </template>
+      </el-dialog>
+    </template>
   </section>
 </template>
 
 <style scoped>
+.task-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 .td-topbar {
   display: flex;
@@ -648,6 +772,7 @@ onMounted(() => {
   gap: 12px;
   padding: 6px 0;
 }
+
 .td-topbar-id {
   display: flex;
   align-items: center;
@@ -655,44 +780,70 @@ onMounted(() => {
   font-size: 12px;
   color: var(--muted);
 }
+
 .td-no {
   font-weight: 600;
-  color: var(--text);
+  color: var(--text, var(--fg));
 }
-.td-status-pill {
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 11px;
-}
+
 .td-dot {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 6px;
   border-radius: 50%;
   border: 1.5px solid var(--muted);
   background: transparent;
   vertical-align: middle;
 }
-.td-dot[data-status="active"] { border-color: #f59e0b; background: #f59e0b; }
-.td-dot[data-status="todo"] { border-color: #6366f1; }
-.td-dot[data-status="blocked"] { border-color: #ef4444; background: #ef4444; }
-.td-dot[data-status="pending"] { border-color: #8b5cf6; background: #8b5cf6; }
-.td-dot[data-status="accepted"] { border-color: #22c55e; background: #22c55e; }
-.td-dot[data-status="rejected"] { border-color: #ef4444; }
+
+.td-dot[data-status='active'] {
+  border-color: var(--state-success);
+  background: var(--state-success);
+}
+
+.td-dot[data-status='blocked'] {
+  border-color: var(--state-danger);
+  background: var(--state-danger);
+}
+
+.td-dot[data-status='pending'] {
+  border-color: var(--state-warn);
+  background: var(--state-warn);
+}
+
+.td-dot[data-status='accepted'] {
+  border-color: var(--state-success);
+  background: var(--state-success);
+}
+
+.td-dot[data-status='rejected'] {
+  border-color: var(--state-danger);
+}
+
+.td-dot[data-status='todo'] {
+  border-color: var(--accent);
+}
+
+.td-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .td-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: 16px;
   align-items: start;
 }
+
 .td-main {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
+
 .td-title {
   margin: 4px 0 0;
   font-size: 20px;
@@ -700,168 +851,27 @@ onMounted(() => {
   line-height: 1.4;
   border-radius: var(--r-sm);
 }
+
 .td-editable {
   cursor: pointer;
 }
+
 .td-editable:hover {
   background: var(--surface-2);
 }
+
 .td-title-edit {
   display: flex;
   gap: 6px;
   align-items: center;
 }
-.td-title-input {
+
+.td-title-edit .el-input {
   flex: 1;
-  font-size: 16px;
 }
+
 .td-side {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-.td-side-title {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.td-side-hint {
-  font-size: 11px;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-.td-prop {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: center;
-  min-height: 32px;
-  border-bottom: 1px solid var(--border-soft);
-  font-size: 12px;
-}
-.td-prop:last-of-type {
-  border-bottom: none;
-}
-.td-prop-label {
-  color: var(--muted);
-}
-.td-prop-value {
-  display: inline-flex;
-  align-items: center;
   min-width: 0;
-  padding: 3px 6px;
-  border-radius: var(--r-sm);
-  color: var(--text);
-  text-align: left;
-}
-.td-prop-btn {
-  border: none;
-  background: transparent;
-  font: inherit;
-  width: 100%;
-}
-.td-prop-btn:disabled {
-  cursor: default;
-}
-.td-priority {
-  font-weight: 600;
-}
-.td-priority[data-priority="P0"],
-.td-priority[data-priority="P1"] {
-  color: var(--state-danger);
-}
-.td-input {
-  width: 100%;
-  min-height: 28px;
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-}
-.td-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.td-progress {
-  gap: 6px;
-}
-.td-progress-track {
-  width: 80px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.td-progress-bar {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-.td-cancel-edit {
-  margin-top: 6px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-.td-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.td-modal-text {
-  font-size: 13px;
-  line-height: 1.6;
-}
-.td-modal-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.td-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-@media (max-width: 960px) {
-  .td-layout {
-    grid-template-columns: 1fr;
-  }
-}
-.task-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-}
-
-.task-detail-breadcrumb {
-  display: flex;
-  gap: 5px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.task-detail-breadcrumb a {
-  color: var(--muted);
-}
-
-.task-detail-breadcrumb a:hover {
-  color: var(--accent);
-}
-
-.task-detail-error {
-  padding: 7px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--danger-soft);
-  color: var(--state-danger);
-  font-size: 11px;
 }
 
 .task-detail-card {
@@ -869,6 +879,7 @@ onMounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
+  box-shadow: none;
 }
 
 .task-detail-card h2 {
@@ -894,21 +905,42 @@ onMounted(() => {
   margin-bottom: 2px;
 }
 
-.task-detail-back {
-  align-self: flex-start;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--muted);
+.task-detail-error {
+  padding: 7px 10px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--state-danger);
   font-size: 11px;
+}
+
+.task-detail-back,
+.td-bottom {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.td-danger-item {
+  color: var(--state-danger);
+}
+
+.td-modal-text {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.td-dialog-form {
+  width: 100%;
 }
 
 .evidence-list {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
 .evidence-list li {
@@ -939,4 +971,11 @@ onMounted(() => {
   font-size: 11.5px;
   white-space: pre-wrap;
 }
+
+@media (max-width: 1100px) {
+  .td-layout {
+    grid-template-columns: 1fr;
+  }
+}
 </style>
+

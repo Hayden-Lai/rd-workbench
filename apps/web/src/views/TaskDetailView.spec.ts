@@ -1,12 +1,33 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import ElementPlus, { ElMessage } from 'element-plus';
 import TaskDetailView from './TaskDetailView.vue';
 import { useSessionStore } from '../stores/session';
-import { getTaskDetail, transitionTask } from '../api/tasks';
-import type { TaskDetail } from '../api/tasks';
+import {
+  getTaskDetail,
+  listOwnerOptions,
+  submitForAcceptance,
+  transitionTask,
+  updateProgress,
+} from '../api/tasks';
+import type { TaskDetail, TaskOwnerOption } from '../api/tasks';
 import { getEvidence, submitEvidence } from '../api/evidence';
 import type { Evidence } from '../api/evidence';
+import { patch } from '../api/client';
+import { confirmDanger } from '../utils/confirm';
+
+vi.mock('element-plus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('element-plus')>();
+  return {
+    ...actual,
+    ElMessage: {
+      ...actual.ElMessage,
+      success: vi.fn(),
+      error: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../api/tasks', () => ({
   getTaskDetail: vi.fn(),
@@ -27,10 +48,42 @@ vi.mock('../api/evidence', () => ({
   updateEvidence: vi.fn(),
 }));
 
+vi.mock('../api/client', () => ({
+  ApiError: class ApiError extends Error {
+    code: string;
+    status: number;
+    details?: Record<string, unknown>;
+    requestId?: string;
+    constructor(params: {
+      code: string;
+      message: string;
+      status: number;
+      details?: Record<string, unknown>;
+      requestId?: string;
+    }) {
+      super(params.message);
+      this.name = 'ApiError';
+      this.code = params.code;
+      this.status = params.status;
+      this.details = params.details;
+      this.requestId = params.requestId;
+    }
+  },
+  get: vi.fn(),
+  patch: vi.fn(),
+}));
+
+vi.mock('../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: '9' } }),
   useRouter: () => ({ back: vi.fn() }),
 }));
+
+const successSpy = vi.mocked(ElMessage.success);
 
 function makeTask(overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
@@ -67,6 +120,12 @@ function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
   };
 }
 
+function makeOwnerOptions(): TaskOwnerOption[] {
+  return [{ id: 1, displayName: '负责人', orgUnitName: null, roles: [] }];
+}
+
+const mountedWrappers: ReturnType<typeof mount>[] = [];
+
 function mountView(task: TaskDetail, permissions: string[], userId = 1) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -82,31 +141,40 @@ function mountView(task: TaskDetail, permissions: string[], userId = 1) {
     permissions,
     scopes: {},
   });
-  return mount(TaskDetailView, {
+  const wrapper = mount(TaskDetailView, {
+    attachTo: document.body,
     global: {
-      plugins: [pinia],
+      plugins: [pinia, ElementPlus],
       stubs: {
         RouterLink: { template: '<a><slot /></a>' },
-        TaskHeader: {
-          props: { status: { type: String, default: '' } },
-          template:
-            '<div data-test="task-status">{{ status === "pending" ? "待验收" : status }}</div>',
-        },
-        BaseLoading: true,
-        BaseEmpty: true,
-        BaseError: true,
+        Teleport: true,
       },
     },
   });
+  mountedWrappers.push(wrapper);
+  return wrapper;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   setActivePinia(createPinia());
+  successSpy.mockClear();
   vi.mocked(getTaskDetail).mockResolvedValue(makeTask());
   vi.mocked(transitionTask).mockResolvedValue(makeTask({ status: 'active' }));
+  vi.mocked(updateProgress).mockResolvedValue(makeTask());
+  vi.mocked(submitForAcceptance).mockResolvedValue(makeTask());
   vi.mocked(getEvidence).mockResolvedValue([]);
   vi.mocked(submitEvidence).mockResolvedValue(makeEvidence());
+  vi.mocked(listOwnerOptions).mockResolvedValue(makeOwnerOptions());
+  vi.mocked(patch).mockResolvedValue({});
+  vi.mocked(confirmDanger).mockResolvedValue(true);
+});
+
+afterEach(() => {
+  for (const wrapper of mountedWrappers.splice(0)) {
+    wrapper.unmount();
+  }
+  document.body.innerHTML = '';
 });
 
 describe('task detail start and evidence', () => {
@@ -120,7 +188,7 @@ describe('task detail start and evidence', () => {
 
     const startButton = wrapper
       .findAll('button')
-      .find((item) => item.text() === '开始');
+      .find((item) => item.text().includes('开始'));
     expect(startButton).toBeDefined();
     await startButton?.trigger('click');
     await flushPromises();
@@ -137,7 +205,7 @@ describe('task detail start and evidence', () => {
     await flushPromises();
     const startButton = wrapper
       .findAll('button')
-      .find((item) => item.text() === '开始');
+      .find((item) => item.text().includes('开始'));
     await startButton?.trigger('click');
     await flushPromises();
 
@@ -167,17 +235,22 @@ describe('task detail start and evidence', () => {
       .mockResolvedValueOnce([submitted]);
     vi.mocked(submitEvidence).mockResolvedValue(submitted);
 
-    const wrapper = mountView(task, ['task.progress', 'task.evidence'], 1);
+    const wrapper = mountView(
+      task,
+      ['task.progress', 'task.evidence'],
+      1,
+    );
     await flushPromises();
 
-    expect(wrapper.find('textarea').exists()).toBe(true);
+    const textarea = wrapper.find('textarea');
+    expect(textarea.exists()).toBe(true);
 
-    await wrapper.find('textarea').setValue('证'.repeat(49));
+    await textarea.setValue('证'.repeat(49));
     const submitButton = () =>
-      wrapper.findAll('button').find((item) => item.text() === '提交证据');
+      wrapper.findAll('button').find((item) => item.text().includes('提交证据'));
     expect(submitButton()?.attributes('disabled')).toBeDefined();
 
-    await wrapper.find('textarea').setValue('证'.repeat(50));
+    await textarea.setValue('证'.repeat(50));
     expect(submitButton()?.attributes('disabled')).toBeUndefined();
 
     await submitButton()?.trigger('click');
@@ -187,7 +260,9 @@ describe('task detail start and evidence', () => {
       text: '证'.repeat(50),
     });
     expect(vi.mocked(getEvidence)).toHaveBeenCalledTimes(2);
-    expect(wrapper.find('[data-test="task-status"]').text()).toContain('待验收');
+    expect(wrapper.find('[data-test="task-status"]').text()).toContain(
+      '待验收',
+    );
     expect(wrapper.text()).toContain(submitted.text);
     expect(wrapper.text()).toContain('V2');
     expect(wrapper.text()).toContain(submitted.submittedAt);
@@ -198,7 +273,11 @@ describe('task detail start and evidence', () => {
   it('active 非负责人不显示证据表单', async () => {
     const task = makeTask({ status: 'active', ownerId: 1 });
     vi.mocked(getTaskDetail).mockResolvedValue(task);
-    const wrapper = mountView(task, ['task.progress', 'task.evidence'], 2);
+    const wrapper = mountView(
+      task,
+      ['task.progress', 'task.evidence'],
+      2,
+    );
     await flushPromises();
 
     expect(wrapper.find('textarea').exists()).toBe(false);
@@ -208,11 +287,104 @@ describe('task detail start and evidence', () => {
   it('pending 负责人无证据表单且无开始', async () => {
     const task = makeTask({ status: 'pending' });
     vi.mocked(getTaskDetail).mockResolvedValue(task);
-    const wrapper = mountView(task, ['task.progress', 'task.evidence'], 1);
+    const wrapper = mountView(
+      task,
+      ['task.progress', 'task.evidence'],
+      1,
+    );
     await flushPromises();
 
     expect(wrapper.find('textarea').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('开始');
     expect(wrapper.text()).not.toContain('提交证据');
+  });
+});
+
+describe('task detail inline edit', () => {
+  it('草稿任务点击优先级可行内编辑并调用 PATCH', async () => {
+    const task = makeTask({ status: 'draft', priority: 'P2' });
+    vi.mocked(getTaskDetail).mockResolvedValue(task);
+    const wrapper = mountView(task, ['task.create'], 1);
+    await flushPromises();
+
+    const priorityRow = wrapper.find('[data-test="prop-priority"]');
+    expect(priorityRow.exists()).toBe(true);
+    await priorityRow.trigger('click');
+    await flushPromises();
+
+    const select = wrapper.findComponent({ name: 'ElSelect' });
+    expect(select.exists()).toBe(true);
+
+    select.vm.$emit('update:modelValue', 'P0');
+    select.vm.$emit('change', 'P0');
+    await flushPromises();
+
+    expect(vi.mocked(patch)).toHaveBeenCalledWith('/tasks/9', {
+      body: { priority: 'P0' },
+    });
+    expect(successSpy).toHaveBeenCalledWith('已保存');
+  });
+
+  it('进行中任务不出现编辑图标', async () => {
+    const wrapper = mountView(makeTask({ status: 'active' }), [], 1);
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="edit-icon"]').exists()).toBe(false);
+    expect(wrapper.findComponent({ name: 'ElSelect' }).exists()).toBe(false);
+    expect(wrapper.findComponent({ name: 'ElDatePicker' }).exists()).toBe(false);
+    expect(wrapper.findComponent({ name: 'ElInputNumber' }).exists()).toBe(
+      false,
+    );
+  });
+
+  it('取消草稿走 confirmDanger', async () => {
+    const task = makeTask({ status: 'draft' });
+    vi.mocked(getTaskDetail).mockResolvedValue(task);
+    const wrapper = mountView(task, ['task.progress'], 1);
+    await flushPromises();
+
+    const dropdown = wrapper.findComponent({ name: 'ElDropdown' });
+    expect(dropdown.exists()).toBe(true);
+    dropdown.vm.$emit('command', 'cancel');
+    await flushPromises();
+
+    expect(vi.mocked(confirmDanger)).toHaveBeenCalled();
+    await flushPromises();
+    expect(vi.mocked(transitionTask)).toHaveBeenCalledWith(
+      '9',
+      'cancelled',
+      '草稿或未开始任务取消',
+    );
+  });
+
+  it('页面不再调用 window.prompt/confirm/alert', async () => {
+    const promptSpy = vi.spyOn(window, 'prompt').mockImplementation(() => null);
+    const confirmSpy = vi
+      .spyOn(window, 'confirm')
+      .mockImplementation(() => true);
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    const wrapper = mountView(
+      makeTask({ status: 'draft' }),
+      ['task.progress'],
+      1,
+    );
+    await flushPromises();
+
+    const startButton = wrapper
+      .findAll('button')
+      .find((item) => item.text().includes('开始'));
+    await startButton?.trigger('click');
+    await flushPromises();
+
+    const dropdown = wrapper.findComponent({ name: 'ElDropdown' });
+    if (dropdown.exists()) {
+      dropdown.vm.$emit('command', 'cancel');
+      await flushPromises();
+    }
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 });
