@@ -9,6 +9,7 @@ import BaseTag from '../../components/base/BaseTag.vue';
 import FormInput from '../../components/form/FormInput.vue';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
+import { confirmDanger } from '../../utils/confirm';
 import {
   createWorkType,
   deleteWorkType,
@@ -160,12 +161,8 @@ async function toggleActive(item: WorkType): Promise<void> {
 
 async function remove(item: WorkType): Promise<void> {
   if (item.isSystem) return;
-  if (
-    typeof window !== 'undefined' &&
-    !window.confirm(`确认删除工作类型 ${item.name}？`)
-  ) {
-    return;
-  }
+  const confirmed = await confirmDanger(`确认删除工作类型 ${item.name}？`);
+  if (!confirmed) return;
   saving.value = true;
   try {
     await deleteWorkType(item.id);

@@ -27,6 +27,7 @@ const form = reactive({
 
 const submitting = ref(false);
 const submitError = ref('');
+const submitAttempted = ref(false);
 
 const now = new Date();
 const today = [
@@ -66,6 +67,7 @@ function validate(): boolean {
 
 async function submit(): Promise<void> {
   if (!canCreate.value || submitting.value) return;
+  submitAttempted.value = true;
   if (!validate()) return;
   submitting.value = true;
   submitError.value = '';
@@ -117,21 +119,21 @@ async function submit(): Promise<void> {
       <div class="form-grid">
         <el-form-item label="客户" required>
           <el-input v-model="form.customer" />
-          <p v-if="requiredErrors.customer" class="field-error">
+          <p v-if="submitAttempted && requiredErrors.customer" class="field-error">
             {{ requiredErrors.customer }}
           </p>
         </el-form-item>
 
         <el-form-item label="型号" required>
           <el-input v-model="form.model" />
-          <p v-if="requiredErrors.model" class="field-error">
+          <p v-if="submitAttempted && requiredErrors.model" class="field-error">
             {{ requiredErrors.model }}
           </p>
         </el-form-item>
 
         <el-form-item label="固件版本" required>
           <el-input v-model="form.fw_version" />
-          <p v-if="requiredErrors.fw_version" class="field-error">
+          <p v-if="submitAttempted && requiredErrors.fw_version" class="field-error">
             {{ requiredErrors.fw_version }}
           </p>
         </el-form-item>
@@ -144,7 +146,7 @@ async function submit(): Promise<void> {
             :disabled-date="disabledDate"
             style="width: 100%"
           />
-          <p v-if="requiredErrors.expected_at" class="field-error">
+          <p v-if="submitAttempted && requiredErrors.expected_at" class="field-error">
             {{ requiredErrors.expected_at }}
           </p>
           <p v-else-if="expectedAtError" class="field-error">
@@ -154,7 +156,7 @@ async function submit(): Promise<void> {
 
         <el-form-item label="联系人" required>
           <el-input v-model="form.contact" />
-          <p v-if="requiredErrors.contact" class="field-error">
+          <p v-if="submitAttempted && requiredErrors.contact" class="field-error">
             {{ requiredErrors.contact }}
           </p>
         </el-form-item>
@@ -180,7 +182,7 @@ async function submit(): Promise<void> {
 
       <el-form-item label="问题描述" required>
         <el-input v-model="form.issue" type="textarea" :rows="4" />
-        <p v-if="requiredErrors.issue" class="field-error">
+        <p v-if="submitAttempted && requiredErrors.issue" class="field-error">
           {{ requiredErrors.issue }}
         </p>
       </el-form-item>
