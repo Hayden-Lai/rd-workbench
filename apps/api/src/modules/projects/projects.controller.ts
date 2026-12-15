@@ -15,12 +15,16 @@ import type { FastifyRequest } from 'fastify';
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
+  AddProjectMemberBodySchema,
   ProjectCreateSchema,
   ProjectIdParamSchema,
   ProjectListQuerySchema,
+  ProjectMemberPathParamsSchema,
   ProjectUpdateSchema,
+  type AddProjectMemberBody,
   type ProjectCreate,
   type ProjectListQuery,
+  type ProjectMemberPathParams,
   type ProjectUpdate,
 } from './projects.dto';
 import { ProjectsService } from './projects.service';
@@ -39,6 +43,18 @@ export class ProjectsController {
     @Req() request: AuthedRequest,
   ) {
     return this.projectsService.list(request.user, query);
+  }
+
+  @Get('member-options')
+  @RequirePerm('project.view')
+  async memberOptions() {
+    return this.projectsService.listMemberOptions();
+  }
+
+  @Get('options')
+  @RequirePerm('project.view')
+  async options(@Req() request: AuthedRequest) {
+    return this.projectsService.listProjectOptions(request.user);
   }
 
   @Get(':id')
@@ -77,4 +93,38 @@ export class ProjectsController {
   ): Promise<void> {
     await this.projectsService.remove(request.user, id);
   }
+
+  @Post(':id/members')
+  @HttpCode(201)
+  async addMember(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(AddProjectMemberBodySchema))
+    body: AddProjectMemberBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.addMember(request.user, id, body);
+  }
+
+  @Delete(':id/members/:userId')
+  @HttpCode(204)
+  async removeMember(
+    @Param(new ZodValidationPipe(ProjectMemberPathParamsSchema))
+    params: ProjectMemberPathParams,
+    @Req() request: AuthedRequest,
+  ): Promise<void> {
+    await this.projectsService.removeMember(
+      request.user,
+      params.id,
+      params.userId,
+    );
+  }
+
+  @Get(':id/tasks')
+  async projectTasks(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.listProjectTasks(request.user, id);
+  }
 }
+

@@ -466,3 +466,6 @@
 - 16:30 起并行跑 EP-01～03（首页、我的任务、任务详情）；16:36 用户流程变更：第 3 步「UI 设计稿」不再跳过，页面设计稿用户确认前不写页面业务代码。已中止 EP-01～03（工作树无改动、未合入任何页面代码）；EP-04～08 规格已备，同样等设计稿确认。
 - 16:37 出第一批设计稿（Open Design，linear-app 设计系统 + frontend-design 技能，不生图）：P-02 工作台、P-03 任务列表、P-04 任务详情、P-03 我的计划；输出 docs/design/P-NN-*/。
 - 工具问题：/workspace/tools/open-design/bin/od-design.py 在 16:35 版本里有语法错误（授权句里的换行写成了真换行，py_compile 报 unterminated string），已在 tools/od-design.py 修好副本使用；共享脚本本身没动。
+
+- PRJ-02C（17:03–17:26 流水线）：流水线判 blocked（返工 3 轮，$0.6287）。原因分类：第 0 轮 DeepSeek 输出无文件块；第 1 轮 DeepSeek 失误（lint/严格类型）；第 2、3 轮审核员误判——称 member-options/options 静态路由被 :id 遮蔽（实际代码已声明在 :id 之前，且测试覆盖两接口并通过）、称 :id/tasks 缺 @RequirePerm（控制器类级已有 project.view）。
+  - 总管处置：取 DeepSeek 第 3 轮输出（docs/runs/PRJ-02C/r3-backend-response.md，全量文件块）原样写回工作树（apply_resp.py，未改一行），重跑 openapi-merge/gen:api、lint/typecheck/build、apitest projects-members/read/write、openapi projects 全过；全量 api 测试 14 失败 = 既有基线。审阅后合入。P2 备注：member-options 对每个候选人单独取权限上下文（N+1），团队规模小可接受。

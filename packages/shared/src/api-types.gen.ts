@@ -3740,6 +3740,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/member-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可加入项目的用户下拉选项 */
+        get: operations["listProjectMemberOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前用户可挂任务的项目下拉选项 */
+        get: operations["listProjectOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{id}": {
         parameters: {
             query?: never;
@@ -3760,6 +3794,68 @@ export interface paths {
         head?: never;
         /** 编辑项目 */
         patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/projects/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 给项目添加成员 */
+        post: operations["addProjectMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+                /** @description 成员用户 ID。 */
+                userId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除项目成员 */
+        delete: operations["removeProjectMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** 项目任务列表 */
+        get: operations["listProjectTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/roles": {
@@ -7053,6 +7149,63 @@ export interface operations {
             };
         };
     };
+    listProjectMemberOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: int64 */
+                            id: number;
+                            display_name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listProjectOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: int64 */
+                            id: number;
+                            code: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getProject: {
         parameters: {
             query?: never;
@@ -7258,6 +7411,205 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    addProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    user_id: number;
+                    /**
+                     * @default member
+                     * @enum {string}
+                     */
+                    member_role?: "member" | "observer";
+                };
+            };
+        };
+        responses: {
+            /** @description 成功，返回项目详情 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        description: string;
+                        /** @enum {string} */
+                        difficulty: "S" | "M" | "L" | "XL";
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "active" | "paused" | "completed" | "cancelled";
+                        /** Format: int64 */
+                        pm_id: number;
+                        pm_name: string;
+                        member_count: number;
+                        task_total: number;
+                        task_accepted: number;
+                        progress: number;
+                        /** Format: date */
+                        plan_start: string | null;
+                        /** Format: date */
+                        plan_end: string | null;
+                        can_manage: boolean;
+                        deliverables: {
+                            text: string;
+                            done: boolean;
+                        }[];
+                        /** Format: date-time */
+                        paused_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        show_points: boolean;
+                        members: {
+                            /** Format: int64 */
+                            user_id: number;
+                            display_name: string;
+                            /** @enum {string} */
+                            member_role: "member" | "observer";
+                            is_pm: boolean;
+                            open_task_count: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 已经是项目成员 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+            /** @description 项目已结束，不能修改 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    removeProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+                /** @description 成员用户 ID。 */
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 业务规则不允许移除 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    listProjectTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: int64 */
+                            id: number;
+                            task_no: string;
+                            title: string;
+                            category: string;
+                            /** Format: int64 */
+                            owner_id: number;
+                            owner_name: string;
+                            status: string;
+                            progress: number;
+                            /** Format: date */
+                            start_date: string;
+                            /** Format: date */
+                            due_date: string;
+                            plan_days: number;
+                            fixed_points: number | null;
+                            /** Format: int64 */
+                            predecessor_task_id: number | null;
+                            predecessor_lag_days: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     createTask: {

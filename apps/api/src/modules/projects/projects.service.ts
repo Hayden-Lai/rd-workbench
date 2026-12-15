@@ -13,6 +13,7 @@ import {
   type ProjectAccessResult,
 } from './project-access';
 import type {
+  AddProjectMemberBody,
   ProjectCreate,
   ProjectListQuery,
   ProjectUpdate,
@@ -152,6 +153,166 @@ export class ProjectsService {
       memberRole: row.member_role,
       inScope,
     });
+  }
+
+  async listMemberOptions(): Promise<{
+    items: Array<{ id: number; display_name: string }>;
+  }> {
+    const candidates =
+      await this.repository.listActiveUsersWithProjectView(this.db);
+    const items: Array<{ id: number; display_name: string }> = [];
+
+    for (const candidate of candidates) {
+      const context = await this.permissionService.getCurrentUserContext(
+        candidate.id,
+      );
+      if (hasPermission(context.permissions, 'project.view')) {
+        items.push({
+          id: candidate.id,
+          display_name: candidate.display_name,
+        });
+      }
+    }
+
+    return { items };
+  }
+
+  async listProjectOptions(actor: Actor): Promise<{
+    items: Array<{ id: number; code: string; name: string }>;
+  }> {
+    const context = await this.permissionService.getCurrentUserContext(actor.id);
+    const globalEdit = hasPermission(context.permissions, 'project.edit');
+    const items = await this.repository.listProjectOptions(
+      this.db,
+      actor.id,
+      globalEdit,
+    );
+
+    return { items };
+  }
+
+  async addMember(
+    actor: Actor,
+    projectId: number,
+    dto: AddProjectMemberBody,
+  ) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status === 'completed' || current.status === 'cancelled') {
+        throw new AppError('RULE_TASK_STATE_INVALID', '项目已结束，不能修改');
+      }
+
+      await this.assertEligibleMembers(q, [dto.user_id]);
+
+      if (await this.repository.projectMemberExists(q, projectId, dto.user_id)) {
+        throw new AppError('CONFLICT_DUPLICATE', '已经是项目成员');
+      }
+
+      const now = this.clock.now();
+      await this.repository.insertMember(q, {
+        projectId,
+        userId: dto.user_id,
+        role: dto.member_role,
+        now,
+      });
+
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.member_add',
+          targetType: 'project_member',
+          targetId: String(projectId),
+          after: {
+            project_id: projectId,
+            user_id: dto.user_id,
+            member_role: dto.member_role,
+          },
+        },
+        q,
+      );
+    });
+
+    return this.get(actor, projectId);
+  }
+
+  async removeMember(actor: Actor, projectId: number, userId: number): Promise<void> {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.pm_id === userId) {
+        throw new AppError('RULE_TASK_STATE_INVALID', '请先转交 PM');
+      }
+
+      if (!(await this.repository.projectMemberExists(q, projectId, userId))) {
+        throw new AppError('NOT_FOUND', '成员不存在');
+      }
+
+      const activeTaskCount = await this.repository.countActiveTasksForMember(
+        q,
+        projectId,
+        userId,
+      );
+      if (activeTaskCount > 0) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '该成员还有未完成的项目任务',
+        );
+      }
+
+      await this.repository.deleteMember(q, projectId, userId);
+
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.member_remove',
+          targetType: 'project_member',
+          targetId: String(projectId),
+          before: {
+            project_id: projectId,
+            user_id: userId,
+          },
+        },
+        q,
+      );
+    });
+  }
+
+  async listProjectTasks(actor: Actor, projectId: number) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+
+    const items = await this.repository.listProjectTasks(
+      this.db,
+      projectId,
+      access.show_points,
+    );
+
+    return { items };
   }
 
   async create(actor: Actor, dto: ProjectCreate) {
@@ -435,3 +596,4 @@ export class ProjectsService {
     );
   }
 }
+

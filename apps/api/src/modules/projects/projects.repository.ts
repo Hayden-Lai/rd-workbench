@@ -207,6 +207,91 @@ const ACTIVE_USER_SQL = `
    WHERE id = $1
 `;
 
+const ACTIVE_USERS_SQL = `
+  SELECT id, display_name
+    FROM app_user
+   WHERE status = 'active'
+   ORDER BY display_name ASC, id ASC
+`;
+
+const PROJECT_OPTIONS_SQL = `
+  SELECT p.id, p.code, p.name
+    FROM project p
+   WHERE p.deleted_at IS NULL
+     AND p.status = 'active'
+     AND (
+       $2
+       OR p.pm_id = $1
+       OR EXISTS (
+         SELECT 1
+           FROM project_member pm
+          WHERE pm.project_id = p.id
+            AND pm.user_id = $1
+            AND pm.member_role = 'member'
+       )
+     )
+   ORDER BY p.code ASC, p.id ASC
+`;
+
+const PROJECT_MEMBER_EXISTS_SQL = `
+  SELECT EXISTS (
+    SELECT 1
+      FROM project_member
+     WHERE project_id = $1
+       AND user_id = $2
+  ) AS exists
+`;
+
+const INSERT_PROJECT_MEMBER_DETAIL_SQL = `
+  WITH ins AS (
+    INSERT INTO project_member (project_id, user_id, member_role, joined_at)
+    VALUES ($1, $2, $3, $4)
+    RETURNING project_id, user_id, member_role, joined_at
+  )
+  SELECT ins.project_id,
+         ins.user_id,
+         u.display_name,
+         ins.member_role,
+         ins.joined_at
+    FROM ins
+    JOIN app_user u ON u.id = ins.user_id
+`;
+
+const DELETE_PROJECT_MEMBER_SQL = `
+  DELETE FROM project_member
+   WHERE project_id = $1
+     AND user_id = $2
+`;
+
+const COUNT_ACTIVE_TASKS_FOR_MEMBER_SQL = `
+  SELECT count(*)::int AS count
+    FROM task
+   WHERE project_id = $1
+     AND owner_id = $2
+     AND status NOT IN ('cancelled', 'accepted', 'closed')
+`;
+
+const LIST_PROJECT_TASKS_SQL = `
+  SELECT t.id,
+         t.task_no,
+         t.title,
+         t.category,
+         t.owner_id,
+         u.display_name AS owner_name,
+         t.status,
+         t.progress,
+         t.start_date,
+         t.due_date,
+         t.plan_days,
+         CASE WHEN $2 THEN t.fixed_points ELSE NULL::numeric END AS fixed_points,
+         t.predecessor_task_id,
+         t.predecessor_lag_days
+    FROM task t
+    JOIN app_user u ON u.id = t.owner_id
+   WHERE t.project_id = $1
+   ORDER BY t.start_date ASC, t.id ASC
+`;
+
 export interface ProjectSummaryRow {
   id: number;
   code: string;
@@ -273,6 +358,42 @@ export interface ProjectForWriteRow {
   status: string;
   pm_id: number;
   deliverables: Array<{ text: string; done: boolean }>;
+}
+
+export interface ActiveUserRow {
+  id: number;
+  display_name: string;
+}
+
+export interface ProjectOptionRow {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface ProjectMemberDetailRow {
+  project_id: number;
+  user_id: number;
+  display_name: string;
+  member_role: 'member' | 'observer';
+  joined_at: Date;
+}
+
+export interface ProjectTaskRow {
+  id: number;
+  task_no: string;
+  title: string;
+  category: string;
+  owner_id: number;
+  owner_name: string;
+  status: string;
+  progress: number;
+  start_date: string;
+  due_date: string;
+  plan_days: number;
+  fixed_points: number | null;
+  predecessor_task_id: number | null;
+  predecessor_lag_days: number;
 }
 
 export interface ListProjectsFilter {
@@ -557,6 +678,100 @@ export class ProjectsRepository {
     return result.rows[0] ?? null;
   }
 
+  async listActiveUsersWithProjectView(q: Queryable): Promise<ActiveUserRow[]> {
+    const result = await q.query<ActiveUserRow>(ACTIVE_USERS_SQL);
+    return result.rows;
+  }
+
+  async listProjectOptions(
+    q: Queryable,
+    userId: number,
+    hasProjectEdit: boolean,
+  ): Promise<ProjectOptionRow[]> {
+    const result = await q.query<ProjectOptionRow>(PROJECT_OPTIONS_SQL, [
+      userId,
+      hasProjectEdit,
+    ]);
+    return result.rows;
+  }
+
+  async projectMemberExists(
+    q: Queryable,
+    projectId: number,
+    userId: number,
+  ): Promise<boolean> {
+    const result = await q.query<{ exists: boolean }>(PROJECT_MEMBER_EXISTS_SQL, [
+      projectId,
+      userId,
+    ]);
+    return result.rows[0]?.exists ?? false;
+  }
+
+  async insertMember(
+    q: Queryable,
+    input: {
+      projectId: number;
+      userId: number;
+      role: 'member' | 'observer';
+      now: Date;
+    },
+  ): Promise<ProjectMemberDetailRow> {
+    const result = await q.query<ProjectMemberDetailRow>(
+      INSERT_PROJECT_MEMBER_DETAIL_SQL,
+      [input.projectId, input.userId, input.role, input.now],
+    );
+    return result.rows[0]!;
+  }
+
+  async deleteMember(
+    q: Queryable,
+    projectId: number,
+    userId: number,
+  ): Promise<void> {
+    await q.query(DELETE_PROJECT_MEMBER_SQL, [projectId, userId]);
+  }
+
+  async countActiveTasksForMember(
+    q: Queryable,
+    projectId: number,
+    userId: number,
+  ): Promise<number> {
+    const result = await q.query<{ count: number }>(
+      COUNT_ACTIVE_TASKS_FOR_MEMBER_SQL,
+      [projectId, userId],
+    );
+    return result.rows[0]?.count ?? 0;
+  }
+
+  async listProjectTasks(
+    q: Queryable,
+    projectId: number,
+    showPoints: boolean,
+  ): Promise<ProjectTaskRow[]> {
+    const result = await q.query<ProjectTaskRow>(LIST_PROJECT_TASKS_SQL, [
+      projectId,
+      showPoints,
+    ]);
+
+    return result.rows.map((row) => ({
+      id: Number(row.id),
+      task_no: row.task_no,
+      title: row.title,
+      category: row.category,
+      owner_id: Number(row.owner_id),
+      owner_name: row.owner_name,
+      status: row.status,
+      progress: Number(row.progress),
+      start_date: this.formatDate(row.start_date),
+      due_date: this.formatDate(row.due_date),
+      plan_days: this.toNumber(row.plan_days),
+      fixed_points: row.fixed_points === null ? null : this.toNumber(row.fixed_points),
+      predecessor_task_id:
+        row.predecessor_task_id === null ? null : Number(row.predecessor_task_id),
+      predecessor_lag_days: Number(row.predecessor_lag_days),
+    }));
+  }
+
   async projectCodeExists(q: Queryable, code: string): Promise<boolean> {
     const result = await q.query<{ exists: boolean }>(PROJECT_CODE_EXISTS_SQL, [
       code,
@@ -686,4 +901,23 @@ export class ProjectsRepository {
     const result = await q.query<{ active: boolean }>(ACTIVE_USER_SQL, [userId]);
     return result.rows[0]?.active ?? false;
   }
+
+  private formatDate(value: string | Date | null): string {
+    if (value === null || value === undefined) {
+      return '';
+    }
+    if (typeof value === 'string') {
+      return value.slice(0, 10);
+    }
+    return value.toISOString().slice(0, 10);
+  }
+
+  private toNumber(value: number | string | null): number {
+    if (value === null || value === undefined) {
+      return 0;
+    }
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
 }
+

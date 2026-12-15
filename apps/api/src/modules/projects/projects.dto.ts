@@ -11,6 +11,22 @@ export const ProjectIdParamSchema = z.coerce.number().int().positive();
 
 export type ProjectIdParam = z.infer<typeof ProjectIdParamSchema>;
 
+export const AddProjectMemberBodySchema = z.object({
+  user_id: z.number().int().positive(),
+  member_role: z.enum(['member', 'observer']).optional().default('member'),
+});
+
+export type AddProjectMemberBody = z.infer<typeof AddProjectMemberBodySchema>;
+
+export const ProjectMemberPathParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  userId: z.coerce.number().int().positive(),
+});
+
+export type ProjectMemberPathParams = z.infer<
+  typeof ProjectMemberPathParamsSchema
+>;
+
 export const ProjectCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   code: z
@@ -51,3 +67,4 @@ export const ProjectUpdateSchema = z
   });
 
 export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>;
+
