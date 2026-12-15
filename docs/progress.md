@@ -683,3 +683,15 @@
 - 检查：lint 0 错误（13 警告），typecheck 通过，build 通过；web 68 文件，458 通过，1 失败：WorkTypesView「默认类型无编辑/删除，自定义类型有」。该用例在基线 d3d0405 的独立 worktree 中同样失败，与本任务无关。api 既有失败不变。
 - 5 角色浏览器核对（/projects/1?tab=gantt、/projects/3?tab=gantt）：BOSS、经理、工程师能看到甘特图；组长看不到项目 1（「项目不存在或无权查看」），能看项目 3；销售 403。截图 /workspace/projects/rd-ui/shots-prj/b5-gantt/。
 - 遗留：从左侧边缘开始的任务条，条内文字左侧被裁掉一点；frappe 默认没有左侧留白。可在 06B 处理。
+
+### PRJ-06B（65a338e）
+- 通过：r0 因 typecheck 失败被打回（ProjectGantt.vue 把 el-table 插槽的 DefaultRow 直接传给需要 ProjectGanttTask 的函数；返工原因类别：严格类型），r1 通过。
+- 总管复核：lint 0 错误（21 警告，新增的是两个弹窗组件的 vue/no-required-prop-with-default 警告），typecheck 通过，build 通过；web 70 文件 491 用例全部通过（WorkTypesView 既有失败本次未复现）；api 15 个既有失败不变。无 window.prompt/confirm、无 v-html。
+- 5 角色浏览器核对（/projects/1?tab=gantt）：
+  - 经理许国栋、BOSS 张三：可拖拽，前置关系表 12 行，每行有「设置前置」，弹窗为「设置前置任务」，选中前置后出现「延期天数（0-5）」。
+  - 经理拖动任务条：弹出「调整周期」，显示原周期→新周期；原因不足 20 字时「确认调整」禁用，超过 20 字后可用；点取消后没有发出写请求。
+  - 工程师郑雅琴：只读，没有拖拽手柄，没有「设置前置」。
+  - 组长林建华：看不到项目 1；项目 3 已暂停，只读，没有「设置前置」。
+  - 销售何晓琳：403。
+  - 截图：/workspace/projects/rd-ui/shots-prj/b6-gantt-edit/。
+- 遗留（样式）：06B 规格 §5.1 在甘特组件内又加了项目标题和右侧「属性」面板，与详情页已有的标题和「属性」面板重复；甘特区域被挤窄到约 590px。建议后续去掉组件内重复的标题和属性面板，需用户确认是否改规格。
