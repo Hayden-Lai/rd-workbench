@@ -1,0 +1,74 @@
+{
+ "PRJ-01": {
+  "title": "PRJ-01 迁移 0021：项目、成员、状态日志、任务所属项目外键与 FS 前置",
+  "role": "backend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "数据结构",
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/api/migrations/0021_project.sql",
+   "apps/api/test/schema-project.spec.ts",
+   "docs/architecture/data-model.md"
+  ],
+  "deny": [
+   "apps/api/src/**",
+   "apps/web/**",
+   "packages/**",
+   "apps/api/migrations/00[01]*.sql",
+   "apps/api/migrations/0020*.sql"
+  ],
+  "context": [
+   "apps/api/AGENTS.md",
+   "docs/plan.md",
+   "apps/api/migrations/0005_plan_task.sql",
+   "apps/api/migrations/0020_appeal_columns.sql",
+   "apps/api/test/schema-plan.spec.ts",
+   "docs/architecture/data-model.md"
+  ],
+  "instructions": "新增迁移文件 apps/api/migrations/0021_project.sql（纯 SQL，风格同 0005：小写关键字，中文注释写在文件头），内容严格如下，不要增减表或列：\n\n1. 表 project：\n   id bigint generated always as identity primary key；\n   code varchar(32) not null unique；\n   name text not null，check (char_length(btrim(name)) between 1 and 100)；\n   description text not null default ''；\n   difficulty text not null default 'M' check (difficulty in ('S','M','L','XL'))；\n   priority text not null default 'P2' check (priority in ('P0','P1','P2','P3'))；\n   status text not null default 'active' check (status in ('active','paused','completed','cancelled'))；\n   pm_id bigint not null references app_user(id) on delete restrict；\n   deliverables jsonb not null default '[]'::jsonb，check (jsonb_typeof(deliverables) = 'array')  —— 交付 DoD，元素形如 {\"text\": \"…\", \"done\": false}；\n   paused_at timestamptz（暂停开始时间，可空）；\n   created_by bigint not null references app_user(id) on delete restrict；\n   created_at timestamptz not null default now()；updated_at timestamptz not null default now()；\n   deleted_at timestamptz（软删，可空）。\n2. 表 project_member：project_id bigint not null references project(id) on delete restrict；user_id bigint not null references app_user(id) on delete restrict；member_role text not null default 'member' check (member_role in ('member','observer'))；joined_at timestamptz not null default now()；primary key (project_id, user_id)。索引 project_member_user_idx (user_id)。\n3. 表 project_status_log：id bigint identity pk；project_id bigint not null references project(id) on delete restrict；from_status text not null；to_status text not null；reason text not null；actor_id bigint not null references app_user(id) on delete restrict；created_at timestamptz not null default now()。索引 project_status_log_project_idx (project_id)。\n4. 任务表：\n   - 先 update task set project_id = null where project_id is not null;（此前没有 project 表，旧值都是无效引用）\n   - alter table task add constraint task_project_fk foreign key (project_id) references project(id) on delete restrict;\n   - alter table task add column predecessor_task_id bigint references task(id) on delete restrict;\n   - alter table task add column predecessor_lag_days integer not null default 0 check (predecessor_lag_days between 0 and 5);\n   - alter table task add constraint task_predecessor_not_self check (predecessor_task_id is null or predecessor_task_id <> id);\n   - 索引 task_project_idx (project_id)、task_predecessor_idx (predecessor_task_id)。\n5. data-model.md：把「project、project_member、milestone…」那一行中 project / project_member 的说明补成实际字段，新增 project_status_log，task 行补 predecessor_task_id、predecessor_lag_days（迁移 0021）。只改相关行。\n\n测试 apps/api/test/schema-project.spec.ts：完全仿照 schema-plan.spec.ts 的写法（独立 schema、runMigrations、无数据库时明确跳过的逻辑保持一致），describe 名为 'schema project'，用例至少：\n- 迁移后 project、project_member、project_status_log 三张表存在，task 有 predecessor_task_id、predecessor_lag_days 列；\n- project.difficulty 插入 'XXL' 被拒、status 插入 'archived' 被拒、deliverables 插入 '{}'::jsonb（对象）被拒；\n- project_member.member_role 插入 'owner' 被拒；同一 (project_id,user_id) 重复插入被拒；\n- task.predecessor_lag_days = 6 被拒、= -1 被拒；predecessor_task_id 等于自身 id 被拒；\n- task.project_id 指向不存在的项目被拒（外键）。\n构造 app_user / period / task 行时只填 0002、0005 中的 not null 列，看清列名再写。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "迁移 0021 按规格建表建列，空库可执行",
+    "verify": "schema project 测试"
+   },
+   {
+    "id": "D2",
+    "text": "约束测试全部通过且未跳过",
+    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/schema-project.spec.ts"
+   },
+   {
+    "id": "D3",
+    "text": "data-model.md 同步",
+    "verify": "审阅"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [
+   [
+    "schema project",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/schema-project.spec.ts"
+   ]
+  ],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 迁移 0021 项目、成员、状态日志与任务 FS 前置（PRJ-01）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ }
+}
