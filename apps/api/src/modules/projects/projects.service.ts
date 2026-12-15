@@ -12,6 +12,7 @@ import {
   resolveProjectAccess,
   type ProjectAccessResult,
 } from './project-access';
+import { addWorkdays, countWorkdays, isWorkday } from './project-workdays';
 import type {
   AddProjectMemberBody,
   ProjectCreate,
@@ -446,6 +447,272 @@ export class ProjectsService {
     return this.get(actor, projectId);
   }
 
+  async pause(actor: Actor, projectId: number, reason: string) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    const normalizedReason = this.normalizeStatusReason(reason);
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status !== 'active') {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '只有进行中的项目可以暂停',
+        );
+      }
+
+      const now = this.clock.now();
+      await this.repository.updateProjectStatusAndPausedAt(
+        q,
+        projectId,
+        'paused',
+        now,
+        now,
+      );
+      await this.repository.insertStatusLog(q, {
+        projectId,
+        fromStatus: 'active',
+        toStatus: 'paused',
+        reason: normalizedReason,
+        actorId: actor.id,
+        now,
+      });
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.pause',
+          targetType: 'project',
+          targetId: String(projectId),
+          before: { status: 'active' },
+          after: { status: 'paused' },
+          reason: normalizedReason,
+        },
+        q,
+      );
+    });
+
+    return this.get(actor, projectId);
+  }
+
+  async resume(actor: Actor, projectId: number, reason: string) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    const normalizedReason = this.normalizeStatusReason(reason);
+    const shiftedTaskIds: number[] = [];
+    const needsManualAdjust: number[] = [];
+    let shiftWorkdays = 0;
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status !== 'paused') {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '只有已暂停的项目可以恢复',
+        );
+      }
+
+      if (current.paused_at === null) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '暂停项目缺少暂停时间',
+        );
+      }
+
+      const now = this.clock.now();
+      const pausedDate = this.beijingDate(current.paused_at);
+      const nowDate = this.beijingDate(now);
+      const calendarMap = await this.loadCalendarMap(q);
+      const isWorkdayWithCalendar = this.buildIsWorkday(calendarMap);
+
+      shiftWorkdays = countWorkdays(
+        pausedDate,
+        nowDate,
+        isWorkdayWithCalendar,
+      );
+
+      await this.repository.updateProjectStatusAndPausedAt(
+        q,
+        projectId,
+        'active',
+        null,
+        now,
+      );
+      await this.repository.insertStatusLog(q, {
+        projectId,
+        fromStatus: 'paused',
+        toStatus: 'active',
+        reason: normalizedReason,
+        actorId: actor.id,
+        now,
+      });
+
+      if (shiftWorkdays > 0) {
+        const candidates = await this.repository.listResumeCandidateTasks(
+          q,
+          projectId,
+        );
+
+        for (const task of candidates) {
+          if (task.is_cross_month) {
+            needsManualAdjust.push(task.id);
+            continue;
+          }
+
+          const newStart = addWorkdays(
+            task.start_date,
+            shiftWorkdays,
+            isWorkdayWithCalendar,
+          );
+          const newDue = addWorkdays(
+            task.due_date,
+            shiftWorkdays,
+            isWorkdayWithCalendar,
+          );
+          const originalMonth = task.due_date.slice(0, 7);
+
+          if (
+            newStart.slice(0, 7) === originalMonth &&
+            newDue.slice(0, 7) === originalMonth
+          ) {
+            await this.repository.updateTaskDates(
+              q,
+              task.id,
+              newStart,
+              newDue,
+              now,
+            );
+            await this.repository.insertTaskChangeLog(q, {
+              taskId: task.id,
+              actorId: actor.id,
+              before: { startDate: task.start_date, dueDate: task.due_date },
+              after: { startDate: newStart, dueDate: newDue },
+              reason: `项目恢复，按暂停 ${shiftWorkdays} 个工作日顺延`,
+              now,
+            });
+            shiftedTaskIds.push(task.id);
+          } else {
+            needsManualAdjust.push(task.id);
+          }
+        }
+      }
+
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.resume',
+          targetType: 'project',
+          targetId: String(projectId),
+          before: { status: 'paused' },
+          after: { status: 'active' },
+          reason: normalizedReason,
+        },
+        q,
+      );
+    });
+
+    return {
+      project: await this.get(actor, projectId),
+      shifted_task_ids: shiftedTaskIds,
+      needs_manual_adjust: needsManualAdjust,
+      shift_workdays: shiftWorkdays,
+    };
+  }
+
+  async cancel(actor: Actor, projectId: number, reason: string) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    const normalizedReason = this.normalizeStatusReason(reason);
+    const cancelledTaskIds: number[] = [];
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status !== 'active' && current.status !== 'paused') {
+        throw new AppError('RULE_TASK_STATE_INVALID', '项目已结束');
+      }
+
+      const now = this.clock.now();
+      await this.repository.updateProjectStatus(
+        q,
+        projectId,
+        'cancelled',
+        now,
+      );
+      await this.repository.insertStatusLog(q, {
+        projectId,
+        fromStatus: current.status,
+        toStatus: 'cancelled',
+        reason: normalizedReason,
+        actorId: actor.id,
+        now,
+      });
+
+      const cancellableTasks = await this.repository.listCancellableTasks(
+        q,
+        projectId,
+      );
+      for (const task of cancellableTasks) {
+        await this.repository.updateTaskStatusCancelled(q, task.id, now);
+        await this.repository.insertTaskChangeLog(q, {
+          taskId: task.id,
+          actorId: actor.id,
+          before: { status: task.status },
+          after: { status: 'cancelled' },
+          reason: `项目取消：${normalizedReason}`,
+          now,
+        });
+        cancelledTaskIds.push(task.id);
+      }
+
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.cancel',
+          targetType: 'project',
+          targetId: String(projectId),
+          before: { status: current.status },
+          after: { status: 'cancelled' },
+          reason: normalizedReason,
+        },
+        q,
+      );
+    });
+
+    return {
+      project: await this.get(actor, projectId),
+      cancelled_task_ids: cancelledTaskIds,
+    };
+  }
+
   async listStatusLogs(actor: Actor, projectId: number) {
     const access = await this.getAccess(actor.id, projectId);
     if (!access.visible) {
@@ -726,6 +993,10 @@ export class ProjectsService {
     return trimmed;
   }
 
+  private normalizeStatusReason(reason: string): string {
+    return reason.trim();
+  }
+
   private normalizeCreateDeliverables(
     inputs: string[],
   ): Array<{ text: string; done: boolean }> {
@@ -756,6 +1027,32 @@ export class ProjectsService {
         );
       }
     }
+  }
+
+  private beijingDate(value: Date): string {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(value);
+  }
+
+  private async loadCalendarMap(
+    q: Queryable,
+  ): Promise<Map<string, string>> {
+    const rows = await this.repository.listCalendarDays(q);
+    return new Map(rows.map((row) => [row.day, row.kind]));
+  }
+
+  private buildIsWorkday(calendarMap: Map<string, string>) {
+    return (dateStr: string): boolean => {
+      const kind = calendarMap.get(dateStr);
+      if (kind !== undefined) {
+        return kind === 'work' || kind === 'adjust_work';
+      }
+      return isWorkday(dateStr);
+    };
   }
 
   private isUniqueViolation(error: unknown): boolean {

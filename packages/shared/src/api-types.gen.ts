@@ -3862,7 +3862,10 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
             cookie?: never;
         };
         get?: never;
@@ -3879,7 +3882,10 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
             cookie?: never;
         };
         get?: never;
@@ -3896,13 +3902,76 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
             cookie?: never;
         };
         /** 项目状态变更日志 */
         get: operations["listProjectStatusLogs"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 暂停项目 */
+        post: operations["pauseProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 恢复暂停项目，并按暂停期间工作日数顺延未完成任务 */
+        post: operations["resumeProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消项目，并取消本项目所有未验收任务 */
+        post: operations["cancelProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7667,7 +7736,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -7753,7 +7825,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -7839,7 +7914,10 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -7870,6 +7948,281 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    pauseProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功，返回项目详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        description: string;
+                        /** @enum {string} */
+                        difficulty: "S" | "M" | "L" | "XL";
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "active" | "paused" | "completed" | "cancelled";
+                        /** Format: int64 */
+                        pm_id: number;
+                        pm_name: string;
+                        member_count: number;
+                        task_total: number;
+                        task_accepted: number;
+                        progress: number;
+                        /** Format: date */
+                        plan_start: string | null;
+                        /** Format: date */
+                        plan_end: string | null;
+                        can_manage: boolean;
+                        deliverables: {
+                            text: string;
+                            done: boolean;
+                        }[];
+                        /** Format: date-time */
+                        paused_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        show_points: boolean;
+                        members: {
+                            /** Format: int64 */
+                            user_id: number;
+                            display_name: string;
+                            /** @enum {string} */
+                            member_role: "member" | "observer";
+                            is_pm: boolean;
+                            open_task_count: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 业务规则不允许暂停 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    resumeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        project: {
+                            /** Format: int64 */
+                            id: number;
+                            code: string;
+                            name: string;
+                            description: string;
+                            /** @enum {string} */
+                            difficulty: "S" | "M" | "L" | "XL";
+                            /** @enum {string} */
+                            priority: "P0" | "P1" | "P2" | "P3";
+                            /** @enum {string} */
+                            status: "active" | "paused" | "completed" | "cancelled";
+                            /** Format: int64 */
+                            pm_id: number;
+                            pm_name: string;
+                            member_count: number;
+                            task_total: number;
+                            task_accepted: number;
+                            progress: number;
+                            /** Format: date */
+                            plan_start: string | null;
+                            /** Format: date */
+                            plan_end: string | null;
+                            can_manage: boolean;
+                            deliverables: {
+                                text: string;
+                                done: boolean;
+                            }[];
+                            /** Format: date-time */
+                            paused_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            show_points: boolean;
+                            members: {
+                                /** Format: int64 */
+                                user_id: number;
+                                display_name: string;
+                                /** @enum {string} */
+                                member_role: "member" | "observer";
+                                is_pm: boolean;
+                                open_task_count: number;
+                            }[];
+                        };
+                        shifted_task_ids: number[];
+                        needs_manual_adjust: number[];
+                        shift_workdays: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 业务规则不允许恢复 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    cancelProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        project: {
+                            /** Format: int64 */
+                            id: number;
+                            code: string;
+                            name: string;
+                            description: string;
+                            /** @enum {string} */
+                            difficulty: "S" | "M" | "L" | "XL";
+                            /** @enum {string} */
+                            priority: "P0" | "P1" | "P2" | "P3";
+                            /** @enum {string} */
+                            status: "active" | "paused" | "completed" | "cancelled";
+                            /** Format: int64 */
+                            pm_id: number;
+                            pm_name: string;
+                            member_count: number;
+                            task_total: number;
+                            task_accepted: number;
+                            progress: number;
+                            /** Format: date */
+                            plan_start: string | null;
+                            /** Format: date */
+                            plan_end: string | null;
+                            can_manage: boolean;
+                            deliverables: {
+                                text: string;
+                                done: boolean;
+                            }[];
+                            /** Format: date-time */
+                            paused_at: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                            show_points: boolean;
+                            members: {
+                                /** Format: int64 */
+                                user_id: number;
+                                display_name: string;
+                                /** @enum {string} */
+                                member_role: "member" | "observer";
+                                is_pm: boolean;
+                                open_task_count: number;
+                            }[];
+                        };
+                        cancelled_task_ids: number[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 项目已结束 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
         };
     };
     createTask: {

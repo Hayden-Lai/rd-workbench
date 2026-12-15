@@ -168,7 +168,7 @@ const UPSERT_PROJECT_MEMBER_SQL = `
 `;
 
 const FIND_PROJECT_FOR_WRITE_SQL = `
-  SELECT id, name, description, difficulty, priority, status, pm_id, deliverables
+  SELECT id, name, description, difficulty, priority, status, pm_id, deliverables, paused_at
     FROM project
    WHERE id = $1
    FOR UPDATE
@@ -308,6 +308,59 @@ const UPDATE_PROJECT_STATUS_SQL = `
      AND deleted_at IS NULL
 `;
 
+const UPDATE_PROJECT_STATUS_AND_PAUSED_AT_SQL = `
+  UPDATE project
+     SET status = $2,
+         paused_at = $3,
+         updated_at = $4
+   WHERE id = $1
+     AND deleted_at IS NULL
+`;
+
+const LIST_CALENDAR_DAYS_SQL = `
+  SELECT day, kind
+    FROM calendar_day
+   ORDER BY day ASC
+`;
+
+const LIST_RESUME_CANDIDATE_TASKS_SQL = `
+  SELECT id, start_date, due_date, is_cross_month, status
+    FROM task
+   WHERE project_id = $1
+     AND status IN ('draft', 'todo', 'active', 'blocked')
+   ORDER BY id ASC
+`;
+
+const UPDATE_TASK_DATES_SQL = `
+  UPDATE task
+     SET start_date = $2,
+         due_date = $3,
+         updated_at = $4
+   WHERE id = $1
+`;
+
+const INSERT_TASK_CHANGE_LOG_SQL = `
+  INSERT INTO task_change_log
+    (task_id, changed_by, type, before, after, reason, created_at)
+  VALUES
+    ($1, $2, 'system_adjust', $3::jsonb, $4::jsonb, $5, $6)
+`;
+
+const LIST_CANCELLABLE_TASKS_SQL = `
+  SELECT id, status
+    FROM task
+   WHERE project_id = $1
+     AND status NOT IN ('accepted', 'closed', 'cancelled')
+   ORDER BY id ASC
+`;
+
+const UPDATE_TASK_STATUS_CANCELLED_SQL = `
+  UPDATE task
+     SET status = 'cancelled',
+         updated_at = $2
+   WHERE id = $1
+`;
+
 const INSERT_PROJECT_STATUS_LOG_SQL = `
   INSERT INTO project_status_log
     (project_id, from_status, to_status, reason, actor_id, created_at)
@@ -348,6 +401,8 @@ export interface ProjectSummaryRow {
   can_manage: boolean;
   show_points: boolean;
 }
+
+export type ProjectStatus = 'active' | 'paused' | 'completed' | 'cancelled';
 
 export interface ProjectDetailBaseRow {
   id: number;
@@ -392,9 +447,10 @@ export interface ProjectForWriteRow {
   description: string;
   difficulty: string;
   priority: string;
-  status: string;
+  status: ProjectStatus;
   pm_id: number;
   deliverables: Array<{ text: string; done: boolean }>;
+  paused_at: Date | null;
 }
 
 export interface ActiveUserRow {
@@ -441,6 +497,24 @@ export interface ProjectStatusLogRow {
   actor_id: number;
   actor_name: string;
   created_at: Date;
+}
+
+export interface ResumeCandidateTaskRow {
+  id: number;
+  start_date: string;
+  due_date: string;
+  is_cross_month: boolean;
+  status: string;
+}
+
+export interface CancellableTaskRow {
+  id: number;
+  status: string;
+}
+
+export interface CalendarDayRow {
+  day: string;
+  kind: string;
 }
 
 export interface ListProjectsFilter {
@@ -833,18 +907,101 @@ export class ProjectsRepository {
   async updateProjectStatus(
     q: Queryable,
     projectId: number,
-    status: 'active' | 'completed',
+    status: ProjectStatus,
     now: Date,
   ): Promise<void> {
     await q.query(UPDATE_PROJECT_STATUS_SQL, [projectId, status, now]);
+  }
+
+  async updateProjectStatusAndPausedAt(
+    q: Queryable,
+    projectId: number,
+    status: ProjectStatus,
+    pausedAt: Date | null,
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPDATE_PROJECT_STATUS_AND_PAUSED_AT_SQL, [
+      projectId,
+      status,
+      pausedAt,
+      now,
+    ]);
+  }
+
+  async listCalendarDays(
+    q: Queryable,
+  ): Promise<CalendarDayRow[]> {
+    const result = await q.query<CalendarDayRow>(LIST_CALENDAR_DAYS_SQL);
+    return result.rows;
+  }
+
+  async listResumeCandidateTasks(
+    q: Queryable,
+    projectId: number,
+  ): Promise<ResumeCandidateTaskRow[]> {
+    const result = await q.query<ResumeCandidateTaskRow>(
+      LIST_RESUME_CANDIDATE_TASKS_SQL,
+      [projectId],
+    );
+    return result.rows;
+  }
+
+  async updateTaskDates(
+    q: Queryable,
+    taskId: number,
+    startDate: string,
+    dueDate: string,
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPDATE_TASK_DATES_SQL, [taskId, startDate, dueDate, now]);
+  }
+
+  async insertTaskChangeLog(
+    q: Queryable,
+    input: {
+      taskId: number;
+      actorId: number;
+      before: unknown;
+      after: unknown;
+      reason: string;
+      now: Date;
+    },
+  ): Promise<void> {
+    await q.query(INSERT_TASK_CHANGE_LOG_SQL, [
+      input.taskId,
+      input.actorId,
+      JSON.stringify(input.before),
+      JSON.stringify(input.after),
+      input.reason,
+      input.now,
+    ]);
+  }
+
+  async listCancellableTasks(
+    q: Queryable,
+    projectId: number,
+  ): Promise<CancellableTaskRow[]> {
+    const result = await q.query<CancellableTaskRow>(
+      LIST_CANCELLABLE_TASKS_SQL,
+      [projectId],
+    );
+    return result.rows;
+  }
+
+  async updateTaskStatusCancelled(
+    q: Queryable,
+    taskId: number,
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPDATE_TASK_STATUS_CANCELLED_SQL, [taskId, now]);
   }
 
   async insertStatusLog(
     q: Queryable,
     input: {
       projectId: number;
-      fromStatus: 'active' | 'completed';
-      toStatus: 'active' | 'completed';
+      fromStatus: ProjectStatus;
+      toStatus: ProjectStatus;
       reason: string;
       actorId: number;
       now: Date;

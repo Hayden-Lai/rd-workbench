@@ -22,6 +22,7 @@ import {
   ProjectListQuerySchema,
   ProjectMemberPathParamsSchema,
   ProjectReopenBodySchema,
+  ProjectStatusReasonSchema,
   ProjectUpdateSchema,
   type AddProjectMemberBody,
   type ProjectCompleteBody,
@@ -29,6 +30,7 @@ import {
   type ProjectListQuery,
   type ProjectMemberPathParams,
   type ProjectReopenBody,
+  type ProjectStatusReasonBody,
   type ProjectUpdate,
 } from './projects.dto';
 import { ProjectsService } from './projects.service';
@@ -107,6 +109,39 @@ export class ProjectsController {
     @Req() request: AuthedRequest,
   ) {
     return this.projectsService.reopen(request.user, id, body?.reason);
+  }
+
+  @Post(':id/pause')
+  @HttpCode(200)
+  async pause(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(ProjectStatusReasonSchema))
+    body: ProjectStatusReasonBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.pause(request.user, id, body.reason);
+  }
+
+  @Post(':id/resume')
+  @HttpCode(200)
+  async resume(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(ProjectStatusReasonSchema))
+    body: ProjectStatusReasonBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.resume(request.user, id, body.reason);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(ProjectStatusReasonSchema))
+    body: ProjectStatusReasonBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.cancel(request.user, id, body.reason);
   }
 
   @Patch(':id')

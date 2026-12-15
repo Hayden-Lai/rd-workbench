@@ -83,3 +83,11 @@ export const ProjectReopenBodySchema = z
   .optional();
 
 export type ProjectReopenBody = z.infer<typeof ProjectReopenBodySchema>;
+
+export const ProjectStatusReasonSchema = z.object({
+  reason: z.string().trim().min(2).max(500),
+});
+
+export type ProjectStatusReasonBody = z.infer<
+  typeof ProjectStatusReasonSchema
+>;

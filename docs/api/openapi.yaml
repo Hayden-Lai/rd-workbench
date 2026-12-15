@@ -4611,7 +4611,14 @@ paths:
           $ref: "#/components/responses/NotFound"
   /projects/{id}/complete:
     parameters:
-      - $ref: "#/paths/~1projects~1{id}/parameters"
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
     post:
       operationId: completeProject
       tags:
@@ -4664,7 +4671,14 @@ paths:
                     type: string
   /projects/{id}/reopen:
     parameters:
-      - $ref: "#/paths/~1projects~1{id}/parameters"
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
     post:
       operationId: reopenProject
       tags:
@@ -4719,7 +4733,14 @@ paths:
                     type: string
   /projects/{id}/status-logs:
     parameters:
-      - $ref: "#/paths/~1projects~1{id}/parameters"
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
     get:
       operationId: listProjectStatusLogs
       tags:
@@ -4773,6 +4794,223 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /projects/{id}/pause:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: pauseProject
+      tags:
+        - projects
+      summary: 暂停项目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 2
+                  maxLength: 500
+      responses:
+        "200":
+          description: 成功，返回项目详情
+          content:
+            application/json:
+              schema: *a1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 业务规则不允许暂停
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    nullable: true
+                  requestId:
+                    type: string
+  /projects/{id}/resume:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: resumeProject
+      tags:
+        - projects
+      summary: 恢复暂停项目，并按暂停期间工作日数顺延未完成任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 2
+                  maxLength: 500
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - project
+                  - shifted_task_ids
+                  - needs_manual_adjust
+                  - shift_workdays
+                properties:
+                  project: *a1
+                  shifted_task_ids:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+                  needs_manual_adjust:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+                  shift_workdays:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 业务规则不允许恢复
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    nullable: true
+                  requestId:
+                    type: string
+  /projects/{id}/cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: cancelProject
+      tags:
+        - projects
+      summary: 取消项目，并取消本项目所有未验收任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 2
+                  maxLength: 500
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - project
+                  - cancelled_task_ids
+                properties:
+                  project: *a1
+                  cancelled_task_ids:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 项目已结束
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    nullable: true
+                  requestId:
+                    type: string
   /roles:
     get:
       summary: 角色列表

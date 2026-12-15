@@ -26,3 +26,6 @@
 | 12-15 18:37 | PRJ-03A | reviewer | 1 | 打回 | 检查未过：typecheck、test、build、projects-status-a；四项检查中 typecheck/test/build 因 api-types.gen.ts 类型错误失败，projects-status-a 有 1 个用例失败（reopen 不带 reason 期望 422 实际 400），D5 与 D2 |
 | 12-15 18:43 | PRJ-03A | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败（D5 未满足），测试文件 5 处数组下标可能 undefined 未判空；其余检查通过，功能与契约基本符合规格。 |
 | 12-15 18:47 | PRJ-03A | reviewer | 3 | 通过 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |
+| 12-15 18:56 | PRJ-03B | reviewer | 0 | 打回 | 检查未过：lint、typecheck、build；实现基本符合规格，但 lint/typecheck/build 三项检查失败（prefer-const 与 month 可能为 undefined），必须修复后才能合入。 |
+| 12-15 19:01 | PRJ-03B | reviewer | 1 | 打回 | 实现基本符合规格，但存在一个 P0 级契约不一致：pause/resume/cancel 的 reason 在契约中为必填，而 DTO 与 service 将其定义为可选，导致无 reason 时返回 422 而非契约要求的 400。 |
+| 12-15 19:07 | PRJ-03B | reviewer | 2 | 通过 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |

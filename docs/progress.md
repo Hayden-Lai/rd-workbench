@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
 | PRJ-03A | done | DeepSeek 自审 | 3 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5651 | complete 方法中 countNonCancelledTasks 与 countUnacceptedTasks 两；normalizeCompleteReason 与 normalizeReopenReason 存在重复代码，可提取公共 |
 | PRJ-02C | blocked | DeepSeek 自审 | 3 | PRJ-02C 实现基本符合规格，但存在一个 P0 级路由顺序问题（静态路由被参数路由遮蔽）和一个 P1 级权限校验缺失，需修复后才能合入。 | $0.6287 | — |
 | PRJ-02B | done | DeepSeek 自审 | 2 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 | $0.4052 | 自动编号生成采用 SELECT 全部 PRJ-* 后取最大值的方案，并发下依赖唯一约束重试；当前实现可工作，但高并发时可；assertEligibleMembers 对每个成员逐条查询并调用 getCurrentUserContext，成员较 |
@@ -470,3 +471,4 @@
 
 - PRJ-02C（17:03–17:26 流水线）：流水线判 blocked（返工 3 轮，$0.6287）。原因分类：第 0 轮 DeepSeek 输出无文件块；第 1 轮 DeepSeek 失误（lint/严格类型）；第 2、3 轮审核员误判——称 member-options/options 静态路由被 :id 遮蔽（实际代码已声明在 :id 之前，且测试覆盖两接口并通过）、称 :id/tasks 缺 @RequirePerm（控制器类级已有 project.view）。
   - 总管处置：取 DeepSeek 第 3 轮输出（docs/runs/PRJ-02C/r3-backend-response.md，全量文件块）原样写回工作树（apply_resp.py，未改一行），重跑 openapi-merge/gen:api、lint/typecheck/build、apitest projects-members/read/write、openapi projects 全过；全量 api 测试 14 失败 = 既有基线。审阅后合入。P2 备注：member-options 对每个候选人单独取权限上下文（N+1），团队规模小可接受。
+- PRJ-03A 完成/重开/状态日志（18:24–18:47）：通过 c0be9da，返工 3 轮。原因分类：第 0、1 轮 规格缺陷（规格没禁止 projects.yaml 用 $ref 指向 #/paths/...，openapi-typescript 生成 paths[...]["schema"] 导致 api-types.gen.ts 类型错误；02B 第 0 轮同因）+ DeepSeek 失误（未使用变量、reopen 原因用例）；第 2 轮 DeepSeek 失误（测试数组下标严格类型）。已在 03B/04B 指令里加 $ref 禁令（62d9b87）。
