@@ -125,10 +125,28 @@ async function clickButtonText(text: string): Promise<void> {
   await nextTick();
 }
 
+function isPopperVisible(element: HTMLElement): boolean {
+  const popper = element.closest('.el-popper');
+  const popperElement = popper instanceof HTMLElement ? popper : null;
+  if (!popperElement) return true;
+  return (
+    popperElement.style.display !== 'none' &&
+    popperElement.getAttribute('aria-hidden') !== 'true'
+  );
+}
+
 function visibleDropdownItems(): HTMLElement[] {
   return Array.from(
     document.body.querySelectorAll<HTMLElement>('.el-dropdown-menu__item'),
-  );
+  ).filter((element) => isPopperVisible(element));
+}
+
+async function waitForVisibleDropdownItems(): Promise<void> {
+  await vi.waitFor(() => {
+    if (visibleDropdownItems().length === 0) {
+      throw new Error('未找到可见下拉菜单项');
+    }
+  });
 }
 
 async function resolveDropdownItem(text: string): Promise<HTMLElement> {
@@ -154,7 +172,7 @@ async function clickRowMore(row: HTMLElement): Promise<void> {
   button.click();
   await nextTick();
   await flushPromises();
-  await nextTick();
+  await waitForVisibleDropdownItems();
 }
 
 async function clickDropdownItem(text: string): Promise<void> {

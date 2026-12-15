@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-17b | done | DeepSeek 自审 | 1 | EP-17b 最小修改符合 DoD：typecheck 与全量 test 均通过，测试只统计可见下拉项，未越界、未用 any/@ts-ignore、未 stub Teleport。 | $0.1990 | isOrgUnitRow 类型守卫只校验 id/depth/name/type，未校验 OrgUnit 其余字段（par；isWorkType 类型守卫未校验 dodTemplate 字段，但当前 handleCommand 分支不访问 do |
 | EP-17 | blocked | DeepSeek 自审 | 3 | typecheck 与 test 均失败：el-table 插槽 row 类型未收窄导致 TS2345；WorkTypesView 测试因下拉菜单残留导致断言失败。需修复后重跑四项检查。 | $0.4230 | OrgUnitsView 中 el-table 的 rowClassName 使用 row.depth 判断子行，但 e；WorkTypesView 中 el-table 的多个插槽重复使用 { row } 且未收窄类型，建议统一收窄，避免后 |
 | EP-18 | done | DeepSeek 自审 | 2 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 | $0.2936 | asParamItem 使用类型断言 row as ParamItem，虽然模板中 row 来自 el-table 的 ；日历格子由 button 改为 div + role=button，键盘支持仅处理 Enter，未处理 Space；对可 |
 | EP-15 | done | DeepSeek 自审 | 1 | EP-15 迁移到 Element Plus 完成，四项检查全绿，DoD 满足；测试文件虽在允许范围内但未删除已有用例，新增用例覆盖了搜索、空态、错误重试与中文角色显示。 | $0.2153 | roleLabel 的 ROLE_CODE_LABELS 为前端硬编码映射，若后端新增角色代码会回退显示原始 code；；主角色/KPI 角色/组织仍为数字输入框，未迁移为下拉选择；规格未明确要求，且原实现即如此，仅作建议。 |

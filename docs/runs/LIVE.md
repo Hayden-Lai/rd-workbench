@@ -147,3 +147,5 @@
 | 12-16 01:09 | EP-18 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；四项检查中 lint、typecheck、test 均失败，DoD D2 未满足；测试文件被修改且新增用例与实现不匹配，存在类型错误与未使用变量。 |
 | 12-16 01:13 | EP-18 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：ParamsView 模板中 el-table-column 作用域插槽的 row 类型标注与 Element Plus 的 DefaultRow 不兼容，且测试期望的校验错误未渲染。需修复类型标注 |
 | 12-16 01:16 | EP-18 | reviewer | 2 | 通过 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 |
+| 12-16 01:26 | EP-17b | reviewer | 0 | 打回 | 检查未过：test；测试仍失败：OrgUnitsView 的「创建小组带 parent_id」找不到可见的「新建小组」下拉项，WorkTypesView 的「默认类型无编辑/删除」断言失败。当前可见性过滤逻辑未正确识别 Element Plus 下拉菜单的可见 |
+| 12-16 01:30 | EP-17b | reviewer | 1 | 通过 | EP-17b 最小修改符合 DoD：typecheck 与全量 test 均通过，测试只统计可见下拉项，未越界、未用 any/@ts-ignore、未 stub Teleport。 |
