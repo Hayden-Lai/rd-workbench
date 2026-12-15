@@ -46,3 +46,7 @@
 | 12-15 18:36 | TPL-01 | frontend | 0 | 打回 | 写手输出没有文件块 |
 | 12-15 18:40 | TPL-01 | reviewer | 1 | 打回 | 检查未过：lint、typecheck、test、build；TPL-01 实现存在多项 P0/P1 问题：四项检查全部失败（lint/typecheck/test/build），且 D2/D3 的会话衔接逻辑存在缺陷（登录态写入重复、刷新恢复依赖 localStorage 而非服务端会话、退出未清理 |
 | 12-15 18:47 | TPL-01 | reviewer | 2 | 打回 | 检查未过：lint、typecheck、test、build；TPL-01 四项检查全部失败（lint/typecheck/test/build），且 D2/D3 会话衔接存在缺陷：登录态写入重复、刷新恢复依赖 localStorage 而非服务端会话、退出未清理模板登录态。 |
+| 12-15 18:57 | TPL-02 | reviewer | 0 | 打回 | 检查未过：test；LoginView.spec.ts 的 6 个用例因选择器与实际 DOM 不匹配而失败，且测试期望与 DoD D2/D3 的会话语义不一致；user.spec.ts 的断言修改符合规格。 |
+| 12-15 18:59 | TPL-02 | reviewer | 1 | 打回 | 检查未过：test；LoginView.spec.ts 中两个错误用例通过 vi.mocked(...).mockReturnValue 覆盖已 mock 的模块导出，导致 TypeError，测试失败；且测试期望与 DoD D2/D3 的会话语义不一致。 |
+| 12-15 19:00 | TPL-02 | reviewer | 2 | 打回 | 测试文件修改后四项检查通过，但 LoginView.spec.ts 中新增的刷新恢复用例断言的是 mock 的固定值，未真正验证会话恢复；且错误用例仍通过 mockLoginByUsername 断言，与 D2/D3 会话语义不一致。 |
+| 12-15 19:01 | TPL-02 | reviewer | 3 | 打回 | 检查未过：test；测试文件修改后 lint/typecheck/build 通过，但 test 仍失败：LoginView.spec.ts 中 5 个用例因 mock 结构错误（mockSessionLogin 未被调用）而失败，且新增的刷新恢复用例断言 m |

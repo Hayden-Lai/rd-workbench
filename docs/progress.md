@@ -16,6 +16,7 @@
 | PRJ-03A | done | DeepSeek 自审 | 3 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5651 | complete 方法中 countNonCancelledTasks 与 countUnacceptedTasks 两；normalizeCompleteReason 与 normalizeReopenReason 存在重复代码，可提取公共 |
 | PRJ-02C | blocked | DeepSeek 自审 | 3 | PRJ-02C 实现基本符合规格，但存在一个 P0 级路由顺序问题（静态路由被参数路由遮蔽）和一个 P1 级权限校验缺失，需修复后才能合入。 | $0.6287 | — |
 | PRJ-02B | done | DeepSeek 自审 | 2 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 | $0.4052 | 自动编号生成采用 SELECT 全部 PRJ-* 后取最大值的方案，并发下依赖唯一约束重试；当前实现可工作，但高并发时可；assertEligibleMembers 对每个成员逐条查询并调用 getCurrentUserContext，成员较 |
+| TPL-02 | blocked | DeepSeek 自审 | 3 | 测试文件修改后 lint/typecheck/build 通过，但 test 仍失败：LoginView.spec.ts 中 5 个用例因 mock 结构错误（mockSessionLogin 未被调用）而失败，且新增的刷新恢复用例断言 m | $0.2276 | 断言从 toBeUndefined 改为 toBeFalsy，虽然修复了 null 问题，但 toBeFalsy 也接受 |
 | EP-00 | done | DeepSeek 自审 | 0 | EP-00 实现符合规格：Element Plus 全量注册、中文 locale、样式导入顺序正确，主题变量映射完整，confirm 工具签名与行为符合要求，测试覆盖充分，四项检查全绿。 | $0.1522 | — |
 | PRJ-02A | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 | $0.8115 | — |
 | PRJ-01 | done | DeepSeek 自审 | 1 | 迁移 0021 严格按任务卡建表建列，约束测试覆盖 DoD 要求且全部通过，data-model.md 同步准确，四项检查全绿。 | $0.3033 | — |
