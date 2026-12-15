@@ -54,6 +54,12 @@ function toNumber(value: unknown): number {
   return Number.isFinite(number) ? number : 0;
 }
 
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 function toText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (value === null || value === undefined) return '';
@@ -146,3 +152,88 @@ export async function getProject(id: string | number): Promise<ProjectDetail> {
   return normalizeProjectDetail(asRecord(row));
 }
 
+export interface ProjectTask {
+  id: number;
+  task_no: string;
+  title: string;
+  category: string;
+  owner_id: number;
+  owner_name: string;
+  status: string;
+  progress: number;
+  start_date: string;
+  due_date: string;
+  plan_days: number;
+  fixed_points: number | null;
+  predecessor_task_id: number | null;
+  predecessor_lag_days: number;
+}
+
+export interface ProjectStatusLog {
+  id: number;
+  from_status: string;
+  to_status: string;
+  reason: string;
+  actor_id: number;
+  actor_name: string;
+  created_at: string;
+}
+
+function normalizeProjectTask(row: Record<string, unknown>): ProjectTask {
+  return {
+    id: toNumber(row.id),
+    task_no: toText(row.task_no),
+    title: toText(row.title),
+    category: toText(row.category),
+    owner_id: toNumber(row.owner_id),
+    owner_name: toText(row.owner_name),
+    status: toText(row.status),
+    progress: toNumber(row.progress),
+    start_date: toText(row.start_date),
+    due_date: toText(row.due_date),
+    plan_days: toNumber(row.plan_days),
+    fixed_points: toNullableNumber(row.fixed_points),
+    predecessor_task_id: toNullableNumber(row.predecessor_task_id),
+    predecessor_lag_days: toNumber(row.predecessor_lag_days),
+  };
+}
+
+function normalizeProjectStatusLog(
+  row: Record<string, unknown>,
+): ProjectStatusLog {
+  return {
+    id: toNumber(row.id),
+    from_status: toText(row.from_status),
+    to_status: toText(row.to_status),
+    reason: toText(row.reason),
+    actor_id: toNumber(row.actor_id),
+    actor_name: toText(row.actor_name),
+    created_at: toText(row.created_at),
+  };
+}
+
+export async function listProjectTasks(
+  id: string,
+): Promise<{ items: ProjectTask[] }> {
+  const response = await get<{ items: unknown }>(
+    `/projects/${encodeURIComponent(id)}/tasks`,
+  );
+  return {
+    items: asRecordList(response.items).map((item) =>
+      normalizeProjectTask(item),
+    ),
+  };
+}
+
+export async function listProjectStatusLogs(
+  id: string,
+): Promise<{ items: ProjectStatusLog[] }> {
+  const response = await get<{ items: unknown }>(
+    `/projects/${encodeURIComponent(id)}/status-logs`,
+  );
+  return {
+    items: asRecordList(response.items).map((item) =>
+      normalizeProjectStatusLog(item),
+    ),
+  };
+}
