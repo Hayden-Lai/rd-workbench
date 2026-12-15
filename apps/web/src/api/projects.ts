@@ -1,4 +1,4 @@
-import { get } from './client';
+import { get, patch, post } from './client';
 
 export type ProjectStatus = 'active' | 'paused' | 'completed' | 'cancelled';
 
@@ -236,4 +236,68 @@ export async function listProjectStatusLogs(
       normalizeProjectStatusLog(item),
     ),
   };
+}
+
+export interface ProjectDeliverable {
+  text: string;
+  done: boolean;
+}
+
+export type ProjectDifficulty = 'S' | 'M' | 'L' | 'XL';
+export type ProjectPriority = 'P0' | 'P1' | 'P2' | 'P3';
+
+export interface MemberOption {
+  id: number;
+  display_name: string;
+}
+
+export interface ProjectCreatePayload {
+  name: string;
+  description?: string;
+  difficulty?: ProjectDifficulty;
+  priority?: ProjectPriority;
+  pm_id: number;
+  member_ids?: number[];
+  deliverables?: string[];
+}
+
+export interface ProjectUpdatePayload {
+  name?: string;
+  description?: string;
+  difficulty?: ProjectDifficulty;
+  priority?: ProjectPriority;
+  deliverables?: ProjectDeliverable[];
+  pm_id?: number;
+}
+
+function normalizeMemberOption(row: Record<string, unknown>): MemberOption {
+  return {
+    id: toNumber(row.id),
+    display_name: toText(row.display_name),
+  };
+}
+
+export async function listMemberOptions(): Promise<MemberOption[]> {
+  const response = await get<{ items: unknown }>('/projects/member-options');
+  return asRecordList(response.items).map((item) =>
+    normalizeMemberOption(item),
+  );
+}
+
+export async function createProject(
+  payload: ProjectCreatePayload,
+): Promise<ProjectDetail> {
+  const row = await post<ProjectDetail>('/projects', { body: payload });
+  return normalizeProjectDetail(asRecord(row));
+}
+
+export async function updateProject(
+  id: number,
+  payload: ProjectUpdatePayload,
+): Promise<ProjectDetail> {
+  const row = await patch<ProjectDetail>(
+    `/projects/${encodeURIComponent(String(id))}`,
+    { body: payload },
+  );
+  return normalizeProjectDetail(asRecord(row));
 }

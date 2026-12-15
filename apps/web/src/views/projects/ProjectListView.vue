@@ -5,19 +5,26 @@ import { Search } from '@element-plus/icons-vue';
 import { ApiError } from '../../api/client';
 import {
   listProjects,
+  type ProjectDetail,
   type ProjectStatus,
   type ProjectSummary,
 } from '../../api/projects';
+import { usePermission } from '../../composables/usePermission';
+import ProjectFormDialog from './ProjectFormDialog.vue';
 
 type StatusFilter = '' | ProjectStatus;
 
 const router = useRouter();
+const { hasPermission } = usePermission();
 const projects = ref<ProjectSummary[]>([]);
 const loading = ref(true);
 const error = ref('');
 const activeStatus = ref<StatusFilter>('');
 const keyword = ref('');
+const formVisible = ref(false);
 let loadSequence = 0;
+
+const canCreateProject = computed(() => hasPermission('project.create'));
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   active: '进行中',
@@ -104,6 +111,11 @@ function handleRowClick(row: ProjectSummary): void {
   void router.push(`/projects/${row.id}`);
 }
 
+function handleFormSaved(project: ProjectDetail): void {
+  formVisible.value = false;
+  void router.push(`/projects/${project.id}`);
+}
+
 onMounted(load);
 </script>
 
@@ -116,6 +128,14 @@ onMounted(load);
           项目只做协作与进度汇总，不做个人排名
         </p>
       </div>
+      <el-button
+        v-if="canCreateProject"
+        type="primary"
+        data-testid="new-project-button"
+        @click="formVisible = true"
+      >
+        新建项目
+      </el-button>
     </header>
 
     <el-skeleton v-if="loading" :rows="6" animated />
@@ -248,6 +268,13 @@ onMounted(load);
         </el-table-column>
       </el-table>
     </template>
+
+    <ProjectFormDialog
+      v-model="formVisible"
+      mode="create"
+      @saved="handleFormSaved"
+      @cancel="formVisible = false"
+    />
   </section>
 </template>
 
@@ -386,4 +413,3 @@ onMounted(load);
   color: var(--fg);
 }
 </style>
-

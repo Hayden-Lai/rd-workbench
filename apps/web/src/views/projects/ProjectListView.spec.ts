@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createPinia, setActivePinia } from 'pinia';
@@ -7,13 +7,25 @@ import ElementPlus from 'element-plus';
 vi.mock('../../api/projects', () => ({
   listProjects: vi.fn(),
   getProject: vi.fn(),
+  listMemberOptions: vi.fn(),
+  createProject: vi.fn(),
+  updateProject: vi.fn(),
 }));
 
 import ProjectListView from './ProjectListView.vue';
-import { listProjects, type ProjectSummary } from '../../api/projects';
+import ProjectFormDialog from './ProjectFormDialog.vue';
+import {
+  createProject,
+  listMemberOptions,
+  listProjects,
+  type ProjectDetail,
+  type ProjectSummary,
+} from '../../api/projects';
 import { useSessionStore } from '../../stores/session';
 
 const mockedListProjects = vi.mocked(listProjects);
+const mockedListMemberOptions = vi.mocked(listMemberOptions);
+const mockedCreateProject = vi.mocked(createProject);
 
 const PROJECTS: ProjectSummary[] = [
   {
@@ -95,12 +107,56 @@ function mountView(permissions: string[]) {
 
   return mount(ProjectListView, {
     global: { plugins: [pinia, ElementPlus, router] },
+    attachTo: document.body,
   });
+}
+
+function mountViewWithRouter(permissions: string[]) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const store = useSessionStore();
+  store.$patch({ roles: [], permissions });
+
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div />' } },
+      { path: '/projects', component: ProjectListView },
+      { path: '/projects/:id', component: { template: '<div />' } },
+    ],
+  });
+
+  const wrapper = mount(ProjectListView, {
+    global: { plugins: [pinia, ElementPlus, router] },
+    attachTo: document.body,
+  });
+
+  return { wrapper, router };
+}
+
+function buildProjectDetail(id: number): ProjectDetail {
+  return {
+    ...PROJECTS[0],
+    id,
+    deliverables: [],
+    paused_at: null,
+    created_at: '2025-01-01T00:00:00.000Z',
+    members: [],
+  };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockedListProjects.mockReset();
+  mockedListMemberOptions.mockReset();
+  mockedListMemberOptions.mockResolvedValue([
+    { id: 10, display_name: '张三' },
+  ]);
+  mockedCreateProject.mockReset();
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
 });
 
 describe('project list view', () => {
@@ -211,5 +267,49 @@ describe('project list view', () => {
     expect(wrapper.text()).toContain('没有符合条件的项目');
     expect(wrapper.text()).not.toContain('暂无项目');
   });
-});
 
+  it('有 project.create 权限显示「新建项目」按钮', async () => {
+    mockedListProjects.mockResolvedValue(PROJECTS);
+
+    const wrapper = mountView(['project.view', 'project.create']);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="new-project-button"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('新建项目');
+  });
+
+  it('点「新建项目」打开弹窗', async () => {
+    mockedListProjects.mockResolvedValue(PROJECTS);
+
+    const wrapper = mountView(['project.view', 'project.create']);
+    await flushPromises();
+
+    await wrapper.get('[data-testid="new-project-button"]').trigger('click');
+    await flushPromises();
+
+    const dialog = wrapper.findComponent(ProjectFormDialog);
+    expect(dialog.exists()).toBe(true);
+    expect(dialog.props('mode')).toBe('create');
+    expect(document.body.textContent).toContain('新建项目');
+  });
+
+  it('弹窗保存成功后跳转详情页', async () => {
+    mockedListProjects.mockResolvedValue(PROJECTS);
+    const saved = buildProjectDetail(99);
+
+    const { wrapper, router } = mountViewWithRouter([
+      'project.view',
+      'project.create',
+    ]);
+    await flushPromises();
+
+    await wrapper.get('[data-testid="new-project-button"]').trigger('click');
+    await flushPromises();
+
+    const dialog = wrapper.findComponent(ProjectFormDialog);
+    dialog.vm.$emit('saved', saved);
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe('/projects/99');
+  });
+});
