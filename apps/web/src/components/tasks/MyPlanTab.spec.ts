@@ -230,30 +230,70 @@ describe('MyPlanTab', () => {
     mockedGetMyPlan.mockResolvedValueOnce({
       ...BASE_PLAN,
       tasks: [
-        { id: 1, title: '支持任务', category: '支持', status: 'active', planDays: 1 },
-        {
-          id: 2,
-          title: '研交任务',
-          category: '研发交付',
-          status: 'draft',
-          planDays: 2,
-        },
+        { id: 1, title: '研发任务', category: 'A', status: 'active', planDays: 1 },
+        { id: 2, title: '支持任务', category: 'B', status: 'todo', planDays: 2 },
       ],
     });
 
     const wrapper = createWrapper();
     await flushPromises();
 
+    const labels = wrapper
+      .findAll('.el-radio-button')
+      .map((item) => item.text().trim());
+    expect(labels).toEqual([
+      '全部',
+      '研发交付(A)',
+      '客户支持(B)',
+      '技术文档(C)',
+      '社区互动(D)',
+      '协作运营(W4)',
+    ]);
+
     const supportButton = wrapper
       .findAll('.el-radio-button')
-      .find((item) => item.text().trim() === '支持');
+      .find((item) => item.text().includes('客户支持'));
     expect(supportButton).toBeDefined();
     await supportButton?.trigger('click');
     await flushPromises();
 
     const table = wrapper.findComponent({ name: 'ElTable' });
-    const data = table.props('data') as Plan['tasks'];
-    expect(data.map((task) => task.title)).toEqual(['支持任务']);
+    const filteredData = table.props('data') as Plan['tasks'];
+    expect(filteredData.map((task) => task.title)).toEqual(['支持任务']);
+
+    const allButton = wrapper
+      .findAll('.el-radio-button')
+      .find((item) => item.text().trim() === '全部');
+    await allButton?.trigger('click');
+    await flushPromises();
+
+    const allData = table.props('data') as Plan['tasks'];
+    expect(allData.map((task) => task.title)).toEqual(['研发任务', '支持任务']);
+  });
+
+  it('不显示虚构的版本号与说明句', async () => {
+    const wrapper = createWrapper();
+    await flushPromises();
+
+    const statusLine = wrapper.find('.plan-status-line');
+    expect(statusLine.exists()).toBe(true);
+    expect(statusLine.text()).toContain('待确认');
+    expect(statusLine.text()).not.toContain('版本 v2');
+    expect(statusLine.text()).not.toContain('发票回传签名算法');
+  });
+
+  it('todo 状态显示为待开始', async () => {
+    mockedGetMyPlan.mockResolvedValueOnce({
+      ...BASE_PLAN,
+      tasks: [
+        { id: 1, title: '待开始任务', category: 'B', status: 'todo', planDays: 1 },
+      ],
+    });
+
+    const wrapper = createWrapper();
+    await flushPromises();
+
+    expect(wrapper.find('.plan-status-text').text()).toContain('待开始');
   });
 
   it('负荷率着色：低于 80% 绿色，80-100% 琥珀，超过 100% 红色', async () => {
