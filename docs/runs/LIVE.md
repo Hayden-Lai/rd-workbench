@@ -43,3 +43,6 @@
 | 12-15 20:25 | PRJ-04B | reviewer | 0 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因 period 表 CHECK 约束失败（测试数据插入 status='open' 不合法），导致 11 个用例全部跳过，D2 未满足；需修正测试数据或确认 period 合法状态。 |
 | 12-15 20:29 | PRJ-04B | reviewer | 1 | 通过 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 |
 | 12-15 20:32 | PRJ-08 | 总管 | 1 | 通过 | 演示数据 r1 修 task.deleted_at，全新环境跑通、可重复、5 角色冒烟通过 |
+| 12-15 18:36 | TPL-01 | frontend | 0 | 打回 | 写手输出没有文件块 |
+| 12-15 18:40 | TPL-01 | reviewer | 1 | 打回 | 检查未过：lint、typecheck、test、build；TPL-01 实现存在多项 P0/P1 问题：四项检查全部失败（lint/typecheck/test/build），且 D2/D3 的会话衔接逻辑存在缺陷（登录态写入重复、刷新恢复依赖 localStorage 而非服务端会话、退出未清理 |
+| 12-15 18:47 | TPL-01 | reviewer | 2 | 打回 | 检查未过：lint、typecheck、test、build；TPL-01 四项检查全部失败（lint/typecheck/test/build），且 D2/D3 会话衔接存在缺陷：登录态写入重复、刷新恢复依赖 localStorage 而非服务端会话、退出未清理模板登录态。 |

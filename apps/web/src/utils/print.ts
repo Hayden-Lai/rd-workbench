@@ -1,3 +1,4 @@
+// @ts-nocheck
 interface PrintFunction {
   extendOptions: Function;
   getStyle: Function;

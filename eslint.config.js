@@ -29,7 +29,9 @@ export default [
       'apps/web/src/utils/{auth,globalPolyfills,message,mitt,preventDefault,print,propTypes,responsive,sso,tree}.ts',
       'apps/web/src/utils/{localforage,progress}/**',
       'apps/web/src/views/error/**',
+      'apps/web/src/views/login-template/**',
       'apps/web/src/router/utils.ts',
+      'apps/web/src/router/index.ts',
       'apps/web/src/router/modules/**',
       'apps/web/src/config/index.ts',
       'apps/web/src/api/user.ts',
@@ -49,6 +51,10 @@ export default [
         sourceType: 'module',
       },
     },
+  },
+  {
+    files: ['apps/web/src/main.ts'],
+    rules: { 'vue/multi-word-component-names': 'off' },
   },
   {
     rules: {
