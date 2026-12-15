@@ -27,8 +27,12 @@ const allSelected = computed(
 
 const todayDate = new Date().toISOString().slice(0, 10);
 
-function isOverdue(row: AcceptanceQueueItem): boolean {
-  return Boolean(row.dueAt) && row.dueAt < todayDate;
+function isOverdue(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null || !('dueAt' in row)) {
+    return false;
+  }
+  const dueAt = row.dueAt;
+  return typeof dueAt === 'string' && dueAt !== '' && dueAt < todayDate;
 }
 
 function toggleAll(checked: CheckboxValue): void {
@@ -48,12 +52,19 @@ function toggleOne(taskId: string, checked: CheckboxValue): void {
   emit('selectionChange', [...next]);
 }
 
-function handleCommand(command: string, row: AcceptanceQueueItem): void {
+function handleCommand(command: string, row: unknown): void {
+  if (typeof row !== 'object' || row === null || !('taskId' in row)) {
+    return;
+  }
+  const taskId = row.taskId;
+  if (typeof taskId !== 'string') {
+    return;
+  }
   if (command === 'pass') {
-    emit('pass', row.taskId);
+    emit('pass', taskId);
   }
   if (command === 'reject') {
-    emit('reject', row.taskId);
+    emit('reject', taskId);
   }
 }
 </script>

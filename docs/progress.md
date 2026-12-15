@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-06b | done | DeepSeek 自审 | 0 | 修改仅针对 AcceptanceQueueTable.vue，将 isOverdue 与 handleCommand 入参改为 unknown 并在内部收窄，消除 4 处 TS2345；四项检查全绿，行为不变。 | $0.0640 | 现有 todayDate 使用 new Date().toISOString()，与根规则“业务代码不得直接 new D |
 | EP-06 | blocked | DeepSeek 自审 | 3 | AcceptanceQueueTable.vue 存在模板标签未闭合（el-table 泛型写法错误），导致 lint/test/build 全部失败；同时 el-table 作用域插槽 row 类型推断为 DefaultRow，传给强类型 | $0.3583 | `handleCommand` 中两个独立 if 判断可改为 else-if，避免未来扩展时误触发多个分支。；`canReviewEvidence` 依赖 `items.value.some(...)` 判断证据详情是否可操作，但 |
 | EP-08c | done | DeepSeek 自审 | 0 | hasPointsData 已移除 estimatedMax 判断，新增测试覆盖仅 estimatedMax 非零时回溯上月，四项检查全绿，改动在允许范围内。 | $0.0692 | — |
 | EP-08b | done | DeepSeek 自审 | 0 | 实现符合 EP-08b 规格：按积分内容判断有无数据，成功但全 0 时继续回溯，全部无数据保持当月；四项检查全绿，已有用例未删。 | $0.0793 | hasPointsData 未检查 realtime.estimatedTotal，但规格只要求 settled/con |
