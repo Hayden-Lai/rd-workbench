@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import DodEditor, { type DodItem } from '../components/tasks/DodEditor.vue';
 import MonthAlloc, { type MonthAllocItem } from '../components/tasks/MonthAlloc.vue';
 import { ApiError } from '../api/client';
 import { createTask, listOwnerOptions, type TaskOwnerOption } from '../api/tasks';
+import { listProjectOptions, type ProjectOption } from '../api/projects';
 import { listWorkTypeOptions, type WorkType } from '../api/work-types';
 import { useSessionStore } from '../stores/session';
 
 const router = useRouter();
+const route = useRoute();
 const sessionStore = useSessionStore();
 
 const title = ref('');
@@ -33,6 +35,10 @@ const forbidden = ref(false);
 const submitting = ref(false);
 const submitError = ref('');
 
+const projectOptions = ref<ProjectOption[]>([]);
+const projectId = ref<number | ''>('');
+const projectOptionsLoaded = ref(false);
+
 const priorityOptions = [
   { value: 'P0', label: 'P0' },
   { value: 'P1', label: 'P1' },
@@ -42,6 +48,14 @@ const priorityOptions = [
 
 const selectedType = computed(
   () => workTypes.value.find((item) => item.code === workTypeCode.value) ?? null,
+);
+
+const isCategoryA = computed(() => selectedType.value?.category === 'A');
+const showProjectSelect = computed(
+  () =>
+    isCategoryA.value &&
+    projectOptionsLoaded.value &&
+    projectOptions.value.length > 0,
 );
 
 const startDate = computed(() => dateRange.value?.[0] ?? '');
@@ -163,8 +177,33 @@ async function loadOwners(): Promise<void> {
   }
 }
 
+async function loadProjectOptions(): Promise<void> {
+  if (!sessionStore.hasPermission('project.view')) {
+    projectOptionsLoaded.value = false;
+    return;
+  }
+  try {
+    projectOptions.value = await listProjectOptions();
+    projectOptionsLoaded.value = true;
+    applyProjectIdFromQuery();
+  } catch {
+    projectOptions.value = [];
+    projectOptionsLoaded.value = false;
+  }
+}
+
+function applyProjectIdFromQuery(): void {
+  const raw = route.query.project_id;
+  if (typeof raw !== 'string' || raw === '') return;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) return;
+  if (projectOptions.value.some((item) => item.id === parsed)) {
+    projectId.value = parsed;
+  }
+}
+
 async function loadOptions(): Promise<void> {
-  await Promise.all([loadTypes(), loadOwners()]);
+  await Promise.all([loadTypes(), loadOwners(), loadProjectOptions()]);
 }
 
 function onTypeChange(value: string): void {
@@ -173,6 +212,9 @@ function onTypeChange(value: string): void {
   if (!type) return;
   planDays.value = type.defaultDays;
   dod.value = type.dodTemplate.map((item) => ({ ...item }));
+  if (type.category !== 'A') {
+    projectId.value = '';
+  }
 }
 
 function onDatesChange(): void {
@@ -215,6 +257,7 @@ async function submit(): Promise<void> {
       dod: dod.value,
       isCrossMonth: isCrossMonth.value,
       ...(isCrossMonth.value ? { monthAllocs: allocs.value } : {}),
+      ...(projectId.value !== '' ? { project_id: Number(projectId.value) } : {}),
     });
     ElMessage.success('创建成功');
     await router.push(`/tasks/${task.id}`);
@@ -296,6 +339,24 @@ onMounted(loadOptions);
               v-for="item in ownerOptions"
               :key="item.id"
               :label="ownerLabel(item)"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item
+          v-if="showProjectSelect"
+          label="所属项目（可选）"
+        >
+          <el-select v-model="projectId" style="width: 100%" clearable>
+            <el-option
+              label="不挂项目"
+              :value="''"
+            />
+            <el-option
+              v-for="item in projectOptions"
+              :key="item.id"
+              :label="`${item.code} ${item.name}`"
               :value="item.id"
             />
           </el-select>

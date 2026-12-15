@@ -17,6 +17,7 @@ import {
   type TaskOwnerOption,
 } from '../api/tasks';
 import { getEvidence, type Evidence } from '../api/evidence';
+import { getProject, type ProjectSummary } from '../api/projects';
 import { useSessionStore } from '../stores/session';
 import { confirmDanger } from '../utils/confirm';
 
@@ -37,6 +38,7 @@ const loading = ref(true);
 const error = ref('');
 const notFound = ref(false);
 const submitting = ref(false);
+const projectSummary = ref<ProjectSummary | null>(null);
 
 interface TaskExtra {
   workTypeName: string;
@@ -142,6 +144,15 @@ const canEditCycle = computed(
   () => canEditTask.value && task.value?.status === 'draft',
 );
 
+const projectLabel = computed(() => {
+  const projectIdValue = task.value?.projectId;
+  if (!projectIdValue) return '';
+  if (projectSummary.value) {
+    return `${projectSummary.value.code} ${projectSummary.value.name}`;
+  }
+  return `项目 #${projectIdValue}`;
+});
+
 const STATUS_TEXT: Record<string, string> = {
   draft: '草稿',
   todo: '未开始',
@@ -189,6 +200,19 @@ async function loadOwnerOptionsData(): Promise<void> {
   }
 }
 
+async function loadProjectSummary(): Promise<void> {
+  const projectIdValue = task.value?.projectId;
+  if (!projectIdValue) {
+    projectSummary.value = null;
+    return;
+  }
+  try {
+    projectSummary.value = await getProject(projectIdValue);
+  } catch {
+    projectSummary.value = null;
+  }
+}
+
 async function loadEvidence(): Promise<void> {
   if (!task.value || !showEvidenceSection.value) return;
   try {
@@ -219,6 +243,9 @@ async function load(): Promise<void> {
   }
   if (task.value && showEvidenceSection.value) {
     await loadEvidence();
+  }
+  if (task.value) {
+    await loadProjectSummary();
   }
 }
 
@@ -600,6 +627,16 @@ onMounted(() => {
             {{ titleError }}
           </p>
 
+          <section
+            v-if="task.projectId"
+            class="task-detail-card"
+          >
+            <h2>所属项目</h2>
+            <router-link :to="`/projects/${task.projectId}`">
+              {{ projectLabel }}
+            </router-link>
+          </section>
+
           <section v-if="task.blockedReason" class="task-detail-card">
             <h2>阻塞信息</h2>
             <p>{{ task.blockedReason }}</p>
@@ -906,6 +943,11 @@ onMounted(() => {
   font-size: 12px;
   font-weight: 600;
   margin-bottom: 7px;
+}
+
+.task-detail-card a {
+  color: var(--accent);
+  text-decoration: none;
 }
 
 .task-detail-muted {

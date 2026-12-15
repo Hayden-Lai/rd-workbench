@@ -4,9 +4,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import ElementPlus from 'element-plus';
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+const useRouteMock = vi.hoisted(() => vi.fn());
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock, back: vi.fn() }),
+  useRoute: useRouteMock,
 }));
 vi.mock('../api/work-types', () => ({
   listWorkTypeOptions: vi.fn(),
@@ -14,6 +16,9 @@ vi.mock('../api/work-types', () => ({
 vi.mock('../api/tasks', () => ({
   createTask: vi.fn(),
   listOwnerOptions: vi.fn(),
+}));
+vi.mock('../api/projects', () => ({
+  listProjectOptions: vi.fn(),
 }));
 vi.mock('../utils/confirm', () => ({
   confirmDanger: vi.fn(),
@@ -23,12 +28,16 @@ vi.mock('../utils/confirm', () => ({
 import NewTaskView from './NewTaskView.vue';
 import { listWorkTypeOptions } from '../api/work-types';
 import { createTask, listOwnerOptions } from '../api/tasks';
+import { listProjectOptions } from '../api/projects';
 import { confirmDanger } from '../utils/confirm';
 import { useSessionStore } from '../stores/session';
+import { useRoute } from 'vue-router';
 
 const mockedTypes = vi.mocked(listWorkTypeOptions);
 const mockedCreate = vi.mocked(createTask);
 const mockedOwnerOptions = vi.mocked(listOwnerOptions);
+const mockedProjectOptions = vi.mocked(listProjectOptions);
+const mockedUseRoute = vi.mocked(useRoute);
 const mockedConfirmDanger = vi.mocked(confirmDanger);
 
 const WORK_TYPES = [
@@ -79,7 +88,7 @@ function mountView() {
     displayName: '爱丽丝',
     mustChangePassword: false,
   };
-  session.permissions = ['task.create', 'mywork.view'];
+  session.permissions = ['task.create', 'mywork.view', 'project.view'];
   return mount(NewTaskView, {
     global: { plugins: [pinia, ElementPlus] },
     attachTo: document.body,
@@ -153,7 +162,7 @@ async function setDateRange(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
   mockedTypes.mockResolvedValue(WORK_TYPES);
   mockedOwnerOptions.mockResolvedValue(OWNER_OPTIONS);
   mockedCreate.mockResolvedValue({
@@ -169,6 +178,13 @@ beforeEach(() => {
     ownerName: '爱丽丝',
     periodMonth: '2026-12',
   });
+  mockedProjectOptions.mockResolvedValue([
+    { id: 1, code: 'PRJ-001', name: '研发工作台' },
+    { id: 2, code: 'PRJ-002', name: '网关项目' },
+  ]);
+  mockedUseRoute.mockReturnValue(
+    { query: {} } as unknown as ReturnType<typeof useRoute>,
+  );
   mockedConfirmDanger.mockResolvedValue(false);
 });
 
@@ -356,5 +372,76 @@ describe('new task dod editor', () => {
         .findAll('input')
         .some((input) => (input.element as HTMLInputElement).value === '代码'),
     ).toBe(true);
+  });
+});
+
+describe('new task project select', () => {
+  it('A 类显示所属项目下拉，非 A 类不显示', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    // 默认未选工作类型，不显示
+    expect(wrapper.text()).not.toContain('所属项目');
+
+    // 选择 A 类
+    await setElSelectValue(wrapper, 0, 'A_S');
+    await flushPromises();
+    expect(wrapper.text()).toContain('所属项目');
+
+    // 切换到 B 类
+    await setElSelectValue(wrapper, 0, 'B_S');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('所属项目');
+  });
+
+  it('提交带 project_id', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await setElSelectValue(wrapper, 0, 'A_S');
+    await wrapper.get('input[placeholder="请输入任务标题"]').setValue('项目任务');
+    await setDateRange(wrapper, '2026-12-15', '2026-12-20');
+    await setElSelectValue(wrapper, 3, 'PRJ-001 研发工作台');
+
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ project_id: 1 }),
+    );
+  });
+
+  it('?project_id 预选', async () => {
+    mockedUseRoute.mockReturnValue({
+      query: { project_id: '1' },
+    } as unknown as ReturnType<typeof useRoute>);
+    const wrapper = mountView();
+    await flushPromises();
+
+    await setElSelectValue(wrapper, 0, 'A_S');
+    await flushPromises();
+
+    const projectSelect = wrapper.findAllComponents({ name: 'ElSelect' })[3];
+    expect(projectSelect?.props('modelValue')).toBe(1);
+  });
+
+  it('选项请求失败不显示下拉且仍可提交', async () => {
+    mockedProjectOptions.mockRejectedValue(new Error('network'));
+    const wrapper = mountView();
+    await flushPromises();
+
+    await setElSelectValue(wrapper, 0, 'A_S');
+    await wrapper.get('input[placeholder="请输入任务标题"]').setValue('无项目任务');
+    await setDateRange(wrapper, '2026-12-15', '2026-12-20');
+
+    expect(wrapper.text()).not.toContain('所属项目');
+
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mockedCreate).toHaveBeenCalledTimes(1);
+    expect(mockedCreate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ project_id: expect.anything() }),
+    );
   });
 });

@@ -12,6 +12,8 @@ export interface Task {
   planDays: number;
   ownerName: string;
   periodMonth: string;
+  /** 后端 project_id，原样透传；未挂项目为 null。 */
+  projectId?: number | null;
 }
 
 interface TaskApiRow {
@@ -26,6 +28,7 @@ interface TaskApiRow {
   plan_days: number;
   owner_name: string;
   period_month: string;
+  project_id?: number | null;
 }
 
 interface TaskListResponse {
@@ -104,6 +107,7 @@ function toTask(row: TaskApiRow): Task {
     planDays: row.plan_days,
     ownerName: row.owner_name,
     periodMonth: row.period_month,
+    projectId: row.project_id ?? null,
   };
 }
 
@@ -250,6 +254,8 @@ export interface CreateTaskInput {
   dod: Array<{ deliverable: string; criteria: string; evidenceReq: string }>;
   isCrossMonth: boolean;
   monthAllocs?: Array<{ month: string; planDays: number }>;
+  /** 后端请求体使用 snake_case：project_id；仅 A 类任务可挂项目。 */
+  project_id?: number | null;
 }
 
 export function createTask(input: CreateTaskInput): Promise<Task> {
@@ -276,6 +282,9 @@ export function createTask(input: CreateTaskInput): Promise<Task> {
               plan_days: item.planDays,
             })),
           }
+        : {}),
+      ...(input.project_id !== undefined && input.project_id !== null
+        ? { project_id: input.project_id }
         : {}),
     },
   }).then(toTask);

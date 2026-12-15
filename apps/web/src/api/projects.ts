@@ -510,3 +510,22 @@ export function clearTaskPredecessor(
     predecessorLagDays: row.predecessor_lag_days,
   }));
 }
+
+export interface ProjectOption {
+  id: number;
+  code: string;
+  name: string;
+}
+
+function normalizeProjectOption(row: Record<string, unknown>): ProjectOption {
+  return {
+    id: toNumber(row.id),
+    code: toText(row.code),
+    name: toText(row.name),
+  };
+}
+
+export async function listProjectOptions(): Promise<ProjectOption[]> {
+  const response = await get<{ items: unknown }>('/projects/options');
+  return asRecordList(response.items).map(normalizeProjectOption);
+}

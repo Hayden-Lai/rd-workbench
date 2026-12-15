@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import ElementPlus, { ElMessage } from 'element-plus';
 import TaskDetailView from './TaskDetailView.vue';
@@ -16,6 +16,7 @@ import { getEvidence, submitEvidence } from '../api/evidence';
 import type { Evidence } from '../api/evidence';
 import { patch } from '../api/client';
 import { confirmDanger } from '../utils/confirm';
+import { getProject, type ProjectDetail } from '../api/projects';
 
 vi.mock('element-plus', async (importOriginal) => {
   const actual = await importOriginal<typeof import('element-plus')>();
@@ -46,6 +47,11 @@ vi.mock('../api/evidence', () => ({
   getEvidence: vi.fn(),
   submitEvidence: vi.fn(),
   updateEvidence: vi.fn(),
+}));
+
+vi.mock('../api/projects', () => ({
+  listProjectOptions: vi.fn(),
+  getProject: vi.fn(),
 }));
 
 vi.mock('../api/client', () => ({
@@ -79,11 +85,12 @@ vi.mock('../utils/confirm', () => ({
 }));
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { id: '9' } }),
+  useRoute: () => ({ params: { id: '9' }, query: {} }),
   useRouter: () => ({ back: vi.fn() }),
 }));
 
 const successSpy = vi.mocked(ElMessage.success);
+const mockedGetProject = vi.mocked(getProject);
 
 function makeTask(overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
@@ -124,6 +131,33 @@ function makeOwnerOptions(): TaskOwnerOption[] {
   return [{ id: 1, displayName: '负责人', orgUnitName: null, roles: [] }];
 }
 
+function makeProjectDetail(overrides: Partial<ProjectDetail> = {}): ProjectDetail {
+  return {
+    id: 1,
+    code: 'PRJ-001',
+    name: '研发工作台',
+    description: '',
+    difficulty: 'M',
+    priority: 'P1',
+    status: 'active',
+    pm_id: 1,
+    pm_name: '项目经理',
+    member_count: 1,
+    task_total: 0,
+    task_accepted: 0,
+    progress: 0,
+    plan_start: null,
+    plan_end: null,
+    can_manage: false,
+    show_points: false,
+    deliverables: [],
+    paused_at: null,
+    created_at: '2026-12-01T00:00:00Z',
+    members: [],
+    ...overrides,
+  };
+}
+
 const mountedWrappers: ReturnType<typeof mount>[] = [];
 
 function mountView(task: TaskDetail, permissions: string[], userId = 1) {
@@ -146,7 +180,7 @@ function mountView(task: TaskDetail, permissions: string[], userId = 1) {
     global: {
       plugins: [pinia, ElementPlus],
       stubs: {
-        RouterLink: { template: '<a><slot /></a>' },
+        RouterLink: RouterLinkStub,
       },
     },
   });
@@ -167,13 +201,14 @@ beforeEach(() => {
   vi.mocked(listOwnerOptions).mockResolvedValue(makeOwnerOptions());
   vi.mocked(patch).mockResolvedValue({});
   vi.mocked(confirmDanger).mockResolvedValue(true);
+  mockedGetProject.mockResolvedValue(makeProjectDetail());
 });
 
 afterEach(() => {
   for (const wrapper of mountedWrappers.splice(0)) {
     wrapper.unmount();
   }
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
 });
 
 describe('task detail start and evidence', () => {
@@ -397,5 +432,43 @@ describe('task detail inline edit', () => {
     expect(promptSpy).not.toHaveBeenCalled();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('task detail project link', () => {
+  it('有 projectId 显示链接与名称', async () => {
+    const task = makeTask({ projectId: 1 });
+    vi.mocked(getTaskDetail).mockResolvedValue(task);
+    const wrapper = mountView(task, [], 1);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('所属项目');
+    expect(wrapper.text()).toContain('PRJ-001 研发工作台');
+
+    const link = wrapper.findComponent(RouterLinkStub);
+    expect(link.exists()).toBe(true);
+    expect(link.props('to')).toBe('/projects/1');
+  });
+
+  it('getProject 失败显示「项目 #id」', async () => {
+    const task = makeTask({ projectId: 1 });
+    vi.mocked(getTaskDetail).mockResolvedValue(task);
+    mockedGetProject.mockRejectedValue(new Error('404'));
+    const wrapper = mountView(task, [], 1);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('所属项目');
+    expect(wrapper.text()).toContain('项目 #1');
+    expect(wrapper.text()).not.toContain('PRJ-001');
+  });
+
+  it('无 projectId 不显示', async () => {
+    const task = makeTask({ projectId: null });
+    vi.mocked(getTaskDetail).mockResolvedValue(task);
+    const wrapper = mountView(task, [], 1);
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('所属项目');
+    expect(mockedGetProject).not.toHaveBeenCalled();
   });
 });
