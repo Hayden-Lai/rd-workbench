@@ -33,3 +33,4 @@
 | 12-15 18:59 | TPL-02 | reviewer | 1 | 打回 | 检查未过：test；LoginView.spec.ts 中两个错误用例通过 vi.mocked(...).mockReturnValue 覆盖已 mock 的模块导出，导致 TypeError，测试失败；且测试期望与 DoD D2/D3 的会话语义不一致。 |
 | 12-15 19:00 | TPL-02 | reviewer | 2 | 打回 | 测试文件修改后四项检查通过，但 LoginView.spec.ts 中新增的刷新恢复用例断言的是 mock 的固定值，未真正验证会话恢复；且错误用例仍通过 mockLoginByUsername 断言，与 D2/D3 会话语义不一致。 |
 | 12-15 19:01 | TPL-02 | reviewer | 3 | 打回 | 检查未过：test；测试文件修改后 lint/typecheck/build 通过，但 test 仍失败：LoginView.spec.ts 中 5 个用例因 mock 结构错误（mockSessionLogin 未被调用）而失败，且新增的刷新恢复用例断言 m |
+| 12-15 19:17 | TPL-02a | reviewer | 0 | 通过 | 仅按规格完成两处机械修正：defineComponent 改从 vue 导入、4 处选择器改为 input[data-testid]，未改 mock 结构、未增删用例，四项检查全绿。 |

@@ -1,0 +1,3 @@
+# TPL-02a 第 0 轮 reviewer 原始回复（2026-12-15 19:17:40 北京时间）
+
+{"verdict":"approved","summary":"仅按规格完成两处机械修正：defineComponent 改从 vue 导入、4 处选择器改为 input[data-testid]，未改 mock 结构、未增删用例，四项检查全绿。","dod":[{"id":"D1","met":true,"evidence":"diff 仅包含 LoginView.spec.ts 的导入调整与 4 处选择器修改，其余内容与原文件一致；docs/runs 为流水线生成物，不计违规。"},{"id":"D2","met":true,"evidence":"检查结果 lint、typecheck、test、build 均通过；规格明确该文件 7 个用例全部通过。"}],"tests_contradict_dod":false,"findings":[]}
