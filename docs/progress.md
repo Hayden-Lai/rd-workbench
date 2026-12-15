@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| TEST-ENV-01 | done | DeepSeek 自审 | 0 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 | $0.0808 | — |
 | EP-03d | blocked | DeepSeek 自审 | 3 | 测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 | $0.4460 | 将 document.body.innerHTML = '' 改为 document.body.replaceChild |
 | EP-03c | blocked | DeepSeek 自审 | 3 | D1 的 pending 断言已按要求修改，但额外在优先级用例中插入了一行 flushPromises，超出「只改那一行断言」的最小修改范围，且该用例仍失败并伴随递归更新错误。 | $0.2915 | — |
 | EP-02 | blocked | DeepSeek 自审 | 3 | 测试失败（9 个用例失败、627 个未处理错误），根因是 Element Plus 组件在测试环境触发递归更新/未处理错误，且 TaskDetailView 测试失败表明改动影响了范围外组件；DoD D4 未满足。 | $0.3701 | asTask 函数使用类型断言 row as Task，虽然 Element Plus 的 row 是 unknown， |

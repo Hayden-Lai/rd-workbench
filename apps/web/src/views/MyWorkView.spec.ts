@@ -106,7 +106,6 @@ function createWrapper(roles: TestRole[] = []) {
       plugins: [pinia, ElementPlus, router],
       stubs: {
         RouterLink: { template: '<a><slot /></a>' },
-        Teleport: true,
       },
     },
     attachTo: document.body,
@@ -303,7 +302,7 @@ describe('MyWorkView', () => {
     await flushPromises();
 
     expect(mockedTransitionTask).toHaveBeenCalledTimes(1);
-    expect(mockedTransitionTask).toHaveBeenCalledWith('2', 'cancelled', undefined);
+    expect(mockedTransitionTask).toHaveBeenCalledWith('2', 'cancelled');
   });
 
   it('页面不再调用 window.prompt/confirm', async () => {

@@ -84,3 +84,4 @@
 | 12-15 22:19 | EP-03d | reviewer | 1 | 打回 | 检查未过：test；测试失败：TaskDetailView 行内编辑用例仍失败，且 MyWorkView 7 个用例因 ElSelect 递归更新报错失败；当前修改未解决根因，DoD 未满足。 |
 | 12-15 22:25 | EP-03d | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：TaskDetailView 行内编辑用例失败，MyWorkView 7 个用例因 ElSelect 递归更新失败；当前 nextTick 包装未解决根因，且引入了 627 个未处理错误。 |
 | 12-15 22:32 | EP-03d | reviewer | 3 | 打回 | 检查未过：test；测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 |
+| 12-15 22:40 | TEST-ENV-01 | reviewer | 0 | 通过 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 |
