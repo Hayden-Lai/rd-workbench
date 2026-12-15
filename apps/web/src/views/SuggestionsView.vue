@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
 import SuggestionList from '../components/suggestions/SuggestionList.vue';
 import { ApiError } from '../api/client';
 import { listSuggestions, type Suggestion } from '../api/suggestions';
@@ -36,8 +34,11 @@ onMounted(load);
       <p class="suggestions-subtitle">规则与 AI 生成的下一步行动建议</p>
     </header>
 
-    <BaseLoading v-if="loading" size="lg" text="工作建议加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
+    <el-skeleton v-if="loading" :rows="3" animated />
+    <div v-else-if="error" class="suggestions-state">
+      <el-alert type="error" :closable="false" :title="error" />
+      <el-button size="small" @click="load">重试</el-button>
+    </div>
     <SuggestionList v-else :suggestions="suggestions" @acted="load" />
   </section>
 </template>
@@ -58,5 +59,12 @@ onMounted(load);
   margin-top: 3px;
   font-size: 11.5px;
   color: var(--muted);
+}
+
+.suggestions-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 </style>

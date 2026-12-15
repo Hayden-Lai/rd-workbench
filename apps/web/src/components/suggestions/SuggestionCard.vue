@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import BaseButton from '../base/BaseButton.vue';
-import BaseTag from '../base/BaseTag.vue';
 import { actOnSuggestion, type Suggestion, type SuggestionAction } from '../../api/suggestions';
 
 const props = defineProps<{
@@ -19,7 +17,10 @@ const acting = ref(false);
 const sourceLabel = computed(() =>
   props.suggestion.source === 'ai' ? 'AI' : '规则',
 );
-const priorityColor = computed(() => {
+
+type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info';
+
+const priorityTagType = computed<TagType>(() => {
   switch (props.suggestion.priority) {
     case 'P0':
       return 'danger';
@@ -28,12 +29,14 @@ const priorityColor = computed(() => {
     case 'P2':
       return 'primary';
     default:
-      return 'default';
+      return 'info';
   }
 });
+
 const confidenceText = computed(
   () => `${Math.round(props.suggestion.confidence * 100)}%`,
 );
+
 const canIgnore = computed(
   () =>
     props.suggestion.priority === 'P2' || props.suggestion.priority === 'P3',
@@ -55,67 +58,63 @@ async function act(action: SuggestionAction): Promise<void> {
 </script>
 
 <template>
-  <article class="suggestion-card">
+  <el-card class="suggestion-card" shadow="never">
     <div class="suggestion-head">
-      <BaseTag color="info" size="sm">{{ sourceLabel }}</BaseTag>
+      <el-tag size="small" type="info">{{ sourceLabel }}</el-tag>
       <span class="suggestion-rule">{{ suggestion.ruleCode }}</span>
-      <BaseTag :color="priorityColor" size="sm">{{ suggestion.priority }}</BaseTag>
+      <el-tag size="small" :type="priorityTagType">{{ suggestion.priority }}</el-tag>
       <span class="suggestion-confidence">置信度 {{ confidenceText }}</span>
     </div>
     <h3 class="suggestion-title">{{ suggestion.title }}</h3>
     <p class="suggestion-detail">{{ suggestion.detail }}</p>
     <p class="suggestion-points">预计补分 {{ suggestion.expectedPoints }}</p>
     <div class="suggestion-actions">
-      <BaseButton
-        type="button"
-        variant="primary"
-        size="sm"
-        :disabled="acting"
+      <el-button
+        type="primary"
+        size="small"
+        :loading="acting"
         @click="act('goto')"
       >
         去处理
-      </BaseButton>
-      <BaseButton
-        type="button"
-        variant="secondary"
-        size="sm"
+      </el-button>
+      <el-button
+        size="small"
         :disabled="acting"
         @click="act('later')"
       >
         稍后
-      </BaseButton>
-      <BaseButton
-        type="button"
-        variant="secondary"
-        size="sm"
+      </el-button>
+      <el-button
+        size="small"
         :disabled="acting"
         @click="act('snooze_week')"
       >
         本周不再提示
-      </BaseButton>
-      <BaseButton
+      </el-button>
+      <el-button
         v-if="canIgnore"
-        type="button"
-        variant="secondary"
-        size="sm"
+        size="small"
         :disabled="acting"
         @click="act('ignore')"
       >
         忽略
-      </BaseButton>
+      </el-button>
     </div>
-  </article>
+  </el-card>
 </template>
 
 <style scoped>
 .suggestion-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.suggestion-card :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
   gap: 5px;
   padding: 11px 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
 }
 
 .suggestion-head {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import BaseEmpty from '../base/BaseEmpty.vue';
 import SuggestionCard from './SuggestionCard.vue';
 import type { Suggestion } from '../../api/suggestions';
 
@@ -23,7 +22,7 @@ const sorted = computed(() =>
 
 <template>
   <div class="suggestion-list">
-    <BaseEmpty v-if="suggestions.length === 0" description="暂无工作建议" />
+    <el-empty v-if="suggestions.length === 0" description="暂无工作建议" />
     <SuggestionCard
       v-for="suggestion in sorted"
       :key="suggestion.id"
