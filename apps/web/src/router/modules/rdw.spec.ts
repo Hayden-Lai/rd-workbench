@@ -42,6 +42,8 @@ describe("rdw 路由模块", () => {
       { path: "/dashboard", name: "dashboard" },
       { path: "/my-work", name: "my-work" },
       { path: "/team-plan", name: "team-plan" },
+      { path: "/projects", name: "projects" },
+      { path: "/projects/:id", name: "project-detail" },
       { path: "/tasks/new", name: "task-new" },
       { path: "/tasks/:id", name: "task-detail" },
       { path: "/acceptance", name: "acceptance" },
@@ -75,6 +77,8 @@ describe("rdw 路由模块", () => {
       ["dashboard", ["workbench.view"]],
       ["my-work", ["mywork.view"]],
       ["team-plan", ["team_plan.view"]],
+      ["projects", ["project.view"]],
+      ["project-detail", ["project.view"]],
       ["task-new", ["task.create"]],
       ["task-detail", ["mywork.view"]],
       ["acceptance", ["acceptance.review"]],
@@ -120,6 +124,7 @@ describe("rdw 路由模块", () => {
     expect(byName.get("task-detail")?.meta?.showLink).toBe(false);
     expect(byName.get("support-new")?.meta?.showLink).toBe(false);
     expect(byName.get("support-detail")?.meta?.showLink).toBe(false);
+    expect(byName.get("project-detail")?.meta?.showLink).toBe(false);
   });
 
   it("菜单分组与旧 menu.ts 一致", () => {
@@ -139,7 +144,13 @@ describe("rdw 路由模块", () => {
 
     expect(groups).toContainEqual({
       title: "工作",
-      visibleChildren: ["工作台", "我的计划与任务", "团队计划", "新建任务"]
+      visibleChildren: [
+        "工作台",
+        "我的计划与任务",
+        "团队计划",
+        "项目",
+        "新建任务"
+      ]
     });
     expect(groups).toContainEqual({
       title: "审批与结算",
@@ -164,6 +175,7 @@ describe("rdw 路由模块", () => {
   });
 
   it("菜单项不比旧 menu.ts 多", () => {
-    expect(visibleLeafRoutes(root)).toHaveLength(18);
+    expect(visibleLeafRoutes(root)).toHaveLength(19);
   });
 });
+

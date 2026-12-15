@@ -1,0 +1,148 @@
+import { get } from './client';
+
+export type ProjectStatus = 'active' | 'paused' | 'completed' | 'cancelled';
+
+export interface ProjectSummary {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  difficulty: string;
+  priority: string;
+  status: ProjectStatus;
+  pm_id: number;
+  pm_name: string;
+  member_count: number;
+  task_total: number;
+  task_accepted: number;
+  progress: number;
+  plan_start: string | null;
+  plan_end: string | null;
+  can_manage: boolean;
+  show_points: boolean;
+}
+
+export interface ProjectMember {
+  user_id: number;
+  display_name: string;
+  member_role: 'member' | 'observer';
+  is_pm: boolean;
+  open_task_count: number;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  deliverables: Array<{ text: string; done: boolean }>;
+  paused_at: string | null;
+  created_at: string;
+  members: ProjectMember[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
+
+function asRecordList(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value) ? value.filter(isRecord) : [];
+}
+
+function toNumber(value: unknown): number {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value === null || value === undefined) return '';
+  return String(value);
+}
+
+function toNullableText(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  return String(value);
+}
+
+function toBoolean(value: unknown): boolean {
+  return Boolean(value);
+}
+
+function asProjectStatus(value: unknown): ProjectStatus {
+  const status = toText(value);
+  if (
+    status === 'active' ||
+    status === 'paused' ||
+    status === 'completed' ||
+    status === 'cancelled'
+  ) {
+    return status;
+  }
+  return 'active';
+}
+
+function asMemberRole(value: unknown): ProjectMember['member_role'] {
+  return toText(value) === 'observer' ? 'observer' : 'member';
+}
+
+function normalizeProjectSummary(row: Record<string, unknown>): ProjectSummary {
+  return {
+    id: toNumber(row.id),
+    code: toText(row.code),
+    name: toText(row.name),
+    description: toText(row.description),
+    difficulty: toText(row.difficulty),
+    priority: toText(row.priority),
+    status: asProjectStatus(row.status),
+    pm_id: toNumber(row.pm_id),
+    pm_name: toText(row.pm_name),
+    member_count: toNumber(row.member_count),
+    task_total: toNumber(row.task_total),
+    task_accepted: toNumber(row.task_accepted),
+    progress: toNumber(row.progress),
+    plan_start: toNullableText(row.plan_start),
+    plan_end: toNullableText(row.plan_end),
+    can_manage: toBoolean(row.can_manage),
+    show_points: toBoolean(row.show_points),
+  };
+}
+
+function normalizeProjectDetail(row: Record<string, unknown>): ProjectDetail {
+  return {
+    ...normalizeProjectSummary(row),
+    deliverables: asRecordList(row.deliverables).map((item) => ({
+      text: toText(item.text),
+      done: toBoolean(item.done),
+    })),
+    paused_at: toNullableText(row.paused_at),
+    created_at: toText(row.created_at),
+    members: asRecordList(row.members).map((member) => ({
+      user_id: toNumber(member.user_id),
+      display_name: toText(member.display_name),
+      member_role: asMemberRole(member.member_role),
+      is_pm: toBoolean(member.is_pm),
+      open_task_count: toNumber(member.open_task_count),
+    })),
+  };
+}
+
+export async function listProjects(params?: {
+  status?: string;
+  keyword?: string;
+}): Promise<ProjectSummary[]> {
+  const response = await get<{ items: ProjectSummary[] }>('/projects', {
+    query: params,
+  });
+  return response.items.map((item) =>
+    normalizeProjectSummary(asRecord(item)),
+  );
+}
+
+export async function getProject(id: string | number): Promise<ProjectDetail> {
+  const row = await get<ProjectDetail>(
+    `/projects/${encodeURIComponent(String(id))}`,
+  );
+  return normalizeProjectDetail(asRecord(row));
+}
+

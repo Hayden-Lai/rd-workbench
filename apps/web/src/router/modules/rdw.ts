@@ -51,6 +51,25 @@ const rdwRoutes: RouteRecordRaw = {
           }
         },
         {
+          path: "/projects",
+          name: "projects",
+          component: () => import("@/views/projects/ProjectListView.vue"),
+          meta: {
+            title: "项目",
+            roles: ["project.view"]
+          }
+        },
+        {
+          path: "/projects/:id",
+          name: "project-detail",
+          component: () => import("@/views/projects/ProjectDetailView.vue"),
+          meta: {
+            title: "项目详情",
+            roles: ["project.view"],
+            showLink: false
+          }
+        },
+        {
           path: "/tasks/new",
           name: "task-new",
           component: () => import("@/views/NewTaskView.vue"),
@@ -276,3 +295,4 @@ const rdwRoutes: RouteRecordRaw = {
 };
 
 export default rdwRoutes;
+
