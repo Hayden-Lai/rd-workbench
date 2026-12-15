@@ -1880,5 +1880,66 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "EP-08c": {
+    "title": "EP-08c 我的积分判断有数据时不算 estimatedMax",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "积分（仅前端展示与默认月份）",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/MyPointsView.vue",
+      "apps/web/src/views/MyPointsView.spec.ts",
+      "apps/web/src/components/points/points.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/EP-08c.md",
+      "docs/specs/EP-08b.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/MyPointsView.vue",
+      "apps/web/src/components/points/points.spec.ts",
+      "apps/web/src/api/points.ts"
+    ],
+    "instructions": "严格按 docs/specs/EP-08c.md 做最小修改。已有测试用例名不得删除，不用 any/@ts-ignore。不要在测试里 stub Teleport。docs/runs/** 是流水线写的，不算越界。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "hasPointsData 不再把 estimatedMax 算作有数据",
+        "verify": "diff"
+      },
+      {
+        "id": "D2",
+        "text": "lint/typecheck/test/build 全绿，已有用例不删",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 我的积分判断有数据时不算 estimatedMax（EP-08c）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
