@@ -441,3 +441,8 @@
 - 新页面用 Element Plus（14:28 拍板），旧页面不迁移。
 - PRJ-02A 第一次运行（15:07–15:26）中止重跑：第 0 轮写手只输出元信息没有文件块；第 1 轮打回两条——①测试 beforeAll 的 SQL 参数类型冲突，18 个用例全部跳过（**DeepSeek 写错**）；②额外检查 check-openapi-routes 因 AI 模块 3 个既有缺失路由必然失败（**规格缺陷**：检查项把既有问题算进本任务）。按规则先改规格：检查改为只看 projects 路由，规格补第 10 节第 7、8 条后从头重跑。第一次尝试的补丁存 rd-diag/prj/PRJ-02A-attempt1.patch，过程记录在 docs/runs/PRJ-02A/。
 - 工具：ds_client 改为流式调用，每次调用的提示词与原始回复存 docs/runs/<任务>/r<轮>-<角色>-prompt|response.md（写入前密钥过滤），docs/runs/LIVE.md 每轮一行，任务结束自动推送 GitHub。
+
+- PRJ-02A 第二次尝试（15:31–15:53）：blocked，返工 3 轮，$0.8115。四项检查和 projects read 18 例在第 2 轮已全部通过。打回原因分类：
+  - 第 0、1 轮：工具缺陷（总管写的 openapi_proj_check.sh 用 grep "/projects" 误命中 AI 路由行里的绝对路径 /workspace/projects/…，检查假失败）。已改为只匹配「- METHOD /projects…」行。
+  - 第 2、3 轮：规格缺陷（列表字段清单漏了 show_points，与 6.2 口径矛盾）+ 审核员误判（参数化 ILIKE + 转义被判为 P0 注入）。
+  - 处理：规格 §10 补第 9、10 条；review-checklist 加 LIKE 口径与「超规格建议只算 P2」；按规格缺陷重跑（第三次尝试）。
