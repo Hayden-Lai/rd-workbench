@@ -452,3 +452,10 @@
   - 总管复核：escapeLike 实际代码第一步就是 replace(/\\/g,'\\\\')，参数化 + ESCAPE '\' 正确，P0 为审核员误判（审核员读转义后的 diff 看错）；分页字段不在规格内（规格 §9-7 列表只要 { items }，项目数量少），属超规格建议。原因分类：审核员误判。
   - 处置：在第 2 轮写手调用期间停止流水线（工作树为第 1 轮已过检查的版本），总管本人重跑 lint/typecheck/build、apitest projects-read（18/18 通过）、openapi_proj_check（通过）、全量 api 测试（14 失败 = 既有基线 14，无新增），逐文件审阅 project-access/service/controller/repository 后合入。代码全部由 DeepSeek backend 角色编写，总管未改一行。
   - PRJ-02A 累计费用见 ledger（三次尝试合计约 $1.6）。
+
+## 2026-12-15 16:21 T-9 前端迁移 Element Plus（Plane 风格）
+- 方案变更记入 plan.md §18、requirements.md；公共约定 docs/design/ep-migration.md；规格 docs/specs/EP-00～08.md（product 角色写，总管审核）。
+- EP-00（Element Plus 全量注册、中文、主题映射、confirmDanger/confirmAction 工具）：DeepSeek 0 轮返工通过，提交 f149736。
+- 16:30 起并行跑 EP-01～03（首页、我的任务、任务详情）；16:36 用户流程变更：第 3 步「UI 设计稿」不再跳过，页面设计稿用户确认前不写页面业务代码。已中止 EP-01～03（工作树无改动、未合入任何页面代码）；EP-04～08 规格已备，同样等设计稿确认。
+- 16:37 出第一批设计稿（Open Design，linear-app 设计系统 + frontend-design 技能，不生图）：P-02 工作台、P-03 任务列表、P-04 任务详情、P-03 我的计划；输出 docs/design/P-NN-*/。
+- 工具问题：/workspace/tools/open-design/bin/od-design.py 在 16:35 版本里有语法错误（授权句里的换行写成了真换行，py_compile 报 unterminated string），已在 tools/od-design.py 修好副本使用；共享脚本本身没动。
