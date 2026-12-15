@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-01 | blocked | DeepSeek 自审 | 3 | EP-01 大部分 DoD 已满足，但存在一个 P0（销售首页内容需求列表未按“我的”范围过滤，可能泄露他人数据）和一个 P1（新增 clock.ts 违反根规则“业务代码不得直接 new Date()”且与任务卡要求矛盾），需修复后合入。 | $0.4135 | rowClick 使用 window.location.assign 进行整页跳转，与 SPA 路由方式不一致，且测试中；HREF_BY_KEY 中 pendingConfirm 映射到 /support，但该 key 语义可能对应验收确认， |
 | TPL-02b | done | DeepSeek 自审 | 0 | 仅将 user.spec.ts 第 100 行断言由 toBeUndefined() 改为 toBeNull()，与规格 docs/specs/TPL-02b.md 完全一致，四项检查全部通过。 | $0.0626 | — |
 | TPL-02a | done | DeepSeek 自审 | 0 | 仅按规格完成两处机械修正：defineComponent 改从 vue 导入、4 处选择器改为 input[data-testid]，未改 mock 结构、未增删用例，四项检查全绿。 | $0.0653 | — |
 | PRJ-03A | done | DeepSeek 自审 | 3 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5651 | complete 方法中 countNonCancelledTasks 与 countUnacceptedTasks 两；normalizeCompleteReason 与 normalizeReopenReason 存在重复代码，可提取公共 |

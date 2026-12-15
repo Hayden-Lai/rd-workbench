@@ -35,3 +35,7 @@
 | 12-15 19:01 | TPL-02 | reviewer | 3 | 打回 | 检查未过：test；测试文件修改后 lint/typecheck/build 通过，但 test 仍失败：LoginView.spec.ts 中 5 个用例因 mock 结构错误（mockSessionLogin 未被调用）而失败，且新增的刷新恢复用例断言 m |
 | 12-15 19:17 | TPL-02a | reviewer | 0 | 通过 | 仅按规格完成两处机械修正：defineComponent 改从 vue 导入、4 处选择器改为 input[data-testid]，未改 mock 结构、未增删用例，四项检查全绿。 |
 | 12-15 19:20 | TPL-02b | reviewer | 0 | 通过 | 仅将 user.spec.ts 第 100 行断言由 toBeUndefined() 改为 toBeNull()，与规格 docs/specs/TPL-02b.md 完全一致，四项检查全部通过。 |
+| 12-15 19:28 | EP-01 | reviewer | 0 | 打回 | 检查未过：lint；lint 检查失败（1 error），D4 未满足；且 diff 中包含允许范围外的 docs/runs/EP-01/r0-frontend-prompt.md 文件，违反写入范围。 |
+| 12-15 19:30 | EP-01 | reviewer | 1 | 打回 | EP-01 大部分 DoD 已满足，但存在一个 P0 级问题：DashboardView.vue 中 currentMonthText() 直接使用 new Date()，违反根规则 AGENTS.md 第 4.5 条（业务代码不得直接 n |
+| 12-15 19:32 | EP-01 | reviewer | 2 | 打回 | EP-01 大部分 DoD 已满足，但存在一个 P0 级问题：新增的 docs/runs/EP-01/r0-frontend-prompt.md 文件不在允许写入范围内，且包含 7050 行提示词内容，违反任务卡硬性规则。 |
+| 12-15 19:36 | EP-01 | reviewer | 3 | 打回 | EP-01 大部分 DoD 已满足，但存在一个 P0（销售首页内容需求列表未按“我的”范围过滤，可能泄露他人数据）和一个 P1（新增 clock.ts 违反根规则“业务代码不得直接 new Date()”且与任务卡要求矛盾），需修复后合入。 |
