@@ -667,3 +667,8 @@
 - 处理：原样写回 DeepSeek r3 输出；交 DeepSeek frontend 修 3 轮小修：① 加显式校验（拦住了提交，但错误提示改用 ElMessage，而测试 spy 掉了 ElMessage，文案断言失败；并引入 pm_id === '' 类型错误）；② 类型修正，两个用例改断言 errorSpy 调用参数；③ 列表页重复弹出「项目已创建」，删掉列表页那一句。
 - 检查：lint 0 错误（13 警告），typecheck 通过，web 65 文件 427 用例通过，build 通过。
 - 5 角色浏览器核对：经理看到「新建项目」主按钮；组长、工程师不显示；销售 403。经理打开新建弹窗、空表单点确定，提示「请输入项目名称」，未提交。页面错误 0。截图 /workspace/projects/rd-ui/shots-prj/b3-create/。
+
+### PRJ-05D2（8edc06b）
+- 通过：r0 因未使用导入、类型不匹配、组件测试失败被打回（返工原因类别：未使用变量 / 严格类型 / 测试代码错误），r1 通过。
+- 总管复核：lint 0 错误（13 警告），typecheck 通过，web 66 文件 443 用例通过，build 通过；无 window.prompt/confirm；删除、移除成员用 confirmDanger。
+- 5 角色浏览器核对：经理在项目 1 看到主按钮「完成」+「更多」，交付物可勾选，成员页签有「添加成员」和「移除」（PM 行无移除）；BOSS 在已暂停的项目 3 看到主按钮「恢复」；工程师郑雅琴、组长只读，无操作按钮；销售 403。组长/工程师访问无权项目时控制台 404 是后端按数据范围返回。截图 /workspace/projects/rd-ui/shots-prj/b4-detail-actions/。

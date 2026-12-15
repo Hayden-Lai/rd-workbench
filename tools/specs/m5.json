@@ -1194,5 +1194,81 @@
   "checks": true,
   "max_rework": 3,
   "sensitive": "权限/数据范围"
+ },
+ "PRJ-06A": {
+  "title": "PRJ-06A 甘特图页签（只读，frappe-gantt 1.4.0）",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/views/projects/ProjectGantt.vue",
+   "apps/web/src/views/projects/ProjectGantt.spec.ts",
+   "apps/web/src/views/projects/gantt-mapping.ts",
+   "apps/web/src/views/projects/gantt-mapping.spec.ts",
+   "apps/web/src/types/frappe-gantt.d.ts",
+   "apps/web/src/views/projects/ProjectDetailView.vue",
+   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+   "apps/web/src/api/projects.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/layout/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/store/**",
+   "apps/web/vite.config.ts",
+   "apps/web/src/styles/**"
+  ],
+  "context": [
+   "docs/specs/PRJ-06A.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/api/projects.ts",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/views/projects/ProjectDetailView.vue",
+   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+   "apps/web/package.json",
+   "apps/web/vite.config.ts"
+  ],
+  "instructions": "严格按 docs/specs/PRJ-06A.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "规格第 9 节 DoD 全部满足",
+    "verify": "审阅 + 测试"
+   },
+   {
+    "id": "D2",
+    "text": "规格第 7 节用例全部存在并通过",
+    "verify": "组件测试检查"
+   },
+   {
+    "id": "D3",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 项目甘特图页签（PRJ-06A）",
+  "install": true,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "权限/数据范围"
  }
 }
