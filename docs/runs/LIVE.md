@@ -119,3 +119,7 @@
 | 12-16 00:50 | EP-14 | reviewer | 0 | 通过 | EP-14 个人中心已迁移到 Element Plus，DoD 全部满足，四项检查通过，测试覆盖了加载/错误/编辑/通知/改密等状态，未发现 P0/P1 问题。 |
 | 12-16 00:57 | EP-15 | reviewer | 0 | 打回 | 检查未过：test；测试失败：两个用例因 Element Plus 弹窗/下拉渲染与测试交互方式不匹配而失败；且测试文件被修改（任务卡要求测试只读），需修复实现或测试交互。 |
 | 12-16 01:00 | EP-15 | reviewer | 1 | 通过 | EP-15 迁移到 Element Plus 完成，四项检查全绿，DoD 满足；测试文件虽在允许范围内但未删除已有用例，新增用例覆盖了搜索、空态、错误重试与中文角色显示。 |
+| 12-16 00:57 | EP-16 | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（把 boolean 当对象取 .value），导致运行时异常与类型错误；需修复后重跑四项检查。 |
+| 12-16 00:59 | EP-16 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（把 boolean 当对象取 .value），且测试中新增用例与实现存在交互问题；DoD D2 未满足。 |
+| 12-16 01:02 | EP-16 | reviewer | 2 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（CheckboxValueType 被当作 boolean 使用），导致运行时异常与类型错误；需修正事件处理与测试断言。 |
+| 12-16 01:04 | EP-16 | reviewer | 3 | 通过 | EP-16 页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，测试覆盖新增交互且未删除已有用例。 |
