@@ -85,3 +85,7 @@
 | 12-15 20:38 | EP-09 | reviewer | 2 | 打回 | 检查未过：test；MyPlanTab 组件在测试环境中因依赖注入缺失导致 8 个测试失败，DoD D4 未满足；需修复组件对 ElMessage/ElMessageBox 等依赖的注入方式或测试挂载配置。 |
 | 12-15 20:41 | EP-09 | reviewer | 3 | 打回 | 检查未过：test；测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 |
 | 12-15 20:48 | EP-09b | reviewer | 0 | 通过 | EP-09b 三项功能修正均已实现并有对应测试覆盖，四项检查全绿，未发现 P0/P1 问题。 |
+| 12-15 20:48 | EP-09b | reviewer | 0 | 通过 | EP-09b 三项功能修正均已实现并有对应测试覆盖，四项检查全绿，未发现 P0/P1 问题。 || 12-15 21:29 | EP-02 | frontend | 0 | 打回 | 写手输出没有文件块 |
+| 12-15 21:38 | EP-02 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，TaskList 模板中 el-table 插槽 row 类型推断为 DefaultRow 导致 12 处类型错误；测试失败源于组件未正确渲染（el-table 需要 ResizeObserver/ |
+| 12-15 21:44 | EP-02 | reviewer | 2 | 打回 | 检查未过：test；测试失败（10 个用例），存在递归更新错误与 TaskDetailView 越界影响，DoD D4 未满足；需修复测试与组件实现。 |
+| 12-15 21:50 | EP-02 | reviewer | 3 | 打回 | 检查未过：test；测试失败（9 个用例失败、627 个未处理错误），根因是 Element Plus 组件在测试环境触发递归更新/未处理错误，且 TaskDetailView 测试失败表明改动影响了范围外组件；DoD D4 未满足。 |

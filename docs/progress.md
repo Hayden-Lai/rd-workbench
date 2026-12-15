@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-02 | blocked | DeepSeek 自审 | 3 | 测试失败（9 个用例失败、627 个未处理错误），根因是 Element Plus 组件在测试环境触发递归更新/未处理错误，且 TaskDetailView 测试失败表明改动影响了范围外组件；DoD D4 未满足。 | $0.3701 | asTask 函数使用类型断言 row as Task，虽然 Element Plus 的 row 是 unknown， |
 | EP-03b | blocked | DeepSeek 自审 | 3 | 测试仍失败且存在 Unhandled Error，DoD 未满足；根因是 ElDropdown stub 未提供 provide 的 contentRef，且测试断言被修改以迁就实现。 | $0.3914 | 文件末尾删除空行，属于无关格式改动。 |
 | EP-03 | blocked | DeepSeek 自审 | 3 | 测试失败：2 个用例失败并伴随 ElSelect/ElDropdown 递归更新错误，根因是测试通过 $emit 触发 change 导致 v-model 与 change 循环保存，以及 pending 状态仍渲染了提交证据按钮。 | $0.3911 | — |
 | EP-01b2 | done | DeepSeek 自审 | 0 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 | $0.1325 | formatCreatedAt 对无效日期回退为 value.slice(0,16).replace('T',' ')， |
@@ -525,3 +526,6 @@
 - TPL-02 结果：DeepSeek 修两个测试文件，首轮 + 返工 3 轮后仍 blocked（lint/typecheck/build 通过，LoginView.spec.ts 仍有 5 个用例失败：mock 包装没有把登录参数转交给 session store 的 login，新增的“刷新恢复”用例断言的是 mock 固定值）。原因：DeepSeek 写的测试有误，规格本身没问题。返工次数已用完，按规则停下，未合入任何 TPL-02 改动（失败版本只存在 docs/reviews/TPL-02.blocked.patch）。当前分支上 typecheck 仍报 LoginView.spec.ts 的 defineComponent 导入错误，test 仍有 1 个用例失败（user.spec 登出断言 toBeUndefined 实际为 null）；lint 0 错误、build 通过。这两个都是测试文件问题，不影响运行。
 - 页面冒烟（5 个账号 × 12 个页面，无 JS 报错）：403 的页面与后端返回的权限码完全一致（许国栋无用户管理；林建华无结算与用户管理；郑雅琴无团队计划、验收、结算、用户管理；何晓琳无我的计划、团队计划、验收、结算、积分、用户管理），属于正确的权限拦截。
 - 已删除模板登录页参考目录 views/login-template。
+
+| EP-09b | done | DeepSeek 自审 | 0 | EP-09b 三项功能修正均已实现并有对应测试覆盖，四项检查全绿，未发现 P0/P1 问题。 | $0.0944 | statusDotColor 和 statusText 中仍保留 draft 状态映射，但 PlanTask.statu |
+| EP-09 | blocked | DeepSeek 自审 | 3 | 测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 | $0.4234 | — |
