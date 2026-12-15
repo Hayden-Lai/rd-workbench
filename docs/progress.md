@@ -500,3 +500,4 @@
 - 已装到 /workspace/projects/rd-diag/：demo_projects.mjs（新）、demo_seed.mjs（追加挂钩块；旧版备份 prj/demo_seed.before-prj.mjs）。
 - 验证：box 上全新演示环境 demo_local.mjs 跑通，生成 4 个项目（任务 12/12/8/9 条，Wiki 项目已暂停）；demo_projects 连跑两次不重复；5 角色冒烟测试全部符合预期（销售 403）。
 - 未同步到用户电脑（用户在演示）。
+- 2026-12-15 17:15 用户确认设计稿 P-02 工作台、P-03 我的计划（用户原话「很行」）。按设计稿走正常流程：product 写规格（EP-01、EP-09）→ frontend 写代码 → reviewer 审 → 四项检查 → 5 角色截图。P-03 任务列表、P-04 任务详情设计稿仍在出（Open Design 多次只给方案不落文件，重试中），未确认前不写代码。
