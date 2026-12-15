@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { defineComponent, h } from 'vue';
+import ElementPlus from 'element-plus';
 import type { RoleCode } from '@rdw/shared';
 
 vi.mock('../../api/content', () => ({
@@ -17,14 +17,21 @@ vi.mock('../../api/content', () => ({
   deleteContentDemand: vi.fn(),
 }));
 
+vi.mock('../../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+
 import ContentDemandActions from './ContentDemandActions.vue';
 import ContentDemandView from '../../views/ContentDemandView.vue';
 import {
   claimContentDemand,
   createContentDemand,
+  deleteContentDemand,
   listContentDemands,
   withdrawContentDemand,
 } from '../../api/content';
+import { confirmAction, confirmDanger } from '../../utils/confirm';
 import type { ContentDemand } from '../../api/content';
 import { useSessionStore } from '../../stores/session';
 
@@ -32,13 +39,9 @@ const mockedList = vi.mocked(listContentDemands);
 const mockedCreate = vi.mocked(createContentDemand);
 const mockedWithdraw = vi.mocked(withdrawContentDemand);
 const mockedClaim = vi.mocked(claimContentDemand);
-
-const TeleportStub = defineComponent({
-  name: 'TeleportStub',
-  setup(_, { slots }) {
-    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
-  },
-});
+const mockedDelete = vi.mocked(deleteContentDemand);
+const mockedConfirmAction = vi.mocked(confirmAction);
+const mockedConfirmDanger = vi.mocked(confirmDanger);
 
 function demand(overrides: Partial<ContentDemand> = {}): ContentDemand {
   return {
@@ -73,8 +76,7 @@ function mountActions(
   });
 }
 
-function mountView(roles: RoleCode[], permissions: string[], items: ContentDemand[]) {
-  void items;
+function mountView(roles: RoleCode[], permissions: string[]) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useSessionStore();
@@ -89,7 +91,8 @@ function mountView(roles: RoleCode[], permissions: string[], items: ContentDeman
     permissions,
   });
   return mount(ContentDemandView, {
-    global: { plugins: [pinia], stubs: { Teleport: TeleportStub } },
+    attachTo: document.body,
+    global: { plugins: [pinia, ElementPlus] },
   });
 }
 
@@ -99,12 +102,26 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
     .find((button) => button.text().includes(text));
 }
 
+function dropdownItemByText(text: string): HTMLElement | null {
+  const items = Array.from(
+    document.querySelectorAll<HTMLElement>('.el-dropdown-menu__item'),
+  );
+  return items.find((item) => item.textContent?.includes(text) ?? false) ?? null;
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  mockedList.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
   mockedCreate.mockResolvedValue(demand());
   mockedWithdraw.mockResolvedValue(demand({ status: 'withdrawn' }));
   mockedClaim.mockResolvedValue(demand({ status: 'claimed' }));
-  mockedList.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+  mockedDelete.mockResolvedValue(undefined);
+  mockedConfirmAction.mockResolvedValue(true);
+  mockedConfirmDanger.mockResolvedValue(false);
 });
 
 describe('content demand actions', () => {
@@ -115,11 +132,7 @@ describe('content demand actions', () => {
       pageSize: 20,
       total: 1,
     });
-    const sales = mountView(
-      ['sales_ops'],
-      ['content.request.create'],
-      [demand()],
-    );
+    const sales = mountView(['sales_ops'], ['content.request.create']);
     await flushPromises();
     expect(buttonByText(sales, '新建内容需求')).toBeDefined();
     expect(buttonByText(sales, '评估')).toBeUndefined();
@@ -158,15 +171,12 @@ describe('content demand actions', () => {
       pageSize: 20,
       total: 1,
     });
-    const wrapper = mountView(
-      ['sales_ops'],
-      ['content.request.create'],
-      [demand()],
-    );
+    const wrapper = mountView(['sales_ops'], ['content.request.create']);
     await flushPromises();
     expect(wrapper.text()).toContain('产品介绍文章');
 
     await buttonByText(wrapper, '撤回')?.trigger('click');
+    await flushPromises();
     await flushPromises();
     expect(mockedWithdraw).toHaveBeenCalledWith(1);
 
@@ -176,11 +186,7 @@ describe('content demand actions', () => {
       pageSize: 20,
       total: 1,
     });
-    const engineer = mountView(
-      ['engineer'],
-      ['content.request.claim'],
-      [demand({ status: 'pooled' })],
-    );
+    const engineer = mountView(['engineer'], ['content.request.claim']);
     await flushPromises();
     await buttonByText(engineer, '认领')?.trigger('click');
     await flushPromises();
@@ -188,11 +194,12 @@ describe('content demand actions', () => {
 
     await buttonByText(wrapper, '新建内容需求')?.trigger('click');
     await flushPromises();
-    const inputs = wrapper.find('.content-form').findAll('input');
-    await inputs[0]?.setValue('新需求标题');
-    await inputs[1]?.setValue('目标受众');
-    await inputs[2]?.setValue('2027-01-01');
-    await wrapper.find('.content-form').trigger('submit');
+
+    await wrapper.find('input[placeholder="请输入标题"]').setValue('新需求标题');
+    await wrapper.find('input[placeholder="请输入目标受众"]').setValue('目标受众');
+    await wrapper.find('input[placeholder="请选择日期"]').setValue('2027-01-01');
+
+    await buttonByText(wrapper, '提交')?.trigger('click');
     await flushPromises();
     expect(mockedCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -205,16 +212,16 @@ describe('content demand actions', () => {
 
   it('空态、加载与错误', async () => {
     mockedList.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
-    const empty = mountView(['sales_ops'], ['content.request.create'], []);
+    const empty = mountView(['sales_ops'], ['content.request.create']);
     await flushPromises();
     expect(empty.text()).toContain('暂无内容需求');
 
     mockedList.mockReturnValue(new Promise(() => undefined));
-    const loading = mountView(['sales_ops'], ['content.request.create'], []);
-    expect(loading.text()).toContain('内容需求加载中');
+    const loading = mountView(['sales_ops'], ['content.request.create']);
+    expect(loading.find('.el-skeleton').exists()).toBe(true);
 
     mockedList.mockRejectedValue(new Error('boom'));
-    const failed = mountView(['sales_ops'], ['content.request.create'], []);
+    const failed = mountView(['sales_ops'], ['content.request.create']);
     await flushPromises();
     expect(failed.text()).toContain('加载内容需求失败');
   });
@@ -227,5 +234,108 @@ describe('content self review hidden', () => {
       'content.request.create',
     ]);
     expect(buttonByText(actions, '评估')).toBeUndefined();
+  });
+});
+
+describe('content demand view', () => {
+  it('状态列显示中文标签', async () => {
+    mockedList.mockResolvedValue({
+      items: [demand({ status: 'executing' })],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountView(['sales_ops'], ['content.request.create']);
+    await flushPromises();
+    expect(wrapper.text()).toContain('执行中');
+    expect(wrapper.text()).not.toContain('EXECUTING');
+  });
+
+  it('删除操作需要二次确认', async () => {
+    mockedList.mockResolvedValue({
+      items: [demand({ status: 'withdrawn' })],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountView(['manager'], ['content.request.delete']);
+    await flushPromises();
+    await buttonByText(wrapper, '删除')?.trigger('click');
+    await flushPromises();
+    expect(mockedConfirmDanger).toHaveBeenCalled();
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('删除确认后执行删除', async () => {
+    mockedConfirmDanger.mockResolvedValue(true);
+    mockedList.mockResolvedValue({
+      items: [demand({ status: 'withdrawn' })],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountView(['manager'], ['content.request.delete']);
+    await flushPromises();
+    await buttonByText(wrapper, '删除')?.trigger('click');
+    await flushPromises();
+    expect(mockedConfirmDanger).toHaveBeenCalled();
+    expect(mockedDelete).toHaveBeenCalledWith(1);
+  });
+
+  it('撤回操作需要确认', async () => {
+    mockedConfirmAction.mockResolvedValue(false);
+    mockedList.mockResolvedValue({
+      items: [demand()],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountView(['sales_ops'], ['content.request.create']);
+    await flushPromises();
+    await buttonByText(wrapper, '撤回')?.trigger('click');
+    await flushPromises();
+    expect(mockedConfirmAction).toHaveBeenCalled();
+    expect(mockedWithdraw).not.toHaveBeenCalled();
+  });
+
+  it('更多菜单包含次要操作', async () => {
+    mockedList.mockResolvedValue({
+      items: [demand({ status: 'pooled' })],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountView(['manager'], [
+      'content.request.assign',
+      'content.request.claim',
+    ]);
+    await flushPromises();
+    expect(buttonByText(wrapper, '指派')).toBeDefined();
+    expect(buttonByText(wrapper, '更多')).toBeDefined();
+    await buttonByText(wrapper, '更多')?.trigger('click');
+    await flushPromises();
+    expect(dropdownItemByText('认领')).not.toBeNull();
+  });
+
+  it('类型下拉包含全部 6 个选项', async () => {
+    mockedList.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    const wrapper = mountView(['sales_ops'], ['content.request.create']);
+    await flushPromises();
+    await buttonByText(wrapper, '新建内容需求')?.trigger('click');
+    await flushPromises();
+    await wrapper.find('.el-select').trigger('click');
+    await flushPromises();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('文档');
+    expect(text).toContain('视频');
+    expect(text).toContain('课程');
+    expect(text).toContain('案例');
+    expect(text).toContain('白皮书');
+    expect(text).toContain('其他');
   });
 });

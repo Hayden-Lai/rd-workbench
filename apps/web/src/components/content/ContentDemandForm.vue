@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue';
-import BaseButton from '../base/BaseButton.vue';
-import FormInput from '../form/FormInput.vue';
-import FormTextarea from '../form/FormTextarea.vue';
 import type {
   ContentDemandInput,
   ContentDemandKind,
@@ -57,83 +54,70 @@ function submit(): void {
 </script>
 
 <template>
-  <form class="content-form" @submit.prevent="submit">
-    <FormInput v-model="form.title" label="标题" required />
-    <p v-if="errors.title" class="field-error">{{ errors.title }}</p>
+  <div class="content-form">
+    <el-form :model="form" label-position="top" @submit.prevent>
+      <el-form-item label="标题" required :error="errors.title || undefined">
+        <el-input v-model="form.title" placeholder="请输入标题" />
+      </el-form-item>
 
-    <FormInput v-model="form.audience" label="目标受众" required />
-    <p v-if="errors.audience" class="field-error">{{ errors.audience }}</p>
+      <el-form-item label="目标受众" required :error="errors.audience || undefined">
+        <el-input v-model="form.audience" placeholder="请输入目标受众" />
+      </el-form-item>
 
-    <label class="native-label">
-      <span>期望时间 <em>*</em></span>
-      <input v-model="form.expectedAt" type="date" />
-    </label>
-    <p v-if="errors.expectedAt" class="field-error">{{ errors.expectedAt }}</p>
+      <el-form-item label="期望时间" required :error="errors.expectedAt || undefined">
+        <el-date-picker
+          v-model="form.expectedAt"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="请选择日期"
+          style="width: 100%"
+        />
+      </el-form-item>
 
-    <label class="native-label">
-      <span>类型 <em>*</em></span>
-      <select v-model="form.kind">
-        <option value="ARTICLE">文档</option>
-        <option value="VIDEO">视频</option>
-        <option value="TUTORIAL">课程</option>
-        <option value="OTHER">其他</option>
-      </select>
-    </label>
+      <el-form-item label="类型" required>
+        <el-select v-model="form.kind" style="width: 100%">
+          <el-option label="文档" value="ARTICLE" />
+          <el-option label="视频" value="VIDEO" />
+          <el-option label="课程" value="TUTORIAL" />
+          <el-option label="案例" value="CASE_STUDY" />
+          <el-option label="白皮书" value="WHITEPAPER" />
+          <el-option label="其他" value="OTHER" />
+        </el-select>
+      </el-form-item>
 
-    <FormTextarea v-model="form.refs" label="参考链接" :rows="3" />
-    <FormInput v-model="form.format" label="期望形式" />
+      <el-form-item label="参考链接">
+        <el-input
+          v-model="form.refs"
+          type="textarea"
+          :rows="3"
+          placeholder="每行一个链接"
+        />
+      </el-form-item>
+
+      <el-form-item label="期望形式">
+        <el-input v-model="form.format" placeholder="如：图文/视频" />
+      </el-form-item>
+    </el-form>
 
     <div class="content-form-actions">
-      <BaseButton type="button" variant="secondary" size="sm" @click="emit('cancel')">
-        取消
-      </BaseButton>
-      <BaseButton
-        type="submit"
-        variant="primary"
-        size="sm"
+      <el-button @click="emit('cancel')">取消</el-button>
+      <el-button
+        type="primary"
         :disabled="invalid || submitting"
         :loading="submitting"
+        @click="submit"
       >
         提交
-      </BaseButton>
+      </el-button>
     </div>
-  </form>
+  </div>
 </template>
 
 <style scoped>
 .content-form {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-}
-
-.native-label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.native-label em {
-  color: var(--state-danger);
-  font-style: normal;
-}
-
-.native-label input,
-.native-label select {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
-}
-
-.field-error {
-  font-size: 10px;
-  color: var(--state-danger);
+  gap: 8px;
 }
 
 .content-form-actions {
