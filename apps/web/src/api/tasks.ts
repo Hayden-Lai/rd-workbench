@@ -161,6 +161,30 @@ export async function listMyTasks(
   };
 }
 
+export async function listTasks(
+  params: TaskListParams & { owner?: 'me' | 'all' } = {},
+): Promise<{ items: Task[]; page: number; pageSize: number; total: number }> {
+  const query: Record<string, string | number | boolean | undefined | null> = {
+    page: params.page ?? 1,
+    pageSize: params.pageSize ?? 20,
+    sort: params.sort ?? '-due_date',
+    status: params.status,
+    month: params.month,
+  };
+  // owner 缺省或为 'all' 时，不带 owner 查询参数，由后端返回当前用户有权限看到的全部任务；
+  // 仅当显式传 owner: 'me' 时，限制为我的任务。
+  if (params.owner === 'me') {
+    query.owner = 'me';
+  }
+  const response = await get<TaskListResponse>('/tasks', { query });
+  return {
+    items: response.items.map(toTask),
+    page: response.page,
+    pageSize: response.pageSize,
+    total: response.total,
+  };
+}
+
 export async function getTask(id: string): Promise<Task> {
   const row = await get<TaskApiRow>(`/tasks/${encodeURIComponent(id)}`);
   return toTask(row);

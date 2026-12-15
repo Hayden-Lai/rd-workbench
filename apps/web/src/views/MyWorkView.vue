@@ -13,16 +13,20 @@ import { ApiError } from '../api/client';
 import { getMyPlan, type Plan } from '../api/plans';
 import {
   blockTask,
-  listMyTasks,
+  listTasks,
   submitForAcceptance,
   unblockTask,
   updateProgress,
   type Task,
 } from '../api/tasks';
+import { useSessionStore } from '../stores/session';
 
 function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }
+
+const session = useSessionStore();
+const isBoss = computed(() => session.roles.includes('boss'));
 
 const month = ref(currentMonth());
 const view = ref<'list' | 'board'>('list');
@@ -51,7 +55,12 @@ async function load(): Promise<void> {
   try {
     const [planData, taskData] = await Promise.all([
       getMyPlan(month.value),
-      listMyTasks({ month: month.value, page: 1, pageSize: 20 }),
+      listTasks({
+        month: month.value,
+        page: 1,
+        pageSize: 20,
+        ...(isBoss.value ? {} : { owner: 'me' as const }),
+      }),
     ]);
     plan.value = planData;
     tasks.value = taskData.items;
@@ -154,6 +163,7 @@ onMounted(load);
       <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
 
       <div class="task-panel">
+        <p v-if="isBoss" class="boss-scope-hint">BOSS 视图：显示全部任务</p>
         <Tabs v-model="view" :tabs="tabs" />
         <TaskList
           v-if="view === 'list'"
@@ -264,6 +274,15 @@ onMounted(load);
   border-radius: var(--r-md);
   background: var(--danger-soft);
   color: var(--state-danger);
+  font-size: 11px;
+}
+
+.boss-scope-hint {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--muted);
   font-size: 11px;
 }
 
