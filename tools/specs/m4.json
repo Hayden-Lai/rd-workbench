@@ -2483,5 +2483,170 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "FX-33": {
+    "title": "FX-33 内容需求列表：审核员能看到范围外待审 SUBMITTED 需求",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/content/core/**",
+      "apps/api/test/content-review-list.spec.ts"
+    ],
+    "deny": [
+      "apps/api/src/modules/content/content-scope.ts",
+      "apps/api/src/modules/rbac/**",
+      "apps/web/**"
+    ],
+    "context": [
+      "apps/api/src/modules/content/core/content-core.repository.ts",
+      "apps/api/src/modules/content/core/content-core.service.ts",
+      "apps/api/src/modules/content/content-scope.ts",
+      "apps/api/test/content-scope.spec.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "docs/requirements.md"
+    ],
+    "instructions": "问题：内容需求详情/评估接口允许审核员访问范围外 SUBMITTED 需求（findByIdVisible 的 allowSubmittedReview），但列表 list 只加了 POOLED 例外，审核员在列表里看不到范围外刚提交的需求。\n需求对照：requirements.md R-C-03「有权限但数据范围 self 时只看到本人提交的需求」；R-ROLE-12 评估权限码 content.request.review。需求没有明确写审核员能否看到范围外待审需求。用户 12/15 指示：需求没写清楚时，按「有 content.review 权限的人能看到所有待审 SUBMITTED 需求」处理。\n实现：\n1. 列表接口：当前用户有效权限含 content.request.review，且其内容数据范围不是 self 时，列表可见条件追加 OR status = 'SUBMITTED'（与原数据范围条件 OR，参数化不变）。数据范围为 self 的用户仍只看本人提交的（遵守 R-C-03）。\n2. 详情可见性与列表保持一致：allowSubmittedReview 的例外同样只对数据范围不是 self 的审核员生效（如果现在 self 范围审核员能看详情里的范围外 SUBMITTED，也一并收紧）。\n3. 删除接口（FX-14B）不受影响：删除仍只允许提交人或数据范围内的人。\n4. 不改 content-scope.ts。\n测试 apps/api/test/content-review-list.spec.ts（describe 'content review list'）：①team/group 范围、有 content.request.review 的经理，列表能看到范围外他人 SUBMITTED 需求，详情 200；②同样的经理看不到范围外他人的 DRAFT/其它非 SUBMITTED 需求；③数据范围 self 且有 review 权限的用户，列表和详情都看不到范围外 SUBMITTED；④没有 review 权限的用户看不到范围外 SUBMITTED；⑤经理删除范围外 SUBMITTED 仍 404。测试辅助只用 createTestDatabase/resetDb/createTestApp，照 content-scope.spec.ts / content-delete.spec.ts 写法。现有测试用例全部保留。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "审核员列表可见范围外待审需求",
+        "verify": "pnpm --filter @rdw/api test -t \"content review list\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "content review list",
+        "pnpm --filter @rdw/api test -t \"content review list\""
+      ],
+      [
+        "content",
+        "pnpm --filter @rdw/api test -t content"
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/api/test/content-scope.spec.ts apps/api/test/content-flow.spec.ts apps/api/test/content-delete.spec.ts apps/api/test/content-core.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(content): 审核员列表可见范围外待审 SUBMITTED 需求（FX-33）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
+  },
+  "FX-34": {
+    "title": "FX-34 初始化提示改为实际命令",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/init/**",
+      "apps/web/src/**",
+      "package.json",
+      "apps/api/test/init*.spec.ts"
+    ],
+    "deny": [
+      "apps/api/migrations/**",
+      "apps/api/src/modules/init/seeds/**",
+      "pnpm-lock.yaml"
+    ],
+    "context": [
+      "apps/api/src/modules/init/init.service.ts",
+      "package.json",
+      "apps/api/package.json",
+      "README.md"
+    ],
+    "instructions": "apps/api/src/modules/init/init.service.ts 的 INIT_HINT 仍是旧命令「pnpm --filter @rdw/api exec tsx scripts/seed-init.ts 和 scripts/create-boss.ts」。用户 12/15 要求改成实际命令：pnpm seed-init、pnpm create-boss、pnpm seed-demo。\n1. 根 package.json 目前没有这三个脚本。请在根 package.json 的 scripts 中新增：\"seed-init\": \"pnpm --filter @rdw/api seed-init\"，\"create-boss\": \"pnpm --filter @rdw/api create-boss\"，\"seed-demo\": \"pnpm --filter @rdw/api seed-demo\"（apps/api/package.json 已有这三个脚本）。\n2. INIT_HINT 改为：「请在服务器上执行 pnpm seed-init 和 pnpm create-boss 完成初始化；需要演示数据时执行 pnpm seed-demo」。\n3. 前端如有同样的旧命令文字也一并改。\n4. 相关测试如断言旧文字，更新为新文字；现有测试用例标题全部保留。\n5. 不要改初始化逻辑与权限。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "提示为实际命令且根脚本可用",
+        "verify": "pnpm run lint"
+      }
+    ],
+    "extra_checks": [
+      [
+        "root scripts",
+        "node -e \"const p=require('./package.json').scripts; for (const k of ['seed-init','create-boss','seed-demo']) if (!p[k]) { console.error('missing '+k); process.exit(1) }\""
+      ],
+      [
+        "hint",
+        "node -e \"const s=require('fs').readFileSync('apps/api/src/modules/init/init.service.ts','utf8'); if (s.includes('tsx scripts/seed-init') || !s.includes('pnpm seed-init')) process.exit(1)\""
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(init): 初始化提示改为 pnpm seed-init / create-boss / seed-demo（FX-34）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "FX-35": {
+    "title": "FX-35 DateRangePicker：点击外部关闭、面板不超出视口、方向键移动",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/web/src/components/form/DateRangePicker.vue",
+      "apps/web/src/components/form/DateRangePicker.spec.ts"
+    ],
+    "deny": [
+      "apps/web/src/views/**",
+      "apps/api/**",
+      "package.json",
+      "pnpm-lock.yaml"
+    ],
+    "context": [
+      "apps/web/src/components/form/DateRangePicker.vue",
+      "apps/web/src/components/form/DateRangePicker.spec.ts"
+    ],
+    "instructions": "修复 DateRangePicker 的 3 个 P2，不改变已有选择逻辑（第一下开始、第二下结束、结束早于开始则作为新开始、Delete/Backspace/清除清空、Esc 关闭）：\n1. 点击组件外部关闭面板（document 上监听 pointerdown/mousedown，组件卸载时移除；点击组件内部不关闭）。\n2. 面板靠近页面边缘时不能超出可视区域：打开时（以及窗口 resize 时）测量触发框与面板尺寸，右侧超出则右对齐，下方空间不足且上方足够则向上弹出；必要时限制最大宽度不超过视口宽度。\n3. 键盘方向键在日期之间移动焦点：←/→ 前/后一天，↑/↓ 前/后一周，跨月时自动切换月份并把焦点移到目标日期；Home/End 移到本周首/尾；Enter/空格选择当前聚焦日期。打开面板时焦点落在已选开始日期或今天。日期按钮使用 roving tabindex。\n测试：在 DateRangePicker.spec.ts 的 describe('date range picker') 中新增用例覆盖：点击外部关闭、方向键移动后按 Enter 选中目标日期。已有用例标题全部保留，删除或改名任何已有用例会被 keep tests 直接判不通过。不引入新依赖。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "三项交互修复",
+        "verify": "pnpm --filter @rdw/web test -t \"date range picker\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "date range picker",
+        "pnpm --filter @rdw/web test -t \"date range picker\""
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/web/src/components/form/DateRangePicker.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 日期范围选择框点击外部关闭、防溢出、方向键导航（FX-35）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
