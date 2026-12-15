@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import ElementPlus from 'element-plus';
 import ProjectDetailView from './ProjectDetailView.vue';
+import ProjectAttachments from './ProjectAttachments.vue';
 import { ApiError, get } from '../../api/client';
 import type {
   ProjectDetail,
@@ -110,13 +111,31 @@ function makeStatusLog(
   };
 }
 
+function makeProjectAttachment(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: 1,
+    original_name: '设计文档.pdf',
+    mime: 'application/pdf',
+    size: 2048576,
+    uploaded_by: 12,
+    uploaded_by_name: '郑雅琴',
+    created_at: '2026-12-15T08:30:00.000Z',
+    ...overrides,
+  };
+}
+
 const mountedWrappers: ReturnType<typeof mount>[] = [];
 let projectResponse: Record<string, unknown>;
 let taskItems: Array<Record<string, unknown>>;
 let statusLogItems: Array<Record<string, unknown>>;
+let attachmentItems: Array<Record<string, unknown>>;
+let canUpload: boolean;
 let projectError: unknown;
 let taskError: unknown;
 let statusLogError: unknown;
+let attachmentError: unknown;
 
 function mountView() {
   const wrapper = mount(ProjectDetailView, {
@@ -147,9 +166,12 @@ beforeEach(() => {
   projectResponse = { ...makeProject() };
   taskItems = [{ ...makeTask() }];
   statusLogItems = [];
+  attachmentItems = [];
+  canUpload = false;
   projectError = null;
   taskError = null;
   statusLogError = null;
+  attachmentError = null;
 
   mockedGet.mockReset();
   mockedGet.mockImplementation(async (path: string) => {
@@ -161,6 +183,10 @@ beforeEach(() => {
       if (statusLogError) throw statusLogError;
       return { items: statusLogItems };
     }
+    if (path.endsWith('/attachments')) {
+      if (attachmentError) throw attachmentError;
+      return { items: attachmentItems, can_upload: canUpload };
+    }
     if (projectError) throw projectError;
     return projectResponse;
   });
@@ -170,7 +196,7 @@ afterEach(() => {
   for (const wrapper of mountedWrappers.splice(0)) {
     wrapper.unmount();
   }
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
 });
 
 describe('ProjectDetailView', () => {
@@ -446,3 +472,34 @@ describe('ProjectDetailView', () => {
     ).toBe(true);
   });
 });
+
+describe('ProjectDetailView attachments tab', () => {
+  it('?tab=attachments 直达附件页签', async () => {
+    routerMocks.routeQuery = { tab: 'attachments' };
+    attachmentItems = [{ ...makeProjectAttachment() }];
+    canUpload = false;
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const activeTab = wrapper.find('.el-tabs__item.is-active');
+    expect(activeTab.exists()).toBe(true);
+    expect(activeTab.text()).toContain('附件');
+    expect(wrapper.findComponent(ProjectAttachments).exists()).toBe(true);
+    expect(wrapper.text()).toContain('设计文档.pdf');
+  });
+
+  it('点击附件页签更新 URL query', async () => {
+    attachmentItems = [];
+    canUpload = false;
+
+    const wrapper = mountView();
+    await flushPromises();
+    await switchTab(wrapper, 'attachments');
+
+    expect(routerMocks.replace).toHaveBeenCalledWith({
+      query: { tab: 'attachments' },
+    });
+  });
+});
+

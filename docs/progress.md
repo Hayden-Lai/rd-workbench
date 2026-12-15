@@ -727,3 +727,16 @@
   - 已完成项目 4、已取消项目 3：上传和删除均 422「项目已结束，不能修改」，列表 can_upload=false，下载仍 200。
   - 其他：缺少 X-Requested-With 上传返回 422；exe 类型 415；伪造 PNG 415；21MB 文本 413；5MB 文本 201；101MB 413；跨项目下载附件 404；未登录 401；重复删除 404。审计记录有 project.attachment.upload/delete。
   - 备注：DELETE 不校验 X-Requested-With（规格只要求 POST 校验；前端 client 对非 GET 请求都会带该头）。
+
+### PRJ-09B 前端附件页签（blocked 于 5d9adae → 总管复核后合入）
+- 流水线：r0 因 typecheck 失败被打回（el-table 插槽 row 是 DefaultRow，TS2345），这一轮判断正确。r1、r2、r3 的 typecheck 已通过，审核员仍以「test 失败」打回，最终 blocked。审核员属于误判：它把 apps/api 的 15 个既有失败算到了本任务头上，而这些失败与基线 02fc058 完全一致；web 测试全部通过。审核员另外提的 P1「下载用 window.open 绕过 client.ts」也不成立：window.open 是规格 §4.5 指定的写法，acceptanceApi 也是这样做的。r2、r3 为迎合审核员把下载改成了 fetch + blob，功能可用。
+- 处理：从 r3 写手输出原样恢复 5 个前端文件，没有再改代码。
+- 总管复核：lint 0 错误（21 警告），typecheck 通过，build 通过；web 71 文件，510 通过，1 失败，失败的是 WorkTypesView 既有用例（基线同样失败）；api 15 个既有失败，与基线一致；projects-attachments 28 个用例通过。甘特图组件没有改动。
+- 与规格的差异（可接受）：下载改为 fetch 取 blob 再触发下载，失败时能用 ElMessage 显示后端 message；请求由 api/projects.ts 发出，组件不直接 fetch。文件选择框的 accept 只是按扩展名做提示，真正的类型校验在后端。
+- 5 角色浏览器核对（vite 5194 → 附件检查用 API 3211，数据库是演示库副本 rdw_att，未动演示库和 3210）：
+  - 项目 1：BOSS 张三、经理许国栋有「上传附件」，每行有下载和删除；工程师郑雅琴（成员）只能下载，没有上传和删除；组长林建华看不到项目 1（「项目不存在或无权查看」）；销售何晓琳 403。
+  - 项目 2：工程师项目经理陈志强有「上传附件」；组长林建华（成员）只读；郑雅琴非成员，看不到。
+  - 暂停项目 3：张三可上传和删除；林建华只读。已完成项目 4：张三只能下载，没有上传和删除。
+  - 经理许国栋实际上传「浏览器上传-许国栋.txt」：提示「附件已上传」，列表刷新；下载得到的文件名和内容一致。上传 bad.exe 提示「文件类型不允许」（415）。删除时弹出 confirmDanger「确认删除附件「…」？删除后不可恢复。」，点取消不删除，点删除后提示「附件已删除」。写请求都带 X-Requested-With: rdw。工程师郑雅琴下载 boss-说明.txt，内容一致。点击「附件」页签后 URL 变为 ?tab=attachments。
+  - 截图：/workspace/projects/rd-ui/shots-prj/b8-attachments/
+- 5 角色 HTTP 复查：项目 3（暂停）、项目 4（已完成）、项目 2 的列表状态码和 can_upload 与权限矩阵一致。

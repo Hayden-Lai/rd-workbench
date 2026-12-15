@@ -23,6 +23,7 @@ import { confirmDanger } from '../../utils/confirm';
 import ProjectFormDialog from './ProjectFormDialog.vue';
 import ProjectStatusDialog from './ProjectStatusDialog.vue';
 import ProjectGantt from './ProjectGantt.vue';
+import ProjectAttachments from './ProjectAttachments.vue';
 
 type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
 type ProjectStatusAction = 'pause' | 'resume' | 'complete' | 'reopen' | 'cancel';
@@ -55,7 +56,9 @@ const notFound = ref(false);
 const project = ref<ProjectDetail | null>(null);
 const tasks = ref<ProjectTask[]>([]);
 const statusLogs = ref<ProjectStatusLog[]>([]);
-const activeTab = ref<'overview' | 'tasks' | 'members' | 'gantt'>('overview');
+const activeTab = ref<
+  'overview' | 'tasks' | 'members' | 'gantt' | 'attachments'
+>('overview');
 
 const showEditDialog = ref(false);
 const statusDialogVisible = ref(false);
@@ -172,7 +175,12 @@ const planPeriodText = computed(() => {
 
 function initTabFromQuery(): void {
   const tab = route.query.tab;
-  if (tab === 'tasks' || tab === 'members' || tab === 'gantt') {
+  if (
+    tab === 'tasks' ||
+    tab === 'members' ||
+    tab === 'gantt' ||
+    tab === 'attachments'
+  ) {
     activeTab.value = tab;
   } else {
     activeTab.value = 'overview';
@@ -185,7 +193,8 @@ function handleTabChange(name: string | number): void {
     value !== 'overview' &&
     value !== 'tasks' &&
     value !== 'members' &&
-    value !== 'gantt'
+    value !== 'gantt' &&
+    value !== 'attachments'
   ) {
     return;
   }
@@ -815,6 +824,12 @@ onMounted(() => {
                 />
               </div>
             </el-tab-pane>
+
+            <el-tab-pane label="附件" name="attachments">
+              <div v-if="activeTab === 'attachments'" class="project-tab-panel">
+                <ProjectAttachments :project-id="projectId" />
+              </div>
+            </el-tab-pane>
           </el-tabs>
         </div>
 
@@ -1235,4 +1250,3 @@ onMounted(() => {
   }
 }
 </style>
-

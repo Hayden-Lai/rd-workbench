@@ -1,4 +1,4 @@
-import { get, patch, post, del, put } from './client';
+import { ApiError, del, get, patch, post, postForm, put } from './client';
 
 export type ProjectStatus = 'active' | 'paused' | 'completed' | 'cancelled';
 
@@ -528,4 +528,131 @@ function normalizeProjectOption(row: Record<string, unknown>): ProjectOption {
 export async function listProjectOptions(): Promise<ProjectOption[]> {
   const response = await get<{ items: unknown }>('/projects/options');
   return asRecordList(response.items).map(normalizeProjectOption);
+}
+
+export interface ProjectAttachment {
+  id: number;
+  original_name: string;
+  mime: string;
+  size: number;
+  uploaded_by: number;
+  uploaded_by_name: string;
+  created_at: string;
+}
+
+export interface ProjectAttachmentListResponse {
+  items: ProjectAttachment[];
+  can_upload: boolean;
+}
+
+function normalizeProjectAttachment(
+  row: Record<string, unknown>,
+): ProjectAttachment {
+  return {
+    id: toNumber(row.id),
+    original_name: toText(row.original_name),
+    mime: toText(row.mime),
+    size: toNumber(row.size),
+    uploaded_by: toNumber(row.uploaded_by),
+    uploaded_by_name: toText(row.uploaded_by_name),
+    created_at: toText(row.created_at),
+  };
+}
+
+export async function listProjectAttachments(
+  projectId: string | number,
+): Promise<ProjectAttachmentListResponse> {
+  const response = await get<{ items: unknown; can_upload: unknown }>(
+    `/projects/${encodeURIComponent(String(projectId))}/attachments`,
+  );
+  return {
+    items: asRecordList(response.items).map(normalizeProjectAttachment),
+    can_upload: toBoolean(response.can_upload),
+  };
+}
+
+export async function uploadProjectAttachment(
+  projectId: string | number,
+  file: File,
+): Promise<ProjectAttachment> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const row = await postForm<unknown>(
+    `/projects/${encodeURIComponent(String(projectId))}/attachments`,
+    formData,
+  );
+  return normalizeProjectAttachment(asRecord(row));
+}
+
+export async function deleteProjectAttachment(
+  projectId: string | number,
+  attachmentId: number,
+): Promise<{ id: number; deleted: boolean }> {
+  const row = await del<{ id: unknown; deleted: unknown }>(
+    `/projects/${encodeURIComponent(String(projectId))}/attachments/${encodeURIComponent(String(attachmentId))}`,
+  );
+  return {
+    id: toNumber(row.id),
+    deleted: toBoolean(row.deleted),
+  };
+}
+
+function parseDownloadError(response: Response): Promise<ApiError> {
+  return response
+    .json()
+    .then((data: unknown) => {
+      const body = asRecord(data);
+      const code = toText(body.code) || 'INTERNAL_ERROR';
+      const message = toText(body.message) || '下载附件失败，请稍后重试';
+      return new ApiError({ code, message, status: response.status });
+    })
+    .catch(() => {
+      return new ApiError({
+        code: 'INTERNAL_ERROR',
+        message: '下载附件失败，请稍后重试',
+        status: response.status,
+      });
+    });
+}
+
+export async function downloadProjectAttachment(
+  projectId: string | number,
+  attachmentId: number,
+): Promise<void> {
+  const response = await fetch(
+    `/api/projects/${encodeURIComponent(String(projectId))}/attachments/${encodeURIComponent(String(attachmentId))}/download`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'rdw' },
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseDownloadError(response);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const filenameMatch = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  let filename = `附件-${attachmentId}`;
+
+  if (filenameMatch?.[1]) {
+    try {
+      filename = decodeURIComponent(filenameMatch[1]);
+    } catch {
+      filename = `附件-${attachmentId}`;
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
 }
