@@ -593,3 +593,8 @@
 - EP-13 工作建议与消息中心：0 轮返工通过（t9-ep-b），提交 36b420a，费用 $0.1047；合并 3c58de5。截图 /workspace/projects/rd-ui/shots-ep/b4-sugg-notify/，显示正常。
 - EP-14 个人中心：0 轮返工通过（t9-ep-b），提交 9709c06，费用 $0.1235；合并 cea4a61。截图同上 b4-content2/，显示正常。
 - 合并后复核：全量 test 62 文件 370 用例通过，typecheck 0 错，lint 0 错误，build 通过。
+
+## T-9 续（12/16 00:58–01:10）
+- EP-15 设置-用户管理：1 轮返工通过，提交 2424322，费用 $0.2153。第 0 轮返工原因：DeepSeek 测试写法与 Element Plus 弹窗/下拉交互不匹配；审核员同时提了「测试文件只读」，属误判。
+- EP-16 设置-角色与权限：3 轮返工后通过（t9-ep-b），提交 4062d6a，费用 $0.3335。返工原因：DeepSeek 实现问题（el-checkbox change 事件参数类型处理错误）。合并到 t9-ep：8321dea。
+- 合并后复核：全量 test 62 文件 377 用例通过，typecheck 0 错，lint 0 错误，build 通过。截图（5 角色）/workspace/projects/rd-ui/shots-ep/b5-users-roles/。用户管理「主角色」列显示英文角色码（group_leader、engineer），待处理。
