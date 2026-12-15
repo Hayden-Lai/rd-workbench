@@ -9,6 +9,7 @@ import {
 
 withDefaults(
   defineProps<{
+    canReview?: boolean;
     visible?: boolean;
     evidence?: {
       text: string;
@@ -16,11 +17,13 @@ withDefaults(
       attachments: AcceptanceAttachment[];
     } | null;
   }>(),
-  { visible: false, evidence: null },
+  { visible: false, evidence: null, canReview: false },
 );
 
 const emit = defineEmits<{
   'update:visible': [value: boolean];
+  pass: [];
+  reject: [];
 }>();
 
 function formatSize(size: number): string {
@@ -62,11 +65,22 @@ function formatSize(size: number): string {
         </ul>
       </template>
       <BaseEmpty v-else description="暂无证据" />
+      <div v-if="canReview" class="evidence-actions">
+        <BaseButton type="button" variant="danger" size="sm" @click="emit('reject')">打回</BaseButton>
+        <BaseButton type="button" variant="primary" size="sm" @click="emit('pass')">通过</BaseButton>
+      </div>
     </div>
   </BaseModal>
 </template>
 
 <style scoped>
+.evidence-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
 .evidence-dialog {
   display: flex;
   flex-direction: column;

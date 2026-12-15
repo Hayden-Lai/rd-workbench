@@ -35,6 +35,7 @@ const actionError = ref('');
 const rejectVisible = ref(false);
 const rejectTarget = ref<AcceptanceQueueItem | null>(null);
 const evidenceVisible = ref(false);
+const evidenceTaskId = ref('');
 const evidenceData = ref<{
   text: string;
   version: number;
@@ -151,10 +152,27 @@ async function confirmReject(reason: string): Promise<void> {
   }
 }
 
+
+// 证据详情里固定显示「通过 / 打回」：仅待验收且有验收权限时
+const canReviewEvidence = computed(
+  () =>
+    canReview.value &&
+    status.value === 'pending' &&
+    visibleItems.value.some((item) => item.taskId === evidenceTaskId.value),
+);
+function passFromEvidence(): void {
+  evidenceVisible.value = false;
+  openPassConfirm(evidenceTaskId.value);
+}
+function rejectFromEvidence(): void {
+  evidenceVisible.value = false;
+  openReject(evidenceTaskId.value);
+}
 async function openEvidence(taskId: string): Promise<void> {
   actionError.value = '';
   try {
     evidenceData.value = await getEvidence(taskId);
+    evidenceTaskId.value = taskId;
     evidenceVisible.value = true;
   } catch (cause) {
     actionError.value = messageOf(cause);
@@ -277,7 +295,13 @@ onMounted(load);
       @confirm="confirmReject"
       @cancel="rejectVisible = false"
     />
-    <EvidenceDialog v-model:visible="evidenceVisible" :evidence="evidenceData" />
+    <EvidenceDialog
+      v-model:visible="evidenceVisible"
+      :evidence="evidenceData"
+      :can-review="canReviewEvidence"
+      @pass="passFromEvidence"
+      @reject="rejectFromEvidence"
+    />
   </section>
 </template>
 
