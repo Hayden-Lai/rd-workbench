@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 import TeamLoadList from './TeamLoadList.vue';
 
 describe('team load list', () => {
-  it('负荷率超过 110% 显示红色，空数据显示空态', () => {
+  it('负荷率超过 110% 显示红色，空数据显示空态', async () => {
     const wrapper = mount(TeamLoadList, {
       props: {
         items: [
@@ -29,14 +30,23 @@ describe('team load list', () => {
           },
         ],
       },
+      global: { plugins: [ElementPlus] },
     });
-    const cells = wrapper.findAll('tbody td');
-    const dangerCell = cells.find((cell) => cell.text() === '131.6%');
-    const normalCell = cells.find((cell) => cell.text() === '52.6%');
+    await flushPromises();
+
+    const cells = wrapper.findAll('.el-table__row td');
+    const dangerCell = cells.find((cell) => cell.text().includes('131.6%'));
+    const normalCell = cells.find((cell) => cell.text().includes('52.6%'));
+    expect(dangerCell).toBeDefined();
+    expect(normalCell).toBeDefined();
     expect(dangerCell?.classes()).toContain('text-danger');
     expect(normalCell?.classes()).not.toContain('text-danger');
 
-    const empty = mount(TeamLoadList, { props: { items: [] } });
+    const empty = mount(TeamLoadList, {
+      props: { items: [] },
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
     expect(empty.text()).toContain('暂无成员负荷数据');
   });
 });

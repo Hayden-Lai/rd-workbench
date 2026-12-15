@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import ElementPlus from 'element-plus';
 import type { RoleCode } from '@rdw/shared';
 
 vi.mock('../api/dashboard', () => ({ getTeamLoad: vi.fn() }));
@@ -9,6 +10,9 @@ vi.mock('../api/plans', () => ({
   getPlanTasks: vi.fn(),
   lockPlan: vi.fn(),
   validatePlan: vi.fn(),
+}));
+vi.mock('@/utils/confirm', () => ({
+  confirmAction: vi.fn().mockResolvedValue(true),
 }));
 
 import TeamPlanView from './TeamPlanView.vue';
@@ -55,7 +59,7 @@ function mountView(roles: RoleCode[], permissions: string[]) {
   setActivePinia(pinia);
   const store = useSessionStore();
   store.$patch({ roles, permissions });
-  return mount(TeamPlanView, { global: { plugins: [pinia] } });
+  return mount(TeamPlanView, { global: { plugins: [pinia, ElementPlus] } });
 }
 
 beforeEach(() => {
@@ -71,24 +75,25 @@ describe('team scope view', () => {
   it('组长只显示本组成员，经理显示全部，locked 显示已锁定', async () => {
     const leader = mountView(['group_leader'], ['team_plan.view']);
     await flushPromises();
-    expect(leader.findAll('tbody tr')).toHaveLength(2);
+    expect(leader.findAll('.el-table__row')).toHaveLength(2);
     expect(leader.text()).not.toContain('王五');
     expect(leader.text()).toContain('已锁定');
 
     const manager = mountView(['manager'], ['team_plan.view', 'plan.lock']);
     await flushPromises();
-    expect(manager.findAll('tbody tr')).toHaveLength(3);
+    expect(manager.findAll('.el-table__row')).toHaveLength(3);
   });
 
   it('加载中显示 BaseLoading，错误显示 BaseError', async () => {
     mockedLoads.mockReturnValue(new Promise(() => undefined));
     const loading = mountView(['manager'], ['team_plan.view']);
-    expect(loading.text()).toContain('团队计划加载中');
+    expect(loading.find('.el-skeleton').exists()).toBe(true);
 
     mockedLoads.mockRejectedValue(new Error('boom'));
     const failed = mountView(['manager'], ['team_plan.view']);
     await flushPromises();
-    expect(failed.text()).toContain('加载失败，请稍后重试');
+    expect(failed.find('.el-result').exists()).toBe(true);
+    expect(failed.text()).toContain('加载失败');
   });
 });
 
@@ -111,7 +116,7 @@ describe('team plan lock target', () => {
     const wrapper = mountView(['manager'], ['team_plan.view', 'plan.lock']);
     await flushPromises();
 
-    const button = wrapper.find('button');
+    const button = wrapper.find('.el-button');
     expect(button.attributes('disabled')).toBeUndefined();
     expect(button.text()).toContain('王五');
 
@@ -136,7 +141,7 @@ describe('team plan lock target', () => {
     const wrapper = mountView(['manager'], ['team_plan.view', 'plan.lock']);
     await flushPromises();
 
-    const button = wrapper.find('button');
+    const button = wrapper.find('.el-button');
     expect(button.attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain('李四：计划未确认');
     expect(wrapper.text()).toContain('王五：计划未确认');

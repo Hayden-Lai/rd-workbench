@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import BaseCard from '../components/base/BaseCard.vue';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
-import BaseTag from '../components/base/BaseTag.vue';
+import { ElMessage } from 'element-plus';
 import TeamLoadList from '../components/team/TeamLoadList.vue';
 import PlanTaskList from '../components/team/PlanTaskList.vue';
 import LockPlanButton from '../components/team/LockPlanButton.vue';
@@ -21,6 +17,7 @@ import {
   type TeamPlanTask,
 } from '../api/plans';
 import { ApiError } from '../api/client';
+import { confirmAction } from '../utils/confirm';
 
 const sessionStore = useSessionStore();
 const { hasPermission } = usePermission();
@@ -33,6 +30,7 @@ const loading = ref(true);
 const error = ref('');
 const planHardBlocks = ref<Record<number, PlanIssue[]>>({});
 const locking = ref(false);
+let loadSequence = 0;
 
 const isGroupLeader = computed(
   () =>
@@ -58,6 +56,11 @@ const statusLabel = computed(() => {
   if (planStatus.value === 'confirmed') return '已确认';
   if (planStatus.value === 'locked') return '已锁定';
   return '草稿';
+});
+const statusTagType = computed<'success' | 'info' | 'warning'>(() => {
+  if (planStatus.value === 'confirmed') return 'success';
+  if (planStatus.value === 'locked') return 'info';
+  return 'warning';
 });
 const lockTarget = computed(
   () =>
@@ -86,6 +89,7 @@ function messageOf(cause: unknown): string {
 }
 
 async function load(): Promise<void> {
+  const sequence = ++loadSequence;
   loading.value = true;
   error.value = '';
   try {
@@ -94,6 +98,8 @@ async function load(): Promise<void> {
       getTeamPlans(month.value),
       getPlanTasks(month.value),
     ]);
+    if (sequence !== loadSequence) return;
+
     loads.value = loadRows;
     plans.value = planRows;
     tasks.value = taskRows;
@@ -105,26 +111,43 @@ async function load(): Promise<void> {
         return { planId: plan.id, hardBlocks: result.hardBlocks };
       }),
     );
+    if (sequence !== loadSequence) return;
+
     const nextHardBlocks: Record<number, PlanIssue[]> = {};
     for (const row of validationRows) {
       nextHardBlocks[row.planId] = row.hardBlocks;
     }
     planHardBlocks.value = nextHardBlocks;
   } catch (cause) {
+    if (sequence !== loadSequence) return;
     error.value = messageOf(cause);
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) {
+      loading.value = false;
+    }
   }
+}
+
+async function handleMonthChange(): Promise<void> {
+  await load();
 }
 
 async function handleLock(): Promise<void> {
   if (!lockTarget.value || lockDisabled.value || locking.value) return;
+  const targetId = lockTarget.value.id;
+  const ok = await confirmAction(`确定锁定 ${lockTargetName.value} 的计划吗？`, {
+    title: '锁定计划',
+    confirmText: '锁定',
+  });
+  if (!ok) return;
+
   locking.value = true;
   try {
-    await lockPlan(lockTarget.value.id);
+    await lockPlan(targetId);
+    ElMessage.success('计划已锁定');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause));
   } finally {
     locking.value = false;
   }
@@ -141,14 +164,33 @@ onMounted(load);
         <p class="team-plan-subtitle">{{ month }} · 成员负荷与计划任务</p>
       </div>
       <div class="team-plan-status">
-        <span class="team-plan-month">{{ month }}</span>
-        <BaseTag color="info">{{ statusLabel }}</BaseTag>
+        <el-date-picker
+          v-model="month"
+          type="month"
+          value-format="YYYY-MM"
+          format="YYYY-MM"
+          :clearable="false"
+          @change="handleMonthChange"
+        />
+        <el-tag :type="statusTagType">{{ statusLabel }}</el-tag>
       </div>
     </header>
 
-    <BaseLoading v-if="loading" size="lg" text="团队计划加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="plans.length === 0 && visibleLoads.length === 0" description="暂无团队计划数据" />
+    <el-skeleton v-if="loading" :rows="6" animated />
+    <el-result
+      v-else-if="error"
+      icon="error"
+      title="加载失败"
+      :sub-title="error"
+    >
+      <template #extra>
+        <el-button type="primary" @click="load">重试</el-button>
+      </template>
+    </el-result>
+    <el-empty
+      v-else-if="plans.length === 0 && visibleLoads.length === 0"
+      description="暂无团队计划数据"
+    />
 
     <template v-else>
       <div v-if="canLock" class="team-plan-lock">
@@ -161,24 +203,25 @@ onMounted(load);
         />
       </div>
 
-      <div
+      <el-card
         v-if="blockingItems.length > 0 && (lockTarget || !canLock)"
-        class="team-plan-block-list"
+        shadow="never"
       >
-        <BaseCard title="计划阻塞">
-          <ul class="team-plan-block-items">
-            <li v-for="(reason, index) in blockingItems" :key="index">{{ reason }}</li>
-          </ul>
-        </BaseCard>
-      </div>
+        <template #header>计划阻塞</template>
+        <ul class="team-plan-block-items">
+          <li v-for="(reason, index) in blockingItems" :key="index">{{ reason }}</li>
+        </ul>
+      </el-card>
 
-      <BaseCard title="成员负荷">
+      <el-card shadow="never">
+        <template #header>成员负荷</template>
         <TeamLoadList :items="visibleLoads" />
-      </BaseCard>
+      </el-card>
 
-      <BaseCard title="计划与任务">
+      <el-card shadow="never">
+        <template #header>计划与任务</template>
         <PlanTaskList :items="tasks" />
-      </BaseCard>
+      </el-card>
     </template>
   </section>
 </template>
@@ -212,12 +255,6 @@ onMounted(load);
   display: flex;
   align-items: center;
   gap: 7px;
-}
-
-.team-plan-month {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--muted);
 }
 
 .team-plan-lock {
