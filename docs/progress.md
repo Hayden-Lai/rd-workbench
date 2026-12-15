@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-38 | blocked | DeepSeek 自审 | 3 | 功能基本实现，但存在一个 P0 级问题：MonthPicker 的隐藏 input[type=month] 在测试中无法通过 setValue 触发 change 事件，导致 SettlementView 的月份切换测试失败；同时存在若干  | $0.3636 | MonthPicker 组件中使用了 now() 获取当前时间，但未在组件卸载时清理时钟，可能导致测试间相互影响。 |
 | UI-03 | done | DeepSeek 自审 | 1 | 三个前端问题均已修复，DoD 全部满足，测试覆盖新增场景且未删除或放宽已有断言，四项检查通过。 | $0.1130 | — |
 | UI-02 | blocked | DeepSeek 自审 | 3 | 整体实现符合 UI-02 要求，但存在一个 P0 级问题：TodoCard 中验收队列的加载状态判断错误，导致验收队列加载时显示的是页面级骨架屏而非卡片内骨架屏，且页面加载完成后验收队列加载中会显示空白。 | $0.2019 | `formatSubmittedAt` 使用 `slice(0, 16).replace('T', ' ')` 处理 I；自定义骨架屏动画 `metric-pulse` 与 BaseSkeleton 的动画可能不一致，且未使用统一的骨架屏组件 |
 | UI-01 | blocked | DeepSeek 自审 | 3 | UI-01 大部分 DoD 已实现且四项检查通过，但存在一个 P0（菜单分组逻辑导致权限过滤后菜单项丢失/分组错乱）和一个 P1（BaseButton danger 样式破坏语义变量约定），需修复后合入。 | $0.3582 | BaseSkeleton 的 lines prop 使用 Math.max(1, props.lines) 强制至少 1；menuIconPaths 中部分 key（如 'settings-users'、'settings-roles' 等） |

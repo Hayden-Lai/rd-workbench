@@ -1,0 +1,1516 @@
+diff --git a/apps/web/src/components/form/MonthPicker.spec.ts b/apps/web/src/components/form/MonthPicker.spec.ts
+new file mode 100644
+index 0000000..0f79776
+--- /dev/null
++++ b/apps/web/src/components/form/MonthPicker.spec.ts
+@@ -0,0 +1,38 @@
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { mount } from '@vue/test-utils';
++import MonthPicker from './MonthPicker.vue';
++import { resetClock, setClock } from './clock';
++
++describe('month picker', () => {
++  beforeEach(() => {
++    setClock({ now: () => new Date('2026-12-05T08:00:00Z') });
++  });
++
++  afterEach(() => {
++    resetClock();
++  });
++
++  it('显示中文年月且选择后更新 v-model', async () => {
++    const wrapper = mount(MonthPicker, { props: { modelValue: '2026-11' } });
++    expect(wrapper.text()).toContain('2026 年');
++    expect(wrapper.text()).toContain('11 月');
++
++    const selects = wrapper.findAll('select');
++    await selects[0]!.setValue('2027');
++    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2027-11']);
++    expect(wrapper.emitted('change')?.at(-1)).toEqual(['2027-11']);
++
++    await selects[1]!.setValue('3');
++    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2027-03']);
++    expect(wrapper.emitted('change')?.at(-1)).toEqual(['2027-03']);
++  });
++
++  it('隐藏 input[type=month] 设置时同步 v-model', async () => {
++    const wrapper = mount(MonthPicker, { props: { modelValue: '2026-12' } });
++    const input = wrapper.find('input[type="month"]');
++    await input.setValue('2026-10');
++
++    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['2026-10']);
++    expect(wrapper.emitted('change')?.at(-1)).toEqual(['2026-10']);
++  });
++});
+diff --git a/apps/web/src/components/form/MonthPicker.vue b/apps/web/src/components/form/MonthPicker.vue
+new file mode 100644
+index 0000000..04d9388
+--- /dev/null
++++ b/apps/web/src/components/form/MonthPicker.vue
+@@ -0,0 +1,156 @@
++<script setup lang="ts">
++import { computed, ref, watch } from 'vue';
++import { now } from './clock';
++
++const props = withDefaults(
++  defineProps<{
++    modelValue: string;
++    label?: string;
++    disabled?: boolean;
++  }>(),
++  { label: '月份', disabled: false },
++);
++
++const emit = defineEmits<{
++  'update:modelValue': [value: string];
++  change: [value: string];
++}>();
++
++const referenceDate = now();
++
++function toDateParts(value: string): { year: number; month: number } {
++  const match = /^(\d{4})-(\d{2})$/.exec(value);
++  if (match && match[1] && match[2]) {
++    const year = Number(match[1]);
++    const month = Number(match[2]);
++    if (month >= 1 && month <= 12) {
++      return { year, month };
++    }
++  }
++  return {
++    year: referenceDate.getFullYear(),
++    month: referenceDate.getMonth() + 1,
++  };
++}
++
++const initial = toDateParts(props.modelValue);
++const selectedYear = ref(initial.year);
++const selectedMonth = ref(initial.month);
++
++const currentYear = referenceDate.getFullYear();
++const years = computed(() => [currentYear - 1, currentYear, currentYear + 1]);
++
++watch(
++  () => props.modelValue,
++  (value) => {
++    const parts = toDateParts(value);
++    selectedYear.value = parts.year;
++    selectedMonth.value = parts.month;
++  },
++);
++
++function currentValue(): string {
++  return `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`;
++}
++
++function emitSelection(): void {
++  const value = currentValue();
++  emit('update:modelValue', value);
++  emit('change', value);
++}
++
++function onNativeInput(event: Event): void {
++  const input = event.target as HTMLInputElement;
++  const value = input.value;
++  if (!/^\d{4}-\d{2}$/.test(value)) {
++    return;
++  }
++  if (value === currentValue()) {
++    return;
++  }
++  const parts = toDateParts(value);
++  selectedYear.value = parts.year;
++  selectedMonth.value = parts.month;
++  emit('update:modelValue', value);
++  emit('change', value);
++}
++</script>
++
++<template>
++  <div class="month-picker">
++    <span class="month-picker-label">{{ label }}</span>
++    <select
++      v-model="selectedYear"
++      class="month-picker-select"
++      aria-label="年份"
++      :disabled="disabled"
++      @change="emitSelection"
++    >
++      <option v-for="year in years" :key="year" :value="year">
++        {{ year }} 年
++      </option>
++    </select>
++    <select
++      v-model="selectedMonth"
++      class="month-picker-select"
++      aria-label="月份"
++      :disabled="disabled"
++      @change="emitSelection"
++    >
++      <option v-for="month in 12" :key="month" :value="month">
++        {{ month }} 月
++      </option>
++    </select>
++    <input
++      :value="currentValue()"
++      type="month"
++      class="month-picker-native"
++      aria-label="原生月份"
++      :disabled="disabled"
++      @change="onNativeInput"
++    />
++  </div>
++</template>
++
++<style scoped>
++.month-picker {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  min-width: 0;
++  position: relative;
++}
++
++.month-picker-label {
++  font-size: 11px;
++  color: var(--muted);
++}
++
++.month-picker-select {
++  height: 30px;
++  padding: 0 8px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 11.5px;
++}
++
++.month-picker-select:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 1px;
++}
++
++.month-picker-select:disabled {
++  opacity: 0.6;
++  cursor: not-allowed;
++}
++
++.month-picker-native {
++  position: absolute;
++  width: 1px;
++  height: 1px;
++  opacity: 0;
++  pointer-events: none;
++}
++</style>
+diff --git a/apps/web/src/components/form/clock.ts b/apps/web/src/components/form/clock.ts
+new file mode 100644
+index 0000000..e6b4afc
+--- /dev/null
++++ b/apps/web/src/components/form/clock.ts
+@@ -0,0 +1,28 @@
++/**
++ * 前端时钟服务。
++ * 所有业务代码通过该模块获取当前时间，便于测试替换。
++ */
++export interface Clock {
++  now(): Date;
++}
++
++const liveClock: Clock = {
++  now: () => new Date(),
++};
++
++let currentClock: Clock = liveClock;
++
++/** 获取当前时间。 */
++export function now(): Date {
++  return currentClock.now();
++}
++
++/** 测试或特定场景替换时钟。 */
++export function setClock(clock: Clock): void {
++  currentClock = clock;
++}
++
++/** 恢复默认时钟。 */
++export function resetClock(): void {
++  currentClock = liveClock;
++}
+diff --git a/apps/web/src/components/settlement/SettlementTable.vue b/apps/web/src/components/settlement/SettlementTable.vue
+index 6600751..4034fb1 100644
+--- a/apps/web/src/components/settlement/SettlementTable.vue
++++ b/apps/web/src/components/settlement/SettlementTable.vue
+@@ -7,8 +7,9 @@ withDefaults(
+   defineProps<{
+     rows: SettlementRow[];
+     loading?: boolean;
++    ownerNames?: Record<number, string>;
+   }>(),
+-  { loading: false },
++  { loading: false, ownerNames: () => ({}) },
+ );
+ </script>
+ 
+@@ -37,7 +38,7 @@ withDefaults(
+         </thead>
+         <tbody>
+           <tr v-for="row in rows" :key="row.id">
+-            <td>{{ row.userId }}</td>
++            <td>{{ ownerNames[row.userId] ?? `用户 #${row.userId}` }}</td>
+             <td>{{ row.aPoints }}</td>
+             <td>{{ row.bPoints }}</td>
+             <td>{{ row.cPoints }}</td>
+diff --git a/apps/web/src/components/settlement/settlement.spec.ts b/apps/web/src/components/settlement/settlement.spec.ts
+index 3849a11..9ff61c6 100644
+--- a/apps/web/src/components/settlement/settlement.spec.ts
++++ b/apps/web/src/components/settlement/settlement.spec.ts
+@@ -15,6 +15,10 @@ vi.mock('../../api/period', () => ({
+   ensurePeriod: vi.fn(),
+ }));
+ 
++vi.mock('../../api/tasks', () => ({
++  listOwnerOptions: vi.fn(),
++}));
++
+ import SettlementView from '../../views/SettlementView.vue';
+ import {
+   checkSettlement,
+@@ -25,6 +29,7 @@ import {
+ } from '../../api/settlement';
+ import type { SettlementBatch, SettlementRow } from '../../api/settlement';
+ import { ensurePeriod, getPeriodByMonth } from '../../api/period';
++import { listOwnerOptions } from '../../api/tasks';
+ import { useSessionStore } from '../../stores/session';
+ 
+ const mockedGet = vi.mocked(getSettlement);
+@@ -34,6 +39,7 @@ const mockedPublish = vi.mocked(publishSettlement);
+ const mockedNewVersion = vi.mocked(createNewVersion);
+ const mockedGetPeriod = vi.mocked(getPeriodByMonth);
+ const mockedEnsurePeriod = vi.mocked(ensurePeriod);
++const mockedOwnerOptions = vi.mocked(listOwnerOptions);
+ 
+ const DRAFT_BATCH: SettlementBatch = {
+   id: 1,
+@@ -103,6 +109,7 @@ beforeEach(() => {
+   mockedCheck.mockResolvedValue({ blocked: false });
+   mockedPublish.mockResolvedValue(undefined);
+   mockedNewVersion.mockResolvedValue(undefined);
++  mockedOwnerOptions.mockResolvedValue([]);
+ });
+ 
+ describe('settlement actions', () => {
+@@ -146,4 +153,17 @@ describe('settlement readonly', () => {
+     expect(mockedNewVersion).toHaveBeenCalledWith(1);
+     expect(wrapper.text()).toContain('新版本已生成');
+   });
++
++  it('用户列显示姓名，映射缺失时显示用户 #id', async () => {
++    mockedOwnerOptions.mockResolvedValue([
++      { id: 7, displayName: '张三', orgUnitName: '研发部', roles: ['engineer'] },
++    ]);
++    const wrapper = await renderView(['settlement.view']);
++    expect(wrapper.text()).toContain('张三');
++    expect(wrapper.text()).not.toContain('用户 #7');
++
++    mockedOwnerOptions.mockResolvedValue([]);
++    const fallback = await renderView(['settlement.view']);
++    expect(fallback.text()).toContain('用户 #7');
++  });
+ });
+diff --git a/apps/web/src/views/MyPointsView.vue b/apps/web/src/views/MyPointsView.vue
+index 8fe66f5..4eebd51 100644
+--- a/apps/web/src/views/MyPointsView.vue
++++ b/apps/web/src/views/MyPointsView.vue
+@@ -3,11 +3,13 @@ import { computed, onMounted, ref } from 'vue';
+ import BaseEmpty from '../components/base/BaseEmpty.vue';
+ import BaseError from '../components/base/BaseError.vue';
+ import BaseLoading from '../components/base/BaseLoading.vue';
++import MonthPicker from '../components/form/MonthPicker.vue';
+ import PointsBreakdown from '../components/points/PointsBreakdown.vue';
+ import PointsRateCard from '../components/points/PointsRateCard.vue';
+ import FeedbackBadge from '../components/points/FeedbackBadge.vue';
+ import KpiCard from '../components/points/KpiCard.vue';
+ import CrossMonthLines from '../components/points/CrossMonthLines.vue';
++import { now } from '../components/form/clock';
+ import { ApiError } from '../api/client';
+ import {
+   getMyPoints,
+@@ -16,7 +18,7 @@ import {
+   type MySettlementRow,
+ } from '../api/points';
+ 
+-const month = ref(new Date().toISOString().slice(0, 7));
++const month = ref(now().toISOString().slice(0, 7));
+ const points = ref<MyPoints | null>(null);
+ const settlement = ref<MySettlementRow | null>(null);
+ const loading = ref(true);
+@@ -60,10 +62,7 @@ onMounted(load);
+         <h1>我的积分与结算</h1>
+         <p class="my-points-subtitle">过程参考，以结算为准</p>
+       </div>
+-      <label class="my-points-month">
+-        <span>月份</span>
+-        <input v-model="month" type="month" @change="load" />
+-      </label>
++      <MonthPicker v-model="month" @change="load" />
+     </header>
+ 
+     <BaseLoading v-if="loading" size="lg" text="积分加载中..." />
+@@ -125,6 +124,7 @@ onMounted(load);
+   align-items: flex-end;
+   justify-content: space-between;
+   gap: 10px;
++  flex-wrap: wrap;
+ }
+ 
+ .my-points-head h1 {
+@@ -138,24 +138,6 @@ onMounted(load);
+   color: var(--muted);
+ }
+ 
+-.my-points-month {
+-  display: flex;
+-  align-items: center;
+-  gap: 6px;
+-  font-size: 11px;
+-  color: var(--muted);
+-}
+-
+-.my-points-month input {
+-  height: 30px;
+-  padding: 0 8px;
+-  border: 1px solid var(--border);
+-  border-radius: var(--r-md);
+-  background: var(--surface);
+-  color: var(--fg);
+-  font-size: 11.5px;
+-}
+-
+ .my-points-feedback {
+   display: flex;
+   align-items: center;
+diff --git a/apps/web/src/views/MyWorkView.spec.ts b/apps/web/src/views/MyWorkView.spec.ts
+index 4180e68..8e10474 100644
+--- a/apps/web/src/views/MyWorkView.spec.ts
++++ b/apps/web/src/views/MyWorkView.spec.ts
+@@ -1,5 +1,6 @@
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import { flushPromises, mount } from '@vue/test-utils';
++import { defineComponent, h } from 'vue';
+ import type { RoleCode } from '@rdw/shared';
+ 
+ vi.mock('../api/plans', () => ({
+@@ -15,15 +16,37 @@ vi.mock('../api/tasks', () => ({
+   unblockTask: vi.fn(),
+   submitForAcceptance: vi.fn(),
+ }));
++vi.mock('../api/evidence', () => ({
++  submitEvidence: vi.fn(),
++  getEvidence: vi.fn(),
++  updateEvidence: vi.fn(),
++}));
+ 
+ import MyWorkView from './MyWorkView.vue';
+ import { getMyPlan } from '../api/plans';
+-import { listTasks } from '../api/tasks';
++import {
++  listTasks,
++  updateProgress,
++  blockTask,
++  submitForAcceptance,
++} from '../api/tasks';
++import { submitEvidence } from '../api/evidence';
+ import { createAppPinia } from '../stores';
+ import { useSessionStore } from '../stores/session';
+ 
+ const mockedPlan = vi.mocked(getMyPlan);
+ const mockedTasks = vi.mocked(listTasks);
++const mockedUpdateProgress = vi.mocked(updateProgress);
++const mockedBlockTask = vi.mocked(blockTask);
++const mockedSubmitForAcceptance = vi.mocked(submitForAcceptance);
++const mockedSubmitEvidence = vi.mocked(submitEvidence);
++
++const TeleportStub = defineComponent({
++  name: 'TeleportStub',
++  setup(_, { slots }) {
++    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
++  },
++});
+ 
+ const PLAN = {
+   id: 1,
+@@ -54,6 +77,8 @@ const TASKS = {
+   total: 1,
+ };
+ 
++const TASK = TASKS.items[0]!;
++
+ function createWrapper(roles: RoleCode[] = []) {
+   const pinia = createAppPinia();
+   const session = useSessionStore(pinia);
+@@ -61,7 +86,10 @@ function createWrapper(roles: RoleCode[] = []) {
+   return mount(MyWorkView, {
+     global: {
+       plugins: [pinia],
+-      stubs: { RouterLink: { template: '<a><slot /></a>' } },
++      stubs: {
++        RouterLink: { template: '<a><slot /></a>' },
++        Teleport: TeleportStub,
++      },
+     },
+   });
+ }
+@@ -70,6 +98,19 @@ beforeEach(() => {
+   vi.clearAllMocks();
+   mockedPlan.mockResolvedValue(PLAN);
+   mockedTasks.mockResolvedValue(TASKS);
++  mockedUpdateProgress.mockResolvedValue(TASK);
++  mockedBlockTask.mockResolvedValue(TASK);
++  mockedSubmitForAcceptance.mockResolvedValue(TASK);
++  mockedSubmitEvidence.mockResolvedValue({
++    id: '1',
++    taskId: '1',
++    version: 1,
++    text: '证'.repeat(50),
++    links: [],
++    attachmentIds: [],
++    submittedAt: '2026-12-13T10:00:00Z',
++    isLate: false,
++  });
+ });
+ 
+ describe('MyWorkView', () => {
+@@ -123,4 +164,79 @@ describe('MyWorkView', () => {
+     );
+     expect(wrapper.text()).not.toContain('BOSS 视图');
+   });
++
++  it('更新进度弹窗保存调用 updateProgress', async () => {
++    const wrapper = createWrapper();
++    await flushPromises();
++
++    const progressButton = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '更新进度');
++    await progressButton?.trigger('click');
++
++    const input = wrapper.find('.progress-modal input[type="number"]');
++    expect(input.exists()).toBe(true);
++    await input.setValue('42');
++
++    const saveButton = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '保存');
++    await saveButton?.trigger('click');
++    await flushPromises();
++
++    expect(mockedUpdateProgress).toHaveBeenCalledWith('1', 42);
++  });
++
++  it('阻塞弹窗原因为空不能提交', async () => {
++    const wrapper = createWrapper();
++    await flushPromises();
++
++    const blockButton = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '阻塞');
++    await blockButton?.trigger('click');
++
++    const confirmButton = wrapper
++      .find('.block-modal')
++      .findAll('button')
++      .find((button) => button.text() === '确认阻塞');
++    expect(confirmButton?.attributes('disabled')).toBeDefined();
++    expect(mockedBlockTask).not.toHaveBeenCalled();
++  });
++
++  it('提交验收弹窗证据不足 50 字时不能提交，满足后调用 submitEvidence 且不调用 submitForAcceptance', async () => {
++    const wrapper = createWrapper();
++    await flushPromises();
++
++    const submitButton = wrapper
++      .findAll('button')
++      .find((button) => button.text() === '提交验收');
++    await submitButton?.trigger('click');
++
++    const textarea = wrapper.find('.submit-modal textarea');
++    expect(textarea.exists()).toBe(true);
++
++    await textarea.setValue('证'.repeat(49));
++    const disabledModalSubmit = wrapper
++      .find('.submit-modal')
++      .findAll('button')
++      .find((button) => button.text() === '提交验收');
++    expect(disabledModalSubmit?.attributes('disabled')).toBeDefined();
++    expect(wrapper.text()).toContain('证据说明至少 50 字');
++
++    await textarea.setValue('证'.repeat(50));
++    const enabledModalSubmit = wrapper
++      .find('.submit-modal')
++      .findAll('button')
++      .find((button) => button.text() === '提交验收');
++    expect(enabledModalSubmit?.attributes('disabled')).toBeUndefined();
++
++    await enabledModalSubmit?.trigger('click');
++    await flushPromises();
++
++    expect(mockedSubmitEvidence).toHaveBeenCalledWith('1', {
++      text: '证'.repeat(50),
++    });
++    expect(mockedSubmitForAcceptance).not.toHaveBeenCalled();
++  });
+ });
+diff --git a/apps/web/src/views/MyWorkView.vue b/apps/web/src/views/MyWorkView.vue
+index 3747f6c..2a7470f 100644
+--- a/apps/web/src/views/MyWorkView.vue
++++ b/apps/web/src/views/MyWorkView.vue
+@@ -3,26 +3,31 @@ import { computed, onMounted, ref, watch } from 'vue';
+ import BaseError from '../components/base/BaseError.vue';
+ import BaseLoading from '../components/base/BaseLoading.vue';
+ import BaseEmpty from '../components/base/BaseEmpty.vue';
++import BaseButton from '../components/base/BaseButton.vue';
++import BaseModal from '../components/base/BaseModal.vue';
++import FormTextarea from '../components/form/FormTextarea.vue';
++import MonthPicker from '../components/form/MonthPicker.vue';
+ import Tabs from '../components/form/Tabs.vue';
+ import LoadBar from '../components/tasks/LoadBar.vue';
+ import WipHint from '../components/tasks/WipHint.vue';
+ import PlanActions from '../components/tasks/PlanActions.vue';
+ import TaskList from '../components/tasks/TaskList.vue';
+ import TaskBoard from '../components/tasks/TaskBoard.vue';
++import { now } from '../components/form/clock';
+ import { ApiError } from '../api/client';
+ import { getMyPlan, type Plan } from '../api/plans';
+ import {
+-  blockTask,
++  blockTask as blockTaskApi,
+   listTasks,
+-  submitForAcceptance,
+   unblockTask,
+   updateProgress,
+   type Task,
+ } from '../api/tasks';
++import { submitEvidence } from '../api/evidence';
+ import { useSessionStore } from '../stores/session';
+ 
+ function currentMonth(): string {
+-  return new Date().toISOString().slice(0, 7);
++  return now().toISOString().slice(0, 7);
+ }
+ 
+ const session = useSessionStore();
+@@ -41,6 +46,28 @@ const tabs = [
+   { key: 'board', label: '看板' },
+ ];
+ 
++const progressModalVisible = ref(false);
++const progressTask = ref<Task | null>(null);
++const progressValue = ref('');
++const progressError = ref('');
++const progressSubmitting = ref(false);
++
++const blockModalVisible = ref(false);
++const blockTask = ref<Task | null>(null);
++const blockReason = ref('');
++const blockFollowUp = ref('');
++const blockError = ref('');
++const blockSubmitting = ref(false);
++
++const submitModalVisible = ref(false);
++const submitTask = ref<Task | null>(null);
++const submitText = ref('');
++const submitError = ref('');
++const submitSubmitting = ref(false);
++const MIN_SUBMIT_CHARS = 50;
++const submitLength = computed(() => [...submitText.value].length);
++const submitTooShort = computed(() => submitLength.value < MIN_SUBMIT_CHARS);
++
+ const wip = computed(
+   () => tasks.value.filter((task) => task.status === 'active').length,
+ );
+@@ -71,33 +98,106 @@ async function load(): Promise<void> {
+   }
+ }
+ 
++function openProgressModal(task: Task): void {
++  progressTask.value = task;
++  progressValue.value = String(task.progress);
++  progressError.value = '';
++  progressModalVisible.value = true;
++}
++
++function openBlockModal(task: Task): void {
++  blockTask.value = task;
++  blockReason.value = '';
++  blockFollowUp.value = '';
++  blockError.value = '';
++  blockModalVisible.value = true;
++}
++
++function openSubmitModal(task: Task): void {
++  submitTask.value = task;
++  submitText.value = '';
++  submitError.value = '';
++  submitModalVisible.value = true;
++}
++
++async function saveProgress(): Promise<void> {
++  if (!progressTask.value || progressSubmitting.value) return;
++  const numeric = Number(progressValue.value);
++  if (!Number.isInteger(numeric) || numeric < 0 || numeric > 100) {
++    progressError.value = '进度需为 0-100 的整数';
++    return;
++  }
++  progressSubmitting.value = true;
++  progressError.value = '';
++  try {
++    await updateProgress(String(progressTask.value.id), numeric);
++    progressModalVisible.value = false;
++    await load();
++  } catch (cause) {
++    progressError.value = messageOf(cause);
++  } finally {
++    progressSubmitting.value = false;
++  }
++}
++
++async function confirmBlock(): Promise<void> {
++  if (!blockTask.value || blockSubmitting.value) return;
++  if (!blockReason.value.trim() || !blockFollowUp.value.trim()) {
++    blockError.value = '请填写阻塞原因和跟进日期';
++    return;
++  }
++  blockSubmitting.value = true;
++  blockError.value = '';
++  try {
++    await blockTaskApi(
++      String(blockTask.value.id),
++      blockReason.value.trim(),
++      blockFollowUp.value.trim(),
++    );
++    blockModalVisible.value = false;
++    await load();
++  } catch (cause) {
++    blockError.value = messageOf(cause);
++  } finally {
++    blockSubmitting.value = false;
++  }
++}
++
++async function confirmSubmit(): Promise<void> {
++  if (!submitTask.value || submitSubmitting.value || submitTooShort.value) return;
++  submitSubmitting.value = true;
++  submitError.value = '';
++  try {
++    await submitEvidence(String(submitTask.value.id), { text: submitText.value });
++    submitModalVisible.value = false;
++    await load();
++  } catch (cause) {
++    submitError.value = messageOf(cause);
++  } finally {
++    submitSubmitting.value = false;
++  }
++}
++
+ async function handleAction(payload: {
+   type: 'progress' | 'block' | 'unblock' | 'submit';
+   task: Task;
+ }): Promise<void> {
+   actionError.value = '';
+   const { type, task } = payload;
++  if (type === 'progress') {
++    openProgressModal(task);
++    return;
++  }
++  if (type === 'block') {
++    openBlockModal(task);
++    return;
++  }
++  if (type === 'submit') {
++    openSubmitModal(task);
++    return;
++  }
+   try {
+-    if (type === 'progress') {
+-      const input = window.prompt('请输入进度（0-100）', String(task.progress));
+-      if (input === null) return;
+-      const progress = Number(input);
+-      if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
+-        actionError.value = '进度需为 0-100 的整数';
+-        return;
+-      }
+-      await updateProgress(String(task.id), progress);
+-    } else if (type === 'block') {
+-      const reason = window.prompt('请输入阻塞原因');
+-      if (!reason) return;
+-      const followUp = window.prompt('请输入跟进日期（YYYY-MM-DD）');
+-      if (!followUp) return;
+-      await blockTask(String(task.id), reason, followUp);
+-    } else if (type === 'unblock') {
+-      await unblockTask(String(task.id));
+-    } else {
+-      await submitForAcceptance(String(task.id));
+-    }
++    await unblockTask(String(task.id));
+     await load();
+   } catch (cause) {
+     actionError.value = messageOf(cause);
+@@ -122,10 +222,7 @@ onMounted(load);
+         <h1>我的计划与任务</h1>
+         <p class="my-work-subtitle">计划状态、负荷与个人任务</p>
+       </div>
+-      <label class="month-picker">
+-        <span>月份</span>
+-        <input v-model="month" type="month" />
+-      </label>
++      <MonthPicker v-model="month" />
+     </header>
+ 
+     <BaseLoading v-if="loading" size="lg" text="正在加载计划与任务..." />
+@@ -175,6 +272,94 @@ onMounted(load);
+       </div>
+     </template>
+   </section>
++
++  <BaseModal v-model:visible="progressModalVisible" title="更新进度" :footer="false">
++    <div class="my-work-modal progress-modal">
++      <label class="my-work-modal-field">
++        <span>进度（0-100）</span>
++        <input v-model="progressValue" type="number" min="0" max="100" />
++      </label>
++      <p v-if="progressError" class="my-work-modal-error" role="alert">{{ progressError }}</p>
++      <div class="my-work-modal-actions">
++        <BaseButton type="button" variant="secondary" size="sm" @click="progressModalVisible = false">
++          取消
++        </BaseButton>
++        <BaseButton
++          type="button"
++          variant="primary"
++          size="sm"
++          :loading="progressSubmitting"
++          @click="saveProgress"
++        >
++          保存
++        </BaseButton>
++      </div>
++    </div>
++  </BaseModal>
++
++  <BaseModal v-model:visible="blockModalVisible" title="阻塞任务" :footer="false">
++    <div class="my-work-modal block-modal">
++      <FormTextarea
++        v-model="blockReason"
++        label="阻塞原因"
++        :rows="4"
++        required
++        placeholder="请填写阻塞原因"
++      />
++      <label class="my-work-modal-field">
++        <span>跟进日期</span>
++        <input v-model="blockFollowUp" type="date" />
++      </label>
++      <p v-if="blockError" class="my-work-modal-error" role="alert">{{ blockError }}</p>
++      <div class="my-work-modal-actions">
++        <BaseButton type="button" variant="secondary" size="sm" @click="blockModalVisible = false">
++          取消
++        </BaseButton>
++        <BaseButton
++          type="button"
++          variant="primary"
++          size="sm"
++          :disabled="!blockReason.trim() || !blockFollowUp.trim()"
++          :loading="blockSubmitting"
++          @click="confirmBlock"
++        >
++          确认阻塞
++        </BaseButton>
++      </div>
++    </div>
++  </BaseModal>
++
++  <BaseModal v-model:visible="submitModalVisible" title="提交验收" :footer="false">
++    <div class="my-work-modal submit-modal">
++      <FormTextarea
++        v-model="submitText"
++        label="证据说明"
++        :rows="5"
++        required
++        placeholder="请填写 ≥50 字的证据说明"
++      />
++      <div class="my-work-count" :class="{ 'my-work-count--danger': submitTooShort }">
++        {{ submitLength }}/{{ MIN_SUBMIT_CHARS }}
++      </div>
++      <p v-if="submitTooShort" class="my-work-hint">证据说明至少 50 字</p>
++      <p v-if="submitError" class="my-work-modal-error" role="alert">{{ submitError }}</p>
++      <div class="my-work-modal-actions">
++        <BaseButton type="button" variant="secondary" size="sm" @click="submitModalVisible = false">
++          取消
++        </BaseButton>
++        <BaseButton
++          type="button"
++          variant="primary"
++          size="sm"
++          :disabled="submitTooShort"
++          :loading="submitSubmitting"
++          @click="confirmSubmit"
++        >
++          提交验收
++        </BaseButton>
++      </div>
++    </div>
++  </BaseModal>
+ </template>
+ 
+ <style scoped>
+@@ -189,6 +374,7 @@ onMounted(load);
+   align-items: flex-end;
+   justify-content: space-between;
+   gap: 12px;
++  flex-wrap: wrap;
+ }
+ 
+ .my-work-head h1 {
+@@ -202,24 +388,6 @@ onMounted(load);
+   color: var(--muted);
+ }
+ 
+-.month-picker {
+-  display: flex;
+-  align-items: center;
+-  gap: 6px;
+-  font-size: 11px;
+-  color: var(--muted);
+-}
+-
+-.month-picker input {
+-  height: 30px;
+-  padding: 0 8px;
+-  border: 1px solid var(--border);
+-  border-radius: var(--r-md);
+-  background: var(--surface);
+-  color: var(--fg);
+-  font-size: 11.5px;
+-}
+-
+ .plan-panel {
+   display: flex;
+   gap: 18px;
+@@ -291,4 +459,64 @@ onMounted(load);
+   flex-direction: column;
+   gap: 10px;
+ }
++
++.my-work-modal {
++  display: flex;
++  flex-direction: column;
++  gap: 9px;
++}
++
++.my-work-modal-field {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  font-size: 11px;
++  color: var(--muted);
++}
++
++.my-work-modal-field input {
++  height: 34px;
++  padding: 0 10px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 12px;
++}
++
++.my-work-modal-field input:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 1px;
++}
++
++.my-work-modal-error {
++  padding: 6px 9px;
++  border: 1px solid var(--danger-border);
++  border-radius: var(--r-sm);
++  background: var(--danger-soft);
++  color: var(--state-danger);
++  font-size: 10.5px;
++}
++
++.my-work-modal-actions {
++  display: flex;
++  justify-content: flex-end;
++  gap: 7px;
++}
++
++.my-work-count {
++  font-family: var(--font-mono);
++  font-size: 10.5px;
++  color: var(--muted);
++  text-align: right;
++}
++
++.my-work-count--danger {
++  color: var(--state-danger);
++}
++
++.my-work-hint {
++  font-size: 10.5px;
++  color: var(--state-danger);
++}
+ </style>
+diff --git a/apps/web/src/views/SettlementView.spec.ts b/apps/web/src/views/SettlementView.spec.ts
+index a69b6f9..19dde8c 100644
+--- a/apps/web/src/views/SettlementView.spec.ts
++++ b/apps/web/src/views/SettlementView.spec.ts
+@@ -15,6 +15,10 @@ vi.mock('../api/period', () => ({
+   ensurePeriod: vi.fn(),
+ }));
+ 
++vi.mock('../api/tasks', () => ({
++  listOwnerOptions: vi.fn(),
++}));
++
+ import SettlementView from './SettlementView.vue';
+ import {
+   generateDraft,
+@@ -22,12 +26,14 @@ import {
+ } from '../api/settlement';
+ import type { SettlementBatch, SettlementRow } from '../api/settlement';
+ import { ensurePeriod, getPeriodByMonth } from '../api/period';
++import { listOwnerOptions } from '../api/tasks';
+ import { useSessionStore } from '../stores/session';
+ 
+ const mockedGet = vi.mocked(getSettlement);
+ const mockedGenerate = vi.mocked(generateDraft);
+ const mockedGetPeriod = vi.mocked(getPeriodByMonth);
+ const mockedEnsurePeriod = vi.mocked(ensurePeriod);
++const mockedOwnerOptions = vi.mocked(listOwnerOptions);
+ 
+ const BATCH: SettlementBatch = {
+   id: 1,
+@@ -64,6 +70,7 @@ beforeEach(() => {
+     status: 'active',
+     created: true,
+   });
++  mockedOwnerOptions.mockResolvedValue([]);
+ });
+ 
+ describe('settlement view', () => {
+@@ -79,7 +86,6 @@ describe('settlement view', () => {
+ 
+     const input = wrapper.get('input[type="month"]');
+     await input.setValue('2026-12');
+-    await input.trigger('change');
+     await flushPromises();
+ 
+     expect(mockedGetPeriod).toHaveBeenLastCalledWith('2026-12');
+@@ -131,7 +137,6 @@ describe('settlement view', () => {
+ 
+     const input = wrapper.get('input[type="month"]');
+     await input.setValue('2026-12');
+-    await input.trigger('change');
+     await flushPromises();
+ 
+     const create = wrapper
+diff --git a/apps/web/src/views/SettlementView.vue b/apps/web/src/views/SettlementView.vue
+index 94cac38..b38eacd 100644
+--- a/apps/web/src/views/SettlementView.vue
++++ b/apps/web/src/views/SettlementView.vue
+@@ -5,7 +5,9 @@ import BaseEmpty from '../components/base/BaseEmpty.vue';
+ import BaseError from '../components/base/BaseError.vue';
+ import BaseLoading from '../components/base/BaseLoading.vue';
+ import BaseTag from '../components/base/BaseTag.vue';
++import MonthPicker from '../components/form/MonthPicker.vue';
+ import SettlementTable from '../components/settlement/SettlementTable.vue';
++import { now } from '../components/form/clock';
+ import { useSessionStore } from '../stores/session';
+ import { ApiError } from '../api/client';
+ import { getPeriodByMonth, ensurePeriod } from '../api/period';
+@@ -18,6 +20,7 @@ import {
+   type SettlementBatch,
+   type SettlementRow,
+ } from '../api/settlement';
++import { listOwnerOptions } from '../api/tasks';
+ 
+ const sessionStore = useSessionStore();
+ const canPublish = computed(() =>
+@@ -27,11 +30,12 @@ const canCreatePeriod = computed(() =>
+   sessionStore.permissions.includes('config.admin'),
+ );
+ 
+-const month = ref(new Date().toISOString().slice(0, 7));
++const month = ref(now().toISOString().slice(0, 7));
+ const periodId = ref<number | null>(null);
+ const periodMissing = ref(false);
+ const batch = ref<SettlementBatch | null>(null);
+ const rows = ref<SettlementRow[]>([]);
++const ownerNames = ref<Record<number, string>>({});
+ const loading = ref(false);
+ const error = ref('');
+ const notice = ref('');
+@@ -48,6 +52,19 @@ function messageOf(cause: unknown): string {
+   return cause instanceof ApiError ? cause.message : '操作失败，请稍后重试';
+ }
+ 
++async function loadOwnerNames(): Promise<void> {
++  try {
++    const options = await listOwnerOptions();
++    const map: Record<number, string> = {};
++    for (const option of options) {
++      map[option.id] = option.displayName;
++    }
++    ownerNames.value = map;
++  } catch {
++    ownerNames.value = {};
++  }
++}
++
+ async function resolvePeriod(): Promise<number | null> {
+   const info = await getPeriodByMonth(month.value);
+   if (!info) {
+@@ -64,7 +81,7 @@ async function load(): Promise<void> {
+   loading.value = true;
+   error.value = '';
+   try {
+-    const id = await resolvePeriod();
++    const [, id] = await Promise.all([loadOwnerNames(), resolvePeriod()]);
+     if (id === null) {
+       batch.value = null;
+       rows.value = [];
+@@ -160,10 +177,7 @@ onMounted(load);
+         <h1>结算中心</h1>
+         <p class="settlement-subtitle">月度结算批次与个人结算行</p>
+       </div>
+-      <label class="settlement-period">
+-        <span>期间</span>
+-        <input v-model="month" type="month" @change="load" />
+-      </label>
++      <MonthPicker v-model="month" @change="load" />
+     </header>
+ 
+     <BaseLoading v-if="loading" size="lg" text="结算加载中..." />
+@@ -263,7 +277,7 @@ onMounted(load);
+ 
+         <p v-if="notice" class="settlement-notice">{{ notice }}</p>
+ 
+-        <SettlementTable :rows="rows" :loading="loading" />
++        <SettlementTable :rows="rows" :loading="loading" :owner-names="ownerNames" />
+       </template>
+     </template>
+   </section>
+@@ -281,6 +295,7 @@ onMounted(load);
+   align-items: flex-end;
+   justify-content: space-between;
+   gap: 10px;
++  flex-wrap: wrap;
+ }
+ 
+ .settlement-head h1 {
+@@ -294,24 +309,6 @@ onMounted(load);
+   color: var(--muted);
+ }
+ 
+-.settlement-period {
+-  display: flex;
+-  align-items: center;
+-  gap: 6px;
+-  font-size: 11px;
+-  color: var(--muted);
+-}
+-
+-.settlement-period input {
+-  height: 30px;
+-  padding: 0 8px;
+-  border: 1px solid var(--border);
+-  border-radius: var(--r-md);
+-  background: var(--surface);
+-  color: var(--fg);
+-  font-size: 11.5px;
+-}
+-
+ .settlement-batch {
+   display: flex;
+   align-items: center;
+diff --git a/apps/web/src/views/TaskDetailView.spec.ts b/apps/web/src/views/TaskDetailView.spec.ts
+index 6da9398..471dc7c 100644
+--- a/apps/web/src/views/TaskDetailView.spec.ts
++++ b/apps/web/src/views/TaskDetailView.spec.ts
+@@ -1,9 +1,10 @@
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import { flushPromises, mount } from '@vue/test-utils';
+ import { createPinia, setActivePinia } from 'pinia';
++import { defineComponent, h } from 'vue';
+ import TaskDetailView from './TaskDetailView.vue';
+ import { useSessionStore } from '../stores/session';
+-import { getTaskDetail, transitionTask } from '../api/tasks';
++import { getTaskDetail, transitionTask, updateProgress } from '../api/tasks';
+ import type { TaskDetail } from '../api/tasks';
+ import { getEvidence, submitEvidence } from '../api/evidence';
+ import type { Evidence } from '../api/evidence';
+@@ -32,6 +33,13 @@ vi.mock('vue-router', () => ({
+   useRouter: () => ({ back: vi.fn() }),
+ }));
+ 
++const TeleportStub = defineComponent({
++  name: 'TeleportStub',
++  setup(_, { slots }) {
++    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
++  },
++});
++
+ function makeTask(overrides: Partial<TaskDetail> = {}): TaskDetail {
+   return {
+     id: 9,
+@@ -87,6 +95,7 @@ function mountView(task: TaskDetail, permissions: string[], userId = 1) {
+       plugins: [pinia],
+       stubs: {
+         RouterLink: { template: '<a><slot /></a>' },
++        Teleport: TeleportStub,
+         TaskHeader: {
+           props: { status: { type: String, default: '' } },
+           template:
+@@ -105,6 +114,7 @@ beforeEach(() => {
+   setActivePinia(createPinia());
+   vi.mocked(getTaskDetail).mockResolvedValue(makeTask());
+   vi.mocked(transitionTask).mockResolvedValue(makeTask({ status: 'active' }));
++  vi.mocked(updateProgress).mockResolvedValue(makeTask());
+   vi.mocked(getEvidence).mockResolvedValue([]);
+   vi.mocked(submitEvidence).mockResolvedValue(makeEvidence());
+ });
+@@ -215,4 +225,30 @@ describe('task detail start and evidence', () => {
+     expect(wrapper.text()).not.toContain('开始');
+     expect(wrapper.text()).not.toContain('提交证据');
+   });
++
++  it('更新进度弹窗保存调用 updateProgress', async () => {
++    const task = makeTask({ status: 'active', progress: 10 });
++    vi.mocked(getTaskDetail).mockResolvedValue(task);
++    vi.mocked(updateProgress).mockResolvedValue(makeTask({ progress: 64 }));
++
++    const wrapper = mountView(task, ['task.progress'], 1);
++    await flushPromises();
++
++    const updateButton = wrapper
++      .findAll('button')
++      .find((item) => item.text() === '更新进度');
++    await updateButton?.trigger('click');
++
++    const input = wrapper.find('.task-modal-progress input[type="number"]');
++    expect(input.exists()).toBe(true);
++    await input.setValue('64');
++
++    const saveButton = wrapper
++      .findAll('button')
++      .find((item) => item.text() === '保存');
++    await saveButton?.trigger('click');
++    await flushPromises();
++
++    expect(vi.mocked(updateProgress)).toHaveBeenCalledWith('9', 64);
++  });
+ });
+diff --git a/apps/web/src/views/TaskDetailView.vue b/apps/web/src/views/TaskDetailView.vue
+index a02d009..133dec8 100644
+--- a/apps/web/src/views/TaskDetailView.vue
++++ b/apps/web/src/views/TaskDetailView.vue
+@@ -4,6 +4,9 @@ import { useRoute, useRouter } from 'vue-router';
+ import BaseEmpty from '../components/base/BaseEmpty.vue';
+ import BaseError from '../components/base/BaseError.vue';
+ import BaseLoading from '../components/base/BaseLoading.vue';
++import BaseButton from '../components/base/BaseButton.vue';
++import BaseModal from '../components/base/BaseModal.vue';
++import FormTextarea from '../components/form/FormTextarea.vue';
+ import TaskHeader, {
+   type CrossMonthSummary,
+ } from '../components/tasks/TaskHeader.vue';
+@@ -32,6 +35,22 @@ const notFound = ref(false);
+ const actionError = ref('');
+ const submitting = ref(false);
+ 
++const progressModalVisible = ref(false);
++const progressValue = ref('');
++const progressError = ref('');
++const progressSubmitting = ref(false);
++
++const blockModalVisible = ref(false);
++const blockReason = ref('');
++const blockFollowUp = ref('');
++const blockError = ref('');
++const blockSubmitting = ref(false);
++
++const cancelModalVisible = ref(false);
++const cancelReason = ref('');
++const cancelError = ref('');
++const cancelSubmitting = ref(false);
++
+ const crossMonth = computed<CrossMonthSummary | null>(() => {
+   const current = task.value;
+   if (!current?.isCrossMonth || !current.monthAllocs?.length) {
+@@ -159,35 +178,88 @@ function onStartTask(): void {
+   });
+ }
+ 
+-function onUpdateProgress(): void {
+-  const input = window.prompt('请输入进度（0-100）', String(task.value?.progress ?? 0));
+-  if (input === null) return;
+-  const progress = Number(input);
+-  if (!Number.isInteger(progress) || progress < 0 || progress > 100) {
+-    actionError.value = '进度需为 0-100 的整数';
++function openProgressModal(): void {
++  if (!task.value) return;
++  progressValue.value = String(task.value.progress);
++  progressError.value = '';
++  progressModalVisible.value = true;
++}
++
++function openBlockModal(): void {
++  if (!task.value) return;
++  blockReason.value = '';
++  blockFollowUp.value = '';
++  blockError.value = '';
++  blockModalVisible.value = true;
++}
++
++function openCancelModal(): void {
++  if (!task.value) return;
++  cancelReason.value = '';
++  cancelError.value = '';
++  cancelModalVisible.value = true;
++}
++
++async function submitProgress(): Promise<void> {
++  if (!task.value || progressSubmitting.value) return;
++  const numeric = Number(progressValue.value);
++  if (!Number.isInteger(numeric) || numeric < 0 || numeric > 100) {
++    progressError.value = '进度需为 0-100 的整数';
+     return;
+   }
+-  void runAction(() =>
+-    updateProgressApi(String(task.value?.id), progress),
+-  );
++  progressSubmitting.value = true;
++  progressError.value = '';
++  try {
++    await updateProgressApi(String(task.value.id), numeric);
++    progressModalVisible.value = false;
++    await load();
++  } catch (cause) {
++    progressError.value = messageOf(cause);
++  } finally {
++    progressSubmitting.value = false;
++  }
+ }
+ 
+-function onBlockTask(): void {
+-  const reason = window.prompt('请输入阻塞原因');
+-  if (!reason) return;
+-  const followUp = window.prompt('请输入跟进日期（YYYY-MM-DD）');
+-  if (!followUp) return;
+-  void runAction(() =>
+-    blockTaskApi(String(task.value?.id), reason, followUp),
+-  );
++async function submitBlock(): Promise<void> {
++  if (!task.value || blockSubmitting.value) return;
++  if (!blockReason.value.trim() || !blockFollowUp.value.trim()) {
++    blockError.value = '请填写阻塞原因和跟进日期';
++    return;
++  }
++  blockSubmitting.value = true;
++  blockError.value = '';
++  try {
++    await blockTaskApi(
++      String(task.value.id),
++      blockReason.value.trim(),
++      blockFollowUp.value.trim(),
++    );
++    blockModalVisible.value = false;
++    await load();
++  } catch (cause) {
++    blockError.value = messageOf(cause);
++  } finally {
++    blockSubmitting.value = false;
++  }
+ }
+ 
+-function onCancelTask(): void {
+-  const reason = window.prompt('请输入取消原因');
+-  if (!reason) return;
+-  void runAction(() =>
+-    transitionTask(String(task.value?.id), 'cancelled', reason),
+-  );
++async function submitCancel(): Promise<void> {
++  if (!task.value || cancelSubmitting.value) return;
++  if (!cancelReason.value.trim()) {
++    cancelError.value = '请填写取消原因';
++    return;
++  }
++  cancelSubmitting.value = true;
++  cancelError.value = '';
++  try {
++    await transitionTask(String(task.value.id), 'cancelled', cancelReason.value.trim());
++    cancelModalVisible.value = false;
++    await load();
++  } catch (cause) {
++    cancelError.value = messageOf(cause);
++  } finally {
++    cancelSubmitting.value = false;
++  }
+ }
+ 
+ async function onEvidenceSubmitted(): Promise<void> {
+@@ -230,9 +302,9 @@ onMounted(load);
+         :status="task.status"
+         :progress="task.progress"
+         @start="onStartTask"
+-        @progress="onUpdateProgress"
+-        @block="onBlockTask"
+-        @cancel="onCancelTask"
++        @progress="openProgressModal"
++        @block="openBlockModal"
++        @cancel="openCancelModal"
+       />
+ 
+       <p v-if="actionError" class="task-detail-error" role="alert">{{ actionError }}</p>
+@@ -282,6 +354,90 @@ onMounted(load);
+       <button type="button" class="task-detail-back" @click="router.back()">返回</button>
+     </template>
+   </section>
++
++  <BaseModal v-model:visible="progressModalVisible" title="更新进度" :footer="false">
++    <div class="task-modal task-modal-progress">
++      <label class="task-modal-field">
++        <span>进度（0-100）</span>
++        <input v-model="progressValue" type="number" min="0" max="100" />
++      </label>
++      <p v-if="progressError" class="task-modal-error" role="alert">{{ progressError }}</p>
++      <div class="task-modal-actions">
++        <BaseButton type="button" variant="secondary" size="sm" @click="progressModalVisible = false">
++          取消
++        </BaseButton>
++        <BaseButton
++          type="button"
++          variant="primary"
++          size="sm"
++          :loading="progressSubmitting"
++          @click="submitProgress"
++        >
++          保存
++        </BaseButton>
++      </div>
++    </div>
++  </BaseModal>
++
++  <BaseModal v-model:visible="blockModalVisible" title="阻塞任务" :footer="false">
++    <div class="task-modal task-modal-block">
++      <FormTextarea
++        v-model="blockReason"
++        label="阻塞原因"
++        :rows="4"
++        required
++        placeholder="请填写阻塞原因"
++      />
++      <label class="task-modal-field">
++        <span>跟进日期</span>
++        <input v-model="blockFollowUp" type="date" />
++      </label>
++      <p v-if="blockError" class="task-modal-error" role="alert">{{ blockError }}</p>
++      <div class="task-modal-actions">
++        <BaseButton type="button" variant="secondary" size="sm" @click="blockModalVisible = false">
++          取消
++        </BaseButton>
++        <BaseButton
++          type="button"
++          variant="primary"
++          size="sm"
++          :disabled="!blockReason.trim() || !blockFollowUp.trim()"
++          :loading="blockSubmitting"
++          @click="submitBlock"
++        >
++          确认阻塞
++        </BaseButton>
++      </div>
++    </div>
++  </BaseModal>
++
++  <BaseModal v-model:visible="cancelModalVisible" title="取消任务" :footer="false">
++    <div class="task-modal task-modal-cancel">
++      <FormTextarea
++        v-model="cancelReason"
++        label="取消原因"
++        :rows="4"
++        required
++        placeholder="请填写取消原因"
++      />
++      <p v-if="cancelError" class="task-modal-error" role="alert">{{ cancelError }}</p>
++      <div class="task-modal-actions">
++        <BaseButton type="button" variant="secondary" size="sm" @click="cancelModalVisible = false">
++          取消
++        </BaseButton>
++        <BaseButton
++          type="button"
++          variant="danger"
++          size="sm"
++          :disabled="!cancelReason.trim()"
++          :loading="cancelSubmitting"
++          @click="submitCancel"
++        >
++          确认取消
++        </BaseButton>
++      </div>
++    </div>
++  </BaseModal>
+ </template>
+ 
+ <style scoped>
+@@ -390,4 +546,48 @@ onMounted(load);
+   font-size: 11.5px;
+   white-space: pre-wrap;
+ }
++
++.task-modal {
++  display: flex;
++  flex-direction: column;
++  gap: 9px;
++}
++
++.task-modal-field {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  font-size: 11px;
++  color: var(--muted);
++}
++
++.task-modal-field input {
++  height: 34px;
++  padding: 0 10px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface);
++  color: var(--fg);
++  font-size: 12px;
++}
++
++.task-modal-field input:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 1px;
++}
++
++.task-modal-error {
++  padding: 6px 9px;
++  border: 1px solid var(--danger-border);
++  border-radius: var(--r-sm);
++  background: var(--danger-soft);
++  color: var(--state-danger);
++  font-size: 10.5px;
++}
++
++.task-modal-actions {
++  display: flex;
++  justify-content: flex-end;
++  gap: 7px;
++}
+ </style>
