@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
+import ElementPlus from 'element-plus';
 
 vi.mock('../../api/plans', () => ({
   confirmPlan: vi.fn(),
@@ -29,7 +30,10 @@ const TeleportStub = defineComponent({
   },
 });
 
-const global = { stubs: { Teleport: TeleportStub } };
+const global = {
+  plugins: [ElementPlus],
+  stubs: { Teleport: TeleportStub },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,7 +48,7 @@ describe('mywork plan actions', () => {
     expect(wrapper.text()).toContain('提出异议');
 
     const confirmButton = wrapper
-      .findAll('button')
+      .findAll('.el-button')
       .find((button) => button.text() === '确认计划');
     await confirmButton?.trigger('click');
     await flushPromises();
@@ -56,22 +60,27 @@ describe('mywork plan actions', () => {
   it('异议弹窗校验 10 字后提交', async () => {
     const wrapper = mount(PlanActions, { props: { plan }, global });
     const objectButton = wrapper
-      .findAll('button')
+      .findAll('.el-button')
       .find((button) => button.text() === '提出异议');
     await objectButton?.trigger('click');
 
-    const textarea = wrapper.find('textarea');
+    const textarea = wrapper.find('.el-textarea__inner');
     expect(textarea.exists()).toBe(true);
     await textarea.setValue('太短');
+    await flushPromises();
 
     const submit = wrapper
-      .findAll('button')
+      .findAll('.el-button')
       .find((button) => button.text() === '提交异议');
     await submit?.trigger('click');
+    await flushPromises();
+
     expect(wrapper.text()).toContain('至少 10 个字');
     expect(mockedObject).not.toHaveBeenCalled();
 
     await textarea.setValue('任务分配与目标不一致，需要重新评估');
+    await flushPromises();
+
     await submit?.trigger('click');
     await flushPromises();
 

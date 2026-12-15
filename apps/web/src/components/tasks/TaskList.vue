@@ -1,32 +1,39 @@
 <script setup lang="ts">
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseLoading from '../base/BaseLoading.vue';
-import BaseTag from '../base/BaseTag.vue';
+import { computed } from 'vue';
+import { usePermission } from '../../composables/usePermission';
 import type { Task } from '../../api/tasks';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     tasks: Task[];
     loading?: boolean;
     emptyText?: string;
+    total?: number;
+    page?: number;
+    pageSize?: number;
   }>(),
-  { loading: false, emptyText: '暂无任务' },
+  {
+    loading: false,
+    emptyText: '暂无任务',
+    total: 0,
+    page: 1,
+    pageSize: 20,
+  },
 );
 
 const emit = defineEmits<{
-  action: [payload: { type: 'progress' | 'block' | 'unblock' | 'submit'; task: Task }];
+  action: [
+    payload: {
+      type: 'start' | 'progress' | 'block' | 'unblock' | 'submit';
+      task: Task;
+    },
+  ];
+  cancel: [task: Task];
+  pageChange: [payload: { page: number; pageSize: number }];
 }>();
 
-const STATUS_COLOR: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
-  draft: 'default',
-  todo: 'info',
-  active: 'success',
-  blocked: 'danger',
-  pending: 'warning',
-  accepted: 'primary',
-  rejected: 'danger',
-  cancelled: 'default',
-};
+const { hasPermission } = usePermission();
+const canEdit = computed(() => hasPermission('task.progress'));
 
 const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
@@ -39,130 +46,237 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: '已取消',
 };
 
+const PRIORITY_TYPE: Record<string, 'danger' | 'warning' | 'primary' | 'info'> = {
+  P0: 'danger',
+  P1: 'warning',
+  P2: 'primary',
+  P3: 'info',
+};
+
+const todayText = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+}).format(new Date());
+
+function asTask(row: unknown): Task {
+  return row as Task;
+}
+
+function isOverdue(task: Task): boolean {
+  return (
+    Boolean(task.dueDate) &&
+    task.dueDate < todayText &&
+    !['accepted', 'cancelled'].includes(task.status)
+  );
+}
+
+function canStart(task: Task): boolean {
+  return canEdit.value && ['draft', 'todo'].includes(task.status);
+}
+
 function canProgress(task: Task): boolean {
-  return task.status === 'active' || task.status === 'blocked';
+  return canEdit.value && ['active', 'blocked'].includes(task.status);
 }
 
 function canBlock(task: Task): boolean {
-  return task.status === 'active';
+  return canEdit.value && task.status === 'active';
 }
 
 function canUnblock(task: Task): boolean {
-  return task.status === 'blocked';
+  return canEdit.value && task.status === 'blocked';
 }
 
 function canSubmit(task: Task): boolean {
-  return task.status === 'active';
+  return canEdit.value && task.status === 'active';
+}
+
+function canCancel(task: Task): boolean {
+  return (
+    canEdit.value &&
+    ['draft', 'todo', 'active', 'blocked'].includes(task.status)
+  );
+}
+
+function mainAction(task: Task): 'start' | 'progress' {
+  return canStart(task) ? 'start' : 'progress';
+}
+
+function emitAction(
+  type: 'progress' | 'block' | 'unblock' | 'submit',
+  task: Task,
+): void {
+  emit('action', { type, task });
+}
+
+function handleCurrentChange(currentPage: number): void {
+  emit('pageChange', { page: currentPage, pageSize: props.pageSize });
+}
+
+function handleSizeChange(size: number): void {
+  emit('pageChange', { page: 1, pageSize: size });
 }
 </script>
 
 <template>
   <div class="task-list">
-    <BaseLoading v-if="loading" text="任务加载中..." />
-    <BaseEmpty v-else-if="tasks.length === 0" :description="emptyText" />
-    <div v-else class="task-list-table-wrap">
-      <table class="task-list-table">
-        <thead>
-          <tr>
-            <th>任务编号</th>
-            <th>标题</th>
-            <th>状态</th>
-            <th>优先级</th>
-            <th>截止日期</th>
-            <th>进度</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="task in tasks" :key="task.id" :data-task-id="task.id">
-            <td class="task-no">{{ task.taskNo }}</td>
-            <td class="task-title">
-              <RouterLink :to="`/tasks/${task.id}`" class="task-link">
-                {{ task.title }}
-              </RouterLink>
-            </td>
-            <td>
-              <BaseTag :color="STATUS_COLOR[task.status] ?? 'default'" size="sm">
-                {{ STATUS_LABEL[task.status] ?? task.status }}
-              </BaseTag>
-            </td>
-            <td>{{ task.priority }}</td>
-            <td>{{ task.dueDate }}</td>
-            <td>{{ task.progress }}%</td>
-            <td class="task-actions">
-              <button
-                v-if="canProgress(task)"
-                type="button"
-                class="mini-btn"
-                @click="emit('action', { type: 'progress', task })"
-              >
-                更新进度
-              </button>
-              <button
-                v-if="canBlock(task)"
-                type="button"
-                class="mini-btn"
-                @click="emit('action', { type: 'block', task })"
-              >
-                阻塞
-              </button>
-              <button
-                v-if="canUnblock(task)"
-                type="button"
-                class="mini-btn"
-                @click="emit('action', { type: 'unblock', task })"
-              >
-                解除阻塞
-              </button>
-              <button
-                v-if="canSubmit(task)"
-                type="button"
-                class="mini-btn mini-btn--primary"
-                @click="emit('action', { type: 'submit', task })"
-              >
-                提交验收
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-loading="loading" class="task-list-inner">
+      <el-empty
+        v-if="!loading && tasks.length === 0"
+        :description="emptyText"
+      />
+      <template v-else>
+        <div class="task-list-table-wrap">
+          <el-table :data="tasks" row-key="id">
+            <el-table-column label="任务编号" width="110">
+              <template #default="{ row }">
+                <span class="task-no">{{ asTask(row).taskNo }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="标题" min-width="180">
+              <template #default="{ row }">
+                <RouterLink :to="`/tasks/${asTask(row).id}`" class="task-link">
+                  {{ asTask(row).title }}
+                </RouterLink>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="110">
+              <template #default="{ row }">
+                <span
+                  class="status-cell"
+                  :data-task-id="asTask(row).id"
+                >
+                  <span
+                    class="status-dot"
+                    :class="`status-dot--${asTask(row).status}`"
+                  ></span>
+                  {{ STATUS_LABEL[asTask(row).status] ?? asTask(row).status }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="优先级" width="90">
+              <template #default="{ row }">
+                <el-tag
+                  :type="PRIORITY_TYPE[asTask(row).priority] ?? 'info'"
+                  size="small"
+                >
+                  {{ asTask(row).priority }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="截止日期" width="120">
+              <template #default="{ row }">
+                <span :class="{ 'task-due--overdue': isOverdue(asTask(row)) }">
+                  {{ asTask(row).dueDate }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="进度" width="90">
+              <template #default="{ row }">
+                {{ asTask(row).progress }}%
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="190">
+              <template #default="{ row }">
+                <div class="row-actions" :data-task-id="asTask(row).id">
+                  <el-button
+                    v-if="canStart(asTask(row))"
+                    type="primary"
+                    size="small"
+                    @click="emit('action', { type: 'start', task: asTask(row) })"
+                  >
+                    开始
+                  </el-button>
+                  <el-button
+                    v-else-if="canProgress(asTask(row))"
+                    type="primary"
+                    size="small"
+                    @click="
+                      emit('action', {
+                        type: mainAction(asTask(row)),
+                        task: asTask(row),
+                      })
+                    "
+                  >
+                    更新进度
+                  </el-button>
+
+                  <el-dropdown trigger="click" :teleported="false">
+                    <el-button size="small" text>更多</el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item
+                          v-if="canBlock(asTask(row))"
+                          @click="emitAction('block', asTask(row))"
+                        >
+                          阻塞
+                        </el-dropdown-item>
+                        <el-dropdown-item
+                          v-if="canUnblock(asTask(row))"
+                          @click="emitAction('unblock', asTask(row))"
+                        >
+                          解除阻塞
+                        </el-dropdown-item>
+                        <el-dropdown-item
+                          v-if="canSubmit(asTask(row))"
+                          @click="emitAction('submit', asTask(row))"
+                        >
+                          提交验收
+                        </el-dropdown-item>
+                        <el-dropdown-item
+                          v-if="canCancel(asTask(row))"
+                          class="danger-item"
+                          @click="emit('cancel', asTask(row))"
+                        >
+                          取消任务
+                        </el-dropdown-item>
+                        <el-dropdown-item>
+                          <RouterLink
+                            :to="`/tasks/${asTask(row).id}`"
+                            class="task-link"
+                          >
+                            查看详情
+                          </RouterLink>
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+
+        <div v-if="tasks.length > 0" class="task-list-pagination">
+          <el-pagination
+            :current-page="page"
+            :page-size="pageSize"
+            :total="total"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next"
+            @current-change="handleCurrentChange"
+            @size-change="handleSizeChange"
+          />
+        </div>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
+.task-list {
+  width: 100%;
+}
+
+.task-list-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .task-list-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
-}
-
-.task-list-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.task-list-table th {
-  padding: 9px 11px;
-  text-align: left;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-}
-
-.task-list-table td {
-  padding: 9px 11px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-  vertical-align: middle;
-}
-
-.task-list-table tr:last-child td {
-  border-bottom: 0;
 }
 
 .task-no {
@@ -171,43 +285,64 @@ function canSubmit(task: Task): boolean {
   color: var(--muted);
 }
 
-.task-title {
-  min-width: 180px;
-}
-
 .task-link {
   color: var(--fg);
   font-weight: 550;
+  text-decoration: none;
 }
 
 .task-link:hover {
   color: var(--accent);
 }
 
-.task-actions {
+.status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.status-dot--active {
+  background: var(--state-success);
+}
+
+.status-dot--blocked,
+.status-dot--rejected {
+  background: var(--state-danger);
+}
+
+.status-dot--pending {
+  background: var(--state-warn);
+}
+
+.status-dot--accepted {
+  background: var(--accent);
+}
+
+.task-due--overdue {
+  color: var(--state-danger);
+  font-weight: 600;
+}
+
+.row-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
 }
 
-.mini-btn {
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--fg-2);
-  font-size: 10.5px;
+.danger-item {
+  color: var(--state-danger);
 }
 
-.mini-btn:hover {
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-
-.mini-btn--primary {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
+.task-list-pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
 }
 </style>

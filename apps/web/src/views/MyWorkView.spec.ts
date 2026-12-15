@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import ElementPlus from 'element-plus';
+import { nextTick } from 'vue';
+import ElementPlus, { ElMessage } from 'element-plus';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import type { Task } from '../api/tasks';
 
 vi.mock('../api/plans', () => ({
   getMyPlan: vi.fn(),
@@ -12,6 +14,7 @@ vi.mock('../api/tasks', () => ({
   listTasks: vi.fn(),
   getTask: vi.fn(),
   updateProgress: vi.fn(),
+  transitionTask: vi.fn(),
   blockTask: vi.fn(),
   unblockTask: vi.fn(),
   submitForAcceptance: vi.fn(),
@@ -23,12 +26,22 @@ vi.mock('@/utils/confirm', () => ({
 
 import MyWorkView from './MyWorkView.vue';
 import { getMyPlan } from '../api/plans';
-import { listTasks } from '../api/tasks';
+import {
+  blockTask,
+  listTasks,
+  transitionTask,
+  updateProgress,
+} from '../api/tasks';
+import { confirmDanger } from '@/utils/confirm';
 import { createAppPinia } from '../stores';
 import { useSessionStore } from '../stores/session';
 
 const mockedPlan = vi.mocked(getMyPlan);
 const mockedTasks = vi.mocked(listTasks);
+const mockedUpdateProgress = vi.mocked(updateProgress);
+const mockedTransitionTask = vi.mocked(transitionTask);
+const mockedBlockTask = vi.mocked(blockTask);
+const mockedConfirmDanger = vi.mocked(confirmDanger);
 
 type TestRole = 'boss' | 'manager' | 'group_leader' | 'engineer' | 'sales_ops';
 
@@ -40,26 +53,40 @@ const PLAN = {
   tasks: [],
 };
 
+const TASK_ACTIVE = {
+  id: 1,
+  taskNo: 'T-1',
+  title: '任务一',
+  status: 'active',
+  priority: 'P1',
+  dueDate: '2026-12-20',
+  progress: 10,
+  category: 'A',
+  planDays: 1,
+  ownerName: '张三',
+  periodMonth: '2026-12',
+} satisfies Task;
+
 const TASKS = {
-  items: [
-    {
-      id: 1,
-      taskNo: 'T-1',
-      title: '任务一',
-      status: 'active',
-      priority: 'P1',
-      dueDate: '2026-12-20',
-      progress: 10,
-      category: 'A',
-      planDays: 1,
-      ownerName: '张三',
-      periodMonth: '2026-12',
-    },
-  ],
+  items: [TASK_ACTIVE],
   page: 1,
   pageSize: 20,
   total: 1,
 };
+
+const DRAFT_TASK = {
+  id: 2,
+  taskNo: 'T-2',
+  title: '草稿任务',
+  status: 'draft',
+  priority: 'P2',
+  dueDate: '2026-12-22',
+  progress: 0,
+  category: 'A',
+  planDays: 1,
+  ownerName: '张三',
+  periodMonth: '2026-12',
+} satisfies Task;
 
 const wrappers: VueWrapper[] = [];
 
@@ -67,6 +94,7 @@ function createWrapper(roles: TestRole[] = []) {
   const pinia = createAppPinia();
   const session = useSessionStore(pinia);
   session.roles = roles;
+  session.permissions = roles.includes('sales_ops') ? [] : ['task.progress'];
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -93,7 +121,22 @@ async function openTaskTab(wrapper: VueWrapper): Promise<void> {
     .findAll('.el-tabs__item')
     .find((item) => item.text().trim() === '任务');
   await taskTab?.trigger('click');
+  await nextTick();
   await flushPromises();
+}
+
+async function openMoreMenu(wrapper: VueWrapper, taskId: number): Promise<void> {
+  const trigger = wrapper.find(`[data-task-id="${taskId}"] .el-dropdown`);
+  await trigger.trigger('click');
+  await nextTick();
+  await flushPromises();
+}
+
+function findMenuItem(wrapper: VueWrapper, text: string) {
+  const items = wrapper
+    .findAll('.el-dropdown-menu__item')
+    .filter((item) => item.text().includes(text));
+  return items[items.length - 1];
 }
 
 function installResizeObserver(): void {
@@ -110,6 +153,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockedPlan.mockResolvedValue(PLAN);
   mockedTasks.mockResolvedValue(TASKS);
+  mockedUpdateProgress.mockResolvedValue(TASK_ACTIVE);
+  mockedTransitionTask.mockResolvedValue(DRAFT_TASK);
+  mockedBlockTask.mockResolvedValue(TASK_ACTIVE);
   installResizeObserver();
   document.body.replaceChildren();
 });
@@ -117,6 +163,7 @@ beforeEach(() => {
 afterEach(() => {
   wrappers.forEach((wrapper) => wrapper.unmount());
   wrappers.length = 0;
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
@@ -137,15 +184,17 @@ describe('MyWorkView', () => {
     );
 
     const boardTab = wrapper
-      .findAll('button')
-      .find((button) => button.text().trim() === '看板');
+      .findAll('.el-radio-button')
+      .find((item) => item.text().trim() === '看板');
     await boardTab?.trigger('click');
+    await flushPromises();
     expect(wrapper.find('.task-board').exists()).toBe(true);
     expect(wrapper.find('.task-list').exists()).toBe(false);
 
     const monthInput = wrapper.find('.my-work-month input');
     await monthInput.setValue('2026-11');
     await monthInput.trigger('change');
+    await nextTick();
     await flushPromises();
 
     expect(mockedPlan).toHaveBeenLastCalledWith('2026-11');
@@ -176,5 +225,104 @@ describe('MyWorkView', () => {
       expect.objectContaining({ owner: 'me' }),
     );
     expect(wrapper.text()).not.toContain('BOSS 视图');
+  });
+
+  it('更新进度对话框提交调用接口一次且参数正确', async () => {
+    const successSpy = vi.spyOn(ElMessage, 'success');
+    const wrapper = createWrapper(['engineer'] as TestRole[]);
+    await flushPromises();
+    await openTaskTab(wrapper);
+
+    const progressButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('更新进度'));
+    await progressButton?.trigger('click');
+    await flushPromises();
+
+    const input = wrapper.find('.el-input-number input');
+    await input.setValue('50');
+    await input.trigger('input');
+    await nextTick();
+    await flushPromises();
+
+    const saveButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().trim() === '保存');
+    await saveButton?.trigger('click');
+    await flushPromises();
+
+    expect(mockedUpdateProgress).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateProgress).toHaveBeenCalledWith('1', 50);
+    expect(successSpy).toHaveBeenCalled();
+  });
+
+  it('阻塞原因少于 5 字提交按钮禁用', async () => {
+    const wrapper = createWrapper(['engineer'] as TestRole[]);
+    await flushPromises();
+    await openTaskTab(wrapper);
+    await openMoreMenu(wrapper, 1);
+
+    const blockItem = findMenuItem(wrapper, '阻塞');
+    await blockItem?.trigger('click');
+    await flushPromises();
+
+    const reasonInput = wrapper.find('.block-reason-form-item textarea');
+    await reasonInput.setValue('太短了');
+    await nextTick();
+    await flushPromises();
+
+    const submitButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().trim() === '提交');
+    expect(submitButton?.element.disabled).toBe(true);
+    expect(mockedBlockTask).not.toHaveBeenCalled();
+  });
+
+  it('取消草稿任务确认后才调用接口、取消确认不调用', async () => {
+    mockedTasks.mockResolvedValue({
+      items: [DRAFT_TASK],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = createWrapper(['engineer'] as TestRole[]);
+    await flushPromises();
+    await openTaskTab(wrapper);
+
+    mockedConfirmDanger.mockResolvedValueOnce(false);
+    await openMoreMenu(wrapper, 2);
+    let cancelItem = findMenuItem(wrapper, '取消任务');
+    await cancelItem?.trigger('click');
+    await flushPromises();
+    expect(mockedTransitionTask).not.toHaveBeenCalled();
+
+    mockedConfirmDanger.mockResolvedValueOnce(true);
+    await openMoreMenu(wrapper, 2);
+    cancelItem = findMenuItem(wrapper, '取消任务');
+    await cancelItem?.trigger('click');
+    await flushPromises();
+
+    expect(mockedTransitionTask).toHaveBeenCalledTimes(1);
+    expect(mockedTransitionTask).toHaveBeenCalledWith('2', 'cancelled', undefined);
+  });
+
+  it('页面不再调用 window.prompt/confirm', async () => {
+    const promptSpy = vi.spyOn(window, 'prompt').mockImplementation(() => null);
+    const confirmSpy = vi
+      .spyOn(window, 'confirm')
+      .mockImplementation(() => false);
+
+    const wrapper = createWrapper(['engineer'] as TestRole[]);
+    await flushPromises();
+    await openTaskTab(wrapper);
+
+    const progressButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('更新进度'));
+    await progressButton?.trigger('click');
+    await flushPromises();
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 });
