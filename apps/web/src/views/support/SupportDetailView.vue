@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import BaseCard from '../../components/base/BaseCard.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import SupportStatusTag from '../../components/support/SupportStatusTag.vue';
-import SupportPriorityTag from '../../components/support/SupportPriorityTag.vue';
-import SupportTierTag from '../../components/support/SupportTierTag.vue';
+import {
+  ElButton,
+  ElEmpty,
+  ElMessage,
+  ElResult,
+  ElSkeleton,
+  ElTag,
+} from 'element-plus';
 import SupportTimeline from '../../components/support/SupportTimeline.vue';
 import SupportActions from '../../components/support/SupportActions.vue';
 import { usePermission } from '../../composables/usePermission';
@@ -26,8 +27,33 @@ import {
   transitionTicket,
   type SupportEvent,
   type SupportTicket,
-  type SupportTransitionTarget,
 } from '../../api/support';
+
+type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
+
+const STATUS_META: Record<string, { label: string; type: ElTagType }> = {
+  pending_evaluation: { label: '待评估', type: 'info' },
+  claimed: { label: '已领取', type: 'info' },
+  processing: { label: '处理中', type: 'warning' },
+  pending_rd_acceptance: { label: '待研发验收', type: 'warning' },
+  pending_review: { label: '待审核', type: 'info' },
+  closed: { label: '已关闭', type: 'success' },
+  cancelled: { label: '已作废', type: 'danger' },
+};
+
+const PRIORITY_TYPE: Record<string, ElTagType> = {
+  P0: 'danger',
+  P1: 'warning',
+  P2: 'primary',
+  P3: 'info',
+};
+
+const TIER_META: Record<string, { label: string; type: ElTagType }> = {
+  S1: { label: 'S1', type: 'danger' },
+  S2: { label: 'S2', type: 'warning' },
+  S2L: { label: 'S2L', type: 'primary' },
+  PROJECT: { label: '项目支持', type: 'info' },
+};
 
 const route = useRoute();
 const sessionStore = useSessionStore();
@@ -54,17 +80,25 @@ const currentUser = computed(() => ({
   permissions: sessionStore.permissions,
 }));
 
-const internalFields = computed(() => {
-  if (!ticket.value || isSales.value) return [];
-  return [
-    { label: '处理人', value: assigneeLabel.value },
-    { label: '根因', value: ticket.value.rootCause ?? '尚未评估' },
-    { label: '动作', value: ticket.value.action ?? '尚未评估' },
-    { label: '验证', value: ticket.value.verification ?? '尚未评估' },
-    { label: '内部备注', value: internalNote.value },
-    { label: '关联任务', value: linkedTask.value },
-  ];
-});
+const statusMeta = computed(
+  () =>
+    STATUS_META[ticket.value?.status ?? ''] ?? {
+      label: ticket.value?.status ?? '—',
+      type: 'info' as ElTagType,
+    },
+);
+
+const priorityType = computed<ElTagType>(
+  () => PRIORITY_TYPE[ticket.value?.priority ?? ''] ?? 'info',
+);
+
+const tierMeta = computed(
+  () =>
+    TIER_META[ticket.value?.tier ?? ''] ?? {
+      label: ticket.value?.tier ?? '—',
+      type: 'info' as ElTagType,
+    },
+);
 
 const assigneeLabel = computed(() => {
   const id = ticket.value?.assigneeId;
@@ -91,6 +125,18 @@ const linkedTask = computed(() => {
   return ticket.value?.isDuplicate ? '重复单' : '尚未生成';
 });
 
+const internalFields = computed(() => {
+  if (!ticket.value || isSales.value) return [];
+  return [
+    { label: '处理人', value: assigneeLabel.value },
+    { label: '根因', value: ticket.value.rootCause ?? '尚未评估' },
+    { label: '动作', value: ticket.value.action ?? '尚未评估' },
+    { label: '验证', value: ticket.value.verification ?? '尚未评估' },
+    { label: '内部备注', value: internalNote.value },
+    { label: '关联任务', value: linkedTask.value },
+  ];
+});
+
 const submitterLabel = computed(() => {
   if (ticket.value?.submitterName) return ticket.value.submitterName;
   if (listSubmitterName.value) return listSubmitterName.value;
@@ -99,6 +145,23 @@ const submitterLabel = computed(() => {
   }
   return '—';
 });
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const pick = (type: string): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return `${pick('year')}-${pick('month')}-${pick('day')} ${pick('hour')}:${pick('minute')}`;
+}
 
 async function loadSubmitterName(): Promise<void> {
   if (isSales.value) return;
@@ -147,46 +210,51 @@ async function load(): Promise<void> {
   }
 }
 
-async function run(action: () => Promise<unknown>): Promise<void> {
+async function run(
+  action: () => Promise<unknown>,
+  successMessage?: string,
+): Promise<void> {
   if (actionLoading.value) return;
   actionLoading.value = true;
-  error.value = '';
   try {
     await action();
+    if (successMessage) ElMessage.success(successMessage);
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause));
   } finally {
     actionLoading.value = false;
   }
 }
 
 function handleEvaluate(tier: 'S1' | 'S2' | 'S2L'): void {
-  void run(() => evaluateTier(ticketId.value, tier));
+  void run(() => evaluateTier(ticketId.value, tier), '评估完成');
 }
 
-function handleApprove(approve: boolean): void {
-  void run(() => approveTier(ticketId.value, approve));
-}
-
-function handleTransition(to: SupportTransitionTarget): void {
-  void run(() => transitionTicket(ticketId.value, to));
+function handleApprove(approve: boolean, reason?: string): void {
+  void run(
+    () => approveTier(ticketId.value, approve, reason),
+    approve ? '已审批通过' : '已驳回',
+  );
 }
 
 function handleClaim(): void {
-  handleTransition('claimed');
+  void run(() => transitionTicket(ticketId.value, 'claimed'), '已认领');
 }
 
 function handleProcess(): void {
-  handleTransition('processing');
+  void run(() => transitionTicket(ticketId.value, 'processing'), '已开始处理');
 }
 
 function handleAccept(): void {
-  handleTransition('pending_review');
+  void run(
+    () => transitionTicket(ticketId.value, 'pending_review'),
+    '研发验收完成',
+  );
 }
 
 function handleClose(): void {
-  handleTransition('closed');
+  void run(() => transitionTicket(ticketId.value, 'closed'), '已关闭');
 }
 
 function handleSubmitEvidence(evidence: {
@@ -194,15 +262,21 @@ function handleSubmitEvidence(evidence: {
   action: string;
   verification: string;
 }): void {
-  void run(() => submitSupportAcceptance(ticketId.value, evidence));
+  void run(
+    () => submitSupportAcceptance(ticketId.value, evidence),
+    '已提交处理证据',
+  );
 }
 
 function handleConfirm(): void {
-  void run(() => confirmSupportTicket(ticketId.value));
+  void run(() => confirmSupportTicket(ticketId.value), '已确认');
 }
 
 function handleReopen(): void {
-  void run(() => reopenSupportTicket(ticketId.value, '销售申请重开'));
+  void run(
+    () => reopenSupportTicket(ticketId.value, '销售申请重开'),
+    '已申请重开',
+  );
 }
 
 onMounted(() => {
@@ -214,154 +288,336 @@ onMounted(() => {
 
 <template>
   <section class="support-detail">
-    <BaseLoading v-if="loading" size="lg" text="支持单加载中..." />
-    <BaseError
+    <ElSkeleton v-if="loading" :rows="3" animated class="support-detail-skeleton" />
+
+    <ElEmpty
       v-else-if="!canView"
       description="无权限查看支持单（403）"
     />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="!ticket" description="暂无支持单数据" />
+
+    <ElResult v-else-if="error" icon="error" title="加载失败" :sub-title="error">
+      <template #extra>
+        <ElButton type="primary" @click="load">重试</ElButton>
+      </template>
+    </ElResult>
+
+    <ElEmpty v-else-if="!ticket" description="暂无支持单数据" />
 
     <template v-else>
       <header class="support-detail-head">
-        <div>
+        <div class="support-detail-heading">
           <h1>{{ ticket.title }}</h1>
           <p class="support-detail-no">{{ ticket.ticketNo }}</p>
         </div>
-        <SupportStatusTag :status="ticket.status" />
+        <div class="support-detail-head-actions">
+          <ElTag :type="statusMeta.type" effect="light">
+            {{ statusMeta.label }}
+          </ElTag>
+          <SupportActions
+            :ticket="ticket"
+            :current-user="currentUser"
+            :loading="actionLoading"
+            @evaluate="handleEvaluate"
+            @approve="handleApprove"
+            @claim="handleClaim"
+            @process="handleProcess"
+            @submit-evidence="handleSubmitEvidence"
+            @accept="handleAccept"
+            @close="handleClose"
+            @confirm="handleConfirm"
+            @reopen="handleReopen"
+          />
+        </div>
       </header>
 
-      <BaseCard title="基本信息">
-        <dl class="support-fields">
-          <div><dt>单号</dt><dd>{{ ticket.ticketNo }}</dd></div>
-          <div><dt>客户</dt><dd>{{ ticket.customer }}</dd></div>
-          <div><dt>型号</dt><dd>{{ ticket.model ?? '—' }}</dd></div>
-          <div><dt>固件版本</dt><dd>{{ ticket.fwVersion ?? '—' }}</dd></div>
-          <div><dt>问题描述</dt><dd>{{ ticket.issue }}</dd></div>
-          <div><dt>期望时间</dt><dd>{{ ticket.expectedAt ?? '—' }}</dd></div>
-          <div><dt>联系人</dt><dd>{{ ticket.contact ?? '—' }}</dd></div>
-          <div v-if="!isSales">
-            <dt>优先级</dt>
-            <dd><SupportPriorityTag :priority="ticket.priority" /></dd>
-          </div>
-          <div v-if="!isSales">
-            <dt>档位</dt>
-            <dd><SupportTierTag :tier="ticket.tier" /></dd>
-          </div>
-          <div class="field-wide"><dt>提交人</dt><dd>{{ submitterLabel }}</dd></div>
-        </dl>
-      </BaseCard>
+      <div class="support-detail-grid">
+        <div class="support-detail-main">
+          <section class="plane-card">
+            <h2>基本信息</h2>
+            <dl class="support-fields">
+              <div>
+                <dt>客户</dt>
+                <dd>{{ ticket.customer }}</dd>
+              </div>
+              <div>
+                <dt>型号</dt>
+                <dd>{{ ticket.model ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>固件版本</dt>
+                <dd>{{ ticket.fwVersion ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>问题描述</dt>
+                <dd>{{ ticket.issue }}</dd>
+              </div>
+              <div>
+                <dt>期望时间</dt>
+                <dd>{{ ticket.expectedAt ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>联系人</dt>
+                <dd>{{ ticket.contact ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>提交人</dt>
+                <dd>{{ submitterLabel }}</dd>
+              </div>
+            </dl>
+          </section>
 
-      <section v-if="!isSales && internalFields.length > 0" class="internal-card" aria-label="内部评估">
-        <header class="internal-card-head">
-          <h2>内部评估</h2>
-          <span class="internal-card-badge">🔒 仅内部可见</span>
-        </header>
-        <dl class="support-fields">
-          <div v-for="field in internalFields" :key="field.label">
-            <dt>{{ field.label }}</dt>
-            <dd>{{ field.value }}</dd>
-          </div>
-        </dl>
-      </section>
+          <section
+            v-if="!isSales && internalFields.length > 0"
+            class="internal-card"
+            aria-label="内部评估"
+          >
+            <header class="internal-card-head">
+              <h2>内部评估</h2>
+              <span class="internal-card-badge">仅内部可见</span>
+            </header>
+            <dl class="support-fields">
+              <div v-for="field in internalFields" :key="field.label">
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            </dl>
+          </section>
 
-      <BaseCard title="事件时间线">
-        <SupportTimeline :events="events" :user-names="userNames" />
-      </BaseCard>
+          <section class="plane-card">
+            <h2>事件时间线</h2>
+            <SupportTimeline
+              :events="events"
+              :user-names="userNames"
+              :is-sales="isSales"
+            />
+          </section>
+        </div>
 
-      <BaseCard title="操作">
-        <SupportActions
-          :ticket="ticket"
-          :current-user="currentUser"
-          :loading="actionLoading"
-          @evaluate="handleEvaluate"
-          @approve="handleApprove"
-          @claim="handleClaim"
-          @process="handleProcess"
-          @submit-evidence="handleSubmitEvidence"
-          @accept="handleAccept"
-          @close="handleClose"
-          @confirm="handleConfirm"
-          @reopen="handleReopen"
-        />
-      </BaseCard>
+        <aside class="support-detail-aside">
+          <section class="plane-card">
+            <h2>属性</h2>
+            <dl class="property-list">
+              <div>
+                <dt>状态</dt>
+                <dd>
+                  <ElTag :type="statusMeta.type" effect="light">
+                    {{ statusMeta.label }}
+                  </ElTag>
+                </dd>
+              </div>
+              <div v-if="!isSales">
+                <dt>优先级</dt>
+                <dd>
+                  <ElTag :type="priorityType" effect="light">
+                    {{ ticket.priority }}
+                  </ElTag>
+                </dd>
+              </div>
+              <div v-if="!isSales">
+                <dt>档位</dt>
+                <dd>
+                  <ElTag :type="tierMeta.type" effect="light">
+                    {{ tierMeta.label }}
+                  </ElTag>
+                </dd>
+              </div>
+              <div>
+                <dt>提交人</dt>
+                <dd>{{ submitterLabel }}</dd>
+              </div>
+              <div v-if="!isSales">
+                <dt>处理人</dt>
+                <dd>{{ assigneeLabel }}</dd>
+              </div>
+              <div>
+                <dt>创建时间</dt>
+                <dd>{{ formatDateTime(ticket.createdAt) }}</dd>
+              </div>
+              <div>
+                <dt>更新时间</dt>
+                <dd>{{ formatDateTime(ticket.updatedAt) }}</dd>
+              </div>
+            </dl>
+          </section>
+        </aside>
+      </div>
     </template>
   </section>
 </template>
 
 <style scoped>
-
-.internal-card {
-  padding: 12px 14px;
-  border: 1px solid #fcd34d;
-  border-radius: var(--r-lg);
-  background: #fffbeb;
-  color: #1f2937;
-}
-.internal-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-.internal-card-head h2 {
-  font-size: 13px;
-  font-weight: 600;
-  color: #92400e;
-}
-.internal-card-badge {
-  padding: 1px 8px;
-  border: 1px solid #fcd34d;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 11px;
-}
 .support-detail {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: var(--space-4);
+}
+
+.support-detail-skeleton {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
 .support-detail-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
-.support-detail-head h1 {
-  font-size: 19px;
+.support-detail-heading {
+  min-width: 0;
+}
+
+.support-detail-heading h1 {
+  margin: 0;
+  font-size: var(--text-xl);
   font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
 }
 
 .support-detail-no {
-  margin-top: 3px;
+  margin: 4px 0 0;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   color: var(--muted);
+}
+
+.support-detail-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.support-detail-grid {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.support-detail-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.support-detail-aside {
+  width: 280px;
+  flex-shrink: 0;
+}
+
+.plane-card {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.plane-card h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-base);
+  color: var(--fg);
 }
 
 .support-fields {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
   margin: 0;
 }
 
+@media (min-width: 900px) {
+  .support-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .support-fields dt {
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
 .support-fields dd {
   margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   color: var(--fg);
   overflow-wrap: anywhere;
 }
 
-.field-wide {
-  grid-column: span 2;
+.internal-card {
+  padding: var(--space-4);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-lg);
+  background: var(--warn-soft);
+  color: var(--fg);
+}
+
+.internal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.internal-card-head h2 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--state-warn);
+}
+
+.internal-card-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-pill);
+  background: var(--warn-soft);
+  color: var(--state-warn);
+  font-size: 11px;
+}
+
+.property-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.property-list dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.property-list dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  .support-detail-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .support-detail-head-actions {
+    justify-content: flex-start;
+  }
+
+  .support-detail-grid {
+    flex-direction: column;
+  }
+
+  .support-detail-aside {
+    width: 100%;
+  }
 }
 </style>
