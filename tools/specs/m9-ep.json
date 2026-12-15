@@ -95,7 +95,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-01.md",
@@ -116,7 +117,7 @@
       "apps/web/src/stores/session.ts",
       "apps/web/src/composables/usePermission.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-01.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-01.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -182,7 +183,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-02.md",
@@ -202,7 +204,7 @@
       "apps/web/src/api/plans.ts",
       "apps/web/src/composables/usePermission.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-02.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-02.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -263,7 +265,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-03.md",
@@ -278,7 +281,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-03.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-03.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -343,7 +346,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-04.md",
@@ -360,7 +364,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-04.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-04.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -423,7 +427,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-05.md",
@@ -440,7 +445,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-05.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-05.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -503,7 +508,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-06.md",
@@ -519,7 +525,7 @@
       "apps/web/src/api/evidence.ts",
       "apps/web/src/composables/usePermission.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-06.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-06.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -581,7 +587,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-07.md",
@@ -598,7 +605,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-07.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-07.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -653,7 +660,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-08.md",
@@ -671,7 +679,7 @@
       "apps/web/src/api/period.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-08.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+    "instructions": "严格按 docs/specs/EP-08.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
@@ -727,7 +735,8 @@
       "apps/web/src/router/**",
       "apps/web/src/stores/**",
       "apps/web/src/layouts/**",
-      "apps/web/src/api/**"
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
     ],
     "context": [
       "docs/specs/EP-09.md",
@@ -744,7 +753,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-09.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 已确认设计稿：docs/design/P-03-my-plan/index.html，视觉以它为准。",
+    "instructions": "严格按 docs/specs/EP-09.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 已确认设计稿：docs/design/P-03-my-plan/index.html，视觉以它为准。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
     "dod": [
       {
         "id": "D1",
