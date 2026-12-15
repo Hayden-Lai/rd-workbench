@@ -171,5 +171,119 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "PRJ-02B": {
+  "title": "PRJ-02B 项目新建、编辑、删除接口",
+  "role": "backend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "权限/数据范围",
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/api/src/modules/projects/projects.controller.ts",
+   "apps/api/src/modules/projects/projects.service.ts",
+   "apps/api/src/modules/projects/projects.repository.ts",
+   "apps/api/src/modules/projects/projects.dto.ts",
+   "apps/api/src/modules/projects/projects.module.ts",
+   "docs/api/paths/projects.yaml",
+   "apps/api/test/projects-write.spec.ts"
+  ],
+  "deny": [
+   "apps/web/**",
+   "packages/**",
+   "apps/api/migrations/**",
+   "apps/api/src/modules/tasks/**",
+   "apps/api/src/modules/rbac/**",
+   "apps/api/test/helpers/**",
+   "apps/api/test/projects-read.spec.ts",
+   "apps/api/src/modules/projects/project-access.ts"
+  ],
+  "context": [
+   "docs/specs/PRJ-02B.md",
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0021_project.sql",
+   "apps/api/src/modules/projects/projects.controller.ts",
+   "apps/api/src/modules/projects/projects.service.ts",
+   "apps/api/src/modules/projects/projects.repository.ts",
+   "apps/api/src/modules/projects/projects.dto.ts",
+   "apps/api/src/modules/projects/projects.module.ts",
+   "apps/api/src/modules/projects/project-access.ts",
+   "apps/api/src/modules/audit/audit.service.ts",
+   "apps/api/src/modules/audit/audit.module.ts",
+   "apps/api/src/common/clock/clock.ts",
+   "apps/api/src/common/clock/index.ts",
+   "apps/api/src/modules/rbac/permission.service.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/test/projects-read.spec.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "apps/api/test/helpers/test-db.ts",
+   "docs/api/paths/projects.yaml"
+  ],
+  "instructions": "严格按 docs/specs/PRJ-02B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高）。规格编写时 PRJ-02A 代码尚未合入：若规格对 PRJ-02A 现有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，并在实际代码基础上追加，不改 PRJ-02A 已有行为。测试里 SQL 参数遇到同一个 $n 既当 text 又当 bigint 用时显式 ::bigint / ::text 转换，避免 inconsistent types deduced。只写允许范围内的文件。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "POST/PATCH/DELETE 三个路由与方法级权限按规格第 9 节 1–2",
+    "verify": "审阅"
+   },
+   {
+    "id": "D2",
+    "text": "新建事务、编号生成、成员校验、交付物、PM 转交、结束态 422、删除前置 422、审计四种 action 按规格第 9 节 4–11",
+    "verify": "projects write 测试"
+   },
+   {
+    "id": "D3",
+    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+   },
+   {
+    "id": "D4",
+    "text": "PRJ-02A 已有测试 projects-read.spec.ts 仍全部通过",
+    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+   },
+   {
+    "id": "D5",
+    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不归本任务，不要去改）",
+    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+   },
+   {
+    "id": "D6",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [
+   [
+    "projects write",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+   ],
+   [
+    "projects read",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+   ],
+   [
+    "openapi projects",
+    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 项目新建、编辑、删除接口（PRJ-02B）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
