@@ -16,6 +16,7 @@ let fastify!: FastifyInstance;
 let engineerRoleId!: number;
 let managerRoleId!: number;
 let noPermRoleId!: number;
+let bossRoleId!: number;
 
 let ownerAId!: number;
 let ownerBId!: number;
@@ -100,10 +101,11 @@ async function insertUser(
     [userId, roleId],
   );
   if (managerId !== undefined) {
-    await db.pool.query(`UPDATE app_user SET manager_id = $1 WHERE id = $2`, [
-      managerId,
-      userId,
-    ]);
+    // 团队范围按组织单元计算：与所属经理放在同一个团队
+    await db.pool.query(
+      `UPDATE app_user SET org_unit_id = (SELECT org_unit_id FROM app_user WHERE id = $1) WHERE id = $2`,
+      [managerId, userId],
+    );
   }
   return userId;
 }
@@ -142,14 +144,28 @@ beforeAll(async () => {
     'acceptance.review',
   ]);
   noPermRoleId = await insertRole('no_perm', '无权限', 'self', []);
-  await insertRole('boss', '老板', 'all', ['*']);
+  bossRoleId = await insertRole('boss', '老板', 'all', ['*']);
 
+  const teamA = await db.pool.query<IdRow>(
+    `INSERT INTO org_unit (type, name) VALUES ('team', 'reviewer-team-a') RETURNING id`,
+  );
+  const teamB = await db.pool.query<IdRow>(
+    `INSERT INTO org_unit (type, name) VALUES ('team', 'reviewer-team-b') RETURNING id`,
+  );
   managerAId = await insertUser(MANAGER_A, managerRoleId);
   managerBId = await insertUser(MANAGER_B, managerRoleId);
+  await db.pool.query(`UPDATE app_user SET org_unit_id = $1 WHERE id = $2`, [
+    teamA.rows[0]!.id,
+    managerAId,
+  ]);
+  await db.pool.query(`UPDATE app_user SET org_unit_id = $1 WHERE id = $2`, [
+    teamB.rows[0]!.id,
+    managerBId,
+  ]);
   ownerAId = await insertUser(OWNER_A, engineerRoleId, managerAId);
   ownerBId = await insertUser(OWNER_B, engineerRoleId, managerBId);
   noPermUserId = await insertUser(NO_PERM, noPermRoleId);
-  bossUserId = await insertUser(BOSS, await insertRole('boss', '老板', 'all', ['*']));
+  bossUserId = await insertUser(BOSS, bossRoleId);
 
   const period = await db.pool.query<IdRow>(
     `INSERT INTO period (month, status) VALUES ('2026-12', 'active') RETURNING id`,

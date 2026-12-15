@@ -185,8 +185,12 @@ def prepare_context(spec):
     spec["context"] = front + [c for c in ctx if c not in front]
 
 
+ROLE_PROMPTS = {"product": "tools/prompts/product-expert.md", "frontend": "tools/prompts/frontend-expert.md", "backend": "tools/prompts/backend-expert.md", "reviewer": "tools/prompts/reviewer.md"}
+# 规格里写 "role": "product" / "frontend" / "backend" / "reviewer" 时按角色选 system prompt（每次调用只套一个角色）；没写或未知角色时用默认 system.md
+
+
 def system_prompt(spec):
-    parts = [read("tools/prompts/system.md"), "## 项目根规则（AGENTS.md）\n" + (read("AGENTS.md") or "")]
+    parts = [read(ROLE_PROMPTS.get(spec.get("role"), "tools/prompts/system.md")) or read("tools/prompts/system.md"), "## 项目根规则（AGENTS.md）\n" + (read("AGENTS.md") or "")]
     for a in spec.get("agents", []):
         parts.append("## 目录规则（%s）\n%s" % (a, read(a) or ""))
     parts.append("## 方案摘要（plan-core）\n" + (read("docs/context/plan-core.md") or ""))

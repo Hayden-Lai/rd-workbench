@@ -1352,3 +1352,7 @@ Cookie 会话（§7.6）；写操作要求 `X-Requested-With: rdw`；状态变�
 | 6 | 开工 | 已开工；本次只做 M0（TK-01～TK-11） |
 
 **流程变更（已确认 12/11）**：审核改为 DeepSeek 自审——写代码模型交付后，另开一次 `deepseek-v4-pro` 调用当审核员（输出 JSON：verdict=approved/needs_changes/blocked，findings 分 P0/P1/P2），脚本自动跑写入范围检查与四项检查；approved 且四项全绿才合入，否则回灌意见返工，最多 3 轮。每个任务生成 `docs/reviews/TK-xx.md`；总管不逐行读代码，用户读汇总后决定抽查。调用封装与流水线放在 `tools/`（原计划 `scripts/ai/`），费用账本在 `docs/cost-ledger/`。
+
+**需求变更（12/15 12:15）前端改版**：UI 不再强制对齐原型，改为现代 SaaS 后台风格（参考 Vben Admin、Soybean Admin、vue-pure-admin、Art Design Pro、shadcn-vue），规范见 docs/design/ui-guidelines.md。范围只限 apps/web，后端接口与字段不变；不引入新组件库，改造现有 components/base 与布局外壳。顺序：第一批 外壳 + 主题 + 工作台；之后按演示路线逐页打磨（任务列表与详情、新建任务、验收中心、支持中心、结算中心、内容需求、积分）。前端任务规格写 "role": "frontend"，由 DeepSeek 以「前端专家」角色编写，提示词附 ui-guidelines.md。验收：四项检查、冒烟、浏览器完整演示通过；5 角色首页和关键页面截图审核无错位、遮挡、空白。
+
+**流程补充（12/15 12:20）**：按 12/11 流程第 7 步，DeepSeek 提示词分为产品、前端、后端、审查四种角色。新增 tools/prompts/product-expert.md、frontend-expert.md、backend-expert.md；run_task.py 读取规格的 "role"（product / frontend / backend / reviewer）选择 system prompt，每次调用只套一个角色，未写时用原 system.md；审查调用仍固定使用 reviewer.md。
