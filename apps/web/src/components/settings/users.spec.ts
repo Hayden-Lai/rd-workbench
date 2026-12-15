@@ -172,7 +172,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
 });
 
 describe('users page', () => {
@@ -340,5 +340,34 @@ describe('search and states', () => {
     expect(wrapper.text()).toContain('组长');
     expect(wrapper.text()).not.toContain('engineer');
     expect(wrapper.text()).not.toContain('leader');
+  });
+
+  it('主角色代码 group_leader 显示为组长', async () => {
+    mockedList.mockResolvedValue({
+      items: [user({ primaryRoleCode: 'group_leader', kpiRoleCode: 'group_leader' })],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
+    await flushPromises();
+
+    const rows = wrapper.findAll('.el-table__body-wrapper tbody tr');
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row).toBeDefined();
+    if (!row) throw new Error('未找到用户行');
+
+    const cells = row.findAll('td');
+    const primaryCell = cells[3];
+    const kpiCell = cells[4];
+    expect(primaryCell).toBeDefined();
+    expect(kpiCell).toBeDefined();
+    if (!primaryCell || !kpiCell) throw new Error('未找到角色列');
+
+    expect(primaryCell.text()).toContain('组长');
+    expect(primaryCell.text()).not.toContain('group_leader');
+    expect(kpiCell.text()).toContain('组长');
+    expect(kpiCell.text()).not.toContain('group_leader');
   });
 });
