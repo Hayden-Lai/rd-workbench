@@ -570,3 +570,9 @@
 - EP-08b（DeepSeek）：成功但全 0 时继续回溯。0 轮返工通过，提交 d72f6d7，费用 $0.0793。浏览器里林建华仍是 2026-12：他 12 月 estimatedMax 为 10，而 EP-08b 规格（总管写）把 estimatedMax 也算作有数据，属规格问题。
 - EP-08c（DeepSeek）：判断有数据时不算 estimatedMax。0 轮返工通过，提交 88887f6，费用 $0.0692。浏览器核对：林建华默认 2026-11（总分 10），郑雅琴默认 2026-12（总分 13，12 月有数据，正确），许国栋两个月都无积分，保持 2026-12。截图 /workspace/projects/rd-ui/shots-ep/b3-points3/。全量 test 62 文件 348 用例通过，typecheck、lint、build 通过。
 - 任务详情负责人：当前浏览器里已显示「郑雅琴」，不再是「用户 15」，此遗留问题已不存在。
+
+## T-9 续（12/16 00:04–00:15）
+- EP-06 验收中心：blocked，返工 3 轮，费用 $0.3583。第 2 轮只剩 typecheck 4 处 TS2345（el-table 插槽 row 为 DefaultRow）；第 3 轮 DeepSeek 在模板里写了非法的 <el-table<...>> 泛型，且回复混入思考过程，输出损坏。第 2 轮版本提交为 WIP 694ce39。原因：DeepSeek 实现/输出问题。
+- EP-06b（DeepSeek，只修 AcceptanceQueueTable.vue 类型）：0 轮返工通过，提交 ed28146，费用 $0.064。EP-06 据此验收通过。浏览器截图 /workspace/projects/rd-ui/shots-ep/b4-accept-wip/。
+- FIX-UI-01（DeepSeek：新建支持单页提交前不显示必填错误；设置页 3 处 window.confirm 改为 confirmDanger）：0 轮返工通过，提交 7e7be88，费用 $0.1059。总管复核：apps/web 全量 test 62 文件 354 用例通过，typecheck 0 错，lint 0 错误，build 通过；apps/web/src 已无 window.confirm/window.prompt；浏览器打开 /support/new 无红色必填提示（截图 /workspace/projects/rd-ui/shots-ep/b4-fixui/）。
+- 剩余页面盘点（截图 /workspace/projects/rd-ui/shots-ep/b4-before/，5 角色 × 14 页）：团队计划、新建任务、内容需求、工作建议、消息中心、个人中心、设置 8 页仍是旧的手写基础组件样式。内容需求列表状态显示英文（EXECUTING、CLAIMED）。
