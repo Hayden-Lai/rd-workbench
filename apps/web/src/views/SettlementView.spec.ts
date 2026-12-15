@@ -144,6 +144,9 @@ async function openMoreMenu(wrapper: VueWrapper): Promise<void> {
   }
   await trigger.trigger('click');
   await flushPromises();
+  // el-dropdown 的菜单项在点击后才异步渲染，等待真实延迟后 flushPromises 确保 DOM 就绪。
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await flushPromises();
 }
 
 beforeEach(() => {
