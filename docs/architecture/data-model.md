@@ -64,7 +64,7 @@
 - `period`：month 'YYYY-MM' unique、status draft/active/locked/closed、timeline jsonb。
 - `monthly_plan`：user_id、period_id、status draft/confirmed/locked、confirmed_at、locked_at、locked_by、auto_locked；unique(user_id, period_id)。
 - `plan_objection`：plan_id、scope、reason、resolution、resolved_by。
-- `task`：task_no unique、title、owner_id、project_id null、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status draft/todo/active/blocked/pending/accepted/rejected/cancelled/closed、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id。
+- `task`：task_no unique、title、owner_id、project_id null（迁移 0021 补外键）、category A/B/C/D/W4、work_type_code、work_type_snapshot jsonb、fixed_points、priority P0–P3、status draft/todo/active/blocked/pending/accepted/rejected/cancelled/closed、start_date、due_date、plan_days、progress、dod_snapshot jsonb、is_cross_month、is_sampled、source_type/source_id、created_by、period_id、predecessor_task_id（迁移 0021）、predecessor_lag_days（迁移 0021）。
 - `task_month_alloc`：task_id、month、plan_days D_m、prepaid_points、settled bool；unique(task_id, month)。
 - `task_change_log`：task_id、changed_by、type（迁移 0012 增加）、before jsonb、after jsonb、reason、created_at。
 - `task_evidence`：task_id、version、text、links jsonb、attachment_ids jsonb（迁移 0013）、submitted_at、is_late、created_at/updated_at（迁移 0013）；unique(task_id, version)。
@@ -83,6 +83,8 @@
 - `task.owner_id → app_user.id`
 - `task.created_by → app_user.id`
 - `task.period_id → period.id`
+- `task.project_id → project.id`（迁移 0021）
+- `task.predecessor_task_id → task.id`（迁移 0021）
 - `task_month_alloc.task_id → task.id`
 - `task_change_log.task_id → task.id`
 - `task_change_log.changed_by → app_user.id`
@@ -101,6 +103,8 @@
 - `task_status_due_idx`：(status, due_date)
 - `task_period_idx`：(period_id)
 - `task_owner_idx`：(owner_id)
+- `task_project_idx`：(project_id)（迁移 0021）
+- `task_predecessor_idx`：(predecessor_task_id)（迁移 0021）
 - `monthly_plan_period_idx`：(period_id)
 - `monthly_plan_user_idx`：(user_id)
 - `task_month_alloc_task_idx`：(task_id)
@@ -130,7 +134,24 @@
 - `ai_route`：feature、primary_model_id、fallback_model_id、enabled default false。
 - `suggestion_run`：user_id、rule_ids、source rule/ai、prompt_version、input_hash、output jsonb、fallback_reason。
 
-### 2.8 P1 预留（不在本轮迁移）
+### 2.8 项目与 P1 预留（项目核心表由迁移 0021 落表）
 
-- `project`、`project_member`、`milestone`、`project_risk`、`community_log`、`exception_record`。
+- `project`（迁移 0021）：id、code(unique)、name、description、difficulty(S/M/L/XL)、priority(P0–P3)、status(active/paused/completed/cancelled)、pm_id、deliverables jsonb、paused_at、created_by、created_at、updated_at、deleted_at。
+- `project_member`（迁移 0021）：(project_id, user_id) 主键、member_role(member/observer)、joined_at。
+- `project_status_log`（迁移 0021）：id、project_id、from_status、to_status、reason、actor_id、created_at。
+- `milestone`、`project_risk`、`community_log`、`exception_record`（P1 预留，不在本轮迁移）。
 - pg-boss 自建 `pgboss` schema。
+
+外键关系（均 ON DELETE RESTRICT）：
+
+- `project.pm_id → app_user.id`
+- `project.created_by → app_user.id`
+- `project_member.project_id → project.id`
+- `project_member.user_id → app_user.id`
+- `project_status_log.project_id → project.id`
+- `project_status_log.actor_id → app_user.id`
+
+索引：
+
+- `project_member_user_idx`：(user_id)
+- `project_status_log_project_idx`：(project_id)
