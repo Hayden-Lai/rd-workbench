@@ -97,7 +97,7 @@ describe("pure-user store 登录/登出", () => {
     await useUserStore(store).logOut();
 
     expect(sessionLogout).toHaveBeenCalledTimes(1);
-    expect(storageLocal().getItem(userKey)).toBeUndefined();
+    expect(storageLocal().getItem(userKey)).toBeNull();
     expect(mockRouter.push).toHaveBeenCalledWith("/login");
     expect(mockResetRouter).toHaveBeenCalledTimes(1);
   });
