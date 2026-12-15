@@ -1,0 +1,110 @@
+diff --git a/apps/api/src/modules/init/init.service.ts b/apps/api/src/modules/init/init.service.ts
+index 03c2893..f04c7f3 100644
+--- a/apps/api/src/modules/init/init.service.ts
++++ b/apps/api/src/modules/init/init.service.ts
+@@ -18,7 +18,7 @@ import {
+ 
+ const DEMO_PASSWORD = 'Demo@123';
+ const INIT_HINT =
+-  '请在服务器上执行 pnpm --filter @rdw/api exec tsx scripts/seed-init.ts 和 scripts/create-boss.ts 完成初始化';
++  '请在服务器上执行 pnpm seed-init 和 pnpm create-boss 完成初始化；需要演示数据时执行 pnpm seed-demo';
+ 
+ interface DemoUserSpec {
+   username: string;
+diff --git a/apps/api/test/init.service.spec.ts b/apps/api/test/init.service.spec.ts
+new file mode 100644
+index 0000000..926cf0d
+--- /dev/null
++++ b/apps/api/test/init.service.spec.ts
+@@ -0,0 +1,27 @@
++import { describe, expect, it, vi } from 'vitest';
++
++import { clock } from '../src/common/clock/clock';
++import { DbService } from '../src/db/db.service';
++import { AuditService } from '../src/modules/audit/audit.service';
++import { InitRepository } from '../src/modules/init/init.repository';
++import { InitService } from '../src/modules/init/init.service';
++
++describe('InitService.getStatus', () => {
++  it('未初始化时提示使用根脚本完成初始化', async () => {
++    const db = {} as unknown as DbService;
++    const audit = {} as unknown as AuditService;
++    const repository = new InitRepository(db);
++
++    vi.spyOn(repository, 'findInitCompleted').mockResolvedValue(null);
++
++    const service = new InitService(db, repository, audit, clock);
++
++    const status = await service.getStatus();
++
++    expect(status.initialized).toBe(false);
++    expect(status.hint).toContain('pnpm seed-init');
++    expect(status.hint).toContain('pnpm create-boss');
++    expect(status.hint).toContain('pnpm seed-demo');
++    expect(status.hint).not.toContain('tsx scripts/seed-init.ts');
++  });
++});
+diff --git a/package.json b/package.json
+index d3b5640..d8a21ad 100644
+--- a/package.json
++++ b/package.json
+@@ -5,32 +5,38 @@
+   "type": "module",
+   "packageManager": "pnpm@10.34.6",
+   "engines": {
+-    "node": ">=22.12"
++    "node": ">=22.12.0"
+   },
+   "scripts": {
+-    "dev:api": "pnpm --filter @rdw/api dev",
+-    "lint": "eslint .",
+-    "typecheck": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run typecheck",
+-    "test": "pnpm --filter @rdw/shared run build && pnpm -r --if-present run test",
+-    "build": "pnpm -r --if-present run build",
+-    "e2e": "node tests/e2e/run.mjs",
+-    "e2e:headed": "node tests/e2e/run.mjs --headed",
++    "dev": "pnpm --parallel --filter @rdw/api --filter @rdw/web run dev",
++    "dev:api": "pnpm --filter @rdw/api run dev",
++    "dev:web": "pnpm --filter @rdw/web run dev",
++    "lint": "eslint apps packages",
++    "typecheck": "pnpm -r run typecheck",
++    "test": "pnpm -r run test",
++    "test:api": "pnpm --filter @rdw/api run test",
++    "test:web": "pnpm --filter @rdw/web run test",
++    "build": "pnpm -r run build",
+     "format": "prettier --write .",
+-    "check:contract": "node scripts/openapi-merge.mjs --check && redocly lint docs/api/openapi.yaml && node scripts/check-openapi-routes.mjs"
++    "check:contract": "node scripts/openapi-merge.mjs && pnpm exec redocly lint docs/api/openapi.yaml",
++    "e2e": "node tests/e2e/run.mjs",
++    "seed-init": "pnpm --filter @rdw/api seed-init",
++    "create-boss": "pnpm --filter @rdw/api create-boss",
++    "seed-demo": "pnpm --filter @rdw/api seed-demo"
+   },
+   "devDependencies": {
+-    "@eslint/js": "^9.39.5",
++    "@eslint/js": "^9.39.0",
+     "@redocly/cli": "^2.0.0",
+-    "@types/node": "^22.0.0",
+-    "eslint": "^9.39.5",
+-    "eslint-config-prettier": "^10.2.0",
+-    "eslint-plugin-vue": "^10.13.0",
+-    "globals": "^16.0.0",
+-    "playwright-core": "1.66.0",
+-    "prettier": "^3.10.2",
+-    "typescript": "~5.9.3",
+-    "typescript-eslint": "^8.75.0",
+-    "vue-eslint-parser": "^10.5.1",
+-    "yaml": "^2.9.1"
++    "@types/node": "^22.12.0",
++    "eslint": "^9.39.0",
++    "eslint-config-prettier": "^10.1.1",
++    "eslint-plugin-vue": "^10.0.0",
++    "globals": "^15.14.0",
++    "playwright-core": "^1.66.0",
++    "prettier": "^3.6.2",
++    "typescript": "^5.9.2",
++    "typescript-eslint": "^8.20.0",
++    "vue-eslint-parser": "^10.0.0",
++    "yaml": "^2.8.0"
+   }
+ }
