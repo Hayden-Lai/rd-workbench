@@ -586,3 +586,8 @@
 - EP-10 团队计划：2 轮返工通过，提交 0d8953f，费用 $0.2601。返工原因：DeepSeek 实现问题（TeamLoadList 的 cell class 传了函数；负荷率红色样式受 Element Plus 表格样式作用域影响，测试断言不匹配）。
 - EP-11 新建任务：1 轮返工通过（在 t9-ep-b），提交 51b9750，费用 $0.2211。返工原因：DeepSeek 测试问题（下拉等待、DodEditor 测试未注册 ElementPlus、确认 mock 未生效）及必填提示渲染。合并到 t9-ep：5874e46。
 - 合并后复核：全量 test 62 文件 357 用例通过，typecheck 0 错，lint 0 错误，build 通过；页面已不再引用手写 base/form 组件。浏览器截图（5 角色）/workspace/projects/rd-ui/shots-ep/b4-team-new/，显示正常。
+- EP-12 内容需求：blocked，返工 3 轮，费用 $0.3637。第 1、3 轮四项检查全绿，审核员以「测试文件只读」「修改了测试文件」打回；本任务允许改测试，且已有用例名一个没删（只新增 6 个），判定为审核员误判。第 3 轮版本从运行记录重建，提交为 WIP。浏览器发现 EXECUTING、CLAIMED 仍显示英文且无操作按钮：后端返回的状态大小写不统一（EXECUTING、CLAIMED 大写，其余小写），前端按小写键匹配。
+- EP-12b（DeepSeek：状态按小写匹配）：0 轮返工通过，提交 5ce5348，费用 $0.0847。浏览器核对：所有状态显示中文。EP-12 据此验收通过。截图 /workspace/projects/rd-ui/shots-ep/b4-content2/。
+- EP-13 工作建议与消息中心：0 轮返工通过（t9-ep-b），提交 36b420a，费用 $0.1047；合并 3c58de5。截图 /workspace/projects/rd-ui/shots-ep/b4-sugg-notify/，显示正常。
+- EP-14 个人中心：0 轮返工通过（t9-ep-b），提交 9709c06，费用 $0.1235；合并 cea4a61。截图同上 b4-content2/，显示正常。
+- 合并后复核：全量 test 62 文件 370 用例通过，typecheck 0 错，lint 0 错误，build 通过。
