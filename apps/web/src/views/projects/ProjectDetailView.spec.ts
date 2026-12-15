@@ -341,4 +341,108 @@ describe('ProjectDetailView', () => {
 
     expect(wrapper.text()).toContain('暂无状态变更记录');
   });
+
+  it('can_manage=false 不显示操作按钮', async () => {
+    projectResponse = { ...makeProject({ can_manage: false }) };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="project-main-action"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-testid="project-more-actions"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('can_manage=true 且 active 显示完成主按钮', async () => {
+    projectResponse = { ...makeProject({ status: 'active', can_manage: true }) };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="project-main-action"]').text()).toContain(
+      '完成',
+    );
+  });
+
+  it('can_manage=true 且 paused 显示恢复主按钮', async () => {
+    projectResponse = { ...makeProject({ status: 'paused', can_manage: true }) };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="project-main-action"]').text()).toContain(
+      '恢复',
+    );
+  });
+
+  it('can_manage=true 且 completed 显示重新打开主按钮', async () => {
+    projectResponse = {
+      ...makeProject({ status: 'completed', can_manage: true }),
+    };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="project-main-action"]').text()).toContain(
+      '重新打开',
+    );
+  });
+
+  it('can_manage=true 且 cancelled 无主按钮', async () => {
+    projectResponse = {
+      ...makeProject({ status: 'cancelled', can_manage: true }),
+    };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="project-main-action"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('can_manage=false 不显示添加成员按钮', async () => {
+    projectResponse = { ...makeProject({ can_manage: false }) };
+    const wrapper = mountView();
+    await flushPromises();
+    await switchTab(wrapper, 'members');
+
+    expect(wrapper.find('[data-testid="project-add-member"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('can_manage=false 不显示交付物勾选框', async () => {
+    projectResponse = { ...makeProject({ can_manage: false }) };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('.project-deliverable-item .el-checkbox').exists()).toBe(
+      false,
+    );
+  });
+
+  it('can_manage=true 且 active 显示交付物勾选框', async () => {
+    projectResponse = { ...makeProject({ status: 'active', can_manage: true }) };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('.project-deliverable-item .el-checkbox').exists()).toBe(
+      true,
+    );
+  });
+
+  it('PM 行不显示移除按钮', async () => {
+    projectResponse = { ...makeProject({ can_manage: true }) };
+    const wrapper = mountView();
+    await flushPromises();
+    await switchTab(wrapper, 'members');
+
+    const rows = wrapper.findAll('.project-member-table tbody tr');
+    expect(rows.length).toBe(2);
+    expect(
+      rows[0].find('[data-testid="project-remove-member"]').exists(),
+    ).toBe(false);
+    expect(
+      rows[1].find('[data-testid="project-remove-member"]').exists(),
+    ).toBe(true);
+  });
 });

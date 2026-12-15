@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import { MoreFilled } from '@element-plus/icons-vue';
 import { ApiError } from '../../api/client';
 import {
+  addProjectMember,
+  deleteProject,
   getProject,
+  listMemberOptions,
   listProjectStatusLogs,
   listProjectTasks,
+  removeProjectMember,
+  updateProject,
+  type MemberOption,
   type ProjectDetail,
   type ProjectStatusLog,
   type ProjectTask,
 } from '../../api/projects';
+import { confirmDanger } from '../../utils/confirm';
+import ProjectFormDialog from './ProjectFormDialog.vue';
+import ProjectStatusDialog from './ProjectStatusDialog.vue';
 
 type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
+type ProjectStatusAction = 'pause' | 'resume' | 'complete' | 'reopen' | 'cancel';
 
 const PROJECT_STATUS_META: Record<string, { label: string; type: ElTagType }> = {
   active: { label: '进行中', type: 'success' },
@@ -43,7 +55,85 @@ const tasks = ref<ProjectTask[]>([]);
 const statusLogs = ref<ProjectStatusLog[]>([]);
 const activeTab = ref<'overview' | 'tasks' | 'members'>('overview');
 
+const showEditDialog = ref(false);
+const statusDialogVisible = ref(false);
+const statusDialogAction = ref<ProjectStatusAction>('pause');
+const deliverableSaving = ref(false);
+
+const memberOptions = ref<MemberOption[]>([]);
+const memberOptionsLoading = ref(false);
+const memberOptionsError = ref('');
+const addMemberVisible = ref(false);
+const addMemberSubmitting = ref(false);
+const addMemberForm = reactive<{
+  user_id: number | null;
+  member_role: 'member' | 'observer';
+}>({
+  user_id: null,
+  member_role: 'member',
+});
+
 const projectId = computed(() => String(route.params.id ?? ''));
+
+const canManage = computed(() => project.value?.can_manage ?? false);
+
+const canEditDeliverables = computed(
+  () =>
+    canManage.value &&
+    (project.value?.status === 'active' || project.value?.status === 'paused'),
+);
+
+const mainStatusAction = computed<ProjectStatusAction | null>(() => {
+  if (!canManage.value || !project.value) return null;
+  if (project.value.status === 'active') return 'complete';
+  if (project.value.status === 'paused') return 'resume';
+  if (project.value.status === 'completed') return 'reopen';
+  return null;
+});
+
+const mainActionLabel = computed(() => {
+  switch (mainStatusAction.value) {
+    case 'complete':
+      return '完成';
+    case 'resume':
+      return '恢复';
+    case 'reopen':
+      return '重新打开';
+    default:
+      return '';
+  }
+});
+
+const moreActions = computed<
+  Array<{ command: string; label: string; danger?: boolean }>
+>(() => {
+  if (!canManage.value || !project.value) return [];
+  const status = project.value.status;
+  const actions: Array<{ command: string; label: string; danger?: boolean }> =
+    [];
+
+  if (status === 'active' || status === 'paused' || status === 'completed') {
+    actions.push({ command: 'edit', label: '编辑' });
+  }
+  if (status === 'active') {
+    actions.push({ command: 'pause', label: '暂停' });
+  }
+  if (status === 'active' || status === 'paused') {
+    actions.push({ command: 'cancel', label: '取消', danger: true });
+  }
+  actions.push({ command: 'delete', label: '删除', danger: true });
+
+  return actions;
+});
+
+const availableMemberOptions = computed(() => {
+  const existingIds = (project.value?.members ?? []).map(
+    (member) => member.user_id,
+  );
+  return memberOptions.value.filter(
+    (option) => !existingIds.includes(option.id),
+  );
+});
 
 function taskStatusText(status: string): string {
   return TASK_STATUS_TEXT[status] ?? status;
@@ -148,8 +238,6 @@ async function load(): Promise<void> {
   error.value = '';
   notFound.value = false;
 
-  // 详情失败：整页错误或 404；任务失败：整页错误（关键内容不可用）；
-  // 状态日志失败：仅空态，不影响主内容。
   const [detailResult, taskResult, statusLogResult] = await Promise.allSettled([
     getProject(projectId.value),
     listProjectTasks(projectId.value),
@@ -179,7 +267,6 @@ async function load(): Promise<void> {
   if (statusLogResult.status === 'fulfilled') {
     statusLogs.value = statusLogResult.value.items;
   } else {
-    // 状态日志加载失败不影响主内容显示。
     statusLogs.value = [];
   }
 
@@ -188,6 +275,178 @@ async function load(): Promise<void> {
 
 function goProjectList(): void {
   void router.push('/projects');
+}
+
+function openStatusDialog(action: ProjectStatusAction): void {
+  statusDialogAction.value = action;
+  statusDialogVisible.value = true;
+}
+
+function openMainAction(): void {
+  if (mainStatusAction.value) {
+    openStatusDialog(mainStatusAction.value);
+  }
+}
+
+function handleMoreCommand(command: string): void {
+  if (command === 'edit') {
+    showEditDialog.value = true;
+  } else if (command === 'pause') {
+    openStatusDialog('pause');
+  } else if (command === 'cancel') {
+    openStatusDialog('cancel');
+  } else if (command === 'delete') {
+    void handleDeleteProject();
+  }
+}
+
+async function handleStatusDone(): Promise<void> {
+  await load();
+}
+
+async function handleProjectSaved(): Promise<void> {
+  showEditDialog.value = false;
+  await load();
+}
+
+async function handleDeleteProject(): Promise<void> {
+  const current = project.value;
+  if (!current) return;
+
+  const ok = await confirmDanger(
+    '确认删除该项目？删除后项目将不可见，此操作不可撤销。',
+    { title: '删除项目', confirmText: '删除' },
+  );
+  if (!ok) return;
+
+  try {
+    await deleteProject(current.id);
+    ElMessage.success('项目已删除');
+    await router.push('/projects');
+  } catch (cause) {
+    ElMessage.error(messageOf(cause, '删除项目失败，请稍后重试'));
+  }
+}
+
+async function onDeliverableChange(
+  index: number,
+  checked: boolean,
+): Promise<void> {
+  const current = project.value;
+  if (!current || deliverableSaving.value) return;
+
+  const previous = current.deliverables[index]?.done ?? false;
+  current.deliverables[index] = {
+    ...current.deliverables[index],
+    done: checked,
+  };
+
+  deliverableSaving.value = true;
+  try {
+    const updated = await updateProject(current.id, {
+      deliverables: current.deliverables.map((item) => ({
+        text: item.text,
+        done: item.done,
+      })),
+    });
+    project.value = updated;
+    ElMessage.success('交付物状态已更新');
+  } catch (cause) {
+    if (project.value) {
+      project.value.deliverables[index] = {
+        ...project.value.deliverables[index],
+        done: previous,
+      };
+    }
+    ElMessage.error(messageOf(cause, '更新交付物失败，请稍后重试'));
+  } finally {
+    deliverableSaving.value = false;
+  }
+}
+
+async function loadMemberOptionsData(): Promise<void> {
+  if (memberOptionsLoading.value) return;
+  memberOptionsLoading.value = true;
+  memberOptionsError.value = '';
+  try {
+    memberOptions.value = await listMemberOptions();
+  } catch (cause) {
+    memberOptionsError.value = messageOf(cause, '加载成员选项失败');
+  } finally {
+    memberOptionsLoading.value = false;
+  }
+}
+
+function openAddMemberDialog(): void {
+  addMemberForm.user_id = null;
+  addMemberForm.member_role = 'member';
+  addMemberVisible.value = true;
+  void loadMemberOptionsData();
+}
+
+async function confirmAddMember(): Promise<void> {
+  const current = project.value;
+  if (!current || addMemberSubmitting.value) return;
+
+  if (addMemberForm.user_id === null) {
+    ElMessage.error('请选择成员');
+    return;
+  }
+
+  addMemberSubmitting.value = true;
+  try {
+    await addProjectMember(current.id, {
+      user_id: addMemberForm.user_id,
+      member_role: addMemberForm.member_role,
+    });
+    ElMessage.success('成员已添加');
+    addMemberVisible.value = false;
+    await load();
+  } catch (cause) {
+    ElMessage.error(messageOf(cause, '添加成员失败，请稍后重试'));
+  } finally {
+    addMemberSubmitting.value = false;
+  }
+}
+
+interface RemoveMemberTarget {
+  user_id: number;
+  display_name: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function toRemoveMemberTarget(value: unknown): RemoveMemberTarget | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.user_id !== 'number' ||
+    typeof value.display_name !== 'string'
+  ) {
+    return null;
+  }
+  return { user_id: value.user_id, display_name: value.display_name };
+}
+
+async function handleRemoveMember(row: unknown): Promise<void> {
+  const member = toRemoveMemberTarget(row);
+  const current = project.value;
+  if (!member || !current) return;
+
+  const ok = await confirmDanger(
+    `确认移除成员「${member.display_name}」吗？`,
+    { title: '移除成员', confirmText: '移除' },
+  );
+  if (!ok) return;
+
+  try {
+    await removeProjectMember(current.id, member.user_id);
+    ElMessage.success('成员已移除');
+    await load();
+  } catch (cause) {
+    ElMessage.error(messageOf(cause, '移除成员失败，请稍后重试'));
+  }
 }
 
 initTabFromQuery();
@@ -233,6 +492,43 @@ onMounted(() => {
           <el-tag :type="projectStatusMeta.type" effect="light">
             {{ projectStatusMeta.label }}
           </el-tag>
+
+          <el-button
+            v-if="mainStatusAction"
+            type="primary"
+            data-testid="project-main-action"
+            @click="openMainAction"
+          >
+            {{ mainActionLabel }}
+          </el-button>
+
+          <el-dropdown
+            v-if="moreActions.length > 0"
+            trigger="click"
+            @command="handleMoreCommand"
+          >
+            <el-button
+              size="small"
+              :icon="MoreFilled"
+              data-testid="project-more-actions"
+            >
+              更多
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
+                  v-for="item in moreActions"
+                  :key="item.command"
+                  :command="item.command"
+                  :divided="item.danger"
+                >
+                  <span :class="{ 'project-danger-item': item.danger }">
+                    {{ item.label }}
+                  </span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </header>
 
@@ -303,12 +599,29 @@ onMounted(() => {
                       class="project-deliverable-item"
                       :class="{ 'is-done': item.done }"
                     >
-                      <span class="project-deliverable-mark" aria-hidden="true">
-                        {{ item.done ? '✓' : '○' }}
-                      </span>
-                      <span class="project-deliverable-text">
-                        {{ item.text }}
-                      </span>
+                      <el-checkbox
+                        v-if="canEditDeliverables"
+                        :model-value="item.done"
+                        :disabled="deliverableSaving"
+                        @change="
+                          (checked) => onDeliverableChange(index, Boolean(checked))
+                        "
+                      >
+                        <span class="project-deliverable-text">
+                          {{ item.text }}
+                        </span>
+                      </el-checkbox>
+                      <template v-else>
+                        <span
+                          class="project-deliverable-mark"
+                          aria-hidden="true"
+                        >
+                          {{ item.done ? '✓' : '○' }}
+                        </span>
+                        <span class="project-deliverable-text">
+                          {{ item.text }}
+                        </span>
+                      </template>
                     </li>
                   </ul>
                   <p v-else class="project-muted">未设置交付物</p>
@@ -415,6 +728,19 @@ onMounted(() => {
             <el-tab-pane label="成员" name="members">
               <div v-if="activeTab === 'members'" class="project-tab-panel">
                 <section class="plane-card">
+                  <div class="project-member-card-head">
+                    <h2>成员</h2>
+                    <el-button
+                      v-if="project.can_manage"
+                      type="primary"
+                      size="small"
+                      data-testid="project-add-member"
+                      @click="openAddMemberDialog"
+                    >
+                      添加成员
+                    </el-button>
+                  </div>
+
                   <template v-if="project.members.length > 0">
                     <el-table
                       :data="project.members"
@@ -442,6 +768,24 @@ onMounted(() => {
                         width="120"
                         align="right"
                       />
+                      <el-table-column
+                        v-if="project.can_manage"
+                        label="操作"
+                        width="90"
+                      >
+                        <template #default="{ row }">
+                          <el-button
+                            v-if="!row.is_pm"
+                            link
+                            type="danger"
+                            size="small"
+                            data-testid="project-remove-member"
+                            @click="handleRemoveMember(row)"
+                          >
+                            移除
+                          </el-button>
+                        </template>
+                      </el-table-column>
                     </el-table>
                   </template>
                   <el-empty
@@ -507,6 +851,77 @@ onMounted(() => {
           </section>
         </aside>
       </div>
+
+      <ProjectFormDialog
+        v-if="showEditDialog"
+        v-model="showEditDialog"
+        mode="edit"
+        :project="project"
+        @saved="handleProjectSaved"
+        @cancel="showEditDialog = false"
+      />
+
+      <ProjectStatusDialog
+        v-if="statusDialogVisible"
+        v-model="statusDialogVisible"
+        :action="statusDialogAction"
+        :project="project"
+        @done="handleStatusDone"
+        @cancel="statusDialogVisible = false"
+      />
+
+      <el-dialog
+        v-model="addMemberVisible"
+        title="添加成员"
+        width="420px"
+        destroy-on-close
+        append-to-body
+        class="project-add-member-dialog"
+      >
+        <el-form label-position="top" @submit.prevent>
+          <el-form-item label="成员" required>
+            <el-select
+              v-model="addMemberForm.user_id"
+              filterable
+              placeholder="请选择成员"
+              :loading="memberOptionsLoading"
+              class="project-form-full"
+            >
+              <el-option
+                v-for="option in availableMemberOptions"
+                :key="option.id"
+                :label="option.display_name"
+                :value="option.id"
+              />
+              <template #empty>
+                <span v-if="memberOptionsError">{{ memberOptionsError }}</span>
+                <span v-else>暂无成员可选</span>
+              </template>
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="角色" required>
+            <el-select
+              v-model="addMemberForm.member_role"
+              class="project-form-full"
+            >
+              <el-option label="成员" value="member" />
+              <el-option label="观察者" value="observer" />
+            </el-select>
+          </el-form-item>
+        </el-form>
+
+        <template #footer>
+          <el-button @click="addMemberVisible = false">取消</el-button>
+          <el-button
+            type="primary"
+            :loading="addMemberSubmitting"
+            @click="confirmAddMember"
+          >
+            确定
+          </el-button>
+        </template>
+      </el-dialog>
     </template>
   </section>
 </template>
@@ -665,6 +1080,17 @@ onMounted(() => {
   color: var(--fg);
 }
 
+.project-deliverable-item :deep(.el-checkbox) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.project-deliverable-item :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.5;
+}
+
 .project-deliverable-mark {
   flex-shrink: 0;
   width: 18px;
@@ -722,6 +1148,22 @@ onMounted(() => {
   text-decoration: underline;
 }
 
+.project-danger-item {
+  color: var(--state-danger);
+}
+
+.project-member-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.project-member-card-head h2 {
+  margin: 0;
+}
+
 .property-list {
   display: flex;
   flex-direction: column;
@@ -739,6 +1181,10 @@ onMounted(() => {
   font-size: var(--text-sm);
   color: var(--fg);
   overflow-wrap: anywhere;
+}
+
+.project-form-full {
+  width: 100%;
 }
 
 .project-detail :deep(.el-table th.el-table__cell) {

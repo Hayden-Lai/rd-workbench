@@ -1,4 +1,4 @@
-import { get, patch, post } from './client';
+import { get, patch, post, del } from './client';
 
 export type ProjectStatus = 'active' | 'paused' | 'completed' | 'cancelled';
 
@@ -300,4 +300,129 @@ export async function updateProject(
     { body: payload },
   );
   return normalizeProjectDetail(asRecord(row));
+}
+
+export interface AddProjectMemberPayload {
+  user_id: number;
+  member_role?: 'member' | 'observer';
+}
+
+export interface ProjectStatusResult {
+  project: ProjectDetail;
+  shifted_task_ids?: number[];
+  needs_manual_adjust?: number[];
+  shift_workdays?: number;
+  cancelled_task_ids?: number[];
+}
+
+function toNumberList(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => toNumber(item));
+}
+
+function normalizeProjectStatusResult(
+  row: Record<string, unknown>,
+): ProjectStatusResult {
+  const result: ProjectStatusResult = {
+    project: normalizeProjectDetail(asRecord(row.project)),
+  };
+
+  if (Array.isArray(row.shifted_task_ids)) {
+    result.shifted_task_ids = toNumberList(row.shifted_task_ids);
+  }
+  if (Array.isArray(row.needs_manual_adjust)) {
+    result.needs_manual_adjust = toNumberList(row.needs_manual_adjust);
+  }
+  if (Array.isArray(row.cancelled_task_ids)) {
+    result.cancelled_task_ids = toNumberList(row.cancelled_task_ids);
+  }
+  if (
+    row.shift_workdays !== undefined &&
+    row.shift_workdays !== null &&
+    row.shift_workdays !== ''
+  ) {
+    result.shift_workdays = toNumber(row.shift_workdays);
+  }
+
+  return result;
+}
+
+export async function deleteProject(id: number): Promise<void> {
+  await del<void>(`/projects/${encodeURIComponent(String(id))}`);
+}
+
+export async function addProjectMember(
+  id: number,
+  payload: AddProjectMemberPayload,
+): Promise<ProjectDetail> {
+  const row = await post<ProjectDetail>(
+    `/projects/${encodeURIComponent(String(id))}/members`,
+    { body: payload },
+  );
+  return normalizeProjectDetail(asRecord(row));
+}
+
+export async function removeProjectMember(
+  id: number,
+  userId: number,
+): Promise<void> {
+  await del<void>(
+    `/projects/${encodeURIComponent(String(id))}/members/${encodeURIComponent(String(userId))}`,
+  );
+}
+
+export async function completeProject(
+  id: number,
+  reason?: string,
+): Promise<ProjectDetail> {
+  const body = reason === undefined ? { reason: '项目完成' } : { reason };
+  const row = await post<ProjectDetail>(
+    `/projects/${encodeURIComponent(String(id))}/complete`,
+    { body },
+  );
+  return normalizeProjectDetail(asRecord(row));
+}
+
+export async function reopenProject(
+  id: number,
+  reason: string,
+): Promise<ProjectDetail> {
+  const row = await post<ProjectDetail>(
+    `/projects/${encodeURIComponent(String(id))}/reopen`,
+    { body: { reason } },
+  );
+  return normalizeProjectDetail(asRecord(row));
+}
+
+export async function pauseProject(
+  id: number,
+  reason: string,
+): Promise<ProjectDetail> {
+  const row = await post<ProjectDetail>(
+    `/projects/${encodeURIComponent(String(id))}/pause`,
+    { body: { reason } },
+  );
+  return normalizeProjectDetail(asRecord(row));
+}
+
+export async function resumeProject(
+  id: number,
+  reason: string,
+): Promise<ProjectStatusResult> {
+  const row = await post<ProjectStatusResult>(
+    `/projects/${encodeURIComponent(String(id))}/resume`,
+    { body: { reason } },
+  );
+  return normalizeProjectStatusResult(asRecord(row));
+}
+
+export async function cancelProject(
+  id: number,
+  reason: string,
+): Promise<ProjectStatusResult> {
+  const row = await post<ProjectStatusResult>(
+    `/projects/${encodeURIComponent(String(id))}/cancel`,
+    { body: { reason } },
+  );
+  return normalizeProjectStatusResult(asRecord(row));
 }

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-05D2 | done | DeepSeek 自审 | 1 | PRJ-05D2 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.3182 | onDeliverableChange 中直接修改 current.deliverables[index] 后调用 up；submit 函数中 cancel 分支没有显式 return，虽然逻辑上不会继续执行，但可读性稍差。 |
 | PRJ-05D1 | blocked | DeepSeek 自审 | 3 | 测试失败（DoD D3 未满足），且测试文件在实现步被修改（违反测试只读规则）；需修复测试失败根因并确认测试文件改动是否属于任务允许范围。 | $0.4376 | create 模式提交 payload 中 deliverables 始终为数组（可能为空数组），若后端要求可选字段，空；handleFormSaved 中重复显示成功消息（ProjectFormDialog 已显示），可能造成双重提示。 |
 | PRJ-05C | blocked | DeepSeek 自审 | 3 | PRJ-05C 前端实现基本符合规格，但测试失败（show_points=false 用例断言错误）且存在超范围改动（docs/runs/LIVE.md、docs/runs/PRJ-05C/r0-frontend-prompt.md），Do | $0.3186 | 页面中 `formatDateTime` 和 `formatDateOnly` 函数重复实现了时间格式化逻辑，且使用了 ；任务页签中 `router-link` 使用了 `:to="`/tasks/${row.id}`"`，但任务详情路由可能 |
 | FIX-UI-04 | done | DeepSeek 自审 | 1 | 实现符合规格：补齐 15 个状态映射、新增 contentStatusLabel 归一化函数、追加 4 个测试用例，四项检查全绿，未超范围。 | $0.1368 | — |
