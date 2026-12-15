@@ -204,7 +204,7 @@
       "apps/web/src/api/plans.ts",
       "apps/web/src/composables/usePermission.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-02.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-02.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① 外框已换成 pure-admin-thin 模板，apps/web/src/layout/**、router/**、store/**、stores/** 不准动。② Clock 规则只适用后端，前端可直接 new Date()，不要新建 clock.ts。③ docs/runs/** 是流水线写的，不算越界。④ MyWorkView.vue 已由 EP-09/EP-09b 改成 el-tabs「计划 | 任务」，「计划」页签（components/tasks/MyPlanTab.vue）已经完成，**不要改 MyPlanTab.vue，也不要破坏页签结构**；本任务只迁移「任务」页签里的内容（列表/看板切换、快捷筛选、TaskList 等）并去掉其中的浏览器原生 prompt。⑤ 任务列表和详情不单独出设计稿，直接用模板/Element Plus 风格。⑥ 跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
@@ -364,7 +364,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-04.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-04.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① 外框已换成 pure-admin-thin 模板，apps/web/src/layout/**、router/**、store/**、stores/** 不准动。② Clock 规则只适用后端，前端可直接 new Date()，不要新建 clock.ts。③ docs/runs/** 是流水线写的，不算越界。④ MyWorkView.vue 已由 EP-09/EP-09b 改成 el-tabs「计划 | 任务」，「计划」页签（components/tasks/MyPlanTab.vue）已经完成，**不要改 MyPlanTab.vue，也不要破坏页签结构**；本任务只迁移「任务」页签里的内容（列表/看板切换、快捷筛选、TaskList 等）并去掉其中的浏览器原生 prompt。⑤ 任务列表和详情不单独出设计稿，直接用模板/Element Plus 风格。⑥ 跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
@@ -445,7 +445,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-05.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-05.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① 外框已换成 pure-admin-thin 模板，apps/web/src/layout/**、router/**、store/**、stores/** 不准动。② Clock 规则只适用后端，前端可直接 new Date()，不要新建 clock.ts。③ docs/runs/** 是流水线写的，不算越界。④ MyWorkView.vue 已由 EP-09/EP-09b 改成 el-tabs「计划 | 任务」，「计划」页签（components/tasks/MyPlanTab.vue）已经完成，**不要改 MyPlanTab.vue，也不要破坏页签结构**；本任务只迁移「任务」页签里的内容（列表/看板切换、快捷筛选、TaskList 等）并去掉其中的浏览器原生 prompt。⑤ 任务列表和详情不单独出设计稿，直接用模板/Element Plus 风格。⑥ 跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
@@ -525,7 +525,7 @@
       "apps/web/src/api/evidence.ts",
       "apps/web/src/composables/usePermission.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-06.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-06.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① 外框已换成 pure-admin-thin 模板，apps/web/src/layout/**、router/**、store/**、stores/** 不准动。② Clock 规则只适用后端，前端可直接 new Date()，不要新建 clock.ts。③ docs/runs/** 是流水线写的，不算越界。④ MyWorkView.vue 已由 EP-09/EP-09b 改成 el-tabs「计划 | 任务」，「计划」页签（components/tasks/MyPlanTab.vue）已经完成，**不要改 MyPlanTab.vue，也不要破坏页签结构**；本任务只迁移「任务」页签里的内容（列表/看板切换、快捷筛选、TaskList 等）并去掉其中的浏览器原生 prompt。⑤ 任务列表和详情不单独出设计稿，直接用模板/Element Plus 风格。⑥ 跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
@@ -605,7 +605,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-07.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-07.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① 外框已换成 pure-admin-thin 模板，apps/web/src/layout/**、router/**、store/**、stores/** 不准动。② Clock 规则只适用后端，前端可直接 new Date()，不要新建 clock.ts。③ docs/runs/** 是流水线写的，不算越界。④ MyWorkView.vue 已由 EP-09/EP-09b 改成 el-tabs「计划 | 任务」，「计划」页签（components/tasks/MyPlanTab.vue）已经完成，**不要改 MyPlanTab.vue，也不要破坏页签结构**；本任务只迁移「任务」页签里的内容（列表/看板切换、快捷筛选、TaskList 等）并去掉其中的浏览器原生 prompt。⑤ 任务列表和详情不单独出设计稿，直接用模板/Element Plus 风格。⑥ 跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
@@ -679,7 +679,7 @@
       "apps/web/src/api/period.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-08.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-08.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① 外框已换成 pure-admin-thin 模板，apps/web/src/layout/**、router/**、store/**、stores/** 不准动。② Clock 规则只适用后端，前端可直接 new Date()，不要新建 clock.ts。③ docs/runs/** 是流水线写的，不算越界。④ MyWorkView.vue 已由 EP-09/EP-09b 改成 el-tabs「计划 | 任务」，「计划」页签（components/tasks/MyPlanTab.vue）已经完成，**不要改 MyPlanTab.vue，也不要破坏页签结构**；本任务只迁移「任务」页签里的内容（列表/看板切换、快捷筛选、TaskList 等）并去掉其中的浏览器原生 prompt。⑤ 任务列表和详情不单独出设计稿，直接用模板/Element Plus 风格。⑥ 跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
