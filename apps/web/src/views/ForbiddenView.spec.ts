@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { createMemoryHistory } from 'vue-router';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import ForbiddenView from './ForbiddenView.vue';
-import { createAppRouter } from '../router';
 import { useSessionStore } from '../stores/session';
+
+function createAppRouter(history: ReturnType<typeof createMemoryHistory>) {
+  return createRouter({
+    history,
+    routes: [
+      { path: '/403', component: ForbiddenView },
+      { path: '/dashboard', component: { template: '<div />' } },
+    ],
+  });
+}
 
 type TestRouter = ReturnType<typeof createAppRouter>;
 

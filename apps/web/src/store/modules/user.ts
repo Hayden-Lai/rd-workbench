@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import type { LoginPayload } from "@/api/auth";
 import {
   type userType,
   store,
@@ -7,14 +8,17 @@ import {
   routerArrays,
   storageLocal
 } from "../utils";
-import {
-  type UserResult,
-  type RefreshTokenResult,
-  getLogin,
-  refreshTokenApi
-} from "@/api/user";
+import { type UserResult, type RefreshTokenResult } from "@/api/user";
 import { useMultiTagsStoreHook } from "./multiTags";
 import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
+import { useSessionStore } from "@/stores/session";
+
+const SESSION_TOKEN = "session-cookie";
+const SESSION_EXPIRES_MS = 7 * 24 * 60 * 60 * 1000;
+
+function sessionExpires(): Date {
+  return new Date(Date.now() + SESSION_EXPIRES_MS);
+}
 
 export const useUserStore = defineStore("pure-user", {
   state: (): userType => ({
@@ -64,42 +68,72 @@ export const useUserStore = defineStore("pure-user", {
       this.loginDay = Number(value);
     },
     /** 登入 */
-    async loginByUsername(data) {
-      return new Promise<UserResult>((resolve, reject) => {
-        getLogin(data)
-          .then(data => {
-            if (data?.success) setToken(data.data);
-            resolve(data);
-          })
-          .catch(error => {
-            reject(error);
-          });
+    async loginByUsername(data: LoginPayload): Promise<UserResult> {
+      const sessionStore = useSessionStore();
+      await sessionStore.login(data);
+
+      const user = sessionStore.user;
+      if (!user) {
+        throw new Error("登录后未获取到用户信息");
+      }
+
+      const roles = [...sessionStore.permissions];
+      const expires = sessionExpires();
+
+      setToken({
+        accessToken: SESSION_TOKEN,
+        refreshToken: SESSION_TOKEN,
+        expires,
+        avatar: "",
+        username: user.username,
+        nickname: user.displayName,
+        roles,
+        permissions: roles
       });
+
+      return {
+        success: true,
+        data: {
+          avatar: "",
+          username: user.username,
+          nickname: user.displayName,
+          roles,
+          permissions: roles,
+          accessToken: SESSION_TOKEN,
+          refreshToken: SESSION_TOKEN,
+          expires
+        }
+      };
     },
-    /** 前端登出（不调用接口） */
-    logOut() {
-      this.username = "";
-      this.roles = [];
-      this.permissions = [];
-      removeToken();
-      useMultiTagsStoreHook().handleTags("equal", [...routerArrays]);
-      resetRouter();
-      router.push("/login");
+    /** 登出（同时清服务端会话与模板登录态） */
+    async logOut(): Promise<void> {
+      try {
+        await useSessionStore().logout();
+      } catch {
+        // 即使服务端登出失败也继续清理本地登录态，避免残留。
+      } finally {
+        this.avatar = "";
+        this.username = "";
+        this.nickname = "";
+        this.roles = [];
+        this.permissions = [];
+        removeToken();
+        useMultiTagsStoreHook().handleTags("equal", [...routerArrays]);
+        resetRouter();
+      }
+
+      await router.push("/login");
     },
-    /** 刷新`token` */
-    async handRefreshToken(data) {
-      return new Promise<RefreshTokenResult>((resolve, reject) => {
-        refreshTokenApi(data)
-          .then(data => {
-            if (data) {
-              setToken(data.data);
-              resolve(data);
-            }
-          })
-          .catch(error => {
-            reject(error);
-          });
-      });
+    /** 刷新`token`：真实会话由 HttpOnly Cookie 维持，这里返回占位成功结果 */
+    async handRefreshToken(_data?: unknown): Promise<RefreshTokenResult> {
+      return {
+        success: true,
+        data: {
+          accessToken: SESSION_TOKEN,
+          refreshToken: SESSION_TOKEN,
+          expires: sessionExpires()
+        }
+      };
     }
   }
 });

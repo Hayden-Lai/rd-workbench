@@ -26,3 +26,6 @@
 | 12-15 18:37 | PRJ-03A | reviewer | 1 | 打回 | 检查未过：typecheck、test、build、projects-status-a；四项检查中 typecheck/test/build 因 api-types.gen.ts 类型错误失败，projects-status-a 有 1 个用例失败（reopen 不带 reason 期望 422 实际 400），D5 与 D2 |
 | 12-15 18:43 | PRJ-03A | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败（D5 未满足），测试文件 5 处数组下标可能 undefined 未判空；其余检查通过，功能与契约基本符合规格。 |
 | 12-15 18:47 | PRJ-03A | reviewer | 3 | 通过 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |
+| 12-15 18:36 | TPL-01 | frontend | 0 | 打回 | 写手输出没有文件块 |
+| 12-15 18:40 | TPL-01 | reviewer | 1 | 打回 | 检查未过：lint、typecheck、test、build；TPL-01 实现存在多项 P0/P1 问题：四项检查全部失败（lint/typecheck/test/build），且 D2/D3 的会话衔接逻辑存在缺陷（登录态写入重复、刷新恢复依赖 localStorage 而非服务端会话、退出未清理 |
+| 12-15 18:47 | TPL-01 | reviewer | 2 | 打回 | 检查未过：lint、typecheck、test、build；TPL-01 四项检查全部失败（lint/typecheck/test/build），且 D2/D3 会话衔接存在缺陷：登录态写入重复、刷新恢复依赖 localStorage 而非服务端会话、退出未清理模板登录态。 |

@@ -1,15 +1,39 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import {
+  ElButton,
+  ElCheckbox,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElMessage,
+} from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { ApiError } from '../api/client';
-import { useSessionStore } from '../stores/session';
+import { useUserStoreHook } from '../store/modules/user';
+import { getTopMenu, initRouter } from '../router/utils';
 
-const sessionStore = useSessionStore();
+defineOptions({
+  name: 'LoginView',
+});
 
-const username = ref('');
-const password = ref('');
-const remember = ref(false);
+const router = useRouter();
+
+const ruleFormRef = ref<FormInstance>();
 const submitting = ref(false);
 const errorMessage = ref('');
+
+const loginForm = reactive({
+  username: '',
+  password: '',
+  remember: false,
+});
+
+const loginRules: FormRules = {
+  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+};
 
 function toLoginError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -18,7 +42,9 @@ function toLoginError(error: unknown): string {
         return '账号或密码错误';
       case 'AUTH_LOCKED': {
         const minutes =
-          typeof error.details?.minutes === 'number' ? error.details.minutes : undefined;
+          typeof error.details?.minutes === 'number'
+            ? error.details.minutes
+            : undefined;
         return minutes === undefined
           ? '账号已锁定，请稍后再试'
           : `账号已锁定，请 ${minutes} 分钟后再试`;
@@ -40,18 +66,38 @@ function toLoginError(error: unknown): string {
 async function handleSubmit(): Promise<void> {
   errorMessage.value = '';
 
-  if (username.value.trim() === '' || password.value === '') {
+  if (!ruleFormRef.value) {
+    return;
+  }
+
+  const valid = await ruleFormRef.value.validate().catch(() => false);
+  if (!valid) {
+    return;
+  }
+
+  const username = loginForm.username.trim();
+  if (username === '' || loginForm.password === '') {
     errorMessage.value = '请输入用户名和密码';
     return;
   }
 
   submitting.value = true;
   try {
-    await sessionStore.login({
-      username: username.value.trim(),
-      password: password.value,
-      remember: remember.value,
+    useUserStoreHook().SET_ISREMEMBERED(loginForm.remember);
+    const result = await useUserStoreHook().loginByUsername({
+      username,
+      password: loginForm.password,
+      remember: loginForm.remember,
     });
+
+    if (!result.success) {
+      throw new Error('登录失败，请稍后重试');
+    }
+
+    await initRouter();
+    const topMenu = getTopMenu(true);
+    await router.push(topMenu?.path ?? '/dashboard');
+    ElMessage.success('登录成功');
   } catch (error) {
     errorMessage.value = toLoginError(error);
   } finally {
@@ -71,44 +117,61 @@ async function handleSubmit(): Promise<void> {
     <section class="login-view__panel" aria-label="登录">
       <div class="login-view__form-wrap">
         <h2>登录</h2>
-        <form class="login-view__form" @submit.prevent="handleSubmit">
-          <div class="login-view__field">
-            <label for="login-username">用户名</label>
-            <input
-              id="login-username"
-              v-model="username"
+
+        <el-form
+          ref="ruleFormRef"
+          :model="loginForm"
+          :rules="loginRules"
+          size="large"
+          class="login-view__form"
+        >
+          <el-form-item prop="username">
+            <el-input
+              v-model="loginForm.username"
               data-testid="username"
               name="username"
-              type="text"
               autocomplete="username"
+              clearable
+              placeholder="账号"
             />
-          </div>
+          </el-form-item>
 
-          <div class="login-view__field">
-            <label for="login-password">密码</label>
-            <input
-              id="login-password"
-              v-model="password"
+          <el-form-item prop="password">
+            <el-input
+              v-model="loginForm.password"
               data-testid="password"
               name="password"
               type="password"
+              show-password
               autocomplete="current-password"
+              clearable
+              placeholder="密码"
             />
-          </div>
+          </el-form-item>
 
-          <label class="login-view__remember">
-            <input v-model="remember" data-testid="remember" type="checkbox" />
-            <span>保持登录</span>
-          </label>
+          <el-checkbox
+            v-model="loginForm.remember"
+            data-testid="remember"
+            class="login-view__remember"
+          >
+            保持登录
+          </el-checkbox>
 
           <p v-if="errorMessage" class="login-view__error" role="alert">
             {{ errorMessage }}
           </p>
 
-          <button type="submit" class="login-view__submit" :disabled="submitting">
+          <el-button
+            class="login-view__submit"
+            data-testid="submit"
+            type="primary"
+            :loading="submitting"
+            :disabled="submitting"
+            @click="handleSubmit"
+          >
             {{ submitting ? '登录中…' : '登录' }}
-          </button>
-        </form>
+          </el-button>
+        </el-form>
       </div>
 
       <div
@@ -173,7 +236,7 @@ async function handleSubmit(): Promise<void> {
 }
 
 .login-view__form-wrap {
-  width: min(400px, 100%);
+  width: min(420px, 100%);
 }
 
 .login-view__form-wrap h2 {
@@ -185,48 +248,38 @@ async function handleSubmit(): Promise<void> {
 .login-view__form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 
-.login-view__field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.login-view__form :deep(.el-form-item) {
+  margin-bottom: 0;
 }
 
-.login-view__field label {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.login-view__field input {
-  width: 100%;
-  height: 38px;
+.login-view__form :deep(.el-input__wrapper) {
+  min-height: 38px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
+  box-shadow: none;
+}
+
+.login-view__form :deep(.el-input__wrapper.is-focus) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.login-view__form :deep(.el-input__inner) {
+  height: 36px;
   color: var(--fg);
   font-size: 13px;
 }
 
-.login-view__field input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
 .login-view__remember {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  align-self: flex-start;
+  margin: 4px 0 0;
   color: var(--fg-2);
   font-size: 12px;
-  cursor: pointer;
-}
-
-.login-view__remember input {
-  width: 14px;
-  height: 14px;
 }
 
 .login-view__error {
@@ -242,30 +295,12 @@ async function handleSubmit(): Promise<void> {
 
 .login-view__submit {
   width: 100%;
-  height: 38px;
-  border: none;
-  border-radius: var(--r-md);
-  background: var(--accent);
-  color: var(--accent-on);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background var(--motion) var(--ease),
-    opacity var(--motion) var(--ease);
-}
-
-.login-view__submit:hover {
-  background: var(--accent-hover);
-}
-
-.login-view__submit:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  min-height: 38px;
+  margin-top: 4px;
 }
 
 .login-view__wecom {
-  width: min(400px, 100%);
+  width: min(420px, 100%);
   padding: 14px;
   border: 1px dashed var(--border);
   border-radius: var(--r-lg);

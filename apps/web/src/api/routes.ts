@@ -1,10 +1,9 @@
-import { http } from "@/utils/http";
-
-type Result = {
+export type AsyncRoutesResult = {
   success: boolean;
-  data: Array<any>;
+  data: Array<unknown>;
 };
 
-export const getAsyncRoutes = () => {
-  return http.request<Result>("get", "/get-async-routes");
+/** 静态路由已由模板自动扫描接入，后端动态路由接口不再使用。 */
+export const getAsyncRoutes = (): Promise<AsyncRoutesResult> => {
+  return Promise.resolve({ success: true, data: [] });
 };
