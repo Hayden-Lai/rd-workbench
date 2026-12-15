@@ -47,3 +47,7 @@
 | 12-15 20:09 | EP-09 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，且 MyPlanTab 测试断言与实现文案不一致，DoD 未满足。 |
 | 12-15 20:14 | EP-09 | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败（@rdw/shared 模块解析错误），且 diff 包含允许范围外的 docs/runs/EP-09/r0-frontend-prompt.md 文件，违反写入范围。 |
 | 12-15 20:19 | EP-09 | reviewer | 3 | 打回 | 检查未过：typecheck；typecheck 失败（@rdw/shared 模块解析错误），D4 未满足；且 diff 包含允许范围外的 docs/runs/EP-09/r0-frontend-prompt.md，违反写入范围。 |
+| 12-15 20:30 | EP-09 | reviewer | 0 | 打回 | 检查未过：lint、test；四项检查中 lint 与 test 失败，且 MyWorkView.vue 存在未使用变量 wip 导致 lint 报错；MyPlanTab 测试失败源于组件文案与测试期望不一致及 el-radio-button 使用 label 属性触发 |
+| 12-15 20:34 | EP-09 | reviewer | 1 | 打回 | 检查未过：test；MyPlanTab 组件在测试中因依赖注入缺失导致 8 个用例失败，且 MyWorkView 任务页签被大幅改动，违反 D3「原样保留」；需修复注入与回退任务页签改动。 |
+| 12-15 20:38 | EP-09 | reviewer | 2 | 打回 | 检查未过：test；MyPlanTab 组件在测试环境中因依赖注入缺失导致 8 个测试失败，DoD D4 未满足；需修复组件对 ElMessage/ElMessageBox 等依赖的注入方式或测试挂载配置。 |
+| 12-15 20:41 | EP-09 | reviewer | 3 | 打回 | 检查未过：test；测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 |
