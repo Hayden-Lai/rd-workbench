@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-16 | done | DeepSeek 自审 | 3 | EP-16 页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，测试覆盖新增交互且未删除已有用例。 | $0.3335 | el-form 上使用 @submit.prevent 但内部按钮未设置 native-type=submit，表单提交；handlePermissionChange 将 value 与字符串 'true' 比较，Element Plus c |
 | EP-12b | done | DeepSeek 自审 | 0 | EP-12b 最小修改正确：状态显示与操作按钮判断均做了大小写归一化，新增测试覆盖大写状态场景，四项检查全绿，未越界。 | $0.0847 | canDelete 中 demand.status.toLowerCase() 被调用两次，可读性略差。 |
 | EP-14 | done | DeepSeek 自审 | 0 | EP-14 个人中心已迁移到 Element Plus，DoD 全部满足，四项检查通过，测试覆盖了加载/错误/编辑/通知/改密等状态，未发现 P0/P1 问题。 | $0.1235 | 密码强度计算逻辑存在顺序问题：当密码长度 >=8 且同时含字母和数字时返回「强」，否则若长度 >=8 返回「弱」，最后才；测试中通过 document.body.querySelector 直接操作 Element Plus 弹窗内的 DOM |
 | EP-12 | blocked | DeepSeek 自审 | 3 | 页面已迁移到 Element Plus，四项检查全绿，但测试文件被修改且新增了与 DoD 无关的测试用例，违反「已有测试用例名不得删除」及测试文件只读约定；同时存在类型断言与状态显示不一致等缺陷。 | $0.3637 | `primaryAction`、`secondaryActions` 等函数在模板中多次调用，可能造成不必要的重复计算。 |
