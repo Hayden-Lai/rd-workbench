@@ -5,6 +5,8 @@ import { AppError } from '../../common/errors/app-error';
 import { DbService } from '../../db/db.service';
 import type { Queryable } from '../../db/types';
 import { AuditService } from '../audit/audit.service';
+import type { UploadedFileInput } from '../files/files.dto';
+import { FilesService } from '../files/files.service';
 import { PermissionService } from '../rbac/permission.service';
 import {
   hasPermission,
@@ -20,10 +22,23 @@ import type {
   ProjectUpdate,
   SetPredecessorBody,
 } from './projects.dto';
-import { ProjectsRepository } from './projects.repository';
+import {
+  ProjectsRepository,
+  type ProjectAttachmentRow,
+} from './projects.repository';
 
 export interface Actor {
   id: number;
+}
+
+export interface ProjectAttachmentView {
+  id: number;
+  original_name: string;
+  mime: string;
+  size: number;
+  uploaded_by: number;
+  uploaded_by_name: string;
+  created_at: Date;
 }
 
 @Injectable()
@@ -34,6 +49,7 @@ export class ProjectsService {
     private readonly permissionService: PermissionService,
     private readonly auditService: AuditService,
     private readonly clock: Clock,
+    private readonly filesService: FilesService,
   ) {}
 
   async list(actor: Actor, query: ProjectListQuery) {
@@ -315,6 +331,195 @@ export class ProjectsService {
     );
 
     return { items };
+  }
+
+  async listProjectAttachments(
+    actor: Actor,
+    projectId: number,
+  ): Promise<{ items: ProjectAttachmentView[]; can_upload: boolean }> {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+
+    const project = await this.repository.findProjectForWrite(
+      this.db,
+      projectId,
+    );
+    const canUpload =
+      access.can_manage &&
+      project !== null &&
+      project.status !== 'completed' &&
+      project.status !== 'cancelled';
+
+    const rows = await this.repository.listProjectAttachments(
+      this.db,
+      projectId,
+    );
+
+    return {
+      items: rows.map((row) => this.toAttachmentView(row)),
+      can_upload: canUpload,
+    };
+  }
+
+  async uploadAttachment(
+    actor: Actor,
+    projectId: number,
+    file: UploadedFileInput,
+    requestId?: string,
+  ): Promise<ProjectAttachmentView> {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    let storedName: string | null = null;
+
+    try {
+      return await this.db.tx(async (q) => {
+        const current = await this.repository.findProjectForWrite(q, projectId);
+        if (!current) {
+          throw new AppError('NOT_FOUND', '项目不存在');
+        }
+
+        if (current.status === 'completed' || current.status === 'cancelled') {
+          throw new AppError(
+            'RULE_TASK_STATE_INVALID',
+            '项目已结束，不能修改',
+          );
+        }
+
+        const attachment = await this.filesService.storeProjectAttachment(
+          file,
+          projectId,
+          actor,
+          requestId,
+          q,
+        );
+        storedName = attachment.stored_name;
+
+        const row = await this.repository.findProjectAttachmentById(
+          q,
+          projectId,
+          attachment.id,
+        );
+        if (!row) {
+          throw new AppError('INTERNAL_ERROR', '附件上传失败');
+        }
+
+        return this.toAttachmentView(row);
+      });
+    } catch (error) {
+      if (storedName) {
+        await this.filesService.removeStoredFile(storedName);
+      }
+      throw error;
+    }
+  }
+
+  async downloadAttachment(
+    actor: Actor,
+    projectId: number,
+    attachmentId: number,
+  ): Promise<{ record: ProjectAttachmentRow; absolutePath: string }> {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+
+    const record = await this.repository.findProjectAttachmentById(
+      this.db,
+      projectId,
+      attachmentId,
+    );
+    if (!record) {
+      throw new AppError('NOT_FOUND', '附件不存在');
+    }
+
+    const absolutePath = await this.filesService.ensureStoredFileReadable(
+      record.stored_name,
+    );
+
+    return { record, absolutePath };
+  }
+
+  async removeAttachment(
+    actor: Actor,
+    projectId: number,
+    attachmentId: number,
+  ): Promise<{ id: number; deleted: true }> {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    let storedName: string | null = null;
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status === 'completed' || current.status === 'cancelled') {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '项目已结束，不能修改',
+        );
+      }
+
+      const record = await this.repository.findProjectAttachmentForUpdate(
+        q,
+        projectId,
+        attachmentId,
+      );
+      if (!record) {
+        throw new AppError('NOT_FOUND', '附件不存在');
+      }
+
+      const deleted = await this.repository.deleteProjectAttachment(
+        q,
+        projectId,
+        attachmentId,
+      );
+      if (!deleted) {
+        throw new AppError('NOT_FOUND', '附件不存在');
+      }
+
+      storedName = record.stored_name;
+
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.attachment.delete',
+          targetType: 'attachment',
+          targetId: String(attachmentId),
+          before: {
+            owner_type: 'project',
+            owner_id: projectId,
+            original_name: record.original_name,
+            size: record.size,
+            mime: record.mime,
+          },
+          reason: '删除项目附件',
+          result: 'success',
+        },
+        q,
+      );
+    });
+
+    if (storedName) {
+      await this.filesService.removeStoredFile(storedName);
+    }
+
+    return { id: attachmentId, deleted: true };
   }
 
   async setTaskPredecessor(
@@ -1095,6 +1300,18 @@ export class ProjectsService {
         q,
       );
     });
+  }
+
+  private toAttachmentView(row: ProjectAttachmentRow): ProjectAttachmentView {
+    return {
+      id: Number(row.id),
+      original_name: row.original_name,
+      mime: row.mime,
+      size: Number(row.size),
+      uploaded_by: Number(row.uploaded_by),
+      uploaded_by_name: row.uploader_name,
+      created_at: row.created_at,
+    };
   }
 
   private normalizeCompleteReason(reason?: string): string {

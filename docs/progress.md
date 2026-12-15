@@ -706,3 +706,23 @@
   - 新建任务 /tasks/new?project_id=1：BOSS、经理选 A 类后显示「所属项目（可选）」，预选 PRJ-001，选项为「不挂项目」+ 3 个项目；切到 B 类后下拉隐藏。组长的选项里没有 PRJ-001（数据范围），所以没有预选。工程师、销售访问新建任务页为 403。全程没有发出写请求。
   - 项目列表、详情、成员、甘特图与之前各批次一致。
   - 截图：/workspace/projects/rd-ui/shots-prj/b7-final/。
+
+### PRJ-09A 后端项目附件（合入前记录）
+- 规格：docs/specs/PRJ-09.md（产品角色写，第 1 轮通过）。现有文件限制已找到并复用：14 种 MIME 白名单、普通文件 20MB、视频 100MB、魔数校验，抽到 apps/api/src/modules/files/file-validation.ts，files.service 行为不变。
+- 流水线：r0–r3 未通过，blocked（b32a47e）。审核员把 files 测试失败归到 hasPrefix/bind，属于误判。真正原因：files.spec.ts 通过 bind 调用私有方法 FilesService.assertSizeAllowed，抽取后该方法被删掉。
+- 总管从 r3 输出恢复代码，交 DeepSeek backend 单独修复第 4–10 轮：
+  - r4：恢复私有 assertSizeAllowed 包装；删除权限改为只看 can_manage；审计动作改为 project.attachment.upload/delete；结束项目文案统一为「项目已结束，不能修改」。
+  - r5–r6：测试引用了不存在的测试辅助模块，或用了错误的响应字段（status 应为 statusCode）。
+  - r7：去掉上传路由上的 @RequirePerm('project.edit')，否则工程师项目经理会被挡住；删除返回 200。
+  - r8：列表补 can_upload；响应字段改为 uploaded_by_name，不再暴露 stored_name/sha256；缺少写请求头返回 422。
+  - r9：超过 20MB 的 multipart 错误映射为 413；下载测试的落盘文件。
+  - r10：测试 typecheck TS2554（string.toString 不接受参数）。
+  - 返工原因类别：测试代码错误、权限装饰器错误、契约字段不一致。
+- 总管复核：lint 0 错误（21 警告），typecheck 通过，build 通过；api 单独运行 15 失败 / 1279 通过，失败清单与基线 02fc058 完全一致；projects-attachments 28 个用例通过，files 测试通过；web 单独运行 70 文件 498 用例全部通过（全量并行时出现的 web 超时失败是负载导致，单独运行不复现）。openapi 合并一致，projects 路由契约一致。projects.yaml 的大 diff 是路径级 parameters 移到操作级并展开了 YAML 锚点，按语义比较，已有路径没有变化，只新增 3 个附件路径。
+- 5 角色真实 HTTP（演示库副本 rdw_att，独立端口 3211，未动演示库）：
+  - 项目 1：BOSS 张三、经理许国栋上传 201；工程师郑雅琴（成员）列表 200、can_upload=false，下载 200 且内容一致，上传和删除均 403；销售何晓琳列表、下载、上传、删除均 403；组长林建华看不到项目 1，返回 404。
+  - 项目 2：工程师项目经理陈志强上传 201、删除 200；组长林建华（成员）列表和下载 200，上传和删除 403；郑雅琴非成员，列表和下载 404。
+  - 暂停项目 3：许国栋上传 201，张三删除 200。
+  - 已完成项目 4、已取消项目 3：上传和删除均 422「项目已结束，不能修改」，列表 can_upload=false，下载仍 200。
+  - 其他：缺少 X-Requested-With 上传返回 422；exe 类型 415；伪造 PNG 415；21MB 文本 413；5MB 文本 201；101MB 413；跨项目下载附件 404；未登录 401；重复删除 404。审计记录有 project.attachment.upload/delete。
+  - 备注：DELETE 不校验 X-Requested-With（规格只要求 POST 校验；前端 client 对非 GET 请求都会带该头）。

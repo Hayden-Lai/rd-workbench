@@ -445,6 +445,71 @@ const LIST_PROJECT_STATUS_LOGS_SQL = `
    ORDER BY psl.created_at DESC, psl.id DESC
 `;
 
+const LIST_PROJECT_ATTACHMENTS_SQL = `
+  SELECT a.id,
+         a.owner_type,
+         a.owner_id,
+         a.stored_name,
+         a.original_name,
+         a.mime,
+         a.size,
+         a.sha256,
+         a.uploaded_by,
+         u.display_name AS uploader_name,
+         a.created_at
+    FROM attachment a
+    JOIN app_user u ON u.id = a.uploaded_by
+   WHERE a.owner_type = 'project'
+     AND a.owner_id = $1::bigint
+   ORDER BY a.created_at DESC, a.id DESC
+`;
+
+const FIND_PROJECT_ATTACHMENT_BY_ID_SQL = `
+  SELECT a.id,
+         a.owner_type,
+         a.owner_id,
+         a.stored_name,
+         a.original_name,
+         a.mime,
+         a.size,
+         a.sha256,
+         a.uploaded_by,
+         u.display_name AS uploader_name,
+         a.created_at
+    FROM attachment a
+    JOIN app_user u ON u.id = a.uploaded_by
+   WHERE a.owner_type = 'project'
+     AND a.owner_id = $1::bigint
+     AND a.id = $2::bigint
+`;
+
+const FIND_PROJECT_ATTACHMENT_FOR_UPDATE_SQL = `
+  SELECT a.id,
+         a.owner_type,
+         a.owner_id,
+         a.stored_name,
+         a.original_name,
+         a.mime,
+         a.size,
+         a.sha256,
+         a.uploaded_by,
+         u.display_name AS uploader_name,
+         a.created_at
+    FROM attachment a
+    JOIN app_user u ON u.id = a.uploaded_by
+   WHERE a.owner_type = 'project'
+     AND a.owner_id = $1::bigint
+     AND a.id = $2::bigint
+   FOR UPDATE OF a
+`;
+
+const DELETE_PROJECT_ATTACHMENT_SQL = `
+  DELETE FROM attachment
+   WHERE owner_type = 'project'
+     AND owner_id = $1::bigint
+     AND id = $2::bigint
+`;
+
 export interface ProjectSummaryRow {
   id: number;
   code: string;
@@ -601,6 +666,20 @@ export interface CancellableTaskRow {
 export interface CalendarDayRow {
   day: string;
   kind: string;
+}
+
+export interface ProjectAttachmentRow {
+  id: number;
+  owner_type: string;
+  owner_id: number;
+  stored_name: string;
+  original_name: string;
+  mime: string;
+  size: number;
+  sha256: string;
+  uploaded_by: number;
+  uploader_name: string;
+  created_at: Date;
 }
 
 export interface ListProjectsFilter {
@@ -1173,6 +1252,53 @@ export class ProjectsRepository {
       [projectId],
     );
     return result.rows;
+  }
+
+  async listProjectAttachments(
+    q: Queryable,
+    projectId: number,
+  ): Promise<ProjectAttachmentRow[]> {
+    const result = await q.query<ProjectAttachmentRow>(
+      LIST_PROJECT_ATTACHMENTS_SQL,
+      [projectId],
+    );
+    return result.rows;
+  }
+
+  async findProjectAttachmentById(
+    q: Queryable,
+    projectId: number,
+    attachmentId: number,
+  ): Promise<ProjectAttachmentRow | null> {
+    const result = await q.query<ProjectAttachmentRow>(
+      FIND_PROJECT_ATTACHMENT_BY_ID_SQL,
+      [projectId, attachmentId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async findProjectAttachmentForUpdate(
+    q: Queryable,
+    projectId: number,
+    attachmentId: number,
+  ): Promise<ProjectAttachmentRow | null> {
+    const result = await q.query<ProjectAttachmentRow>(
+      FIND_PROJECT_ATTACHMENT_FOR_UPDATE_SQL,
+      [projectId, attachmentId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async deleteProjectAttachment(
+    q: Queryable,
+    projectId: number,
+    attachmentId: number,
+  ): Promise<boolean> {
+    const result = await q.query(DELETE_PROJECT_ATTACHMENT_SQL, [
+      projectId,
+      attachmentId,
+    ]);
+    return (result.rowCount ?? 0) > 0;
   }
 
   async projectCodeExists(q: Queryable, code: string): Promise<boolean> {
