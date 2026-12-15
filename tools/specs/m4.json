@@ -2952,5 +2952,81 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "FX-38": {
+  "title": "FX-38 点检问题：结算用户姓名、月份中文显示、我的计划与任务弹窗与提交验收先填证据",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "agents": [],
+  "allowed": [
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/views/SettlementView.spec.ts",
+   "apps/web/src/components/settlement/**",
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts",
+   "apps/web/src/views/MyPointsView.vue",
+   "apps/web/src/components/form/**",
+   "apps/web/src/components/tasks/**",
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/views/TaskDetailView.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/design/ui-guidelines.md",
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/components/settlement/SettlementTable.vue",
+   "apps/web/src/components/settlement/settlement.spec.ts",
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts",
+   "apps/web/src/views/MyPointsView.vue",
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/components/tasks/TaskList.vue",
+   "apps/web/src/components/tasks/EvidencePanel.vue",
+   "apps/web/src/components/base/BaseModal.vue",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/api/evidence.ts"
+  ],
+  "instructions": "浏览器点检发现的问题，只改 apps/web，不改后端接口和 api 封装。\n\n1. 结算中心「用户」列显示姓名：components/settlement/SettlementTable.vue 现在显示 row.userId。结算行接口只返回 user_id。改为在 SettlementView 加载时调用 apps/web/src/api/tasks.ts 的 listOwnerOptions()（GET /tasks/owner-options，返回 id 与 display_name），建立 id 到姓名的映射传给表格；映射里没有的用户显示「用户 #<id>」。listOwnerOptions 失败时不影响结算数据展示，只回退显示「用户 #<id>」。\n\n2. 月份输入框显示中文：原生 input[type=month] 在英文浏览器里显示「December 2026」。新增 components/form/MonthPicker.vue：两个下拉框，年份（当前年前一年到后一年，显示「2026 年」）和月份（「1 月」…「12 月」），v-model 仍为 YYYY-MM 字符串，值变化时触发与原来相同的更新（原来 @change=load 的页面要在选择变化后重新加载）。组件内保留一个隐藏的 input[type=month]，与 v-model 同步，便于已有测试继续用 input[type=month] 设值；隐藏输入被设值时也要同步并触发更新。替换 MyWorkView.vue、SettlementView.vue、MyPointsView.vue 中的月份输入。\n\n3. 「我的计划与任务」里更新进度、阻塞不再用 window.prompt：改为 BaseModal 正式弹窗。更新进度弹窗：数字输入 0-100，默认当前进度，非法时在输入框下显示「进度需为 0-100 的整数」，按钮「取消」「保存」。阻塞弹窗：阻塞原因（必填，多行文本）和跟进日期（日期选择，必填），按钮「取消」「确认阻塞」。确认后调用原来的 updateProgress / blockTask，成功后刷新列表。TaskDetailView.vue 里的更新进度、阻塞、取消原因如果也用 window.prompt，同样改成弹窗（取消原因必填）。\n\n4. 列表里的「提交验收」必须先填证据：MyWorkView 点击「提交验收」不再直接调用 submitForAcceptance，而是弹出「提交验收」弹窗，内含证据说明文本框（至少 50 字，实时显示字数，不足时禁用提交按钮并提示「证据说明至少 50 字」），按钮「取消」「提交验收」。提交时调用 apps/web/src/api/evidence.ts 的 submitEvidence(taskId, { text })（后端提交证据后任务会进入待验收），成功后关闭弹窗并刷新列表；失败时在弹窗内显示错误。不要再调用 submitForAcceptance。\n\n5. 测试：已有测试用例标题全部保留，不删除用例；若已有用例依赖被替换的交互（如 window.prompt、input[type=month]），可以调整该用例的操作步骤，但断言的业务结果不能放宽。新增用例：结算表显示姓名；MonthPicker 显示中文年月且选择后更新 v-model；更新进度弹窗保存调用 updateProgress；阻塞弹窗原因为空不能提交；提交验收弹窗证据不足 50 字时不能提交，满足后调用 submitEvidence 且不调用 submitForAcceptance。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "结算中心用户列显示姓名"
+   },
+   {
+    "id": "D2",
+    "text": "月份选择显示中文"
+   },
+   {
+    "id": "D3",
+    "text": "更新进度、阻塞使用正式弹窗"
+   },
+   {
+    "id": "D4",
+    "text": "列表提交验收先填证据"
+   },
+   {
+    "id": "D5",
+    "text": "lint/typecheck/test/build 通过"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "commit": "fix(web): 结算用户列显示姓名、月份中文选择、进度/阻塞弹窗、提交验收先填证据（FX-38）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ]
  }
 }
