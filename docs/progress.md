@@ -568,3 +568,9 @@
 - EP-15 设置-用户管理：1 轮返工通过，提交 2424322，费用 $0.2153。第 0 轮返工原因：DeepSeek 测试写法与 Element Plus 弹窗/下拉交互不匹配；审核员同时提了「测试文件只读」，属误判。
 - EP-16 设置-角色与权限：3 轮返工后通过（t9-ep-b），提交 4062d6a，费用 $0.3335。返工原因：DeepSeek 实现问题（el-checkbox change 事件参数类型处理错误）。合并到 t9-ep：8321dea。
 - 合并后复核：全量 test 62 文件 377 用例通过，typecheck 0 错，lint 0 错误，build 通过。截图（5 角色）/workspace/projects/rd-ui/shots-ep/b5-users-roles/。用户管理「主角色」列显示英文角色码（group_leader、engineer），待处理。
+- EP-17 设置-组织单元与工作类型：blocked，返工 3 轮，费用 $0.423。第 3 轮剩 2 处 TS2345（el-table 插槽 row 为 DefaultRow）和 WorkTypesView 测试 1 个失败。失败原因：测试辅助函数 visibleDropdownItems 把已关闭但仍留在 DOM 里的隐藏下拉菜单项也算进去（测试写法问题）。第 3 轮版本提交为 WIP df9bb4d。
+- EP-18 设置-规则参数与工作日历：2 轮返工通过（t9-ep-b），提交 bf92cd3，费用 $0.2936。返工原因：DeepSeek 实现问题（类型标注、未使用变量、校验错误未渲染）。合并 dad9427。截图 /workspace/projects/rd-ui/shots-ep/b5-params-cal/。规则参数页 A/B/C 类目标分显示为 JSON 字符串，迁移前就是这样（旧版遗留，非本次引入）。
+- EP-17b（DeepSeek：修类型 + 测试只统计可见下拉项）：1 轮返工通过，提交 bda9d04，费用 $0.199。第 0 轮可见性判断不正确。EP-17 据此验收通过。
+- EP-19 设置-初始化与 AI 设置：blocked，返工 3 轮，费用 $0.3592。原因：EP-19 在 t9-ep-b 上跑，那里还是 EP-17 的 WIP（未含 EP-17b），全量检查被范围外的 OrgUnitsView/WorkTypesView 失败拖累，属分支基线问题。第 3 轮版本的 4 个文件放到含 EP-17b 的 t9-ep 上：全量 test 62 文件 388 用例通过，typecheck、lint、build 通过，提交 f341243，验收通过。截图 /workspace/projects/rd-ui/shots-ep/b5-settings/。
+- FIX-UI-02（DeepSeek：用户管理主角色列 group_leader 显示「组长」）：2 轮返工通过，提交 94fdb52，费用 $0.1969。返工原因：总管登记任务时沿用了 EP-17b 的 DoD（要求改 WorkTypesView 测试），与允许范围矛盾，属规格/任务卡问题。浏览器核对：主角色列全部中文。截图 /workspace/projects/rd-ui/shots-ep/b5-settings2/。
+- 复核：全量 test 62 文件 389 用例通过，typecheck 0 错，lint 0 错误，build 通过。apps/web/src 无 window.confirm/prompt/alert。仍引用旧手写组件的：任务详情的 EvidencePanel、任务列表看板 TaskBoard（子组件）。
