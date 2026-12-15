@@ -634,3 +634,8 @@
   - 07：允许改已有 makeTask 默认值（可能破坏已有用例）。
 - 附件 R-PRJ-08：后端目前没有任何项目附件接口（projects.controller 无 attachment 路由），放在最后，需先补后端。
 - 流水线配置：m5.json 加入 PRJ-05B、PRJ-05C、FIX-UI-04。
+
+### PRJ-05B 第 1 次（blocked，d664d53）
+- 返工原因类别：**环境问题**（拉取 T-9 模板后 rd-workbench 未重装依赖，typecheck 报找不到 @pureadmin/table/volar、unplugin-icons 类型；已 pnpm install --frozen-lockfile）+ **审核员误判**（把流水线写的 docs/runs 当超范围；把占位详情页当未实现；要求加本任务不做的新建按钮）+ **测试选择器错误**（el-input 的 data-testid 透传到内部 input，写成了后代选择器）。
+- 第 3 轮产物我单独验证：lint 0 错误、typecheck、build 通过，web 测试 396/397，只差上面那个选择器。
+- 处理：规格补 §10，重跑。

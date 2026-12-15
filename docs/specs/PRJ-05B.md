@@ -1128,3 +1128,12 @@ const PROJECTS = [
 16. 没有使用 `any`、`@ts-ignore`、`v-html`。
 17. 没有直接调用 `fetch`/`axios`，所有 HTTP 只经 `api/projects.ts` 的 `get`。
 18. 页面颜色、间距只用 CSS 变量，不写硬编码色值。
+
+
+## 10 总管审核补充（第 2 次运行，优先级最高）
+
+1. 上一次运行 blocked 的主因是环境：rd-workbench 拉取 T-9 模板合并后没有重新安装依赖，typecheck 报 Cannot find type definition file for '@pureadmin/table/volar' / 'unplugin-icons/types/vue'，与代码无关。依赖已安装，typecheck 通过。另一处是审核员误判：把流水线自己写的 docs/runs/** 当成超范围写入；把本任务的详情页占位（只显示「建设中」）当成未实现详情页；要求加上本任务明确不渲染的「新建项目」按钮。这些都不是问题，不要因此改动。
+2. 上一次第 3 轮产物只有 1 个测试失败：「关键词回车后重新请求 listProjects」里 wrapper.find('[data-testid="project-keyword-input"] input') 找不到元素。原因：Element Plus 的 el-input 会把 data-testid 透传到内部原生 input 上，所以选择器应直接写 wrapper.find('[data-testid="project-keyword-input"]')（它本身就是 input），或者 wrapper.find('input[data-testid="project-keyword-input"]')。先确认元素存在再 setValue、trigger('keyup.enter')。
+3. el-input 上的 @keyup.enter 和 @clear 监听器会透传到内部原生 input，可以正常触发；保持这种写法即可。
+4. rdw.spec.ts 除了把 18 改成 19，还需要同步更新「菜单分组与旧 menu.ts 一致」用例里「工作」分组的 visibleChildren 列表（加入「项目」）以及「每个页面的 meta.roles 与旧 permission 一致」用例里的期望表（加入 projects、project-detail → ["project.view"]）。只允许这三处与新增路由对应的更新，不删已有条目。
+5. 详情页占位组件 ProjectDetailView.vue 只显示标题「项目详情」和 el-empty「建设中」，不要实现详情页内容。
