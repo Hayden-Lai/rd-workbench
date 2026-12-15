@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-09A | blocked | DeepSeek 自审 | 3 | files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 对  | $0.6725 | — |
 | PRJ-07 | done | DeepSeek 自审 | 3 | PRJ-07 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.5397 | loadProjectOptions 中 projectOptionsLoaded 在无 project.view 权限；projectLabel 使用 task.value?.projectId 判断，若 projectId 为 0（理论上 |
 | PRJ-06B | done | DeepSeek 自审 | 1 | PRJ-06B 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.2977 | handleAdjustConfirm 中无论成功失败都会 resetAdjustDialog 并 load，失败时也会；error 变量已定义但从未被赋值，错误提示区域实际不会显示。；handleDateChange 中 processingTaskIds 在弹窗打开时不会删除，若用户取消弹窗后再次拖动 |
 | PRJ-06A | blocked | DeepSeek 自审 | 3 | PRJ-06A 前端甘特图实现基本符合规格，但 build 失败（frappe-gantt 依赖未安装/锁文件未更新）且测试失败（部分为既有 API 测试失败，需确认是否与本任务相关），存在 P0/P1 问题需修复。 | $0.4473 | 组件中使用了 el-radio-button 的 value 属性，但 Element Plus 2.14.9 中应使用；组件中使用了 el-alert 的 title 属性直接显示错误信息，但错误信息可能包含 HTML 特殊字符，存在 XS；组件中使用了 el-empty 的 description 属性，但未提供自定义插槽，可能无法满足规格中的空状态要求。 |

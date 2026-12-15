@@ -190,3 +190,7 @@
 | 12-16 04:38 | PRJ-07 | reviewer | 1 | 打回 | 检查未过：test；PRJ-07 前端实现基本符合规格，但 TaskDetailView 测试失败（project link 用例），且存在类型/契约不一致与测试脆弱点，需修复后重新验证。 |
 | 12-16 04:42 | PRJ-07 | reviewer | 2 | 打回 | 检查未过：test；PRJ-07 前端实现基本符合规格，但 TaskDetailView 测试失败（project link 用例），且存在类型/契约不一致与测试脆弱点，需修复后重新验证。 |
 | 12-16 04:46 | PRJ-07 | reviewer | 3 | 通过 | PRJ-07 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 |
+| 12-16 05:04 | PRJ-09A | reviewer | 0 | 打回 | 检查未过：files；files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 的  |
+| 12-16 05:09 | PRJ-09A | reviewer | 1 | 打回 | 检查未过：files；files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 的  |
+| 12-16 05:13 | PRJ-09A | reviewer | 2 | 打回 | 检查未过：typecheck、build、files；typecheck/build 失败（projects.service.ts 两处类型错误），files 测试失败（file-validation.ts 的 hasPrefix 对 undefined buffer 调用 bind 报错）， |
+| 12-16 05:18 | PRJ-09A | reviewer | 3 | 打回 | 检查未过：files；files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 对  |
