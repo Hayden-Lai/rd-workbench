@@ -63,3 +63,7 @@
 | 12-15 20:01 | EP-01a2 | reviewer | 0 | 打回 | 大部分修改符合 EP-01a2 要求，但存在一个测试期望与实现不一致的问题：TeamProgressCard 的 bar-value 改为百分比后，测试仍期望显示 actual/cap，导致测试通过但行为与规格不符。 |
 | 12-15 20:03 | EP-01a2 | reviewer | 1 | 打回 | 大部分修改符合 EP-01a2 要求，但存在一个 P0 级问题：新增了 docs/runs/EP-01a2/r0-frontend-prompt.md 文件，超出允许写入范围，违反任务卡硬性规则。 |
 | 12-15 20:08 | EP-01a2 | reviewer | 2 | 通过 | 7 条修改均有代码或测试对应，四项检查全绿，未发现 P0/P1 问题。 |
+| 12-15 20:16 | EP-01b | reviewer | 0 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性类型收窄后与 'sales_ops' 比较报 TS2367；需修复类型比较。其余 DoD 基本满足，测试覆盖较全。 |
+| 12-15 20:19 | EP-01b | reviewer | 1 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367。需修复类型标注或比较方式。 |
+| 12-15 20:21 | EP-01b | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性类型收窄后与 'sales_ops' 比较无重叠，需修复类型判断；其余 DoD 基本满足。 |
+| 12-15 20:24 | EP-01b | reviewer | 3 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do |

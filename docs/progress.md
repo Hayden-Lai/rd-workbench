@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-01b | blocked | DeepSeek 自审 | 3 | typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do | $0.3302 | — |
 | EP-01a2 | done | DeepSeek 自审 | 2 | 7 条修改均有代码或测试对应，四项检查全绿，未发现 P0/P1 问题。 | $0.2493 | Intl.DateTimeFormat 实例在模块顶层创建，若未来需要动态切换语言或时区不够灵活；当前需求固定 Asia；新增测试使用 vi.useFakeTimers 后依赖 afterEach 恢复真实计时器，若测试中途失败可能影响后续用 |
 | EP-01a | blocked | DeepSeek 自审 | 3 | 整体迁移到 Element Plus 且四项检查通过，但存在测试与 DoD 矛盾（销售角色行为被改变）、角色判定逻辑与规格不一致、以及若干可访问性/健壮性问题，需修复后再合入。 | $0.3192 | 快捷操作卡中『新建任务』与 DashboardView 头部『新建任务』按钮重复，且 QuickActionsCard ；团队进度卡使用 el-progress circle 展示 A 类进度，但未显示 A 类实际值/上限，且 B/C/D 进；currentMonth 使用 new Date() 直接取本地时间，未按 Asia/Shanghai 格式化，可能因用 |
 | EP-01 | blocked | DeepSeek 自审 | 3 | EP-01 大部分 DoD 已满足，但存在一个 P0（销售首页内容需求列表未按“我的”范围过滤，可能泄露他人数据）和一个 P1（新增 clock.ts 违反根规则“业务代码不得直接 new Date()”且与任务卡要求矛盾），需修复后合入。 | $0.4135 | rowClick 使用 window.location.assign 进行整页跳转，与 SPA 路由方式不一致，且测试中；HREF_BY_KEY 中 pendingConfirm 映射到 /support，但该 key 语义可能对应验收确认， |
