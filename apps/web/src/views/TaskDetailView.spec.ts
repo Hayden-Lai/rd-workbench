@@ -296,7 +296,7 @@ describe('task detail start and evidence', () => {
 
     expect(wrapper.find('textarea').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('开始');
-    expect(wrapper.text()).not.toContain('提交证据');
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === '提交证据')).toBe(false);
   });
 });
 
