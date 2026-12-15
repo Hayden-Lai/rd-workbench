@@ -14,3 +14,6 @@
 | 12-15 16:26 | PRJ-02B | reviewer | 1 | 打回 | 检查未过：typecheck、build；typecheck/build 失败（projects.service.ts 两处 number/undefined 类型错误），D6 未满足；其余检查通过。 |
 | 12-15 16:34 | PRJ-02B | reviewer | 2 | 打回 | 检查未过：projects write；projects-write 测试 13 个用例因 403 失败，根因是 PATCH 路由缺少 @RequirePerm('project.edit')，且 POST 权限校验未生效；同时存在 PM 转交后成员角色处理错误、审计 actio |
 | 12-15 16:39 | PRJ-02B | reviewer | 3 | 打回 | 检查未过：typecheck、build；typecheck/build 失败（projects.service.ts:224 类型错误），D6 未满足；其余检查通过。需修复该类型错误后重新验证。 |
+| 12-15 16:50 | PRJ-02B | backend | 0 | 打回 | 写手输出没有文件块 |
+| 12-15 16:58 | PRJ-02B | reviewer | 1 | 打回 | 检查未过：lint；功能与测试基本符合规格，但 lint 存在 3 个 error（未使用变量），D6 未满足，需修复后重新验证。 |
+| 12-15 17:01 | PRJ-02B | reviewer | 2 | 通过 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 |

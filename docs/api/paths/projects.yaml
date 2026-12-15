@@ -98,6 +98,189 @@
         $ref: '#/components/responses/Unauthorized'
       '403':
         $ref: '#/components/responses/Forbidden'
+  post:
+    operationId: createProject
+    tags:
+      - projects
+    summary: 新建项目
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, pm_id]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              code:
+                type: string
+                pattern: '^[A-Za-z0-9_-]{2,32}$'
+              description:
+                type: string
+                maxLength: 2000
+                default: ''
+              difficulty:
+                type: string
+                enum: [S, M, L, XL]
+                default: M
+              priority:
+                type: string
+                enum: [P0, P1, P2, P3]
+                default: P2
+              pm_id:
+                type: integer
+                format: int64
+                minimum: 1
+              member_ids:
+                type: array
+                maxItems: 100
+                uniqueItems: true
+                items:
+                  type: integer
+                  format: int64
+                  minimum: 1
+              deliverables:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+    responses:
+      '201':
+        description: 成功
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - code
+                - name
+                - description
+                - difficulty
+                - priority
+                - status
+                - pm_id
+                - pm_name
+                - member_count
+                - task_total
+                - task_accepted
+                - progress
+                - plan_start
+                - plan_end
+                - can_manage
+                - deliverables
+                - paused_at
+                - created_at
+                - show_points
+                - members
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                code:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                difficulty:
+                  type: string
+                  enum: [S, M, L, XL]
+                priority:
+                  type: string
+                  enum: [P0, P1, P2, P3]
+                status:
+                  type: string
+                  enum: [active, paused, completed, cancelled]
+                pm_id:
+                  type: integer
+                  format: int64
+                pm_name:
+                  type: string
+                member_count:
+                  type: integer
+                task_total:
+                  type: integer
+                task_accepted:
+                  type: integer
+                progress:
+                  type: integer
+                plan_start:
+                  type: [string, 'null']
+                  format: date
+                plan_end:
+                  type: [string, 'null']
+                  format: date
+                can_manage:
+                  type: boolean
+                deliverables:
+                  type: array
+                  items:
+                    type: object
+                    required: [text, done]
+                    properties:
+                      text:
+                        type: string
+                      done:
+                        type: boolean
+                paused_at:
+                  type: [string, 'null']
+                  format: date-time
+                created_at:
+                  type: string
+                  format: date-time
+                show_points:
+                  type: boolean
+                members:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - user_id
+                      - display_name
+                      - member_role
+                      - is_pm
+                      - open_task_count
+                    properties:
+                      user_id:
+                        type: integer
+                        format: int64
+                      display_name:
+                        type: string
+                      member_role:
+                        type: string
+                        enum: [member, observer]
+                      is_pm:
+                        type: boolean
+                      open_task_count:
+                        type: integer
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '409':
+        description: 项目编号已存在
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, message]
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+                details:
+                  type: object
+                  nullable: true
+                requestId:
+                  type: string
 
 /projects/{id}:
   parameters:
@@ -232,3 +415,210 @@
         $ref: '#/components/responses/Forbidden'
       '404':
         $ref: '#/components/responses/NotFound'
+  patch:
+    operationId: updateProject
+    tags:
+      - projects
+    summary: 编辑项目
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 100
+              description:
+                type: string
+                maxLength: 2000
+              difficulty:
+                type: string
+                enum: [S, M, L, XL]
+              priority:
+                type: string
+                enum: [P0, P1, P2, P3]
+              pm_id:
+                type: integer
+                format: int64
+                minimum: 1
+              deliverables:
+                type: array
+                items:
+                  type: object
+                  required: [text, done]
+                  properties:
+                    text:
+                      type: string
+                    done:
+                      type: boolean
+    responses:
+      '200':
+        description: 成功
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+                - code
+                - name
+                - description
+                - difficulty
+                - priority
+                - status
+                - pm_id
+                - pm_name
+                - member_count
+                - task_total
+                - task_accepted
+                - progress
+                - plan_start
+                - plan_end
+                - can_manage
+                - deliverables
+                - paused_at
+                - created_at
+                - show_points
+                - members
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                code:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                difficulty:
+                  type: string
+                  enum: [S, M, L, XL]
+                priority:
+                  type: string
+                  enum: [P0, P1, P2, P3]
+                status:
+                  type: string
+                  enum: [active, paused, completed, cancelled]
+                pm_id:
+                  type: integer
+                  format: int64
+                pm_name:
+                  type: string
+                member_count:
+                  type: integer
+                task_total:
+                  type: integer
+                task_accepted:
+                  type: integer
+                progress:
+                  type: integer
+                plan_start:
+                  type: [string, 'null']
+                  format: date
+                plan_end:
+                  type: [string, 'null']
+                  format: date
+                can_manage:
+                  type: boolean
+                deliverables:
+                  type: array
+                  items:
+                    type: object
+                    required: [text, done]
+                    properties:
+                      text:
+                        type: string
+                      done:
+                        type: boolean
+                paused_at:
+                  type: [string, 'null']
+                  format: date-time
+                created_at:
+                  type: string
+                  format: date-time
+                show_points:
+                  type: boolean
+                members:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - user_id
+                      - display_name
+                      - member_role
+                      - is_pm
+                      - open_task_count
+                    properties:
+                      user_id:
+                        type: integer
+                        format: int64
+                      display_name:
+                        type: string
+                      member_role:
+                        type: string
+                        enum: [member, observer]
+                      is_pm:
+                        type: boolean
+                      open_task_count:
+                        type: integer
+      '400':
+        $ref: '#/components/responses/BadRequest'
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        description: 项目已结束，不能修改
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, message]
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+                details:
+                  type: object
+                  nullable: true
+                requestId:
+                  type: string
+  delete:
+    operationId: deleteProject
+    tags:
+      - projects
+    summary: 删除项目
+    responses:
+      '204':
+        description: 成功
+      '401':
+        $ref: '#/components/responses/Unauthorized'
+      '403':
+        $ref: '#/components/responses/Forbidden'
+      '404':
+        $ref: '#/components/responses/NotFound'
+      '422':
+        description: 项目还有未取消的任务，不能删除
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, message]
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+                details:
+                  type: object
+                  nullable: true
+                requestId:
+                  type: string

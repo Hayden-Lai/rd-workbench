@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| PRJ-02B | blocked | DeepSeek 自审 | 3 | typecheck/build 失败（projects.service.ts:224 类型错误），D6 未满足；其余检查通过。需修复该类型错误后重新验证。 | $1.0654 | — |
+| PRJ-02B | done | DeepSeek 自审 | 2 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 | $0.4052 | 自动编号生成采用 SELECT 全部 PRJ-* 后取最大值的方案，并发下依赖唯一约束重试；当前实现可工作，但高并发时可；assertEligibleMembers 对每个成员逐条查询并调用 getCurrentUserContext，成员较 |
 | PRJ-02A | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 | $0.8115 | — |
 | PRJ-01 | done | DeepSeek 自审 | 1 | 迁移 0021 严格按任务卡建表建列，约束测试覆盖 DoD 要求且全部通过，data-model.md 同步准确，四项检查全绿。 | $0.3033 | — |
 | FX-38 | blocked | DeepSeek 自审 | 3 | 功能基本实现，但存在一个 P0 级问题：MonthPicker 的隐藏 input[type=month] 在测试中无法通过 setValue 触发 change 事件，导致 SettlementView 的月份切换测试失败；同时存在若干  | $0.3636 | MonthPicker 组件中使用了 now() 获取当前时间，但未在组件卸载时清理时钟，可能导致测试间相互影响。 |

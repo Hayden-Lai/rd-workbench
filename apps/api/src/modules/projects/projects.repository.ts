@@ -132,6 +132,81 @@ const TEAM_PROJECT_IN_SCOPE_SQL = `
   ) AS in_scope
 `;
 
+const NEXT_PROJECT_CODE_SQL = `
+  SELECT code
+    FROM project
+   WHERE code ~ '^PRJ-[0-9]+$'
+`;
+
+const PROJECT_CODE_EXISTS_SQL = `
+  SELECT EXISTS (
+    SELECT 1
+      FROM project
+     WHERE code = $1
+  ) AS exists
+`;
+
+const INSERT_PROJECT_SQL = `
+  INSERT INTO project
+    (code, name, description, difficulty, priority, status, pm_id, deliverables, created_by, created_at, updated_at)
+  VALUES
+    ($1, $2, $3, $4, $5, 'active', $6, $7::jsonb, $8, $9, $9)
+  RETURNING id
+`;
+
+const INSERT_PROJECT_MEMBERS_SQL = `
+  INSERT INTO project_member (project_id, user_id, member_role, joined_at)
+  SELECT $1, member_id, 'member', $2
+    FROM unnest($3::bigint[]) AS member_id
+`;
+
+const UPSERT_PROJECT_MEMBER_SQL = `
+  INSERT INTO project_member (project_id, user_id, member_role, joined_at)
+  VALUES ($1, $2, $3, $4)
+  ON CONFLICT (project_id, user_id) DO UPDATE
+    SET member_role = EXCLUDED.member_role
+`;
+
+const FIND_PROJECT_FOR_WRITE_SQL = `
+  SELECT id, name, description, difficulty, priority, status, pm_id, deliverables
+    FROM project
+   WHERE id = $1
+   FOR UPDATE
+`;
+
+const UPDATE_PROJECT_SQL = `
+  UPDATE project
+     SET name = $2,
+         description = $3,
+         difficulty = $4,
+         priority = $5,
+         deliverables = $6::jsonb,
+         pm_id = $7,
+         updated_at = $8
+   WHERE id = $1
+`;
+
+const COUNT_NON_CANCELLED_TASKS_SQL = `
+  SELECT count(*)::int AS count
+    FROM task
+   WHERE project_id = $1
+     AND status <> 'cancelled'
+`;
+
+const SOFT_DELETE_PROJECT_SQL = `
+  UPDATE project
+     SET deleted_at = $2,
+         updated_at = $2
+   WHERE id = $1
+     AND deleted_at IS NULL
+`;
+
+const ACTIVE_USER_SQL = `
+  SELECT status = 'active' AS active
+    FROM app_user
+   WHERE id = $1
+`;
+
 export interface ProjectSummaryRow {
   id: number;
   code: string;
@@ -187,6 +262,17 @@ export interface ProjectMemberRow {
   member_role: 'member' | 'observer';
   is_pm: boolean;
   open_task_count: number;
+}
+
+export interface ProjectForWriteRow {
+  id: number;
+  name: string;
+  description: string;
+  difficulty: string;
+  priority: string;
+  status: string;
+  pm_id: number;
+  deliverables: Array<{ text: string; done: boolean }>;
 }
 
 export interface ListProjectsFilter {
@@ -469,5 +555,135 @@ export class ProjectsRepository {
 
     const result = await q.query<ProjectAccessRow>(sql, [projectId, userId]);
     return result.rows[0] ?? null;
+  }
+
+  async projectCodeExists(q: Queryable, code: string): Promise<boolean> {
+    const result = await q.query<{ exists: boolean }>(PROJECT_CODE_EXISTS_SQL, [
+      code,
+    ]);
+    return result.rows[0]?.exists ?? false;
+  }
+
+  async nextProjectNumber(q: Queryable): Promise<number> {
+    const result = await q.query<{ code: string }>(NEXT_PROJECT_CODE_SQL);
+    let max = 0;
+    for (const row of result.rows) {
+      const suffix = Number(row.code.slice(4));
+      if (Number.isFinite(suffix) && suffix > max) {
+        max = suffix;
+      }
+    }
+    return max + 1;
+  }
+
+  async insertProject(
+    q: Queryable,
+    input: {
+      code: string;
+      name: string;
+      description: string;
+      difficulty: string;
+      priority: string;
+      pmId: number;
+      deliverables: Array<{ text: string; done: boolean }>;
+      createdBy: number;
+      now: Date;
+    },
+  ): Promise<{ id: number; code: string }> {
+    const result = await q.query<{ id: number; code: string }>(
+      INSERT_PROJECT_SQL,
+      [
+        input.code,
+        input.name,
+        input.description,
+        input.difficulty,
+        input.priority,
+        input.pmId,
+        JSON.stringify(input.deliverables),
+        input.createdBy,
+        input.now,
+      ],
+    );
+    return result.rows[0]!;
+  }
+
+  async insertProjectMembers(
+    q: Queryable,
+    projectId: number,
+    userIds: number[],
+    now: Date,
+  ): Promise<void> {
+    await q.query(INSERT_PROJECT_MEMBERS_SQL, [projectId, now, userIds]);
+  }
+
+  async upsertProjectMember(
+    q: Queryable,
+    projectId: number,
+    userId: number,
+    role: 'member' | 'observer',
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPSERT_PROJECT_MEMBER_SQL, [
+      projectId,
+      userId,
+      role,
+      now,
+    ]);
+  }
+
+  async findProjectForWrite(
+    q: Queryable,
+    projectId: number,
+  ): Promise<ProjectForWriteRow | null> {
+    const result = await q.query<ProjectForWriteRow>(FIND_PROJECT_FOR_WRITE_SQL, [
+      projectId,
+    ]);
+    return result.rows[0] ?? null;
+  }
+
+  async updateProject(
+    q: Queryable,
+    projectId: number,
+    data: {
+      name: string;
+      description: string;
+      difficulty: string;
+      priority: string;
+      deliverables: Array<{ text: string; done: boolean }>;
+      pmId: number;
+    },
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPDATE_PROJECT_SQL, [
+      projectId,
+      data.name,
+      data.description,
+      data.difficulty,
+      data.priority,
+      JSON.stringify(data.deliverables),
+      data.pmId,
+      now,
+    ]);
+  }
+
+  async countNonCancelledTasks(q: Queryable, projectId: number): Promise<number> {
+    const result = await q.query<{ count: number }>(
+      COUNT_NON_CANCELLED_TASKS_SQL,
+      [projectId],
+    );
+    return result.rows[0]?.count ?? 0;
+  }
+
+  async softDeleteProject(
+    q: Queryable,
+    projectId: number,
+    now: Date,
+  ): Promise<void> {
+    await q.query(SOFT_DELETE_PROJECT_SQL, [projectId, now]);
+  }
+
+  async isActiveUser(q: Queryable, userId: number): Promise<boolean> {
+    const result = await q.query<{ active: boolean }>(ACTIVE_USER_SQL, [userId]);
+    return result.rows[0]?.active ?? false;
   }
 }
