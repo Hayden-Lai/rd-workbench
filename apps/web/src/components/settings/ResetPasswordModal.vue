@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import BaseButton from '../base/BaseButton.vue';
-import BaseModal from '../base/BaseModal.vue';
+import { ElMessage } from 'element-plus';
 
 withDefaults(
   defineProps<{
@@ -18,6 +17,7 @@ async function copyPassword(password: string | null): Promise<void> {
   if (!password) return;
   try {
     await navigator.clipboard.writeText(password);
+    ElMessage.success('已复制到剪贴板');
   } catch {
     // 剪贴板不可用时仍可手动复制。
   }
@@ -25,33 +25,32 @@ async function copyPassword(password: string | null): Promise<void> {
 </script>
 
 <template>
-  <BaseModal
-    :visible="visible"
+  <el-dialog
+    v-if="visible"
+    :model-value="visible"
     title="重置密码"
-    :footer="false"
-    @update:visible="!$event && emit('close')"
+    width="420px"
+    :close-on-click-modal="false"
+    @update:model-value="!$event && emit('close')"
   >
     <div class="reset-password">
       <p class="reset-hint">请立即复制并转交，本次关闭后不再显示。</p>
       <div class="reset-row">
         <code class="reset-value">{{ password ?? '' }}</code>
-        <BaseButton
-          type="button"
-          variant="secondary"
-          size="sm"
+        <el-button
+          size="small"
           :disabled="!password"
           @click="copyPassword(password ?? null)"
         >
           复制
-        </BaseButton>
-      </div>
-      <div class="reset-actions">
-        <BaseButton type="button" variant="primary" size="sm" @click="emit('close')">
-          关闭
-        </BaseButton>
+        </el-button>
       </div>
     </div>
-  </BaseModal>
+
+    <template #footer>
+      <el-button type="primary" @click="emit('close')">关闭</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -81,10 +80,5 @@ async function copyPassword(password: string | null): Promise<void> {
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.5px;
-}
-
-.reset-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

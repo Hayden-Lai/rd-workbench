@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
-import BaseError from '../../components/base/BaseError.vue';
 import { usePermission } from '../../composables/usePermission';
 
 const route = useRoute();
@@ -42,7 +41,12 @@ onMounted(() => {
 
 <template>
   <section class="settings-layout">
-    <BaseError v-if="!canView" description="无权限访问设置台（403）" />
+    <el-alert
+      v-if="!canView"
+      type="error"
+      :closable="false"
+      title="无权限访问设置台（403）"
+    />
     <template v-else>
       <aside class="settings-nav">
         <div v-for="group in groups" :key="group.title" class="settings-group">

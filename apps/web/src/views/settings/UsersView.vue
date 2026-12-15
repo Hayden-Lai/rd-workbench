@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseTag from '../../components/base/BaseTag.vue';
-import Pagination from '../../components/table/Pagination.vue';
-import UserFormModal from '../../components/settings/UserFormModal.vue';
-import ResetPasswordModal from '../../components/settings/ResetPasswordModal.vue';
-import { usePermission } from '../../composables/usePermission';
+import { ArrowDown } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 import { ApiError } from '../../api/client';
+import { usePermission } from '../../composables/usePermission';
 import { confirmDanger } from '../../utils/confirm';
 import {
   createUser,
@@ -16,9 +11,10 @@ import {
   resetUserPassword,
   setUserStatus,
   updateUser,
-  type CreateUserInput,
   type User,
 } from '../../api/users';
+import UserFormModal from '../../components/settings/UserFormModal.vue';
+import ResetPasswordModal from '../../components/settings/ResetPasswordModal.vue';
 
 const { hasPermission } = usePermission();
 const canManage = computed(() => hasPermission('user.manage'));
@@ -44,8 +40,33 @@ const activeBossCount = computed(
     ).length,
 );
 
+const ROLE_CODE_LABELS: Record<string, string> = {
+  boss: 'BOSS',
+  manager: '经理',
+  leader: '组长',
+  engineer: '工程师',
+  sales_ops: '销售',
+};
+
+function roleLabel(code: string | null): string {
+  if (!code) return '—';
+  return ROLE_CODE_LABELS[code] ?? code;
+}
+
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载用户失败，请稍后重试';
+}
+
+function rowUser(value: unknown): User {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('id' in value) ||
+    typeof (value as { id: unknown }).id !== 'number'
+  ) {
+    throw new Error('无效用户数据');
+  }
+  return value as User;
 }
 
 async function load(): Promise<void> {
@@ -102,8 +123,20 @@ async function submitForm(payload: {
         org_unit_id: payload.org_unit_id ?? null,
         wecom_userid: payload.wecom_userid ?? null,
       });
+      ElMessage.success('用户更新成功');
     } else {
-      await createUser(payload as CreateUserInput);
+      await createUser({
+        username: payload.username,
+        display_name: payload.display_name,
+        password: payload.password ?? '',
+        primary_role_id: payload.primary_role_id,
+        ...(payload.email ? { email: payload.email } : {}),
+        ...(payload.phone ? { phone: payload.phone } : {}),
+        ...(payload.kpi_role_id ? { kpi_role_id: payload.kpi_role_id } : {}),
+        ...(payload.org_unit_id ? { org_unit_id: payload.org_unit_id } : {}),
+        ...(payload.wecom_userid ? { wecom_userid: payload.wecom_userid } : {}),
+      });
+      ElMessage.success('用户创建成功');
     }
     formVisible.value = false;
     await load();
@@ -119,6 +152,14 @@ function canDisable(user: User): boolean {
   return !(user.primaryRoleCode === 'boss' && activeBossCount.value <= 1);
 }
 
+function isLastBoss(user: User): boolean {
+  return (
+    user.status === 'active' &&
+    user.primaryRoleCode === 'boss' &&
+    activeBossCount.value <= 1
+  );
+}
+
 async function toggleStatus(user: User): Promise<void> {
   if (submitting.value) return;
   const next = user.status === 'active' ? 'disabled' : 'active';
@@ -130,6 +171,7 @@ async function toggleStatus(user: User): Promise<void> {
   error.value = '';
   try {
     await setUserStatus(user.id, next);
+    ElMessage.success(next === 'disabled' ? '用户已停用' : '用户已启用');
     await load();
   } catch (cause) {
     error.value = messageOf(cause);
@@ -139,6 +181,7 @@ async function toggleStatus(user: User): Promise<void> {
 }
 
 async function resetPassword(user: User): Promise<void> {
+  if (submitting.value) return;
   submitting.value = true;
   error.value = '';
   temporaryPassword.value = null;
@@ -158,6 +201,16 @@ function closeReset(): void {
   temporaryPassword.value = null;
 }
 
+function handleCommand(command: unknown, user: User): void {
+  if (command === 'reset') {
+    void resetPassword(user);
+    return;
+  }
+  if (command === 'toggle') {
+    void toggleStatus(user);
+  }
+}
+
 async function handlePageChange(next: number): Promise<void> {
   page.value = next;
   await load();
@@ -173,98 +226,113 @@ onMounted(load);
         <h1>用户管理</h1>
         <p class="users-subtitle">账号、角色与状态管理</p>
       </div>
-      <BaseButton
-        v-if="canManage"
-        type="button"
-        variant="primary"
-        size="sm"
-        @click="openCreate"
-      >
+      <el-button v-if="canManage" type="primary" @click="openCreate">
         新建用户
-      </BaseButton>
+      </el-button>
     </header>
 
     <div class="users-filters">
-      <input
+      <el-input
         v-model="keyword"
-        type="search"
+        clearable
         placeholder="搜索用户名或姓名"
         @keyup.enter="load"
+        @clear="load"
       />
     </div>
 
-    <p v-if="error" class="users-error" role="alert">{{ error }}</p>
+    <el-skeleton v-if="loading" :rows="6" animated />
 
-    <BaseLoading v-if="loading" size="lg" text="用户加载中..." />
-    <BaseEmpty v-else-if="items.length === 0" description="暂无用户" />
+    <template v-else-if="error">
+      <el-alert type="error" :closable="false" show-icon>
+        <span>{{ error }}</span>
+        <div class="error-actions">
+          <el-button size="small" @click="load">重试</el-button>
+        </div>
+      </el-alert>
+    </template>
+
+    <el-empty v-else-if="items.length === 0" description="暂无用户" />
 
     <template v-else>
       <div class="users-table-wrap">
-        <table class="users-table">
-          <thead>
-            <tr>
-              <th>用户名</th>
-              <th>姓名</th>
-              <th>邮箱</th>
-              <th>主角色</th>
-              <th>KPI 角色</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="user in items" :key="user.id">
-              <td>{{ user.username }}</td>
-              <td>{{ user.displayName }}</td>
-              <td>{{ user.email ?? '—' }}</td>
-              <td>{{ user.primaryRoleCode ?? '—' }}</td>
-              <td>{{ user.kpiRoleCode ?? '—' }}</td>
-              <td>
-                <BaseTag :color="user.status === 'active' ? 'success' : 'default'" size="sm">
-                  {{ user.status === 'active' ? '启用' : '停用' }}
-                </BaseTag>
-              </td>
-              <td class="row-actions">
-                <template v-if="canManage">
-                  <BaseButton type="button" variant="secondary" size="sm" @click="openEdit(user)">
-                    编辑
-                  </BaseButton>
-                  <BaseButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    :disabled="submitting"
-                    @click="resetPassword(user)"
-                  >
-                    重置密码
-                  </BaseButton>
-                  <BaseButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    :disabled="submitting || !canDisable(user)"
-                    @click="toggleStatus(user)"
-                  >
-                    {{ user.status === 'active' ? '停用' : '启用' }}
-                  </BaseButton>
-                  <span
-                    v-if="user.primaryRoleCode === 'boss' && activeBossCount <= 1"
-                    class="boss-hint"
-                  >
-                    不能停用最后一个 BOSS
-                  </span>
-                </template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <el-table :data="items" row-key="id" size="small">
+          <el-table-column prop="username" label="用户名" min-width="120" />
+          <el-table-column prop="displayName" label="姓名" min-width="100" />
+          <el-table-column label="邮箱" min-width="160">
+            <template #default="scope">
+              {{ rowUser(scope.row).email ?? '—' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="主角色" min-width="100">
+            <template #default="scope">
+              {{ roleLabel(rowUser(scope.row).primaryRoleCode) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="KPI 角色" min-width="100">
+            <template #default="scope">
+              {{ roleLabel(rowUser(scope.row).kpiRoleCode) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="scope">
+              <el-tag
+                :type="rowUser(scope.row).status === 'active' ? 'success' : 'info'"
+                size="small"
+              >
+                {{ rowUser(scope.row).status === 'active' ? '启用' : '停用' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="140" fixed="right">
+            <template #default="scope">
+              <template v-if="canManage">
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openEdit(rowUser(scope.row))"
+                >
+                  编辑
+                </el-button>
+                <el-dropdown
+                  trigger="click"
+                  @command="handleCommand($event, rowUser(scope.row))"
+                >
+                  <el-button link type="primary" size="small">
+                    更多
+                    <el-icon class="el-icon--right">
+                      <ArrowDown />
+                    </el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="reset">重置密码</el-dropdown-item>
+                      <el-dropdown-item
+                        command="toggle"
+                        :disabled="!canDisable(rowUser(scope.row))"
+                        :class="{ 'danger-item': rowUser(scope.row).status === 'active' }"
+                      >
+                        {{ rowUser(scope.row).status === 'active' ? '停用' : '启用' }}
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <span v-if="isLastBoss(rowUser(scope.row))" class="boss-hint">
+                  不能停用最后一个 BOSS
+                </span>
+              </template>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
 
-      <Pagination
-        :page="page"
+      <el-pagination
+        v-model:current-page="page"
         :page-size="pageSize"
         :total="total"
-        @update:page="handlePageChange"
+        layout="prev, pager, next, total"
+        @current-change="handlePageChange"
       />
     </template>
 
@@ -309,24 +377,14 @@ onMounted(load);
   color: var(--muted);
 }
 
-.users-filters input {
-  height: 30px;
-  min-width: 220px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
+.users-filters {
+  max-width: 320px;
 }
 
-.users-error {
-  padding: 7px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--danger-soft);
-  color: var(--state-danger);
-  font-size: 11px;
+.error-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
 }
 
 .users-table-wrap {
@@ -336,37 +394,8 @@ onMounted(load);
   background: var(--surface);
 }
 
-.users-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.users-table th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 10.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.users-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.users-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+.danger-item {
+  color: var(--state-danger);
 }
 
 .boss-hint {
