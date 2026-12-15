@@ -109,7 +109,6 @@ function mountView(permissions: string[]): VueWrapper {
   return mount(SettlementView, {
     global: {
       plugins: [pinia, ElementPlus],
-      stubs: { teleport: true },
     },
   });
 }
