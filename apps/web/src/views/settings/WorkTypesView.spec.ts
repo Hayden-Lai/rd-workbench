@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { defineComponent, h } from 'vue';
+import { nextTick } from 'vue';
+import ElementPlus from 'element-plus';
 
 vi.mock('../../utils/confirm', () => ({
   confirmDanger: vi.fn(),
@@ -31,12 +32,7 @@ const mockedUpdate = vi.mocked(updateWorkType);
 const mockedDelete = vi.mocked(deleteWorkType);
 const mockedConfirm = vi.mocked(confirmDanger);
 
-const TeleportStub = defineComponent({
-  name: 'TeleportStub',
-  setup(_, { slots }) {
-    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
-  },
-});
+const mounted: Array<{ unmount: () => void }> = [];
 
 function workType(overrides: Partial<WorkType>): WorkType {
   return {
@@ -96,13 +92,90 @@ function mountView(permissions: string[] = ['config.admin']) {
   const pinia = createPinia();
   setActivePinia(pinia);
   useSessionStore().$patch({ permissions });
-  return mount(WorkTypesView, {
-    global: { plugins: [pinia], stubs: { Teleport: TeleportStub } },
+  const wrapper = mount(WorkTypesView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, ElementPlus] },
   });
+  mounted.push(wrapper);
+  return wrapper;
 }
 
-function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
-  return wrapper.findAll('button').find((button) => button.text() === text);
+function bodyText(): string {
+  return document.body.textContent ?? '';
+}
+
+function tableRows(): HTMLElement[] {
+  return Array.from(
+    document.body.querySelectorAll<HTMLElement>('.el-table__row'),
+  );
+}
+
+function rowByText(text: string): HTMLElement | undefined {
+  return tableRows().find((row) => (row.textContent ?? '').includes(text));
+}
+
+async function clickButtonText(text: string): Promise<void> {
+  const button = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('button'),
+  ).find((element) =>
+    (element.textContent ?? '').replace(/\s+/g, '').includes(text.replace(/\s+/g, '')),
+  );
+  if (!button) throw new Error(`未找到按钮 ${text}`);
+  button.click();
+  await nextTick();
+}
+
+function visibleDropdownItems(): HTMLElement[] {
+  return Array.from(
+    document.body.querySelectorAll<HTMLElement>('.el-dropdown-menu__item'),
+  );
+}
+
+async function resolveDropdownItem(text: string): Promise<HTMLElement> {
+  let item: HTMLElement | undefined;
+  await vi.waitFor(() => {
+    item = visibleDropdownItems().find((element) =>
+      (element.textContent ?? '').includes(text),
+    );
+    if (!item) throw new Error(`未找到下拉菜单项 ${text}`);
+  });
+  if (!item) throw new Error(`未找到下拉菜单项 ${text}`);
+  return item;
+}
+
+async function clickRowMore(row: HTMLElement): Promise<void> {
+  // 关闭之前可能打开的下拉菜单，避免菜单项残留
+  document.body.click();
+  await nextTick();
+  await flushPromises();
+
+  const button = row.querySelector<HTMLButtonElement>('button');
+  if (!button) throw new Error('行内未找到更多按钮');
+  button.click();
+  await nextTick();
+  await flushPromises();
+  await nextTick();
+}
+
+async function clickDropdownItem(text: string): Promise<void> {
+  const item = await resolveDropdownItem(text);
+  item.click();
+  await nextTick();
+  await flushPromises();
+}
+
+async function setNativeValue(selector: string, value: string): Promise<void> {
+  const input = document.body.querySelector<HTMLInputElement>(selector);
+  if (!input) throw new Error(`未找到输入框 ${selector}`);
+  const valueSetter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )?.set;
+  valueSetter?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  await flushPromises();
 }
 
 beforeEach(() => {
@@ -114,75 +187,75 @@ beforeEach(() => {
   mockedCreate.mockResolvedValue(workType({ id: 101, isSystem: false }));
 });
 
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  document.body.replaceChildren();
+  vi.clearAllMocks();
+});
+
 describe('work types page', () => {
   it('按类别分组渲染 19 项', async () => {
-    const wrapper = mountView();
+    mountView();
     await flushPromises();
-    expect(wrapper.findAll('tbody tr')).toHaveLength(ITEMS.length);
-    expect(wrapper.text()).toContain('A 类');
-    expect(wrapper.text()).toContain('B 类');
-    expect(wrapper.text()).toContain('C 类');
-    expect(wrapper.text()).toContain('D 类');
-    expect(wrapper.text()).toContain('W4 类');
+
+    expect(tableRows()).toHaveLength(ITEMS.length);
+    expect(bodyText()).toContain('A 类');
+    expect(bodyText()).toContain('B 类');
+    expect(bodyText()).toContain('C 类');
+    expect(bodyText()).toContain('D 类');
+    expect(bodyText()).toContain('W4 类');
   });
 
   it('默认类型无编辑/删除，自定义类型有', async () => {
-    const wrapper = mountView();
+    mountView();
     await flushPromises();
 
-    const systemRow = wrapper
-      .findAll('tbody tr')
-      .find((row) => row.text().includes('A 类型 1'));
-    expect(systemRow?.text()).not.toContain('编辑');
-    expect(systemRow?.text()).not.toContain('删除');
+    const systemRow = rowByText('A 类型 1');
+    await clickRowMore(systemRow!);
+    let menuItems = visibleDropdownItems().map(
+      (element) => element.textContent ?? '',
+    );
+    expect(menuItems.some((text) => text.includes('编辑'))).toBe(false);
+    expect(menuItems.some((text) => text.includes('删除'))).toBe(false);
 
-    const customRow = wrapper
-      .findAll('tbody tr')
-      .find((row) => row.text().includes('自定义类型'));
-    expect(customRow?.text()).toContain('编辑');
-    expect(customRow?.text()).toContain('删除');
+    await clickRowMore(systemRow!);
+
+    const customRow = rowByText('自定义类型');
+    await clickRowMore(customRow!);
+    menuItems = visibleDropdownItems().map(
+      (element) => element.textContent ?? '',
+    );
+    expect(menuItems.some((text) => text.includes('编辑'))).toBe(true);
+    expect(menuItems.some((text) => text.includes('删除'))).toBe(true);
   });
 
   it('停用默认类型调用 updateWorkType，删除自定义类型二次确认', async () => {
-    const wrapper = mountView();
+    mountView();
     await flushPromises();
 
-    const systemRow = wrapper
-      .findAll('tbody tr')
-      .find((row) => row.text().includes('A 类型 1'));
-    const disable = systemRow
-      ?.findAll('button')
-      .find((button) => button.text() === '停用');
-    await disable?.trigger('click');
-    await flushPromises();
+    const systemRow = rowByText('A 类型 1');
+    await clickRowMore(systemRow!);
+    await clickDropdownItem('停用');
     expect(mockedUpdate).toHaveBeenCalledWith(1, { isActive: false });
 
-    const customRow = wrapper
-      .findAll('tbody tr')
-      .find((row) => row.text().includes('自定义类型'));
-    const remove = customRow
-      ?.findAll('button')
-      .find((button) => button.text() === '删除');
-    await remove?.trigger('click');
-    await flushPromises();
+    const customRow = rowByText('自定义类型');
+    await clickRowMore(customRow!);
+    await clickDropdownItem('删除');
     expect(mockedConfirm).toHaveBeenCalled();
     expect(mockedDelete).toHaveBeenCalledWith(100);
   });
 
   it('新增工作类型提交参数正确', async () => {
-    const wrapper = mountView();
+    mountView();
     await flushPromises();
 
-    await buttonByText(wrapper, '新增工作类型')?.trigger('click');
-    await flushPromises();
-    const form = wrapper.find('.work-type-form');
-    const inputs = form.findAll('input');
-    await inputs[0]?.setValue('CUSTOM_2');
-    await inputs[1]?.setValue('A');
-    await inputs[2]?.setValue('新增类型');
-    await inputs[3]?.setValue('9');
-    await inputs[4]?.setValue('1.5');
-    await form.trigger('submit');
+    await clickButtonText('新增工作类型');
+    await setNativeValue('.code-input input', 'custom_2');
+    await setNativeValue('.category-input input', 'a');
+    await setNativeValue('.name-input input', '新增类型');
+    await setNativeValue('.points-input input', '9');
+    await setNativeValue('.days-input input', '1.5');
+    await clickButtonText('保存');
     await flushPromises();
 
     expect(mockedCreate).toHaveBeenCalledWith({
@@ -203,14 +276,63 @@ describe('work types page', () => {
         status: 403,
       }),
     );
-    const wrapper = mountView();
+    mountView();
     await flushPromises();
-    expect(wrapper.text()).toContain('无权访问工作类型');
+
+    expect(bodyText()).toContain('无权访问工作类型');
   });
 
   it('无 config.admin 显示无权限', async () => {
-    const wrapper = mountView([]);
+    mountView([]);
     await flushPromises();
-    expect(wrapper.text()).toContain('无权限配置工作类型');
+
+    expect(bodyText()).toContain('无权限配置工作类型');
+  });
+
+  it('加载中显示骨架屏', async () => {
+    mockedList.mockReturnValue(new Promise(() => {}));
+
+    mountView();
+
+    expect(document.querySelector('.el-skeleton')).not.toBeNull();
+  });
+
+  it('空列表显示空状态', async () => {
+    mockedList.mockResolvedValue([]);
+
+    mountView();
+    await flushPromises();
+
+    expect(bodyText()).toContain('暂无工作类型');
+  });
+
+  it('删除取消时不调用 deleteWorkType', async () => {
+    mockedConfirm.mockResolvedValue(false);
+
+    mountView();
+    await flushPromises();
+
+    const customRow = rowByText('自定义类型');
+    await clickRowMore(customRow!);
+    await clickDropdownItem('删除');
+
+    expect(mockedConfirm).toHaveBeenCalled();
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('保存成功后显示成功提示', async () => {
+    mountView();
+    await flushPromises();
+
+    await clickButtonText('新增工作类型');
+    await setNativeValue('.code-input input', 'custom_2');
+    await setNativeValue('.category-input input', 'a');
+    await setNativeValue('.name-input input', '新增类型');
+    await setNativeValue('.points-input input', '9');
+    await setNativeValue('.days-input input', '1.5');
+    await clickButtonText('保存');
+    await flushPromises();
+
+    expect(bodyText()).toContain('保存成功');
   });
 });

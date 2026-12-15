@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseModal from '../../components/base/BaseModal.vue';
-import BaseTag from '../../components/base/BaseTag.vue';
-import FormInput from '../../components/form/FormInput.vue';
+import { ElMessage } from 'element-plus';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
 import { confirmDanger } from '../../utils/confirm';
@@ -21,6 +15,15 @@ import {
 const { hasPermission } = usePermission();
 const canManage = computed(() => hasPermission('config.admin'));
 
+interface WorkTypeForm {
+  code: string;
+  category: string;
+  name: string;
+  fixedPoints: number | undefined;
+  defaultDays: number | undefined;
+  acceptMode: string;
+}
+
 const items = ref<WorkType[]>([]);
 const loading = ref(true);
 const error = ref('');
@@ -28,14 +31,16 @@ const saving = ref(false);
 
 const formVisible = ref(false);
 const editing = ref<WorkType | null>(null);
-const form = reactive({
+const form = reactive<WorkTypeForm>({
   code: '',
   category: 'A',
   name: '',
-  fixedPoints: '',
-  defaultDays: '',
+  fixedPoints: undefined,
+  defaultDays: undefined,
   acceptMode: 'sample',
 });
+
+type DropdownCommand = string;
 
 const CATEGORY_LABEL: Record<string, string> = {
   A: 'A 类',
@@ -62,12 +67,14 @@ const categories = computed(() => {
 });
 
 const formInvalid = computed(() => {
-  const points = Number(form.fixedPoints);
-  const days = Number(form.defaultDays);
+  const points = form.fixedPoints;
+  const days = form.defaultDays;
   return (
     !form.name.trim() ||
+    points === undefined ||
     !Number.isFinite(points) ||
     points < 0 ||
+    days === undefined ||
     !Number.isFinite(days) ||
     days < 0.5 ||
     (days * 2) % 1 !== 0 ||
@@ -76,8 +83,14 @@ const formInvalid = computed(() => {
   );
 });
 
-function messageOf(cause: unknown): string {
-  return cause instanceof ApiError ? cause.message : '加载工作类型失败，请稍后重试';
+function messageOf(cause: unknown, fallback: string): string {
+  if (cause instanceof ApiError) {
+    return cause.message || fallback;
+  }
+  if (cause instanceof Error) {
+    return cause.message;
+  }
+  return fallback;
 }
 
 async function load(): Promise<void> {
@@ -86,7 +99,7 @@ async function load(): Promise<void> {
   try {
     items.value = await listWorkTypes();
   } catch (cause) {
-    error.value = messageOf(cause);
+    error.value = messageOf(cause, '加载工作类型失败，请稍后重试');
   } finally {
     loading.value = false;
   }
@@ -97,8 +110,8 @@ function openCreate(): void {
   form.code = '';
   form.category = 'A';
   form.name = '';
-  form.fixedPoints = '';
-  form.defaultDays = '';
+  form.fixedPoints = undefined;
+  form.defaultDays = undefined;
   form.acceptMode = 'sample';
   formVisible.value = true;
 }
@@ -109,22 +122,23 @@ function openEdit(item: WorkType): void {
   form.code = item.code;
   form.category = item.category;
   form.name = item.name;
-  form.fixedPoints = String(item.fixedPoints);
-  form.defaultDays = String(item.defaultDays);
+  form.fixedPoints = Number(item.fixedPoints);
+  form.defaultDays = Number(item.defaultDays);
   form.acceptMode = item.acceptMode;
   formVisible.value = true;
 }
 
 async function submitForm(): Promise<void> {
   if (formInvalid.value || saving.value) return;
+  const points = form.fixedPoints ?? 0;
+  const days = form.defaultDays ?? 0;
   saving.value = true;
-  error.value = '';
   try {
     if (editing.value) {
       await updateWorkType(editing.value.id, {
         name: form.name.trim(),
-        fixedPoints: Number(form.fixedPoints),
-        defaultDays: Number(form.defaultDays),
+        fixedPoints: points,
+        defaultDays: days,
         acceptMode: form.acceptMode,
       });
     } else {
@@ -132,15 +146,16 @@ async function submitForm(): Promise<void> {
         code: form.code.trim().toUpperCase(),
         category: form.category.trim().toUpperCase(),
         name: form.name.trim(),
-        fixedPoints: Number(form.fixedPoints),
-        defaultDays: Number(form.defaultDays),
+        fixedPoints: points,
+        defaultDays: days,
         acceptMode: form.acceptMode,
       });
     }
     formVisible.value = false;
+    ElMessage.success('保存成功');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause, '保存工作类型失败，请稍后重试'));
   } finally {
     saving.value = false;
   }
@@ -151,9 +166,10 @@ async function toggleActive(item: WorkType): Promise<void> {
   saving.value = true;
   try {
     await updateWorkType(item.id, { isActive: !item.isActive });
+    ElMessage.success(item.isActive ? '已停用' : '已启用');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause, '更新工作类型失败，请稍后重试'));
   } finally {
     saving.value = false;
   }
@@ -166,11 +182,22 @@ async function remove(item: WorkType): Promise<void> {
   saving.value = true;
   try {
     await deleteWorkType(item.id);
+    ElMessage.success('删除成功');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause, '删除工作类型失败，请稍后重试'));
   } finally {
     saving.value = false;
+  }
+}
+
+function handleCommand(command: DropdownCommand, item: WorkType): void {
+  if (command === 'toggle') {
+    void toggleActive(item);
+  } else if (command === 'edit') {
+    openEdit(item);
+  } else if (command === 'remove') {
+    void remove(item);
   }
 }
 
@@ -184,137 +211,170 @@ onMounted(load);
         <h1>工作类型与分值</h1>
         <p class="work-types-subtitle">按类别维护工作类型、分值与验收方式</p>
       </div>
-      <BaseButton
+      <el-button
         v-if="canManage"
-        type="button"
-        variant="primary"
-        size="sm"
+        type="primary"
+        size="small"
         @click="openCreate"
       >
         新增工作类型
-      </BaseButton>
+      </el-button>
     </header>
 
-    <BaseError v-if="!canManage" description="无权限配置工作类型（403）" />
-
-    <BaseLoading v-else-if="loading" size="lg" text="工作类型加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="items.length === 0" description="暂无工作类型" />
+    <el-alert
+      v-if="!canManage"
+      type="error"
+      title="无权限配置工作类型（403）"
+      :closable="false"
+      show-icon
+    />
 
     <template v-else>
-      <section
-        v-for="group in categories"
-        :key="group.category"
-        class="work-type-group"
-      >
-        <h2>{{ group.label }}</h2>
-        <div class="work-types-table-wrap">
-          <table class="work-types-table">
-            <thead>
-              <tr>
-                <th>名称</th>
-                <th>类型编码</th>
-                <th>分值</th>
-                <th>默认人天</th>
-                <th>验收方式</th>
-                <th>状态</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in group.items" :key="item.id">
-                <td>{{ item.name }}</td>
-                <td class="type-code">{{ item.code }}</td>
-                <td>{{ item.fixedPoints }}</td>
-                <td>{{ item.defaultDays }}</td>
-                <td>{{ item.acceptMode === 'full' ? '全验' : '抽检' }}</td>
-                <td>
-                  <BaseTag :color="item.isActive ? 'success' : 'default'" size="sm">
-                    {{ item.isActive ? '启用' : '停用' }}
-                  </BaseTag>
-                </td>
-                <td class="row-actions">
-                  <BaseButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    :disabled="saving"
-                    @click="toggleActive(item)"
-                  >
-                    {{ item.isActive ? '停用' : '启用' }}
-                  </BaseButton>
-                  <template v-if="!item.isSystem">
-                    <BaseButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      :disabled="saving"
-                      @click="openEdit(item)"
-                    >
-                      编辑
-                    </BaseButton>
-                    <BaseButton
-                      type="button"
-                      variant="danger"
-                      size="sm"
-                      :disabled="saving"
-                      @click="remove(item)"
-                    >
-                      删除
-                    </BaseButton>
+      <el-alert
+        v-if="error"
+        type="error"
+        :title="error"
+        :closable="false"
+        show-icon
+      />
+
+      <el-skeleton v-if="loading" :rows="6" animated />
+      <el-empty
+        v-else-if="items.length === 0 && !error"
+        description="暂无工作类型"
+      />
+
+      <template v-else-if="!error">
+        <section
+          v-for="group in categories"
+          :key="group.category"
+          class="work-type-group"
+        >
+          <h2>{{ group.label }}</h2>
+          <el-table :data="group.items" class="work-types-table">
+            <el-table-column label="名称" min-width="180">
+              <template #default="{ row }">
+                {{ row.name }}
+              </template>
+            </el-table-column>
+            <el-table-column label="类型编码" width="110">
+              <template #default="{ row }">
+                <span class="type-code">{{ row.code }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="分值" width="80">
+              <template #default="{ row }">
+                {{ row.fixedPoints }}
+              </template>
+            </el-table-column>
+            <el-table-column label="默认人天" width="80">
+              <template #default="{ row }">
+                {{ row.defaultDays }}
+              </template>
+            </el-table-column>
+            <el-table-column label="验收方式" width="80">
+              <template #default="{ row }">
+                {{ row.acceptMode === 'full' ? '全验' : '抽检' }}
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="row.isActive ? 'success' : 'info'"
+                >
+                  {{ row.isActive ? '启用' : '停用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="120">
+              <template #default="{ row }">
+                <el-dropdown
+                  trigger="click"
+                  @command="handleCommand($event, row)"
+                >
+                  <el-button text size="small" type="primary">更多</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="toggle">
+                        {{ row.isActive ? '停用' : '启用' }}
+                      </el-dropdown-item>
+                      <template v-if="!row.isSystem">
+                        <el-dropdown-item command="edit">编辑</el-dropdown-item>
+                        <el-dropdown-item command="remove" divided>
+                          删除
+                        </el-dropdown-item>
+                      </template>
+                    </el-dropdown-menu>
                   </template>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+                </el-dropdown>
+              </template>
+            </el-table-column>
+          </el-table>
+        </section>
+      </template>
     </template>
 
-    <BaseModal
-      v-model:visible="formVisible"
+    <el-dialog
+      v-model="formVisible"
       :title="editing ? '编辑工作类型' : '新增工作类型'"
-      :footer="false"
+      width="480px"
+      destroy-on-close
     >
-      <form class="work-type-form" @submit.prevent="submitForm">
-        <FormInput
-          v-model="form.code"
-          label="类型编码"
-          :disabled="editing !== null"
-          required
-        />
-        <FormInput
-          v-model="form.category"
-          label="类别"
-          :disabled="editing !== null"
-          required
-        />
-        <FormInput v-model="form.name" label="名称" required />
-        <FormInput v-model="form.fixedPoints" label="分值" type="number" required />
-        <FormInput v-model="form.defaultDays" label="默认人天" type="number" required />
-        <label class="native-label">
-          <span>验收方式</span>
-          <select v-model="form.acceptMode">
-            <option value="sample">抽检</option>
-            <option value="full">全验</option>
-          </select>
-        </label>
-        <div class="work-type-actions">
-          <BaseButton type="button" variant="secondary" size="sm" @click="formVisible = false">
-            取消
-          </BaseButton>
-          <BaseButton
-            type="submit"
-            variant="primary"
-            size="sm"
-            :disabled="formInvalid || saving"
-            :loading="saving"
-          >
-            保存
-          </BaseButton>
-        </div>
-      </form>
-    </BaseModal>
+      <el-form label-position="top">
+        <el-form-item label="类型编码" required>
+          <el-input
+            v-model="form.code"
+            class="code-input"
+            :disabled="editing !== null"
+          />
+        </el-form-item>
+        <el-form-item label="类别" required>
+          <el-input
+            v-model="form.category"
+            class="category-input"
+            :disabled="editing !== null"
+          />
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input v-model="form.name" class="name-input" />
+        </el-form-item>
+        <el-form-item label="分值" required>
+          <el-input-number
+            v-model="form.fixedPoints"
+            class="points-input"
+            :min="0"
+            :step="1"
+          />
+        </el-form-item>
+        <el-form-item label="默认人天" required>
+          <el-input-number
+            v-model="form.defaultDays"
+            class="days-input"
+            :min="0.5"
+            :step="0.5"
+          />
+        </el-form-item>
+        <el-form-item label="验收方式">
+          <el-select v-model="form.acceptMode" class="accept-select">
+            <el-option label="抽检" value="sample" />
+            <el-option label="全验" value="full" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="formVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :disabled="formInvalid || saving"
+          :loading="saving"
+          @click="submitForm"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -322,7 +382,8 @@ onMounted(load);
 .work-types-view {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
+  --el-color-primary: var(--accent);
 }
 
 .work-types-head {
@@ -354,37 +415,8 @@ onMounted(load);
   font-weight: 600;
 }
 
-.work-types-table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
 .work-types-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.work-types-table th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 10.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.work-types-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.work-types-table tr:last-child td {
-  border-bottom: 0;
 }
 
 .type-code {
@@ -393,39 +425,19 @@ onMounted(load);
   color: var(--muted);
 }
 
-.row-actions {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
+.points-input,
+.days-input,
+.accept-select {
+  width: 100%;
 }
 
-.work-type-form {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.native-label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 10.5px;
+.work-types-view :deep(.el-table th.el-table__cell) {
+  background: var(--surface-2);
   color: var(--muted);
+  font-size: 10.5px;
 }
 
-.native-label select {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
-}
-
-.work-type-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
+.work-types-view :deep(.el-table td.el-table__cell) {
+  color: var(--fg-2);
 }
 </style>
