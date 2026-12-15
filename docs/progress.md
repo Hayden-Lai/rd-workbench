@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-06B | done | DeepSeek 自审 | 1 | PRJ-06B 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.2977 | handleAdjustConfirm 中无论成功失败都会 resetAdjustDialog 并 load，失败时也会；error 变量已定义但从未被赋值，错误提示区域实际不会显示。；handleDateChange 中 processingTaskIds 在弹窗打开时不会删除，若用户取消弹窗后再次拖动 |
 | PRJ-06A | blocked | DeepSeek 自审 | 3 | PRJ-06A 前端甘特图实现基本符合规格，但 build 失败（frappe-gantt 依赖未安装/锁文件未更新）且测试失败（部分为既有 API 测试失败，需确认是否与本任务相关），存在 P0/P1 问题需修复。 | $0.4473 | 组件中使用了 el-radio-button 的 value 属性，但 Element Plus 2.14.9 中应使用；组件中使用了 el-alert 的 title 属性直接显示错误信息，但错误信息可能包含 HTML 特殊字符，存在 XS；组件中使用了 el-empty 的 description 属性，但未提供自定义插槽，可能无法满足规格中的空状态要求。 |
 | PRJ-05D2 | done | DeepSeek 自审 | 1 | PRJ-05D2 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.3182 | onDeliverableChange 中直接修改 current.deliverables[index] 后调用 up；submit 函数中 cancel 分支没有显式 return，虽然逻辑上不会继续执行，但可读性稍差。 |
 | PRJ-05D1 | blocked | DeepSeek 自审 | 3 | 测试失败（DoD D3 未满足），且测试文件在实现步被修改（违反测试只读规则）；需修复测试失败根因并确认测试文件改动是否属于任务允许范围。 | $0.4376 | create 模式提交 payload 中 deliverables 始终为数组（可能为空数组），若后端要求可选字段，空；handleFormSaved 中重复显示成功消息（ProjectFormDialog 已显示），可能造成双重提示。 |

@@ -14,7 +14,11 @@ declare module 'frappe-gantt' {
     readonly?: boolean;
     language?: string;
     on_click?: (task: FrappeGanttTask) => void;
-    on_date_change?: (task: FrappeGanttTask, start: string, end: string) => void;
+    on_date_change?: (
+      task: FrappeGanttTask,
+      start: Date,
+      end: Date,
+    ) => void | Promise<void>;
     custom_popup_html?: (task: FrappeGanttTask) => string;
     popup?: (task: FrappeGanttTask) => string;
   }

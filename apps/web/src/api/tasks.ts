@@ -1,4 +1,4 @@
-import { get, post } from './client';
+import { get, patch, post } from './client';
 
 export interface Task {
   id: number;
@@ -277,6 +277,18 @@ export function createTask(input: CreateTaskInput): Promise<Task> {
             })),
           }
         : {}),
+    },
+  }).then(toTask);
+}
+
+export function updateTaskDates(
+  id: string,
+  payload: { startDate: string; dueDate: string },
+): Promise<Task> {
+  return patch<TaskApiRow>(`/tasks/${encodeURIComponent(id)}`, {
+    body: {
+      start_date: payload.startDate,
+      due_date: payload.dueDate,
     },
   }).then(toTask);
 }

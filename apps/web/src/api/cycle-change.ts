@@ -76,3 +76,23 @@ export async function getCycleChangeRequests(
   );
   return (response.items ?? []).map(toRequest);
 }
+
+export function directAdjustCycle(
+  taskId: string,
+  payload: {
+    reason: string;
+    newStartDate: string;
+    newDueDate: string;
+    newPlanDays: number;
+  },
+): Promise<CycleChangeRequest> {
+  return post<CycleChangeApiRow>('/cycle-change/direct-adjust', {
+    body: {
+      taskId: Number(taskId),
+      reason: payload.reason,
+      newStartDate: payload.newStartDate,
+      newDueDate: payload.newDueDate,
+      newPlanDays: payload.newPlanDays,
+    },
+  }).then(toRequest);
+}

@@ -184,3 +184,5 @@
 | 12-16 03:57 | PRJ-06A | reviewer | 1 | 打回 | 检查未过：test、build；PRJ-06A 前端甘特图实现基本符合规格，但 build 失败（frappe-gantt 依赖未安装/锁文件未更新）且测试失败（部分为既有 API 测试失败，需确认是否与本任务相关），存在 P0/P1 问题需修复。 |
 | 12-16 04:00 | PRJ-06A | reviewer | 2 | 打回 | 检查未过：test、build；PRJ-06A 前端甘特图实现基本符合规格，但 build 失败（frappe-gantt 依赖未安装/锁文件未更新）且测试失败（部分为既有 API 测试失败，需确认是否与本任务相关），存在 P0/P1 问题需修复。 |
 | 12-16 04:03 | PRJ-06A | frontend | 3 | 打回 | 写手输出没有文件块 |
+| 12-16 04:19 | PRJ-06B | reviewer | 0 | 打回 | 检查未过：typecheck；typecheck 失败：ProjectGantt.vue 第 434、449 行把 el-table 的 DefaultRow 直接传给需要 ProjectGanttTask 的函数，类型不匹配。其余检查通过，DoD 未完全满足。 |
+| 12-16 04:21 | PRJ-06B | reviewer | 1 | 通过 | PRJ-06B 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 |

@@ -1,4 +1,4 @@
-import { get, patch, post, del } from './client';
+import { get, patch, post, del, put } from './client';
 
 export type ProjectStatus = 'active' | 'paused' | 'completed' | 'cancelled';
 
@@ -458,4 +458,55 @@ export function getProjectGantt(
   return get<ProjectGanttResponse>(
     `/projects/${encodeURIComponent(String(projectId))}/gantt`,
   );
+}
+
+export interface SetPredecessorResult {
+  taskId: number;
+  predecessorTaskId: number | null;
+  predecessorLagDays: number;
+}
+
+interface SetPredecessorApiRow {
+  task_id: number;
+  predecessor_task_id: number | null;
+  predecessor_lag_days: number;
+}
+
+export function setTaskPredecessor(
+  projectId: string,
+  taskId: string,
+  predecessorTaskId: number,
+  lagDays: number,
+): Promise<SetPredecessorResult> {
+  return put<SetPredecessorApiRow>(
+    `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/predecessor`,
+    {
+      body: {
+        predecessor_task_id: predecessorTaskId,
+        lag_days: lagDays,
+      },
+    },
+  ).then((row) => ({
+    taskId: row.task_id,
+    predecessorTaskId: row.predecessor_task_id,
+    predecessorLagDays: row.predecessor_lag_days,
+  }));
+}
+
+export function clearTaskPredecessor(
+  projectId: string,
+  taskId: string,
+): Promise<SetPredecessorResult> {
+  return put<SetPredecessorApiRow>(
+    `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/predecessor`,
+    {
+      body: {
+        predecessor_task_id: null,
+      },
+    },
+  ).then((row) => ({
+    taskId: row.task_id,
+    predecessorTaskId: row.predecessor_task_id,
+    predecessorLagDays: row.predecessor_lag_days,
+  }));
 }

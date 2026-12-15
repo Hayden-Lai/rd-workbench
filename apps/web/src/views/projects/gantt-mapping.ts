@@ -87,3 +87,39 @@ export function toGanttTasks(
 
   return { tasks, unscheduled };
 }
+
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function pickDateTimePart(
+  parts: Intl.DateTimeFormatPart[],
+  type: string,
+): string {
+  return parts.find((part) => part.type === type)?.value ?? '';
+}
+
+/** 把 Date 转成 YYYY-MM-DD（按 Asia/Shanghai 展示）。 */
+export function formatGanttDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+
+  return `${pickDateTimePart(parts, 'year')}-${pickDateTimePart(parts, 'month')}-${pickDateTimePart(parts, 'day')}`;
+}
+
+/** 把 frappe-gantt 的排他 end 转成包含日 dueDate。 */
+export function ganttEndToDueDate(end: Date): string {
+  return formatGanttDate(new Date(end.getTime() - MILLISECONDS_PER_DAY));
+}
+
+/** 判断任务条是否锁定（已验收/已取消）。 */
+export function isGanttTaskLocked(status: string): boolean {
+  return status === 'accepted' || status === 'cancelled';
+}
+
+/** 判断任务是否可直接 PATCH 日期（仅 draft）。 */
+export function canDirectPatchDates(status: string): boolean {
+  return status === 'draft';
+}

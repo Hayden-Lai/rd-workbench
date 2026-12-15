@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canDirectPatchDates,
   escapeHtml,
+  formatGanttDate,
+  ganttEndToDueDate,
+  isGanttTaskLocked,
   toGanttTasks,
 } from './gantt-mapping';
 import type { ProjectGanttTask } from '../../api/projects';
@@ -187,5 +191,49 @@ describe('escapeHtml', () => {
 
     expect(escaped).not.toContain('<script>');
     expect(escaped).toContain('&lt;script&gt;');
+  });
+});
+
+describe('formatGanttDate', () => {
+  it('把 Date 转成 YYYY-MM-DD', () => {
+    expect(formatGanttDate(new Date('2025-03-01T00:00:00+08:00'))).toBe(
+      '2025-03-01',
+    );
+  });
+});
+
+describe('ganttEndToDueDate', () => {
+  it('把排他 end 转成包含日 dueDate', () => {
+    expect(ganttEndToDueDate(new Date('2025-03-11T00:00:00+08:00'))).toBe(
+      '2025-03-10',
+    );
+  });
+});
+
+describe('isGanttTaskLocked', () => {
+  it('accepted 返回 true', () => {
+    expect(isGanttTaskLocked('accepted')).toBe(true);
+  });
+
+  it('cancelled 返回 true', () => {
+    expect(isGanttTaskLocked('cancelled')).toBe(true);
+  });
+
+  it('active 返回 false', () => {
+    expect(isGanttTaskLocked('active')).toBe(false);
+  });
+});
+
+describe('canDirectPatchDates', () => {
+  it('draft 返回 true', () => {
+    expect(canDirectPatchDates('draft')).toBe(true);
+  });
+
+  it('todo 返回 false', () => {
+    expect(canDirectPatchDates('todo')).toBe(false);
+  });
+
+  it('active 返回 false', () => {
+    expect(canDirectPatchDates('active')).toBe(false);
   });
 });
