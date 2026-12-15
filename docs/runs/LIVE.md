@@ -157,3 +157,7 @@
 | 12-16 02:00 | FIX-UI-03 | frontend | 1 | 打回 | 写手输出没有文件块 |
 | 12-16 02:02 | FIX-UI-03 | reviewer | 2 | 通过 | FIX-UI-03 最小修改正确：新增 effectiveOwnerOptions 计算属性在 owner-options 不可用且当前用户为负责人时注入当前用户姓名，测试覆盖该场景，四项检查全绿，无越界改动。 |
 | 12-16 02:18 | T-10 前端规格 | product | 1 | 通过 | 模板版 05B/05C/05D/06A/06B/07 与 FIX-UI-04 规格，第 1 版审核打回后第 2 版通过 |
+| 12-16 02:22 | PRJ-05B | reviewer | 0 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败，D3 未满足；且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规。 |
+| 12-16 02:24 | PRJ-05B | reviewer | 1 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 |
+| 12-16 02:26 | PRJ-05B | reviewer | 2 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 |
+| 12-16 02:28 | PRJ-05B | reviewer | 3 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 |
