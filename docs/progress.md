@@ -696,3 +696,12 @@
   - 销售何晓琳：403。
   - 截图：/workspace/projects/rd-ui/shots-prj/b6-gantt-edit/。
 - 遗留（样式）：06B 规格 §5.1 在甘特组件内又加了项目标题和右侧「属性」面板，与详情页已有的标题和「属性」面板重复；甘特区域被挤窄到约 590px。建议后续去掉组件内重复的标题和属性面板，需用户确认是否改规格。
+
+### PRJ-07（2801155）
+- 通过：r0 因 typecheck 和测试失败被打回；r1、r2 因 TaskDetailView「有 projectId 显示链接与名称」用例失败被打回。返工原因类别：**测试代码错误**。该用例断言 `a[href="/projects/1"]`，但测试把 RouterLink 换成了 RouterLinkStub，而 RouterLinkStub 渲染的 `<a>` 不带 href，所以这个断言永远不会通过。r3 改为检查 RouterLinkStub 的 `props('to')`，通过。另外 projectId 类型从 string 改回与后端一致的 number。
+- 总管复核：lint 0 错误（21 警告），typecheck 通过，build 通过；web 70 文件，497 通过，1 失败：WorkTypesView 既有失败（基线 d3d0405 同样失败，与本任务无关）；api 15 个既有失败不变。
+- 5 角色浏览器核对：
+  - 任务详情 /tasks/15：BOSS 张三、经理许国栋、工程师郑雅琴看到「所属项目 PRJ-001 RK3588 BSP 升级」，链接指向 /projects/1；组长林建华看不到任务 15（「任务不存在」，数据范围），在 /tasks/5 能看到「所属项目 PRJ-003 Wiki 文档重构」；销售何晓琳 403。
+  - 新建任务 /tasks/new?project_id=1：BOSS、经理选 A 类后显示「所属项目（可选）」，预选 PRJ-001，选项为「不挂项目」+ 3 个项目；切到 B 类后下拉隐藏。组长的选项里没有 PRJ-001（数据范围），所以没有预选。工程师、销售访问新建任务页为 403。全程没有发出写请求。
+  - 项目列表、详情、成员、甘特图与之前各批次一致。
+  - 截图：/workspace/projects/rd-ui/shots-prj/b7-final/。
