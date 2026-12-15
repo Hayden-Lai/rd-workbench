@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import BaseButton from '../base/BaseButton.vue';
-import BaseModal from '../base/BaseModal.vue';
-import FormTextarea from '../form/FormTextarea.vue';
+
+const MIN_REJECT_REASON_LENGTH = 5;
 
 const props = withDefaults(
   defineProps<{
@@ -20,7 +19,14 @@ const emit = defineEmits<{
 const reason = ref('');
 
 const trimmed = computed(() => reason.value.trim());
-const invalid = computed(() => trimmed.value.length === 0);
+const errorText = computed(() => {
+  if (trimmed.value.length === 0) return '驳回原因不能为空';
+  if (trimmed.value.length < MIN_REJECT_REASON_LENGTH) {
+    return `驳回原因至少 ${MIN_REJECT_REASON_LENGTH} 字`;
+  }
+  return '';
+});
+const invalid = computed(() => errorText.value !== '');
 
 watch(
   () => props.visible,
@@ -35,57 +41,65 @@ function confirm(): void {
   if (invalid.value) return;
   emit('confirm', trimmed.value);
 }
+
+function handleVisibleChange(value: boolean): void {
+  if (!value) {
+    emit('cancel');
+  }
+}
 </script>
 
 <template>
-  <BaseModal
-    :visible="visible"
+  <el-dialog
+    :model-value="visible"
     title="驳回验收"
-    :footer="false"
-    @update:visible="!$event && emit('cancel')"
+    width="480px"
+    :close-on-click-modal="false"
+    @update:model-value="handleVisibleChange"
   >
     <div class="reject-dialog">
       <p v-if="taskTitle" class="reject-task">任务：{{ taskTitle }}</p>
-      <FormTextarea v-model="reason" label="驳回原因" :rows="4" required />
-      <p v-if="invalid" class="reject-error">驳回原因不能为空</p>
-      <div class="reject-actions">
-        <BaseButton type="button" variant="secondary" size="sm" @click="emit('cancel')">
-          取消
-        </BaseButton>
-        <BaseButton
-          type="button"
-          variant="danger"
-          size="sm"
-          :disabled="invalid"
-          @click="confirm"
-        >
-          确认驳回
-        </BaseButton>
-      </div>
+
+      <el-form label-position="top">
+        <el-form-item label="驳回原因" required>
+          <el-input
+            v-model="reason"
+            type="textarea"
+            :rows="4"
+            maxlength="200"
+            show-word-limit
+            placeholder="请填写驳回原因"
+          />
+          <p v-if="errorText" class="reject-error">{{ errorText }}</p>
+        </el-form-item>
+      </el-form>
     </div>
-  </BaseModal>
+
+    <template #footer>
+      <el-button @click="emit('cancel')">取消</el-button>
+      <el-button type="danger" :disabled="invalid" @click="confirm">
+        确认驳回
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
 .reject-dialog {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .reject-task {
-  font-size: 11px;
+  margin: 0;
+  font-size: 12px;
   color: var(--muted);
 }
 
 .reject-error {
-  font-size: 10.5px;
-  color: var(--state-danger);
-}
-
-.reject-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 7px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 </style>
