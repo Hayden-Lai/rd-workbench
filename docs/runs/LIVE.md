@@ -194,3 +194,7 @@
 | 12-16 05:09 | PRJ-09A | reviewer | 1 | 打回 | 检查未过：files；files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 的  |
 | 12-16 05:13 | PRJ-09A | reviewer | 2 | 打回 | 检查未过：typecheck、build、files；typecheck/build 失败（projects.service.ts 两处类型错误），files 测试失败（file-validation.ts 的 hasPrefix 对 undefined buffer 调用 bind 报错）， |
 | 12-16 05:18 | PRJ-09A | reviewer | 3 | 打回 | 检查未过：files；files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 对  |
+| 12-16 05:41 | PRJ-09B | reviewer | 0 | 打回 | 检查未过：typecheck；typecheck 失败：ProjectAttachments.vue 中 el-table 作用域插槽的 row 类型为 DefaultRow，直接传给 handleDownload/handleDelete 导致 TS2345。需在模板 |
+| 12-16 05:44 | PRJ-09B | reviewer | 1 | 打回 | 检查未过：test；前端附件页签实现基本符合规格，但测试失败（D3 未满足），且存在下载方式绕过统一 HTTP 客户端、上传后错误处理不完整等 P1 问题。 |
+| 12-16 05:48 | PRJ-09B | reviewer | 2 | 打回 | 检查未过：test；前端附件页签实现基本符合规格，但测试失败（D3 未满足），且存在下载方式绕过统一 HTTP 客户端、上传后错误处理不完整等 P1 问题。 |
+| 12-16 05:52 | PRJ-09B | reviewer | 3 | 打回 | 检查未过：test；前端附件页签实现基本符合规格，但测试失败（D3 未满足），且存在下载方式绕过统一 HTTP 客户端、上传后错误处理不完整等 P1 问题。 |

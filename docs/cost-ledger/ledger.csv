@@ -1439,3 +1439,11 @@ ts_utc,task,round,role,model,finish,hit,miss,out,secs,peak,cost_usd
 2026-12-15T21:24:47+00:00,PRJ-09A,8,backend,deepseek-v4-pro,stop,1536,27192,17285,71.4,False,0.052205
 2026-12-15T21:26:04+00:00,PRJ-09A,9,backend,deepseek-v4-pro,stop,1536,17425,8062,34.8,False,0.027497
 2026-12-15T21:27:00+00:00,PRJ-09A,10,backend,deepseek-v4-pro,stop,1536,5443,5344,22.3,False,0.014207
+2026-12-15T21:39:27+00:00,PRJ-09B,0,frontend,deepseek-v4-pro,stop,7424,58853,38608,200.1,False,0.11545
+2026-12-15T21:41:00+00:00,PRJ-09B,0,reviewer,deepseek-v4-pro,stop,9088,46735,373,10.4,False,0.031784
+2026-12-15T21:42:59+00:00,PRJ-09B,1,frontend,deepseek-v4-pro,stop,23680,64356,25797,119.2,False,0.094074
+2026-12-15T21:44:22+00:00,PRJ-09B,1,reviewer,deepseek-v4-pro,stop,9088,47752,991,8.8,False,0.033678
+2026-12-15T21:47:04+00:00,PRJ-09B,2,frontend,deepseek-v4-pro,stop,37248,52603,32417,161.7,False,0.099723
+2026-12-15T21:48:43+00:00,PRJ-09B,2,reviewer,deepseek-v4-pro,stop,9600,47283,776,9.5,False,0.032954
+2026-12-15T21:51:03+00:00,PRJ-09B,3,frontend,deepseek-v4-pro,stop,65792,24207,29131,140.3,False,0.075103
+2026-12-15T21:52:32+00:00,PRJ-09B,3,reviewer,deepseek-v4-pro,stop,9600,47355,787,7.5,False,0.033024

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-09B | blocked | DeepSeek 自审 | 3 | 前端附件页签实现基本符合规格，但测试失败（D3 未满足），且存在下载方式绕过统一 HTTP 客户端、上传后错误处理不完整等 P1 问题。 | $0.5158 | formatDateTime 使用 new Date(value) 解析时间，未使用 Clock 注入，违反根 AGEN；allowedExtensions 列表硬编码在组件内，若后端允许的文件类型变化，前端需同步修改，建议从后端配置或 sh |
 | PRJ-09A | blocked | DeepSeek 自审 | 3 | files 测试失败（视频超限用例 TypeError: Cannot read properties of undefined (reading 'bind')），根因是 file-validation.ts 中 hasPrefix 对  | $0.6725 | — |
 | PRJ-07 | done | DeepSeek 自审 | 3 | PRJ-07 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.5397 | loadProjectOptions 中 projectOptionsLoaded 在无 project.view 权限；projectLabel 使用 task.value?.projectId 判断，若 projectId 为 0（理论上 |
 | PRJ-06B | done | DeepSeek 自审 | 1 | PRJ-06B 实现符合规格，四项检查全部通过，DoD 满足，未发现 P0/P1 问题。 | $0.2977 | handleAdjustConfirm 中无论成功失败都会 resetAdjustDialog 并 load，失败时也会；error 变量已定义但从未被赋值，错误提示区域实际不会显示。；handleDateChange 中 processingTaskIds 在弹窗打开时不会删除，若用户取消弹窗后再次拖动 |
