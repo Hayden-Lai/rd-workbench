@@ -55,9 +55,11 @@ const invalid = computed(
   () => months.value.length > 0 && Math.abs(total.value - props.totalDays) > 1e-9,
 );
 
-function setValue(month: string, raw: string): void {
-  const parsed = Number(raw);
-  const planDays = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 2) / 2 : 0;
+function setValue(month: string, value: number | undefined): void {
+  const planDays =
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? Math.round(value * 2) / 2
+      : 0;
   emit(
     'update:modelValue',
     months.value.map((item) => ({
@@ -85,12 +87,14 @@ watch(invalid, (value) => emit('invalid', value), { immediate: true });
     <div v-else class="month-alloc-list">
       <label v-for="month in months" :key="month" class="month-alloc-item">
         <span>{{ month }}</span>
-        <input
-          type="number"
-          min="0"
-          step="0.5"
-          :value="values[month]"
-          @change="setValue(month, ($event.target as HTMLInputElement).value)"
+        <el-input-number
+          class="month-alloc-input"
+          :model-value="values[month]"
+          :min="0"
+          :step="0.5"
+          :precision="1"
+          :controls="false"
+          @update:model-value="setValue(month, $event)"
         />
         <span>人天</span>
       </label>
@@ -106,8 +110,8 @@ watch(invalid, (value) => emit('invalid', value), { immediate: true });
 .month-alloc {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 11px 13px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -117,50 +121,44 @@ watch(invalid, (value) => emit('invalid', value), { immediate: true });
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .month-alloc-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .month-alloc-summary {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
 .month-alloc-hint {
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
 .month-alloc-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: var(--space-3);
 }
 
 .month-alloc-item {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
-.month-alloc-item input {
-  width: 70px;
-  height: 28px;
-  padding: 0 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--fg);
+.month-alloc-input {
+  width: 96px;
 }
 
 .month-alloc-error {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   color: var(--state-danger);
 }
 </style>

@@ -11,6 +11,7 @@
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
 | EP-10 | done | DeepSeek 自审 | 2 | EP-10 团队计划页已迁移到 Element Plus，状态显示中文，四项检查全绿，DoD 满足。 | $0.2601 | 月份选择器 el-date-picker 的 change 事件在用户清空或选择相同月份时可能不触发，且未处理月份为空的；loadRateClassName 函数中 column 参数类型为 { property?: string }，但 E |
+| EP-11 | done | DeepSeek 自审 | 1 | EP-11 迁移到 Element Plus 完成，四项检查全绿，DoD 满足，未发现 P0/P1 问题。 | $0.2211 | el-form 使用 @submit.prevent 但 el-button 使用 native-type="submi；删除按钮使用 el-button type="danger" text，符合按钮规则，但未设置 size，与头部按钮 s |
 | FIX-UI-01 | done | DeepSeek 自审 | 0 | D1/D2 均按规格实现，四项检查全绿，改动限于允许范围，无安全或正确性问题。 | $0.1059 | submitAttempted 一旦置 true 后不会重置，用户修正字段后错误提示仍保留（符合常见交互，但可考虑输入时 |
 | EP-06b | done | DeepSeek 自审 | 0 | 修改仅针对 AcceptanceQueueTable.vue，将 isOverdue 与 handleCommand 入参改为 unknown 并在内部收窄，消除 4 处 TS2345；四项检查全绿，行为不变。 | $0.0640 | 现有 todayDate 使用 new Date().toISOString()，与根规则“业务代码不得直接 new D |
 | EP-06 | blocked | DeepSeek 自审 | 3 | AcceptanceQueueTable.vue 存在模板标签未闭合（el-table 泛型写法错误），导致 lint/test/build 全部失败；同时 el-table 作用域插槽 row 类型推断为 DefaultRow，传给强类型 | $0.3583 | `handleCommand` 中两个独立 if 判断可改为 else-if，避免未来扩展时误触发多个分支。；`canReviewEvidence` 依赖 `items.value.some(...)` 判断证据详情是否可操作，但 |

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import BaseButton from '../base/BaseButton.vue';
-import FormInput from '../form/FormInput.vue';
+import { confirmDanger } from '../../utils/confirm';
 
 export interface DodItem {
   id?: string;
@@ -42,7 +41,15 @@ function addItem(): void {
   ]);
 }
 
-function removeItem(index: number): void {
+async function removeItem(index: number): Promise<void> {
+  const confirmed = await confirmDanger('确认删除该 DoD 条目？', {
+    title: '删除确认',
+    confirmText: '删除',
+    cancelText: '取消',
+  });
+  if (!confirmed) {
+    return;
+  }
   emit(
     'update:modelValue',
     items.value.filter((_, itemIndex) => itemIndex !== index),
@@ -66,42 +73,41 @@ function restoreTemplate(): void {
     <header class="dod-head">
       <span class="dod-title">DoD 验收标准</span>
       <div class="dod-actions">
-        <BaseButton type="button" variant="ghost" size="sm" @click="restoreTemplate">
-          恢复模板
-        </BaseButton>
-        <BaseButton type="button" variant="secondary" size="sm" @click="addItem">
-          添加一行
-        </BaseButton>
+        <el-button size="small" @click="restoreTemplate">恢复模板</el-button>
+        <el-button size="small" @click="addItem">添加一行</el-button>
       </div>
     </header>
 
-    <p v-if="items.length === 0" class="dod-empty">
-      暂无 DoD 条目，请添加或恢复模板
-    </p>
+    <el-empty
+      v-if="items.length === 0"
+      description="暂无 DoD 条目，请添加或恢复模板"
+      :image-size="60"
+    />
 
     <div v-else class="dod-list">
       <div v-for="(item, index) in items" :key="item.id ?? index" class="dod-item">
-        <FormInput
-          :model-value="item.deliverable"
-          label="交付物"
-          placeholder="交付物"
-          @update:model-value="updateItem(index, 'deliverable', $event)"
-        />
-        <FormInput
-          :model-value="item.criteria"
-          label="验收标准"
-          placeholder="验收标准"
-          @update:model-value="updateItem(index, 'criteria', $event)"
-        />
-        <FormInput
-          :model-value="item.evidenceReq"
-          label="证据要求"
-          placeholder="证据要求"
-          @update:model-value="updateItem(index, 'evidenceReq', $event)"
-        />
-        <BaseButton type="button" variant="danger" size="sm" @click="removeItem(index)">
-          删除
-        </BaseButton>
+        <el-form-item label="交付物" class="dod-form-item">
+          <el-input
+            :model-value="item.deliverable"
+            placeholder="交付物"
+            @update:model-value="updateItem(index, 'deliverable', $event)"
+          />
+        </el-form-item>
+        <el-form-item label="验收标准" class="dod-form-item">
+          <el-input
+            :model-value="item.criteria"
+            placeholder="验收标准"
+            @update:model-value="updateItem(index, 'criteria', $event)"
+          />
+        </el-form-item>
+        <el-form-item label="证据要求" class="dod-form-item">
+          <el-input
+            :model-value="item.evidenceReq"
+            placeholder="证据要求"
+            @update:model-value="updateItem(index, 'evidenceReq', $event)"
+          />
+        </el-form-item>
+        <el-button type="danger" text @click="removeItem(index)">删除</el-button>
       </div>
     </div>
   </section>
@@ -111,8 +117,8 @@ function restoreTemplate(): void {
 .dod-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 13px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -122,42 +128,37 @@ function restoreTemplate(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .dod-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .dod-actions {
   display: flex;
-  gap: 6px;
-}
-
-.dod-empty {
-  padding: 12px;
-  border: 1px dashed var(--border);
-  border-radius: var(--r-md);
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
+  gap: var(--space-2);
 }
 
 .dod-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .dod-item {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: end;
-  padding: 9px;
+  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface-2);
+}
+
+.dod-form-item {
+  margin-bottom: 0;
 }
 </style>

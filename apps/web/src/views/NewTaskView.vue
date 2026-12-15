@@ -1,14 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import BaseButton from '../components/base/BaseButton.vue';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
-import DateRangePicker from '../components/form/DateRangePicker.vue';
-import FormInput from '../components/form/FormInput.vue';
-import FormSelect from '../components/form/FormSelect.vue';
-import FormTextarea from '../components/form/FormTextarea.vue';
+import { ElMessage } from 'element-plus';
 import DodEditor, { type DodItem } from '../components/tasks/DodEditor.vue';
 import MonthAlloc, { type MonthAllocItem } from '../components/tasks/MonthAlloc.vue';
 import { ApiError } from '../api/client';
@@ -23,12 +16,12 @@ const title = ref('');
 const workTypeCode = ref('');
 const priority = ref('P2');
 const ownerId = ref<number | ''>('');
-const startDate = ref('');
-const dueDate = ref('');
+const dateRange = ref<[string, string] | null>(null);
 const planDays = ref(1);
 const description = ref('');
 const dod = ref<DodItem[]>([]);
 const allocs = ref<MonthAllocItem[]>([]);
+const submitAttempted = ref(false);
 
 const workTypes = ref<WorkType[]>([]);
 const ownerOptions = ref<TaskOwnerOption[]>([]);
@@ -50,6 +43,9 @@ const priorityOptions = [
 const selectedType = computed(
   () => workTypes.value.find((item) => item.code === workTypeCode.value) ?? null,
 );
+
+const startDate = computed(() => dateRange.value?.[0] ?? '');
+const dueDate = computed(() => dateRange.value?.[1] ?? '');
 
 const months = computed<string[]>(() => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate.value) || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate.value)) {
@@ -106,6 +102,20 @@ const canSubmit = computed(
     !submitting.value,
 );
 
+const fieldErrors = computed<Record<string, string>>(() => {
+  if (!submitAttempted.value) {
+    return {};
+  }
+  return {
+    title: title.value.trim().length > 0 ? '' : '该字段为必填项',
+    workType: selectedType.value !== null ? '' : '该字段为必填项',
+    owner: ownerId.value !== '' ? '' : '该字段为必填项',
+    dateRange:
+      startDate.value.length > 0 && dueDate.value.length > 0 ? '' : '该字段为必填项',
+    planDays: Number(planDays.value) > 0 ? '' : '该字段为必填项',
+  };
+});
+
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '请求失败，请稍后重试';
 }
@@ -157,16 +167,12 @@ async function loadOptions(): Promise<void> {
   await Promise.all([loadTypes(), loadOwners()]);
 }
 
-function onTypeChange(value: string | number): void {
-  workTypeCode.value = String(value);
+function onTypeChange(value: string): void {
+  workTypeCode.value = value;
   const type = selectedType.value;
   if (!type) return;
   planDays.value = type.defaultDays;
   dod.value = type.dodTemplate.map((item) => ({ ...item }));
-}
-
-function onOwnerChange(value: string | number): void {
-  ownerId.value = typeof value === 'number' ? value : '';
 }
 
 function onDatesChange(): void {
@@ -180,18 +186,15 @@ function onDatesChange(): void {
   }));
 }
 
-function onStartDateChange(value: string): void {
-  startDate.value = value;
+watch(dateRange, () => {
   onDatesChange();
-}
-
-function onEndDateChange(value: string): void {
-  dueDate.value = value;
-  onDatesChange();
-}
+});
 
 async function submit(): Promise<void> {
-  if (!canSubmit.value || !selectedType.value) return;
+  submitAttempted.value = true;
+  if (!canSubmit.value || !selectedType.value) {
+    return;
+  }
   const ownerIdValue = ownerId.value;
   if (ownerIdValue === '') {
     submitError.value = '请选择负责人';
@@ -213,9 +216,12 @@ async function submit(): Promise<void> {
       isCrossMonth: isCrossMonth.value,
       ...(isCrossMonth.value ? { monthAllocs: allocs.value } : {}),
     });
+    ElMessage.success('创建成功');
     await router.push(`/tasks/${task.id}`);
   } catch (cause) {
-    submitError.value = messageOf(cause);
+    const errorMessage = messageOf(cause);
+    submitError.value = errorMessage;
+    ElMessage.error(errorMessage);
   } finally {
     submitting.value = false;
   }
@@ -231,61 +237,107 @@ onMounted(loadOptions);
         <h1>新建任务</h1>
         <p class="new-task-subtitle">填写任务信息与 DoD 验收标准</p>
       </div>
-      <BaseButton type="button" variant="ghost" size="sm" @click="router.back()">
-        返回
-      </BaseButton>
+      <el-button @click="router.back()">返回</el-button>
     </header>
 
-    <BaseLoading v-if="typesLoading || ownersLoading" text="选项加载中..." />
-    <BaseEmpty v-else-if="forbidden" description="没有获取工作类型的权限" />
-    <BaseError
-      v-else-if="typesError || ownersError"
-      retryable
-      :description="typesError || ownersError"
-      @retry="loadOptions"
-    />
-    <BaseEmpty v-else-if="workTypes.length === 0" description="暂无可选工作类型" />
-    <BaseEmpty v-else-if="ownerOptions.length === 0" description="暂无可选负责人" />
+    <el-skeleton v-if="typesLoading || ownersLoading" :rows="6" animated />
+    <el-empty v-else-if="forbidden" description="没有获取工作类型的权限" />
+    <div v-else-if="typesError || ownersError" class="new-task-load-error">
+      <el-alert type="error" :title="typesError || ownersError" :closable="false" />
+      <el-button @click="loadOptions">重试</el-button>
+    </div>
+    <el-empty v-else-if="workTypes.length === 0" description="暂无可选工作类型" />
+    <el-empty v-else-if="ownerOptions.length === 0" description="暂无可选负责人" />
 
-    <form v-else class="new-task-form" @submit.prevent="submit">
+    <el-form v-else label-position="top" class="new-task-form" @submit.prevent="submit">
       <div class="new-task-grid">
-        <FormInput v-model="title" label="任务标题" required placeholder="请输入任务标题" />
-        <FormSelect
-          :model-value="workTypeCode"
+        <el-form-item
+          label="任务标题"
+          required
+          :error="fieldErrors.title || ''"
+          data-testid="task-title-item"
+        >
+          <el-input v-model="title" placeholder="请输入任务标题" />
+        </el-form-item>
+
+        <el-form-item
           label="工作类型"
           required
-          :options="workTypes.map((item) => ({ value: item.code, label: `${item.name}（${item.code}）` }))"
-          @update:model-value="onTypeChange"
-        />
-        <FormSelect v-model="priority" label="优先级" required :options="priorityOptions" />
-        <FormSelect
-          :model-value="ownerId"
+          :error="fieldErrors.workType || ''"
+        >
+          <el-select v-model="workTypeCode" style="width: 100%" @change="onTypeChange">
+            <el-option
+              v-for="item in workTypes"
+              :key="item.code"
+              :label="`${item.name}（${item.code}）`"
+              :value="item.code"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="优先级" required>
+          <el-select v-model="priority" style="width: 100%">
+            <el-option
+              v-for="option in priorityOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item
           label="负责人"
           required
-          :options="ownerOptions.map((item) => ({ value: item.id, label: ownerLabel(item) }))"
-          @update:model-value="onOwnerChange"
-        />
-        <DateRangePicker
-          :start="startDate"
-          :end="dueDate"
+          :error="fieldErrors.owner || ''"
+        >
+          <el-select v-model="ownerId" style="width: 100%">
+            <el-option
+              v-for="item in ownerOptions"
+              :key="item.id"
+              :label="ownerLabel(item)"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item
+          label="起止日期"
           required
-          @update:start="onStartDateChange"
-          @update:end="onEndDateChange"
-        />
-        <FormInput
-          :model-value="String(planDays)"
-          type="number"
+          :error="fieldErrors.dateRange || ''"
+        >
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="开始日期"
+            end-placeholder="截止日期"
+            style="width: 100%"
+          />
+        </el-form-item>
+
+        <el-form-item
           label="计划人天"
           required
-          @update:model-value="planDays = Number($event)"
-        />
+          :error="fieldErrors.planDays || ''"
+        >
+          <el-input-number
+            v-model="planDays"
+            :min="1"
+            :step="1"
+            :precision="0"
+            style="width: 100%"
+          />
+        </el-form-item>
       </div>
 
       <p v-if="selectedType" class="new-task-type-hint">
         固定分值 {{ selectedType.fixedPoints }} · 默认人天 {{ selectedType.defaultDays }}
       </p>
 
-      <FormTextarea v-model="description" label="任务描述" :rows="3" />
+      <el-form-item label="任务描述">
+        <el-input v-model="description" type="textarea" :rows="3" />
+      </el-form-item>
 
       <DodEditor v-model="dod" :template="selectedType?.dodTemplate ?? []" />
       <p v-if="dodInvalid" class="new-task-hint">请先完善 DoD 验收标准</p>
@@ -298,14 +350,26 @@ onMounted(loadOptions);
         :due-date="dueDate"
       />
 
-      <p v-if="submitError" class="new-task-error" role="alert">{{ submitError }}</p>
+      <el-alert
+        v-if="submitError"
+        type="error"
+        :title="submitError"
+        :closable="false"
+        class="new-task-submit-error"
+      />
 
       <div class="new-task-footer">
-        <BaseButton type="submit" variant="primary" :loading="submitting" :disabled="!canSubmit">
+        <el-button
+          type="primary"
+          native-type="submit"
+          :loading="submitting"
+          :disabled="submitting"
+          @click="submitAttempted = true"
+        >
           创建任务
-        </BaseButton>
+        </el-button>
       </div>
-    </form>
+    </el-form>
   </section>
 </template>
 
@@ -313,56 +377,57 @@ onMounted(loadOptions);
 .new-task {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .new-task-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .new-task-head h1 {
-  font-size: 20px;
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 
 .new-task-subtitle {
-  margin-top: 3px;
-  font-size: 11.5px;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
 .new-task-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .new-task-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .new-task-type-hint {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
 .new-task-hint {
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   color: var(--state-warn);
 }
 
-.new-task-error {
-  padding: 7px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--danger-soft);
-  color: var(--state-danger);
-  font-size: 11px;
+.new-task-load-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.new-task-submit-error {
+  margin-top: var(--space-2);
 }
 
 .new-task-footer {
