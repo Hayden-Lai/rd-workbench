@@ -2817,5 +2817,71 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "UI-02": {
+  "title": "UI-02 前端改版第一批：工作台（关键数字卡 + 我待处理）",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "agents": [],
+  "allowed": [
+   "apps/web/src/views/DashboardView.vue",
+   "apps/web/src/views/DashboardView.spec.ts",
+   "apps/web/src/components/dashboard/**"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/design/ui-guidelines.md",
+   "apps/web/src/views/DashboardView.vue",
+   "apps/web/src/views/DashboardView.spec.ts",
+   "apps/web/src/components/dashboard/RoleMetrics.vue",
+   "apps/web/src/components/dashboard/TaskListCard.vue",
+   "apps/web/src/components/dashboard/RealtimeScoreCard.vue",
+   "apps/web/src/api/dashboard.ts",
+   "apps/web/src/components/acceptance/acceptanceApi.ts",
+   "apps/web/src/components/base/index.ts",
+   "apps/web/src/components/base/PageHeader.vue",
+   "apps/web/src/components/base/BaseSkeleton.vue",
+   "apps/web/src/components/base/BaseEmpty.vue",
+   "apps/web/src/components/base/BaseStatCard.vue",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/stores/session.ts"
+  ],
+  "instructions": "前端改版第一批的工作台部分。UI-01 已经换好设计令牌、基础组件和布局外壳，本任务只改工作台页面和 components/dashboard。严格按 docs/design/ui-guidelines.md 第 5 节。只改 apps/web，不改后端接口和 api 封装文件。\n\n1. 页面顶部用 PageHeader：标题「工作台」，说明「本月概览与待办」。\n2. 关键数字卡：保留 RoleMetrics 渲染后端返回的指标，卡片样式按新规范（白底细边框、圆角 12px、标签小号灰字、数值 28px）。销售不显示积分相关指标的现有规则保留。\n3. 新增「我待处理」卡片（data-testid=\"todo-card\"）：\n   - 当前用户有 acceptance.review 权限（用 usePermission 的 hasPermission，BOSS 的权限是通配符 '*'，hasPermission 需要能识别；如果现有 hasPermission 不识别 '*'，就在本页面额外判断 sessionStore 权限里是否含 '*'）时，调用 components/acceptance/acceptanceApi.ts 的 getQueue({ status: 'pending', pageSize: 10 })，列出待验收任务：任务编号、标题、负责人、提交时间，每行右侧「去验收」链接跳转 /acceptance；卡片标题右侧显示总数并有「查看全部」链接到 /acceptance。\n   - 工程师、组长：列出 data.tasks 中状态为 todo/active/blocked/rejected 的任务，点击跳转 /tasks/:id；标题右侧「查看全部」到 /my-work。\n   - 销售：不调用验收队列，显示 data.tasks（如为空则空状态），「查看全部」到 /support。\n   - 加载中用 BaseSkeleton；为空用 BaseEmpty，说明原因并给出下一步按钮（例如「去我的计划与任务」）。\n   - 验收队列请求失败时不让整个工作台报错，只在卡片内显示「待验收列表加载失败」。\n4. 原「今日/本周任务」卡片保留（标题可改为「本月任务」），空状态改为说明原因 + 下一步。实时积分卡和积分结构图保留；积分结构图无数据时的空状态居中且不要占太大空白。\n5. 布局：数字卡一行 4 张（窄屏 2 张）；下方左侧「我待处理」或「本月任务」，右侧实时积分；1280 宽不横向滚动；深色主题下颜色都走令牌。\n6. 页面加载中用 BaseSkeleton 代替原来的 BaseLoading 文字。\n7. 测试：DashboardView.spec.ts 已有用例标题全部保留；新增用例：有 acceptance.review 的角色渲染 todo-card 并调用 getQueue；工程师不调用 getQueue；待处理为空时显示空状态说明。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "工作台有关键数字卡和「我待处理」列表，按角色显示对应内容",
+    "verify": "pnpm --filter @rdw/web test"
+   },
+   {
+    "id": "D2",
+    "text": "加载用骨架屏，空状态说明原因并有下一步",
+    "verify": "截图审核"
+   },
+   {
+    "id": "D3",
+    "text": "lint/typecheck/test/build 通过，已有测试用例标题保留",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 前端改版第一批——工作台关键数字卡与我待处理（UI-02）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
