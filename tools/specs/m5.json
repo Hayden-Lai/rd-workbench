@@ -1439,5 +1439,121 @@
   "checks": true,
   "max_rework": 3,
   "sensitive": "权限/数据范围"
+ },
+ "PRJ-09A": {
+  "title": "PRJ-09A 项目附件后端接口（R-PRJ-08）",
+  "role": "backend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "权限/数据范围",
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/api/src/modules/files/file-validation.ts",
+   "apps/api/src/modules/files/files.service.ts",
+   "apps/api/src/modules/projects/projects.controller.ts",
+   "apps/api/src/modules/projects/projects.service.ts",
+   "apps/api/src/modules/projects/projects.repository.ts",
+   "apps/api/src/modules/projects/projects.module.ts",
+   "apps/api/src/modules/projects/projects.dto.ts",
+   "docs/api/paths/projects.yaml",
+   "apps/api/test/projects-attachments.spec.ts"
+  ],
+  "deny": [
+   "apps/web/**",
+   "packages/**",
+   "apps/api/migrations/**",
+   "apps/api/test/helpers/**",
+   "apps/api/test/projects-read.spec.ts",
+   "apps/api/test/projects-members.spec.ts",
+   "apps/api/src/modules/tasks/**",
+   "apps/api/src/modules/rbac/**"
+  ],
+  "context": [
+   "docs/specs/PRJ-09.md",
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0005_plan_task.sql",
+   "apps/api/migrations/0021_project.sql",
+   "apps/api/src/modules/files/files.controller.ts",
+   "apps/api/src/modules/files/files.service.ts",
+   "apps/api/src/modules/files/files.repository.ts",
+   "apps/api/src/modules/files/files.dto.ts",
+   "apps/api/src/modules/files/files.module.ts",
+   "apps/api/src/modules/projects/projects.controller.ts",
+   "apps/api/src/modules/projects/projects.service.ts",
+   "apps/api/src/modules/projects/projects.repository.ts",
+   "apps/api/src/modules/projects/projects.dto.ts",
+   "apps/api/src/modules/projects/projects.module.ts",
+   "apps/api/src/modules/projects/project-access.ts",
+   "apps/api/src/modules/audit/audit.service.ts",
+   "apps/api/src/config/env.ts",
+   "apps/api/test/files.spec.ts",
+   "apps/api/test/projects-members.spec.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "docs/api/paths/projects.yaml"
+  ],
+  "instructions": "只实现 docs/specs/PRJ-09.md 中的 PRJ-09A 后端部分（product 角色编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。类型白名单、大小限制（普通 20MB、视频 100MB）、魔数校验必须与 files.service.ts 现有规则完全一致，不得另定数值。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。上传测试用内存构造的 multipart 请求。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'，需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "规格第 9 节 PRJ-09A 后端 DoD 全部满足",
+    "verify": "审阅 + 测试"
+   },
+   {
+    "id": "D2",
+    "text": "规格第 7 节 PRJ-09A 用例全部存在并通过、无跳过",
+    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-attachments.spec.ts"
+   },
+   {
+    "id": "D3",
+    "text": "已有 files 与项目测试仍全部通过",
+    "verify": "已有测试检查"
+   },
+   {
+    "id": "D4",
+    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+   },
+   {
+    "id": "D5",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [
+   [
+    "projects-attachments",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-attachments.spec.ts"
+   ],
+   [
+    "files",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/files.spec.ts"
+   ],
+   [
+    "projects-members",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
+   ],
+   [
+    "openapi projects",
+    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 项目附件列表/上传/下载/删除接口（PRJ-09A）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
