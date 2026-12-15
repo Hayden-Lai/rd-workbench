@@ -178,7 +178,15 @@ export class SupportService {
 
   async listTickets(
     actor: Actor,
-    filter: { page: number; pageSize: number; status?: string },
+    filter: {
+      page: number;
+      pageSize: number;
+      status?: string;
+      keyword?: string;
+      priority?: string;
+      tier?: string;
+      scope?: 'mine' | 'all';
+    },
   ): Promise<{
     items: Array<Record<string, unknown>>;
     page: number;
@@ -201,7 +209,12 @@ export class SupportService {
       page: filter.page,
       pageSize: filter.pageSize,
       ...(status ? { status } : {}),
-      ...(isSales ? { submitterId: actor.id } : {}),
+      ...(isSales || filter.scope === 'mine'
+        ? { submitterId: actor.id }
+        : {}),
+      ...(filter.keyword ? { keyword: filter.keyword } : {}),
+      ...(filter.priority ? { priority: filter.priority } : {}),
+      ...(filter.tier ? { tier: filter.tier } : {}),
       includeAssigneeAndPool,
     });
     return {
@@ -403,6 +416,9 @@ export class SupportService {
       tier: ticket.tier,
       status: DB_TO_API[ticket.status] ?? ticket.status,
       submitterId: ticket.submitter_id,
+      ...('submitter_name' in ticket
+        ? { submitterName: (ticket as { submitter_name: string | null }).submitter_name ?? '' }
+        : {}),
       tierStatus: ticket.tier_status,
       confirmedAt: ticket.confirmed_at,
       assigneeId: ticket.assignee_id,

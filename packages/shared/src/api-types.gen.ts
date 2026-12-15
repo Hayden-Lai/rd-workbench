@@ -4893,6 +4893,12 @@ export interface paths {
                     /** @description 每页条数，默认 20，最大 100。 */
                     pageSize?: components["parameters"]["PageSize"];
                     status?: string;
+                    /** @description 按单号、客户、型号、问题模糊匹配（% 和 _ 按字面匹配） */
+                    keyword?: string;
+                    priority?: "P0" | "P1" | "P2" | "P3";
+                    tier?: "S1" | "S2" | "S2L" | "PROJECT" | "project";
+                    /** @description mine 只看自己提交的单；all 或不传按数据范围 */
+                    scope?: "mine" | "all";
                 };
                 header?: never;
                 path?: never;

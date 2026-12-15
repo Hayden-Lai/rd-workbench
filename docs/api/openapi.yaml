@@ -4754,6 +4754,43 @@ paths:
           required: false
           schema:
             type: string
+        - name: keyword
+          in: query
+          required: false
+          description: 按单号、客户、型号、问题模糊匹配（% 和 _ 按字面匹配）
+          schema:
+            type: string
+            maxLength: 100
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - P0
+              - P1
+              - P2
+              - P3
+        - name: tier
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - S1
+              - S2
+              - S2L
+              - PROJECT
+              - project
+        - name: scope
+          in: query
+          required: false
+          description: mine 只看自己提交的单；all 或不传按数据范围
+          schema:
+            type: string
+            enum:
+              - mine
+              - all
       responses:
         "200":
           description: 列表

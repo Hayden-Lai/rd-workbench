@@ -19,11 +19,11 @@ import {
   SupportTransitionSchema,
   type CreateSupportTicketDto,
   type SupportTransitionDto,
+  type SupportListQueryDto,
 } from './support.dto';
 import { SupportService } from './support.service';
 
 type AuthedRequest = FastifyRequest & { user: { id: number } };
-type ListQuery = { page: number; pageSize: number; status?: string };
 
 @Controller('support/tickets')
 export class SupportController {
@@ -43,7 +43,7 @@ export class SupportController {
   @Get()
   @RequirePerm('support.view')
   list(
-    @Query(new ZodValidationPipe(SupportListQuerySchema)) query: ListQuery,
+    @Query(new ZodValidationPipe(SupportListQuerySchema)) query: SupportListQueryDto,
     @Req() request: AuthedRequest,
   ) {
     return this.supportService.listTickets(request.user, query);

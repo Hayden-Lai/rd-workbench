@@ -52,7 +52,16 @@ export const SupportListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   status: z.string().max(40).optional(),
+  keyword: z.string().trim().max(100).optional(),
+  priority: z.enum(['P0', 'P1', 'P2', 'P3']).optional(),
+  tier: z
+    .enum(['S1', 'S2', 'S2L', 'PROJECT', 'project'])
+    .optional()
+    .transform((value) => (value === 'project' ? 'PROJECT' : value)),
+  scope: z.enum(['mine', 'all']).optional(),
 });
+
+export type SupportListQueryDto = z.infer<typeof SupportListQuerySchema>;
 
 export const SupportIdParamSchema = z.coerce.number().int().positive();
 

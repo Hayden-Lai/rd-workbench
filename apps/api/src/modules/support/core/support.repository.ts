@@ -3,6 +3,10 @@ import { Injectable } from '@nestjs/common';
 import type { Queryable } from '../../../db/types';
 import { buildScopeClause, type ScopeContext } from '../../rbac/scope';
 
+export interface SupportTicketListRow extends SupportTicketRow {
+  submitter_name: string | null;
+}
+
 export interface SupportTicketRow {
   id: number;
   ticket_no: string;
@@ -59,9 +63,14 @@ const FIND_TICKET_SQL = `
   SELECT ${TICKET_COLUMNS} FROM support_ticket WHERE id = $1
 `;
 
+const LIST_TICKET_COLUMNS = TICKET_COLUMNS.split(',')
+  .map((column) => `t.${column.trim()}`)
+  .join(', ');
+
 const LIST_TICKETS_BASE = `
-  SELECT ${TICKET_COLUMNS}
-    FROM support_ticket
+  SELECT ${LIST_TICKET_COLUMNS}, u.display_name AS submitter_name
+    FROM support_ticket t
+    LEFT JOIN app_user u ON u.id = t.submitter_id
 `;
 
 const UPDATE_TICKET_SQL = `
@@ -124,10 +133,14 @@ const ROLE_CODES_SQL = `
 `;
 
 const SCOPE = {
-  ownerCol: 'submitter_id',
-  groupCol: 'submitter_id',
-  teamCol: 'submitter_id',
+  ownerCol: 't.submitter_id',
+  groupCol: 't.submitter_id',
+  teamCol: 't.submitter_id',
 };
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
 
 @Injectable()
 export class SupportRepository {
@@ -179,21 +192,24 @@ export class SupportRepository {
       status?: string;
       submitterId?: number;
       includeAssigneeAndPool?: boolean;
+      keyword?: string;
+      priority?: string;
+      tier?: string;
     },
-  ): Promise<{ items: SupportTicketRow[]; total: number }> {
+  ): Promise<{ items: SupportTicketListRow[]; total: number }> {
     const params: unknown[] = [];
     const conditions: string[] = [];
 
     if (filter.includeAssigneeAndPool) {
       const submitterColumns = {
-        ownerCol: 'submitter_id',
-        groupCol: 'submitter_id',
-        teamCol: 'submitter_id',
+        ownerCol: 't.submitter_id',
+        groupCol: 't.submitter_id',
+        teamCol: 't.submitter_id',
       };
       const assigneeColumns = {
-        ownerCol: 'assignee_id',
-        groupCol: 'assignee_id',
-        teamCol: 'assignee_id',
+        ownerCol: 't.assignee_id',
+        groupCol: 't.assignee_id',
+        teamCol: 't.assignee_id',
       };
       const submitterScope = buildScopeClause(
         ctx,
@@ -208,7 +224,7 @@ export class SupportRepository {
       );
       params.push(...assigneeScope.params);
       conditions.push(
-        `(${submitterScope.sql} OR ${assigneeScope.sql} OR (assignee_id IS NULL AND status NOT IN ('CLOSED', 'VOID')))`,
+        `(${submitterScope.sql} OR ${assigneeScope.sql} OR (t.assignee_id IS NULL AND t.status NOT IN ('CLOSED', 'VOID')))`,
       );
     } else {
       const scope = buildScopeClause(ctx, SCOPE, params.length + 1);
@@ -217,23 +233,37 @@ export class SupportRepository {
     }
 
     if (filter.submitterId !== undefined) {
-      conditions.push(`submitter_id = $${params.push(filter.submitterId)}`);
+      conditions.push(`t.submitter_id = $${params.push(filter.submitterId)}`);
     }
     if (filter.status) {
-      conditions.push(`status = $${params.push(filter.status)}`);
+      conditions.push(`t.status = $${params.push(filter.status)}`);
+    }
+    if (filter.priority) {
+      conditions.push(`t.priority = $${params.push(filter.priority)}`);
+    }
+    if (filter.tier) {
+      conditions.push(`t.tier = $${params.push(filter.tier)}`);
+    }
+    if (filter.keyword) {
+      const pattern = `%${escapeLike(filter.keyword)}%`;
+      const index = params.push(pattern);
+      conditions.push(
+        `(t.ticket_no ILIKE $${index} ESCAPE '\\' OR t.customer ILIKE $${index} ESCAPE '\\' OR t.model ILIKE $${index} ESCAPE '\\' OR t.issue ILIKE $${index} ESCAPE '\\')`,
+      );
     }
 
+    const where = conditions.join(' AND ');
     const countResult = await q.query<{ count: number }>(
-      `SELECT count(*)::int AS count FROM support_ticket WHERE ${conditions.join(' AND ')}`,
+      `SELECT count(*)::int AS count FROM support_ticket t WHERE ${where}`,
       [...params],
     );
     params.push(filter.pageSize, (filter.page - 1) * filter.pageSize);
     const limitIndex = params.length - 1;
     const offsetIndex = params.length;
-    const itemsResult = await q.query<SupportTicketRow>(
+    const itemsResult = await q.query<SupportTicketListRow>(
       `${LIST_TICKETS_BASE}
-        WHERE ${conditions.join(' AND ')}
-        ORDER BY created_at DESC, id DESC
+        WHERE ${where}
+        ORDER BY t.created_at DESC, t.id DESC
         LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
       params,
     );
