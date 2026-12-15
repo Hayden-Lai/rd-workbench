@@ -2883,5 +2883,74 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "UI-03": {
+  "title": "UI-03 浏览器点检发现的前端问题：支持中心默认页签、我待处理总数、验收通过二次确认",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "agents": [],
+  "allowed": [
+   "apps/web/src/views/support/SupportListView.vue",
+   "apps/web/src/views/support/SupportListView.spec.ts",
+   "apps/web/src/components/dashboard/TodoCard.vue",
+   "apps/web/src/views/DashboardView.spec.ts",
+   "apps/web/src/views/AcceptanceView.vue",
+   "apps/web/src/components/acceptance/**"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**"
+  ],
+  "context": [
+   "docs/design/ui-guidelines.md",
+   "apps/web/src/views/support/SupportListView.vue",
+   "apps/web/src/views/support/SupportListView.spec.ts",
+   "apps/web/src/components/dashboard/TodoCard.vue",
+   "apps/web/src/views/DashboardView.spec.ts",
+   "apps/web/src/views/AcceptanceView.vue",
+   "apps/web/src/components/acceptance/AcceptanceQueueTable.vue",
+   "apps/web/src/components/acceptance/RejectDialog.vue",
+   "apps/web/src/components/acceptance/acceptanceApi.ts",
+   "apps/web/src/components/acceptance/acceptance.spec.ts",
+   "apps/web/src/components/base/BaseModal.vue"
+  ],
+  "instructions": "浏览器逐按钮点检发现三个前端问题，只改 apps/web，不改后端接口。\n\n1. 支持中心默认页签：SupportListView 目前 activeTab 默认 'mine'（我提交的支持单），内部人员（经理、组长、工程师）打开时列表为空。改为：当前用户角色包含 sales_ops 时默认 'mine'，否则默认 'all'（内部支持）。内部支持页签对销售本来就不显示（v-if=\"!isSales\"），保持不变。\n2. 工作台「我待处理」总数：GET /acceptance/queue 的返回只有 items，没有 total，所以 TodoCard 显示「共 条」。改为：total 是数字时显示 total，否则显示当前 items 的条数；不要显示空白。\n3. 验收中心「通过」和「批量通过」目前点击后直接提交，没有二次确认（点检时误触直接通过了 C-4）。改为：点击行内「通过」先弹出确认对话框，内容「确认通过任务 <任务编号> <标题> 的验收？」，按钮「取消」「确认通过」；点击「批量通过」先弹出「确认批量通过已选的 N 项任务？」，按钮「取消」「确认通过」。确认后才调用原来的 passTask / batchPass，成功提示和刷新逻辑不变；取消或关闭不发请求。用现有 BaseModal。驳回已有对话框，不变。\n4. 测试：已有用例标题全部保留。若已有用例直接点击「通过」并断言调用接口，允许在该用例中补上点击「确认通过」这一步，但不得删除用例或放宽断言。新增用例：非销售角色进入支持中心默认请求 scope=all，销售默认 scope=mine；点击「通过」后未确认不调用 passTask，确认后调用一次；点击「批量通过」同理。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "内部人员默认打开内部支持，销售默认我提交的支持单",
+    "verify": "pnpm --filter @rdw/web test"
+   },
+   {
+    "id": "D2",
+    "text": "我待处理总数不显示空白",
+    "verify": "截图审核"
+   },
+   {
+    "id": "D3",
+    "text": "通过与批量通过需二次确认",
+    "verify": "pnpm --filter @rdw/web test"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 通过，已有测试用例不删除",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "fix(web): 支持中心内部人员默认内部支持、我待处理总数、验收通过二次确认（UI-03）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
