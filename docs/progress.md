@@ -560,3 +560,10 @@
 - EP-05 支持单详情：判定第 3 轮审核员 P1「驳回未调用 confirmDanger」为误判，EP-05 验收通过（WIP b526209 转为正式版本）。理由：① 规格自相矛盾：§4.3 按钮表写明「驳回」点击后「打开驳回对话框」，§6 第 2 条又写「关闭、驳回必须调用 confirmDanger」；② 驳回对话框本身要求填写必填的驳回原因，确认按钮是红色 danger，「取消」可放弃，已经是一次明确的确认步骤；③ 第 2 轮审核员自己把「confirmDanger 之后再打开驳回对话框」判为二次确认的 P1，DeepSeek 第 3 轮据此去掉了 confirmDanger，第 3 轮审核员又反过来要求加回，属于审核标准前后不一致；④ 四项检查全绿，334 个用例通过。不需要再套一层 confirmDanger。
 - EP-07 结算中心：第 3 轮版本提交为 WIP 31e34d7（t9-ep-b）。浏览器核对（许国栋）：默认月份已是最近有数据的 2026-11，批次「已发布 版本 v1」，数据正常显示，截图 /workspace/projects/rd-ui/shots-ep/b3-settle-wip/。剩余 3 个失败用例是测试环境问题：两个 spec 里 stubs: { teleport: true }。
 - TEST-ENV-02（DeepSeek，只删这两个 spec 的 teleport 打桩）：第 0 轮输出与规格一致，提交 62d3cf4。之后 SettlementView.spec 的失败用例通过；settlement.spec 仍 2 个失败。进一步定位：SettlementActions 的 el-dropdown 设了 :persistent="false"，点击「更多」后菜单延迟约几十到几百毫秒才进 DOM，测试只 flushPromises 就查找。临时副本里点击后等 400ms，两个文件全部通过。属于测试时机问题。已开 TEST-ENV-03 交 DeepSeek 只改这两个 spec 的 openMoreMenu。
+- TEST-ENV-03（DeepSeek，只改两个结算 spec 的 openMoreMenu，点击「更多」后等待下拉项渲染）：第 0 轮用 vi.waitFor，仍失败（原因未细查）；第 1 轮改为等待 400ms，通过。返工 1 轮，测试时机问题（规格由总管写，方向正确）。提交 69f87b6。验收：apps/web 全量 test 60 文件 334 用例通过，typecheck 0 错，lint 0 错误，build 通过。EP-07 结算中心据此验收通过。
+- 合并 t9-ep-b 到 t9-ep：合并提交 2ed6cde。合并时我的冲突处理脚本出错，冲突标记被提交进了 2ed6cde（仅 docs），随后在 096d319、61efa25 中修复，并顺手修复账本里 3 处历史遗留的行粘连。
+- EP-08 我的积分：1 轮返工通过（第 0 轮测试把 MockApiError 当类型用导致 TS2749，且测试未适配 el-table），提交 b998ca2，费用 $0.2165。但浏览器里默认月份仍是 2026-12。
+- EP-08 默认月份问题定位（规格问题）：规格把「有数据」定义为接口不返回 404，但后端 /api/points/summary 只要周期存在就返回 200（全 0 也返回 200）。
+- EP-08b（DeepSeek）：成功但全 0 时继续回溯。0 轮返工通过，提交 d72f6d7，费用 $0.0793。浏览器里林建华仍是 2026-12：他 12 月 estimatedMax 为 10，而 EP-08b 规格（总管写）把 estimatedMax 也算作有数据，属规格问题。
+- EP-08c（DeepSeek）：判断有数据时不算 estimatedMax。0 轮返工通过，提交 88887f6，费用 $0.0692。浏览器核对：林建华默认 2026-11（总分 10），郑雅琴默认 2026-12（总分 13，12 月有数据，正确），许国栋两个月都无积分，保持 2026-12。截图 /workspace/projects/rd-ui/shots-ep/b3-points3/。全量 test 62 文件 348 用例通过，typecheck、lint、build 通过。
+- 任务详情负责人：当前浏览器里已显示「郑雅琴」，不再是「用户 15」，此遗留问题已不存在。
