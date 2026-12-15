@@ -10,3 +10,7 @@
 | 12-15 15:53 | PRJ-02A | reviewer | 3 | 打回 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 |
 | 12-15 16:04 | PRJ-02A | reviewer | 0 | 打回 | 检查未过：lint；核心功能与测试通过，但 lint 存在 4 个 error（未使用变量），违反 D6，必须修复后才能合入。 |
 | 12-15 16:07 | PRJ-02A | reviewer | 1 | 打回 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 |
+| 12-15 16:20 | PRJ-02B | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test、build、projects write；projects-write 测试 13 个用例全部因 403 失败，根因是 PATCH 路由缺少 @RequirePerm('project.edit') 且 POST 权限校验未生效；同时 lint 报未使用变量 bossId，type |
+| 12-15 16:26 | PRJ-02B | reviewer | 1 | 打回 | 检查未过：typecheck、build；typecheck/build 失败（projects.service.ts 两处 number/undefined 类型错误），D6 未满足；其余检查通过。 |
+| 12-15 16:34 | PRJ-02B | reviewer | 2 | 打回 | 检查未过：projects write；projects-write 测试 13 个用例因 403 失败，根因是 PATCH 路由缺少 @RequirePerm('project.edit')，且 POST 权限校验未生效；同时存在 PM 转交后成员角色处理错误、审计 actio |
+| 12-15 16:39 | PRJ-02B | reviewer | 3 | 打回 | 检查未过：typecheck、build；typecheck/build 失败（projects.service.ts:224 类型错误），D6 未满足；其余检查通过。需修复该类型错误后重新验证。 |
