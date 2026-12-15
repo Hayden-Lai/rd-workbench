@@ -43,9 +43,6 @@ function createWrapper(canManage = true) {
     props: { month: '2026-12', canManage },
     global: {
       plugins: [ElementPlus, router],
-      stubs: {
-        Teleport: true,
-      },
     },
     attachTo: document.body,
   });

@@ -147,7 +147,6 @@ function mountView(task: TaskDetail, permissions: string[], userId = 1) {
       plugins: [pinia, ElementPlus],
       stubs: {
         RouterLink: { template: '<a><slot /></a>' },
-        Teleport: true,
       },
     },
   });

@@ -82,9 +82,6 @@ function mountProps(
     attachTo: document.body,
     global: {
       plugins: [ElementPlus],
-      stubs: {
-        Teleport: true,
-      },
     },
     props: {
       task,
