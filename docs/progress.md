@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-05 | blocked | DeepSeek 自审 | 3 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作未调用 confirmDanger，与 D2「危险操作确认」要求不符；另有测试断言与实现不一致的问题。 | $0.4905 | — |
 | TEST-ENV-01 | done | DeepSeek 自审 | 0 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 | $0.0808 | — |
 | EP-03d | blocked | DeepSeek 自审 | 3 | 测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 | $0.4460 | 将 document.body.innerHTML = '' 改为 document.body.replaceChild |
 | EP-03c | blocked | DeepSeek 自审 | 3 | D1 的 pending 断言已按要求修改，但额外在优先级用例中插入了一行 flushPromises，超出「只改那一行断言」的最小修改范围，且该用例仍失败并伴随递归更新错误。 | $0.2915 | — |

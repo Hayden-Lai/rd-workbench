@@ -102,3 +102,7 @@
 | 12-15 22:25 | EP-03d | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：TaskDetailView 行内编辑用例失败，MyWorkView 7 个用例因 ElSelect 递归更新失败；当前 nextTick 包装未解决根因，且引入了 627 个未处理错误。 |
 | 12-15 22:32 | EP-03d | reviewer | 3 | 打回 | 检查未过：test；测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 |
 | 12-15 22:40 | TEST-ENV-01 | reviewer | 0 | 通过 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 |
+| 12-15 22:53 | EP-05 | reviewer | 0 | 打回 | 检查未过：lint、test；四项检查中 lint 与 test 失败：SupportDetailView.vue 存在未使用函数 handleTransition 导致 lint 报错；SupportDetailView.spec.ts 中评估档位测试因 ElSele |
+| 12-15 22:59 | EP-05 | reviewer | 1 | 打回 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作在确认后打开对话框，但对话框确认时未传递驳回原因，导致 approveTier 的 reason 参数丢失；另有若干 P2 建议。 |
+| 12-15 23:03 | EP-05 | reviewer | 2 | 打回 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作在 confirmDanger 确认后仍会打开驳回原因对话框，导致用户需二次确认，与 D2「危险操作确认」的交互预期不符；其余 DoD 均有测试证据。 |
+| 12-15 23:07 | EP-05 | reviewer | 3 | 打回 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作未调用 confirmDanger，与 D2「危险操作确认」要求不符；另有测试断言与实现不一致的问题。 |
