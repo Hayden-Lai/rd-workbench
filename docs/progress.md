@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-17 | blocked | DeepSeek 自审 | 3 | typecheck 与 test 均失败：el-table 插槽 row 类型未收窄导致 TS2345；WorkTypesView 测试因下拉菜单残留导致断言失败。需修复后重跑四项检查。 | $0.4230 | OrgUnitsView 中 el-table 的 rowClassName 使用 row.depth 判断子行，但 e；WorkTypesView 中 el-table 的多个插槽重复使用 { row } 且未收窄类型，建议统一收窄，避免后 |
 | EP-15 | done | DeepSeek 自审 | 1 | EP-15 迁移到 Element Plus 完成，四项检查全绿，DoD 满足；测试文件虽在允许范围内但未删除已有用例，新增用例覆盖了搜索、空态、错误重试与中文角色显示。 | $0.2153 | roleLabel 的 ROLE_CODE_LABELS 为前端硬编码映射，若后端新增角色代码会回退显示原始 code；；主角色/KPI 角色/组织仍为数字输入框，未迁移为下拉选择；规格未明确要求，且原实现即如此，仅作建议。 |
 | EP-16 | done | DeepSeek 自审 | 3 | EP-16 页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，测试覆盖新增交互且未删除已有用例。 | $0.3335 | el-form 上使用 @submit.prevent 但内部按钮未设置 native-type=submit，表单提交；handlePermissionChange 将 value 与字符串 'true' 比较，Element Plus c |
 | EP-12b | done | DeepSeek 自审 | 0 | EP-12b 最小修改正确：状态显示与操作按钮判断均做了大小写归一化，新增测试覆盖大写状态场景，四项检查全绿，未越界。 | $0.0847 | canDelete 中 demand.status.toLowerCase() 被调用两次，可读性略差。 |
