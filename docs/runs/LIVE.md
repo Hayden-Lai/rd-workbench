@@ -161,3 +161,7 @@
 | 12-16 02:24 | PRJ-05B | reviewer | 1 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 |
 | 12-16 02:26 | PRJ-05B | reviewer | 2 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 |
 | 12-16 02:28 | PRJ-05B | reviewer | 3 | 打回 | 检查未过：typecheck、test、build；四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 |
+| 12-16 02:35 | PRJ-05B | reviewer | 0 | 打回 | 检查未过：lint、test；lint 因未使用的 asRecord 报错失败，且测试失败（虽多为既有失败，但 D3 要求全绿，当前不满足）；另有 API 客户端类型与契约不一致、详情页为占位实现等规格符合性问题。 |
+| 12-16 02:36 | PRJ-05B | frontend | 1 | 打回 | 写手输出没有文件块 |
+| 12-16 02:40 | PRJ-05B | reviewer | 2 | 打回 | 四项检查通过，但 API 客户端类型与契约不一致、详情页为占位实现，且存在超范围写入 docs/runs 的违规，DoD 未完全满足。 |
+| 12-16 02:43 | PRJ-05B | reviewer | 3 | 打回 | 四项检查通过，但 API 客户端类型与契约不一致、详情页为占位实现，且存在超范围写入 docs/runs 的违规，DoD 未完全满足。 |

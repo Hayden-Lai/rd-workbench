@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| PRJ-05B | blocked | DeepSeek 自审 | 3 | 四项检查中 typecheck/test/build 均失败（D3 未满足），且存在超范围写入 docs/runs/PRJ-05B/r0-frontend-prompt.md 的违规；代码本身存在 API 客户端类型与契约不一致、详情页未实 | $0.3640 | 手写 normalize 函数（toNumber、toBoolean 等）与项目其他 API 客户端风格不一致（其他文件；CSS 变量 --muted、--fg-2、--surface-2、--state-success 等未在 tokens |
+| PRJ-05B | blocked | DeepSeek 自审 | 3 | 四项检查通过，但 API 客户端类型与契约不一致、详情页为占位实现，且存在超范围写入 docs/runs 的违规，DoD 未完全满足。 | $0.3179 | 状态筛选在前端进行（filteredProjects），但 listProjects 支持 status 参数，可考虑将 |
 | FIX-UI-03 | done | DeepSeek 自审 | 2 | FIX-UI-03 最小修改正确：新增 effectiveOwnerOptions 计算属性在 owner-options 不可用且当前用户为负责人时注入当前用户姓名，测试覆盖该场景，四项检查全绿，无越界改动。 | $0.1836 | effectiveOwnerOptions 中追加的当前用户对象 orgUnitName 固定为 null、roles  |
 | EP-20 | done | DeepSeek 自审 | 0 | 两个组件已按要求迁移到 Element Plus，不再引用手写 base/form 组件；四项检查全绿，DoD 满足。 | $0.0774 | 测试中通过全局注册 ElementPlus 插件来适配组件，符合任务要求（不要 stub Teleport），但全局注册 |
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
