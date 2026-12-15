@@ -33,6 +33,20 @@ function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载积分失败，请稍后重试';
 }
 
+function hasPointsData(data: MyPoints): boolean {
+  return (
+    data.total !== 0 ||
+    data.a !== 0 ||
+    data.b !== 0 ||
+    data.c !== 0 ||
+    data.d !== 0 ||
+    data.realtime.settled !== 0 ||
+    data.realtime.confirmed !== 0 ||
+    data.realtime.pending !== 0 ||
+    data.realtime.estimatedMax !== 0
+  );
+}
+
 function prevMonth(monthValue: string): string {
   const [year, monthNumber] = monthValue.split('-').map(Number);
   const date = new Date(year, monthNumber - 2, 1);
@@ -42,19 +56,22 @@ function prevMonth(monthValue: string): string {
 async function findLatestMonthWithData(): Promise<string> {
   const current = currentMonthValue();
   let cursor = current;
+  defaultSearchResult = null;
 
   for (let index = 0; index < 12; index += 1) {
     try {
       const data = await getMyPoints(cursor);
-      defaultSearchResult = { month: cursor, points: data };
-      return cursor;
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404) {
-        cursor = prevMonth(cursor);
-        continue;
+      if (hasPointsData(data)) {
+        defaultSearchResult = { month: cursor, points: data };
+        return cursor;
       }
-      throw cause;
+    } catch (cause) {
+      if (!(cause instanceof ApiError && cause.status === 404)) {
+        throw cause;
+      }
     }
+
+    cursor = prevMonth(cursor);
   }
 
   defaultSearchResult = { month: current, points: null };

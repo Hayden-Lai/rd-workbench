@@ -75,6 +75,32 @@ function makePoints(month: string): MyPoints {
   };
 }
 
+function makeZeroPoints(): MyPoints {
+  return {
+    a: 0,
+    b: 0,
+    c: 0,
+    d: 0,
+    total: 0,
+    aRate: 0,
+    aShare: 0,
+    feedback: 'normal',
+    planCaps: { a: 100, b: 20, c: 20, d: 20 },
+    realtime: {
+      settled: 0,
+      confirmed: 0,
+      pending: 0,
+      estimatedMax: 0,
+      estimatedTotal: 0,
+    },
+    kpiRaw: 0,
+    kpiCapped: 0,
+    kpiScore: 0,
+    grade: 'C',
+    crossMonthItems: [],
+  };
+}
+
 function makeNotFoundError() {
   return new MockApiError({
     code: 'NOT_FOUND',
@@ -232,6 +258,66 @@ describe('my points view default month', () => {
     const breakdown = wrapper.findComponent(PointsBreakdown);
     expect(breakdown.exists()).toBe(true);
     expect(breakdown.props('total')).toBe(88);
+  });
+
+  it('当月返回成功但全 0 时继续回溯到最近有数据的月份', async () => {
+    const pointsMock = vi.mocked(getMyPoints);
+    const settlementMock = vi.mocked(getMySettlement);
+
+    pointsMock.mockImplementation(async (month?: string) => {
+      if (month === '2026-10') {
+        return makePoints('2026-10');
+      }
+      if (month === '2026-12' || month === '2026-11') {
+        return makeZeroPoints();
+      }
+      throw makeNotFoundError();
+    });
+    settlementMock.mockResolvedValue(null);
+
+    const wrapper = mount(MyPointsView, {
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+
+    expect(pointsMock.mock.calls.map(([month]) => month)).toEqual([
+      '2026-12',
+      '2026-11',
+      '2026-10',
+    ]);
+
+    const breakdown = wrapper.findComponent(PointsBreakdown);
+    expect(breakdown.exists()).toBe(true);
+    expect(breakdown.props('total')).toBe(88);
+  });
+
+  it('所有月份都成功但全 0 时默认显示当月', async () => {
+    const pointsMock = vi.mocked(getMyPoints);
+    const settlementMock = vi.mocked(getMySettlement);
+
+    pointsMock.mockImplementation(async () => makeZeroPoints());
+    settlementMock.mockResolvedValue(null);
+
+    const wrapper = mount(MyPointsView, {
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+
+    expect(pointsMock.mock.calls.map(([month]) => month)).toEqual([
+      '2026-12',
+      '2026-11',
+      '2026-10',
+      '2026-09',
+      '2026-08',
+      '2026-07',
+      '2026-06',
+      '2026-05',
+      '2026-04',
+      '2026-03',
+      '2026-02',
+      '2026-01',
+    ]);
+    expect(wrapper.text()).toContain('该月份暂无积分数据');
   });
 
   it('全部无数据时显示当月空状态', async () => {
