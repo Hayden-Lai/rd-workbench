@@ -80,3 +80,7 @@
 | 12-15 22:01 | EP-03c | reviewer | 1 | 打回 | 检查未过：test；任务要求只改一行断言，但实现额外添加了 ElSelect/ElDropdown stub 并修改了另一处断言，导致测试仍失败且超出最小修改范围。 |
 | 12-15 22:04 | EP-03c | reviewer | 2 | 打回 | 检查未过：test；D1 的 pending 断言已按要求修改，但额外在 inline edit 用例中插入了一行 flushPromises，超出「只改那一行断言」的范围，且该用例仍失败并伴随递归更新错误。 |
 | 12-15 22:06 | EP-03c | reviewer | 3 | 打回 | 检查未过：test；D1 的 pending 断言已按要求修改，但额外在优先级用例中插入了一行 flushPromises，超出「只改那一行断言」的最小修改范围，且该用例仍失败并伴随递归更新错误。 |
+| 12-15 22:13 | EP-03d | reviewer | 0 | 打回 | 检查未过：test；测试仍失败：TaskDetailView 行内编辑用例失败，且 MyWorkView 全部 7 个用例因 ElSelect/ElDropdown 递归更新报错失败，627 个 Unhandled Errors 未解决，DoD 未满足。 |
+| 12-15 22:19 | EP-03d | reviewer | 1 | 打回 | 检查未过：test；测试失败：TaskDetailView 行内编辑用例仍失败，且 MyWorkView 7 个用例因 ElSelect 递归更新报错失败；当前修改未解决根因，DoD 未满足。 |
+| 12-15 22:25 | EP-03d | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：TaskDetailView 行内编辑用例失败，MyWorkView 7 个用例因 ElSelect 递归更新失败；当前 nextTick 包装未解决根因，且引入了 627 个未处理错误。 |
+| 12-15 22:32 | EP-03d | reviewer | 3 | 打回 | 检查未过：test；测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 |
