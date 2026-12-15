@@ -9,7 +9,6 @@ import {
 import {
   listContentDemands,
   type ContentDemand,
-  type ContentDemandStatus,
 } from '../../api/content';
 
 const router = useRouter();
@@ -32,18 +31,28 @@ const SUPPORT_STATUS_LABEL: Record<SupportTicketStatus, string> = {
   cancelled: '已取消',
 };
 
-const CONTENT_STATUS_LABEL: Record<ContentDemandStatus, string> = {
+const CONTENT_STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
   submitted: '已提交',
+  under_review: '评估中',
+  approved: '已通过',
   pooled: '已入池',
-  rejected: '已驳回',
-  withdrawn: '已撤回',
+  assigned: '已指派',
   claimed: '已认领',
+  in_progress: '进行中',
   executing: '执行中',
   pending_review: '待审核',
+  done: '已完成',
   published: '已发布',
   confirmed: '已确认',
+  withdrawn: '已撤回',
+  rejected: '已驳回',
 };
+
+function contentStatusLabel(status: string): string {
+  const key = (status ?? '').toLowerCase();
+  return CONTENT_STATUS_LABEL[key] ?? '未知状态';
+}
 
 function formatCreatedAt(value: string): string {
   const date = new Date(value);
@@ -250,7 +259,7 @@ onMounted(() => {
                 <span class="sales-row-title">{{ demand.title }}</span>
               </span>
               <span class="sales-row-meta">
-                {{ CONTENT_STATUS_LABEL[demand.status] ?? demand.status }} ·
+                {{ contentStatusLabel(demand.status) }} ·
                 {{ formatCreatedAt(demand.createdAt) }}
               </span>
             </button>

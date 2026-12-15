@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FIX-UI-04 | done | DeepSeek 自审 | 1 | 实现符合规格：补齐 15 个状态映射、新增 contentStatusLabel 归一化函数、追加 4 个测试用例，四项检查全绿，未超范围。 | $0.1368 | — |
 | PRJ-05B | blocked | DeepSeek 自审 | 3 | 四项检查通过，但 API 客户端类型与契约不一致、详情页为占位实现，且存在超范围写入 docs/runs 的违规，DoD 未完全满足。 | $0.3179 | 状态筛选在前端进行（filteredProjects），但 listProjects 支持 status 参数，可考虑将 |
 | FIX-UI-03 | done | DeepSeek 自审 | 2 | FIX-UI-03 最小修改正确：新增 effectiveOwnerOptions 计算属性在 owner-options 不可用且当前用户为负责人时注入当前用户姓名，测试覆盖该场景，四项检查全绿，无越界改动。 | $0.1836 | effectiveOwnerOptions 中追加的当前用户对象 orgUnitName 固定为 null、roles  |
 | EP-20 | done | DeepSeek 自审 | 0 | 两个组件已按要求迁移到 Element Plus，不再引用手写 base/form 组件；四项检查全绿，DoD 满足。 | $0.0774 | 测试中通过全局注册 ElementPlus 插件来适配组件，符合任务要求（不要 stub Teleport），但全局注册 |

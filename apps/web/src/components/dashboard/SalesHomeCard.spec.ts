@@ -226,4 +226,64 @@ describe('sales home card', () => {
     await row.trigger('click');
     expect(pushMock).toHaveBeenCalledWith('/support/1');
   });
+
+  it('内容需求状态为大写 CLAIMED 时显示「已认领」', async () => {
+    mockedContent.mockResolvedValue({
+      items: [{ ...CONTENT_ITEM, status: 'CLAIMED' as never }],
+      page: 1,
+      pageSize: 5,
+      total: 1,
+    });
+
+    const wrapper = mountCard();
+    await settle();
+
+    expect(wrapper.text()).toContain('已认领');
+    expect(wrapper.text()).not.toContain('CLAIMED');
+  });
+
+  it('内容需求状态为大写 EXECUTING 时显示「执行中」', async () => {
+    mockedContent.mockResolvedValue({
+      items: [{ ...CONTENT_ITEM, status: 'EXECUTING' as never }],
+      page: 1,
+      pageSize: 5,
+      total: 1,
+    });
+
+    const wrapper = mountCard();
+    await settle();
+
+    expect(wrapper.text()).toContain('执行中');
+    expect(wrapper.text()).not.toContain('EXECUTING');
+  });
+
+  it('内容需求状态为小写 claimed 时仍显示「已认领」', async () => {
+    mockedContent.mockResolvedValue({
+      items: [{ ...CONTENT_ITEM, status: 'claimed' }],
+      page: 1,
+      pageSize: 5,
+      total: 1,
+    });
+
+    const wrapper = mountCard();
+    await settle();
+
+    expect(wrapper.text()).toContain('已认领');
+    expect(wrapper.text()).not.toContain('claimed');
+  });
+
+  it('内容需求状态为未知值时显示「未知状态」而非英文原值', async () => {
+    mockedContent.mockResolvedValue({
+      items: [{ ...CONTENT_ITEM, status: 'SOME_NEW_STATUS' as never }],
+      page: 1,
+      pageSize: 5,
+      total: 1,
+    });
+
+    const wrapper = mountCard();
+    await settle();
+
+    expect(wrapper.text()).toContain('未知状态');
+    expect(wrapper.text()).not.toContain('SOME_NEW_STATUS');
+  });
 });
