@@ -140,3 +140,7 @@
 | 12-16 00:59 | EP-16 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（把 boolean 当对象取 .value），且测试中新增用例与实现存在交互问题；DoD D2 未满足。 |
 | 12-16 01:02 | EP-16 | reviewer | 2 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（CheckboxValueType 被当作 boolean 使用），导致运行时异常与类型错误；需修正事件处理与测试断言。 |
 | 12-16 01:04 | EP-16 | reviewer | 3 | 通过 | EP-16 页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，测试覆盖新增交互且未删除已有用例。 |
+| 12-16 01:11 | EP-17 | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：el-table 插槽 row 类型未收窄导致 TS2345；WorkTypesView 测试中系统类型下拉菜单残留了上一次自定义类型的菜单项，断言失败。 |
+| 12-16 01:14 | EP-17 | reviewer | 1 | 打回 | 检查未过：test；页面已迁移到 Element Plus，但 WorkTypesView.spec.ts 中「默认类型无编辑/删除」用例因下拉菜单残留导致断言失败，test 检查未通过，需修复测试或组件渲染逻辑。 |
+| 12-16 01:17 | EP-17 | reviewer | 2 | 打回 | 检查未过：test；WorkTypesView 迁移后 3 个测试失败，根因是测试辅助函数与 Element Plus 下拉菜单渲染/可见性不匹配，需修复测试或组件交互；OrgUnitsView 迁移基本符合要求。 |
+| 12-16 01:21 | EP-17 | reviewer | 3 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：el-table 插槽 row 类型未收窄导致 TS2345；WorkTypesView 测试因下拉菜单残留导致断言失败。需修复后重跑四项检查。 |
