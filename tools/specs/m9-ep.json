@@ -281,7 +281,7 @@
       "apps/web/src/composables/usePermission.ts",
       "apps/web/src/stores/session.ts"
     ],
-    "instructions": "严格按 docs/specs/EP-03.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】",
+    "instructions": "严格按 docs/specs/EP-03.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。 【外框已换成 pure-admin-thin 模板（12/15 17:47 用户决定，见 docs/plan.md §19）：规格里说的 AppShell/外框指 apps/web/src/layout/** 与 src/router/**、src/store/**，一律不准动；页面路由为 /dashboard、/my-work 等，顶部面包屑和标签页由模板提供，页面内容区只写自己的标题行与内容；颜色用 CSS 变量，主色 indigo。】 【总管裁决（12/15）：① Clock 规则只适用后端，前端取日期可直接 new Date()，不要新建 clock.ts。② docs/runs/** 是流水线写的，不算越界。③ 属性栏「负责人」：有 task.create 权限且任务为草稿/未开始时可点选编辑，下拉选项用 api/tasks.ts 已有的 listOwnerOptions，保存走现有 patch(`/tasks/{id}`, { body: { owner_id } })；「工作类型」目前后端更新接口不支持修改，保持只读并在 concerns 说明。④ 弹窗禁止 window.prompt/confirm，更新进度/阻塞用 el-dialog。⑤ 行点击/跳转用 router.push。】",
     "dod": [
       {
         "id": "D1",
