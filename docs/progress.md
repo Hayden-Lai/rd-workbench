@@ -490,3 +490,13 @@
 - 返工原因类别：**检查输出丢失**（apitest.sh 过滤掉了小写 error: 行，写手看不到真实报错，已修）+ **规格缺失**（没写测试库无权限种子，grant 前需先插 permission 行；period.status NOT NULL）。
 - 第 3 轮时 9 个用例 403，根因是 grant 没插 permission 行，审核员判成「装饰器缺失」属误判。
 - 处理：规格 §10 补 4、5 条，第 3 次重跑。
+
+### PRJ-04B 第 3 次（通过，232abea）
+- 规格补充后 r0 因 period.status CHECK 打回，r1 通过；我复核：参数化 SQL、FOR UPDATE、递归查环，projects-gantt 11/11 通过。
+- 工具修正：rd-diag/prj/apitest.sh 输出保留 error:/ERROR:/violates 等行。
+
+### PRJ-08 演示数据（第⑦步，通过）
+- r0 实跑失败：task 表没有 deleted_at 列（返工原因类别：**写手臆测表结构**）。r1 改正。
+- 已装到 /workspace/projects/rd-diag/：demo_projects.mjs（新）、demo_seed.mjs（追加挂钩块；旧版备份 prj/demo_seed.before-prj.mjs）。
+- 验证：box 上全新演示环境 demo_local.mjs 跑通，生成 4 个项目（任务 12/12/8/9 条，Wiki 项目已暂停）；demo_projects 连跑两次不重复；5 角色冒烟测试全部符合预期（销售 403）。
+- 未同步到用户电脑（用户在演示）。

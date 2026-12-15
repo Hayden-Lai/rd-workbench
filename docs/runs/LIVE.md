@@ -42,3 +42,4 @@
 | 12-15 20:14 | PRJ-04B | reviewer | 3 | 打回 | 检查未过：projects-gantt；projects-gantt 测试 9 个失败，根因是权限装饰器缺失导致所有请求返回 403；实现代码基本符合规格，但必须修复权限与测试失败。 |
 | 12-15 20:25 | PRJ-04B | reviewer | 0 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因 period 表 CHECK 约束失败（测试数据插入 status='open' 不合法），导致 11 个用例全部跳过，D2 未满足；需修正测试数据或确认 period 合法状态。 |
 | 12-15 20:29 | PRJ-04B | reviewer | 1 | 通过 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 |
+| 12-15 20:32 | PRJ-08 | 总管 | 1 | 通过 | 演示数据 r1 修 task.deleted_at，全新环境跑通、可重复、5 角色冒烟通过 |
