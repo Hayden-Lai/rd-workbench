@@ -1,0 +1,3 @@
+# EP-03c 第 2 轮 reviewer 原始回复（2026-12-15 22:04:19 北京时间）
+
+{"verdict":"needs_changes","summary":"D1 的 pending 断言已按要求修改，但额外在 inline edit 用例中插入了一行 flushPromises，超出「只改那一行断言」的范围，且该用例仍失败并伴随递归更新错误。","dod":[{"id":"D1","met":false,"evidence":"第 299 行已改为按钮级断言，但 diff 同时在第 319 行新增 await flushPromises()，不是只改那一行；且测试仍失败（1 failed），pending 用例虽通过但整体 test 未绿。"}],"tests_contradict_dod":false,"findings":[{"level":"P0","file":"apps/web/src/views/TaskDetailView.spec.ts","issue":"diff 在「草稿任务点击优先级可行内编辑并调用 PATCH」用例中新增了一行 await flushPromises()，违反 DoD「只改了那一行断言」；同时该用例仍失败并报 Maximum recursive updates exceeded in <ElSelect>，说明这行改动既超范围又未解决目标问题。","fix":"删除新增的 await flushPromises()，只保留第 299 行断言修改；若 inline edit 用例仍失败，按任务卡允许其失败，不要在本任务中修复。"}]}

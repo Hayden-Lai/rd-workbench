@@ -93,3 +93,7 @@
 | 12-15 21:30 | EP-04 | reviewer | 1 | 打回 | 检查未过：test；EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败）且存在 12 个未处理错误，D4 未满足；另有测试文件改动超出「测试文件只读」约定。 |
 | 12-15 21:34 | EP-04 | reviewer | 2 | 打回 | 检查未过：test；EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败，且伴随 ElDropdown/ElSelect 递归更新错误），不满足 D4，需修复。 |
 | 12-15 21:38 | EP-04 | reviewer | 3 | 打回 | 检查未过：test；EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败 + 12 个未处理错误），不满足 D4「test 全绿」，需修复。 |
+| 12-15 21:38 | EP-04 | reviewer | 3 | 打回 | 检查未过：test；EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败 + 12 个未处理错误），不满足 D4「test 全绿」，需修复。 || 12-15 21:56 | EP-03c | reviewer | 0 | 打回 | 检查未过：test；修改了正确的断言行，但测试仍失败：目标用例通过，另一个用例「草稿任务点击优先级可行内编辑并调用 PATCH」因 ElSelect 递归更新错误失败，且产生 12 个未处理错误，四项检查中 test 未通过。 |
+| 12-15 22:01 | EP-03c | reviewer | 1 | 打回 | 检查未过：test；任务要求只改一行断言，但实现额外添加了 ElSelect/ElDropdown stub 并修改了另一处断言，导致测试仍失败且超出最小修改范围。 |
+| 12-15 22:04 | EP-03c | reviewer | 2 | 打回 | 检查未过：test；D1 的 pending 断言已按要求修改，但额外在 inline edit 用例中插入了一行 flushPromises，超出「只改那一行断言」的范围，且该用例仍失败并伴随递归更新错误。 |
+| 12-15 22:06 | EP-03c | reviewer | 3 | 打回 | 检查未过：test；D1 的 pending 断言已按要求修改，但额外在优先级用例中插入了一行 flushPromises，超出「只改那一行断言」的最小修改范围，且该用例仍失败并伴随递归更新错误。 |

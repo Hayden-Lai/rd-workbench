@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-03c | blocked | DeepSeek 自审 | 3 | D1 的 pending 断言已按要求修改，但额外在优先级用例中插入了一行 flushPromises，超出「只改那一行断言」的最小修改范围，且该用例仍失败并伴随递归更新错误。 | $0.2915 | — |
 | EP-02 | blocked | DeepSeek 自审 | 3 | 测试失败（9 个用例失败、627 个未处理错误），根因是 Element Plus 组件在测试环境触发递归更新/未处理错误，且 TaskDetailView 测试失败表明改动影响了范围外组件；DoD D4 未满足。 | $0.3701 | asTask 函数使用类型断言 row as Task，虽然 Element Plus 的 row 是 unknown， |
 | EP-04 | blocked | DeepSeek 自审 | 3 | EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败 + 12 个未处理错误），不满足 D4「test 全绿」，需修复。 | $0.3825 | legacyClass 计算属性生成 tag-* 类名，但模板中同时使用 el-tag 的 type 和自定义类，可能产；el-pagination 使用 v-model:current-page 绑定 page，但 handlePageCh |
 | EP-03b | blocked | DeepSeek 自审 | 3 | 测试仍失败且存在 Unhandled Error，DoD 未满足；根因是 ElDropdown stub 未提供 provide 的 contentRef，且测试断言被修改以迁就实现。 | $0.3914 | 文件末尾删除空行，属于无关格式改动。 |
@@ -530,3 +531,5 @@
 
 | EP-09b | done | DeepSeek 自审 | 0 | EP-09b 三项功能修正均已实现并有对应测试覆盖，四项检查全绿，未发现 P0/P1 问题。 | $0.0944 | statusDotColor 和 statusText 中仍保留 draft 状态映射，但 PlanTask.statu |
 | EP-09 | blocked | DeepSeek 自审 | 3 | 测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 | $0.4234 | — |
+
+| EP-04 | blocked | DeepSeek 自审 | 3 | EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败 + 12 个未处理错误），不满足 D4「test 全绿」，需修复。 | $0.3825 | legacyClass 计算属性生成 tag-* 类名，但模板中同时使用 el-tag 的 type 和自定义类，可能产；el-pagination 使用 v-model:current-page 绑定 page，但 handlePageCh |
