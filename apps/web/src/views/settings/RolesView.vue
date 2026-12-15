@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseModal from '../../components/base/BaseModal.vue';
-import BaseTag from '../../components/base/BaseTag.vue';
-import BaseToast from '../../components/base/BaseToast.vue';
-import FormInput from '../../components/form/FormInput.vue';
+import { ElMessage } from 'element-plus';
+import { MoreFilled } from '@element-plus/icons-vue';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
 import { confirmDanger } from '../../utils/confirm';
@@ -29,8 +23,6 @@ const checked = ref<Set<string>>(new Set());
 const loading = ref(true);
 const error = ref('');
 const saving = ref(false);
-const toastVisible = ref(false);
-const toastMessage = ref('');
 const createVisible = ref(false);
 const creating = ref(false);
 const newRole = reactive({ code: '', name: '', description: '' });
@@ -78,6 +70,15 @@ const ACTION_MENU: Record<string, string> = {
   'content.request.assign': 'content.request.view',
 };
 
+interface PermissionRow {
+  code: string;
+  name: string;
+  menu: string;
+  action: string;
+  sensitive: boolean;
+  checked: boolean;
+}
+
 const permissionCodes = computed(() => {
   const codes = new Set<string>();
   for (const role of roles.value) {
@@ -92,6 +93,17 @@ const selectedRole = computed(
 );
 const readOnly = computed(
   () => selectedRole.value?.isImmutable === true || !canManage.value,
+);
+
+const permissionRows = computed<PermissionRow[]>(() =>
+  permissionCodes.value.map((code) => ({
+    code,
+    name: permissionName(code),
+    menu: menuKey(code),
+    action: actionKey(code) || '—',
+    sensitive: SENSITIVE.has(code),
+    checked: checked.value.has(code),
+  })),
 );
 
 function permissionName(code: string): string {
@@ -114,9 +126,17 @@ function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载角色失败，请稍后重试';
 }
 
-function notify(message: string): void {
-  toastMessage.value = message;
-  toastVisible.value = true;
+function isRole(value: unknown): value is Role {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.id === 'number' && typeof candidate.code === 'string';
+}
+
+function rowToRole(row: unknown): Role {
+  if (!isRole(row)) {
+    throw new Error('无效的角色数据');
+  }
+  return row;
 }
 
 function selectRole(role: Role): void {
@@ -142,10 +162,9 @@ async function load(preferredId?: number): Promise<void> {
   }
 }
 
-function toggle(code: string, event: Event): void {
+function toggle(code: string, shouldCheck: boolean): void {
   const next = new Set(checked.value);
-  const isChecked = (event.target as HTMLInputElement).checked;
-  if (isChecked) {
+  if (shouldCheck) {
     next.add(code);
     const menu = menuKey(code);
     if (menu !== code && permissionCodes.value.includes(menu)) {
@@ -164,6 +183,19 @@ function toggle(code: string, event: Event): void {
   checked.value = next;
 }
 
+function handlePermissionChange(code: string, value: unknown): void {
+  const isChecked = value === true || value === 'true';
+  toggle(code, isChecked);
+}
+
+function handleRowCommand(command: string, row: Role): void {
+  if (command === 'restore') {
+    void restoreDefault(row);
+  } else if (command === 'delete') {
+    void remove(row);
+  }
+}
+
 async function save(): Promise<void> {
   const role = selectedRole.value;
   if (!role || role.isImmutable || saving.value) return;
@@ -173,7 +205,7 @@ async function save(): Promise<void> {
     await updateRole(role.id, {
       permissions: [...checked.value].sort(),
     });
-    notify('保存成功');
+    ElMessage.success('保存成功');
     await load(role.id);
   } catch (cause) {
     error.value = messageOf(cause);
@@ -187,7 +219,7 @@ async function restoreDefault(role: Role): Promise<void> {
   saving.value = true;
   try {
     await resetRole(role.id);
-    notify('已恢复默认权限');
+    ElMessage.success('已恢复默认权限');
     await load(role.id);
   } catch (cause) {
     error.value = messageOf(cause);
@@ -203,7 +235,7 @@ async function remove(role: Role): Promise<void> {
   saving.value = true;
   try {
     await deleteRole(role.id);
-    notify('角色已删除');
+    ElMessage.success('角色已删除');
     await load();
   } catch (cause) {
     error.value = messageOf(cause);
@@ -233,7 +265,7 @@ async function submitCreate(): Promise<void> {
     newRole.code = '';
     newRole.name = '';
     newRole.description = '';
-    notify('角色已创建');
+    ElMessage.success('角色已创建');
     await load(created.id);
   } catch (cause) {
     error.value = messageOf(cause);
@@ -252,170 +284,178 @@ onMounted(load);
         <h1>角色与权限</h1>
         <p class="roles-subtitle">角色权限矩阵与自定义角色</p>
       </div>
-      <BaseButton
-        v-if="canManage"
-        type="button"
-        variant="primary"
-        size="sm"
-        @click="createVisible = true"
-      >
+      <el-button v-if="canManage" type="primary" @click="createVisible = true">
         新建自定义角色
-      </BaseButton>
+      </el-button>
     </header>
 
-    <BaseError v-if="!canManage" description="无权限管理角色（403）" />
-
-    <BaseLoading v-else-if="loading" size="lg" text="角色加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="roles.length === 0" description="暂无角色" />
+    <el-empty v-if="!canManage" description="无权限管理角色（403）" />
+    <el-skeleton v-else-if="loading" :rows="6" animated />
+    <div v-else-if="error" class="error-block">
+      <el-alert type="error" :title="error" show-icon :closable="false" />
+      <el-button size="small" @click="load()">重试</el-button>
+    </div>
+    <el-empty v-else-if="roles.length === 0" description="暂无角色" />
 
     <template v-else>
-      <div class="roles-table-wrap">
-        <table class="roles-table">
-          <thead>
-            <tr>
-              <th>角色编码</th>
-              <th>名称</th>
-              <th>描述</th>
-              <th>默认</th>
-              <th>不可变</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="role in roles" :key="role.id">
-              <td class="role-code">{{ role.code }}</td>
-              <td>{{ role.name }}</td>
-              <td>{{ role.description ?? '—' }}</td>
-              <td>{{ role.isDefault ? '是' : '否' }}</td>
-              <td>{{ role.isImmutable ? '是' : '否' }}</td>
-              <td>
-                <BaseTag :color="role.isActive ? 'success' : 'default'" size="sm">
-                  {{ role.isActive ? '启用' : '停用' }}
-                </BaseTag>
-              </td>
-              <td class="row-actions">
-                <BaseButton
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  :disabled="role.isImmutable"
-                  @click="selectRole(role)"
+      <div class="roles-table-card">
+        <el-table :data="roles" row-key="id">
+          <el-table-column label="角色编码" width="140">
+            <template #default="{ row }">
+              <span class="perm-code">{{ row.code }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="名称" width="120" prop="name" />
+          <el-table-column label="描述" min-width="160">
+            <template #default="{ row }">{{ row.description ?? '—' }}</template>
+          </el-table-column>
+          <el-table-column label="默认" width="80">
+            <template #default="{ row }">{{ row.isDefault ? '是' : '否' }}</template>
+          </el-table-column>
+          <el-table-column label="不可变" width="80">
+            <template #default="{ row }">
+              {{ row.isImmutable ? '是' : '否' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <span
+                class="status-dot"
+                :class="row.isActive ? 'is-active' : 'is-inactive'"
+              >
+                <span class="dot"></span>
+                {{ row.isActive ? '启用' : '停用' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="230">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button
+                  size="small"
+                  :disabled="row.isImmutable"
+                  @click="selectRole(rowToRole(row))"
                 >
                   编辑权限
-                </BaseButton>
-                <BaseButton
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  :disabled="role.isImmutable || !role.isDefault"
-                  @click="restoreDefault(role)"
+                </el-button>
+                <el-dropdown
+                  class="row-more"
+                  trigger="click"
+                  @command="handleRowCommand($event, rowToRole(row))"
                 >
-                  恢复默认
-                </BaseButton>
-                <BaseButton
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  :disabled="role.isImmutable || role.isDefault"
-                  @click="remove(role)"
-                >
-                  删除
-                </BaseButton>
-                <span v-if="role.isImmutable" class="immutable-hint">
+                  <el-button size="small" text :disabled="row.isImmutable">
+                    更多
+                    <el-icon class="el-icon--right"><MoreFilled /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item
+                        v-if="!row.isImmutable && row.isDefault"
+                        command="restore"
+                      >
+                        恢复默认
+                      </el-dropdown-item>
+                      <el-dropdown-item
+                        v-if="!row.isImmutable && !row.isDefault"
+                        command="delete"
+                        class="danger-item"
+                      >
+                        删除
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <span v-if="row.isImmutable" class="immutable-hint">
                   BOSS 角色不可修改
                 </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
 
-      <div v-if="selectedRole" class="roles-matrix">
+      <div v-if="selectedRole" class="matrix-card">
         <div class="matrix-head">
           <h2>{{ selectedRole.name }} 的权限矩阵</h2>
           <span v-if="readOnly" class="immutable-hint">
             {{ selectedRole.isImmutable ? 'BOSS 角色不可修改' : '无权限修改' }}
           </span>
-          <BaseButton
-            type="button"
-            variant="primary"
-            size="sm"
+          <el-button
+            type="primary"
+            size="small"
             :disabled="readOnly || saving"
             :loading="saving"
             @click="save"
           >
             保存
-          </BaseButton>
+          </el-button>
         </div>
 
-        <table class="matrix-table">
-          <thead>
-            <tr>
-              <th>授权</th>
-              <th>权限码</th>
-              <th>中文名</th>
-              <th>菜单 key</th>
-              <th>动作 key</th>
-              <th>敏感</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="code in permissionCodes" :key="code">
-              <td>
-                <input
-                  type="checkbox"
-                  :value="code"
-                  :checked="checked.has(code)"
-                  :disabled="readOnly"
-                  :aria-label="code"
-                  @change="toggle(code, $event)"
-                />
-              </td>
-              <td class="perm-code">{{ code }}</td>
-              <td>{{ permissionName(code) }}</td>
-              <td class="perm-meta">{{ menuKey(code) }}</td>
-              <td class="perm-meta">{{ actionKey(code) || '—' }}</td>
-              <td>
-                <BaseTag
-                  v-if="SENSITIVE.has(code)"
-                  color="warning"
-                  size="sm"
-                >
-                  敏感
-                </BaseTag>
-                <span v-else>—</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <el-table :data="permissionRows" row-key="code">
+          <el-table-column label="授权" width="70">
+            <template #default="{ row }">
+              <el-checkbox
+                :model-value="row.checked"
+                :value="row.code"
+                :disabled="readOnly"
+                @change="handlePermissionChange(row.code, $event)"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column label="权限码" width="200">
+            <template #default="{ row }">
+              <span class="perm-code">{{ row.code }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="中文名" width="160">
+            <template #default="{ row }">{{ row.name }}</template>
+          </el-table-column>
+          <el-table-column label="菜单 key" width="160">
+            <template #default="{ row }">
+              <span class="perm-meta">{{ row.menu }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="动作 key" width="100">
+            <template #default="{ row }">
+              <span class="perm-meta">{{ row.action }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="敏感" width="80">
+            <template #default="{ row }">
+              <el-tag v-if="row.sensitive" type="warning" size="small">
+                敏感
+              </el-tag>
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
     </template>
 
-    <BaseModal v-model:visible="createVisible" title="新建自定义角色" :footer="false">
-      <form class="role-form" @submit.prevent="submitCreate">
-        <FormInput v-model="newRole.code" label="角色编码" required />
-        <FormInput v-model="newRole.name" label="角色名称" required />
-        <FormInput v-model="newRole.description" label="描述" />
-        <div class="role-form-actions">
-          <BaseButton type="button" variant="secondary" size="sm" @click="createVisible = false">
-            取消
-          </BaseButton>
-          <BaseButton
-            type="submit"
-            variant="primary"
-            size="sm"
+    <el-dialog v-model="createVisible" title="新建自定义角色" width="480px">
+      <el-form label-width="80px" @submit.prevent="submitCreate">
+        <el-form-item label="角色编码" required>
+          <el-input v-model="newRole.code" placeholder="如：custom_ops" />
+        </el-form-item>
+        <el-form-item label="角色名称" required>
+          <el-input v-model="newRole.name" placeholder="如：运营专员" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="newRole.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <div class="dialog-actions">
+          <el-button @click="createVisible = false">取消</el-button>
+          <el-button
+            type="primary"
             :disabled="!newRole.code.trim() || !newRole.name.trim() || creating"
             :loading="creating"
+            @click="submitCreate"
           >
             创建
-          </BaseButton>
+          </el-button>
         </div>
-      </form>
-    </BaseModal>
-
-    <BaseToast v-model:visible="toastVisible" :message="toastMessage" />
+      </el-form>
+    </el-dialog>
   </section>
 </template>
 
@@ -434,101 +474,117 @@ onMounted(load);
 }
 
 .roles-head h1 {
-  font-size: 20px;
+  font-size: var(--text-xl);
   font-weight: 600;
+  color: var(--fg);
 }
 
 .roles-subtitle {
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
-.roles-table-wrap,
-.matrix-table {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
-.roles-table,
-.matrix-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.roles-table th,
-.matrix-table th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 10.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.roles-table td,
-.matrix-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.roles-table tr:last-child td,
-.matrix-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.role-code,
-.perm-code,
-.perm-meta {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.immutable-hint {
-  font-size: 10px;
-  color: var(--state-warning);
-}
-
-.roles-matrix {
+.error-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.roles-table-card,
+.matrix-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+
+.matrix-card {
+  padding: var(--space-4);
 }
 
 .matrix-head {
   display: flex;
   align-items: center;
   gap: 9px;
+  margin-bottom: var(--space-3);
 }
 
 .matrix-head h2 {
   flex: 1;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
+  color: var(--fg);
 }
 
-.role-form {
+.immutable-hint {
+  font-size: var(--text-xs);
+  color: var(--state-warn);
+}
+
+.row-actions {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
-.role-form-actions {
+.row-more {
+  display: inline-flex;
+}
+
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+}
+
+.status-dot .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-dot.is-active .dot {
+  background: var(--success);
+}
+
+.status-dot.is-inactive .dot {
+  background: var(--muted);
+}
+
+.perm-code,
+.perm-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+:deep(.el-table) {
+  font-size: var(--text-xs);
+}
+
+:deep(.el-table th) {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+:deep(.el-table td) {
+  color: var(--fg-2);
+}
+
+:global(.el-dropdown-menu__item.danger-item) {
+  color: var(--danger);
 }
 </style>
