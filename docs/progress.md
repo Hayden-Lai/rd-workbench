@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-02 | blocked | DeepSeek 自审 | 3 | 测试失败（9 个用例失败、627 个未处理错误），根因是 Element Plus 组件在测试环境触发递归更新/未处理错误，且 TaskDetailView 测试失败表明改动影响了范围外组件；DoD D4 未满足。 | $0.3701 | asTask 函数使用类型断言 row as Task，虽然 Element Plus 的 row 是 unknown， |
 | EP-03b | blocked | DeepSeek 自审 | 3 | 测试仍失败且存在 Unhandled Error，DoD 未满足；根因是 ElDropdown stub 未提供 provide 的 contentRef，且测试断言被修改以迁就实现。 | $0.3914 | 文件末尾删除空行，属于无关格式改动。 |
 | EP-03 | blocked | DeepSeek 自审 | 3 | 测试失败：2 个用例失败并伴随 ElSelect/ElDropdown 递归更新错误，根因是测试通过 $emit 触发 change 导致 v-model 与 change 循环保存，以及 pending 状态仍渲染了提交证据按钮。 | $0.3911 | — |
 | EP-01b2 | done | DeepSeek 自审 | 0 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 | $0.1325 | formatCreatedAt 对无效日期回退为 value.slice(0,16).replace('T',' ')， |
