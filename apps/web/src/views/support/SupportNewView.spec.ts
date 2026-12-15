@@ -140,10 +140,13 @@ beforeEach(() => {
 });
 
 describe('support new form', () => {
-  it('必填为空时禁用并提示，日期早于今天报错', async () => {
+  it('必填为空时按钮禁用，提交后才显示必填错误；日期早于今天报错', async () => {
     const wrapper = mountView();
-    expect(wrapper.text()).toContain('该字段为必填项');
+    expect(wrapper.text()).not.toContain('该字段为必填项');
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
+
+    await wrapper.find('form.support-form').trigger('submit');
+    expect(wrapper.text()).toContain('该字段为必填项');
 
     await setExpectedAt(wrapper, '2020-01-01');
     expect(wrapper.text()).toContain('期望时间不能早于今天');

@@ -25,6 +25,10 @@ vi.mock('vue-router', async () => {
     }),
   };
 });
+vi.mock('../../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
 vi.mock('../../api/users', () => ({
   listUsers: vi.fn(),
   getUser: vi.fn(),
@@ -41,12 +45,14 @@ import {
   resetUserPassword,
   setUserStatus,
 } from '../../api/users';
+import { confirmDanger } from '../../utils/confirm';
 import type { User } from '../../api/users';
 import { useSessionStore } from '../../stores/session';
 
 const mockedList = vi.mocked(listUsers);
 const mockedStatus = vi.mocked(setUserStatus);
 const mockedReset = vi.mocked(resetUserPassword);
+const mockedConfirm = vi.mocked(confirmDanger);
 
 const TeleportStub = defineComponent({
   name: 'TeleportStub',
@@ -105,7 +111,7 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.confirm = vi.fn(() => true);
+  mockedConfirm.mockResolvedValue(true);
   mockedList.mockResolvedValue({
     items: [user()],
     page: 1,

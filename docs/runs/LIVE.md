@@ -121,3 +121,4 @@
 | 12-15 23:58 | EP-06 | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败：AcceptanceQueueTable.vue 中 el-table 插槽的 row 被推断为 DefaultRow，传给需要 AcceptanceQueueItem 的函数导致 4 处 TS2345。需修复类型 |
 | 12-16 00:02 | EP-06 | reviewer | 3 | 打回 | 检查未过：lint、typecheck、test、build；AcceptanceQueueTable.vue 存在模板标签未闭合（el-table 泛型写法错误），导致 lint/test/build 全部失败；同时 el-table 作用域插槽 row 类型推断为 DefaultRow，传给强类型 |
 | 12-16 00:06 | EP-06b | reviewer | 0 | 通过 | 修改仅针对 AcceptanceQueueTable.vue，将 isOverdue 与 handleCommand 入参改为 unknown 并在内部收窄，消除 4 处 TS2345；四项检查全绿，行为不变。 |
+| 12-16 00:12 | FIX-UI-01 | reviewer | 0 | 通过 | D1/D2 均按规格实现，四项检查全绿，改动限于允许范围，无安全或正确性问题。 |

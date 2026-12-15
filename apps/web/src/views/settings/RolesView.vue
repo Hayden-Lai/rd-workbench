@@ -10,6 +10,7 @@ import BaseToast from '../../components/base/BaseToast.vue';
 import FormInput from '../../components/form/FormInput.vue';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
+import { confirmDanger } from '../../utils/confirm';
 import {
   createRole,
   deleteRole,
@@ -197,12 +198,8 @@ async function restoreDefault(role: Role): Promise<void> {
 
 async function remove(role: Role): Promise<void> {
   if (role.isImmutable || role.isDefault) return;
-  if (
-    typeof window !== 'undefined' &&
-    !window.confirm(`确认删除角色 ${role.name}？`)
-  ) {
-    return;
-  }
+  const confirmed = await confirmDanger(`确认删除角色 ${role.name}？`);
+  if (!confirmed) return;
   saving.value = true;
   try {
     await deleteRole(role.id);

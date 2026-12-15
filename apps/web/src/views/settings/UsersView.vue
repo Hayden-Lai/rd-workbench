@@ -9,6 +9,7 @@ import UserFormModal from '../../components/settings/UserFormModal.vue';
 import ResetPasswordModal from '../../components/settings/ResetPasswordModal.vue';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
+import { confirmDanger } from '../../utils/confirm';
 import {
   createUser,
   listUsers,
@@ -121,12 +122,9 @@ function canDisable(user: User): boolean {
 async function toggleStatus(user: User): Promise<void> {
   if (submitting.value) return;
   const next = user.status === 'active' ? 'disabled' : 'active';
-  if (
-    next === 'disabled' &&
-    typeof window !== 'undefined' &&
-    !window.confirm(`确认停用用户 ${user.username}？`)
-  ) {
-    return;
+  if (next === 'disabled') {
+    const confirmed = await confirmDanger(`确认停用用户 ${user.username}？`);
+    if (!confirmed) return;
   }
   submitting.value = true;
   error.value = '';

@@ -3,6 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h } from 'vue';
 
+vi.mock('../../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+}));
 vi.mock('../../api/work-types', () => ({
   listWorkTypes: vi.fn(),
   createWorkType: vi.fn(),
@@ -17,6 +20,7 @@ import {
   listWorkTypes,
   updateWorkType,
 } from '../../api/work-types';
+import { confirmDanger } from '../../utils/confirm';
 import type { WorkType } from '../../api/work-types';
 import { ApiError } from '../../api/client';
 import { useSessionStore } from '../../stores/session';
@@ -25,6 +29,7 @@ const mockedList = vi.mocked(listWorkTypes);
 const mockedCreate = vi.mocked(createWorkType);
 const mockedUpdate = vi.mocked(updateWorkType);
 const mockedDelete = vi.mocked(deleteWorkType);
+const mockedConfirm = vi.mocked(confirmDanger);
 
 const TeleportStub = defineComponent({
   name: 'TeleportStub',
@@ -102,7 +107,7 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.confirm = vi.fn(() => true);
+  mockedConfirm.mockResolvedValue(true);
   mockedList.mockResolvedValue(ITEMS);
   mockedUpdate.mockResolvedValue(ITEMS[0]!);
   mockedDelete.mockResolvedValue(undefined);
@@ -160,7 +165,7 @@ describe('work types page', () => {
       .find((button) => button.text() === '删除');
     await remove?.trigger('click');
     await flushPromises();
-    expect(window.confirm).toHaveBeenCalled();
+    expect(mockedConfirm).toHaveBeenCalled();
     expect(mockedDelete).toHaveBeenCalledWith(100);
   });
 
