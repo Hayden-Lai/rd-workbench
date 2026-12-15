@@ -70,5 +70,106 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "PRJ-02A": {
+  "title": "PRJ-02A 项目模块骨架、访问权限判定与只读接口（列表、详情）",
+  "role": "backend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "权限/数据范围",
+  "agents": [
+   "apps/api/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/api/src/modules/projects/**",
+   "apps/api/src/app.module.ts",
+   "docs/api/paths/projects.yaml",
+   "apps/api/test/projects-read.spec.ts"
+  ],
+  "deny": [
+   "apps/web/**",
+   "packages/**",
+   "apps/api/migrations/**",
+   "apps/api/src/modules/tasks/**",
+   "apps/api/src/modules/rbac/**",
+   "apps/api/test/helpers/**"
+  ],
+  "context": [
+   "docs/specs/PRJ-02A.md",
+   "apps/api/AGENTS.md",
+   "apps/api/migrations/0021_project.sql",
+   "apps/api/src/app.module.ts",
+   "apps/api/src/modules/work-types/work-types.module.ts",
+   "apps/api/src/modules/work-types/work-types.controller.ts",
+   "apps/api/src/modules/work-types/work-types.dto.ts",
+   "apps/api/src/modules/rbac/permission.service.ts",
+   "apps/api/src/modules/rbac/rbac.module.ts",
+   "apps/api/src/common/errors/app-error.ts",
+   "apps/api/src/db/db.service.ts",
+   "apps/api/src/db/types.ts",
+   "apps/api/test/support-handler-only.spec.ts",
+   "apps/api/test/helpers/test-app.ts",
+   "apps/api/test/helpers/test-db.ts",
+   "docs/api/paths/work-types.yaml"
+  ],
+  "instructions": "严格按 docs/specs/PRJ-02A.md 实现（该规格由 product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高）。只写允许范围内的文件。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "6 个模块文件 + app.module 注册；控制器级 @RequirePerm('project.view')",
+    "verify": "审阅"
+   },
+   {
+    "id": "D2",
+    "text": "可见性与 can_manage/show_points 按规格 6.2 与第 10 节；列表过滤在 SQL 中完成",
+    "verify": "projects read 测试"
+   },
+   {
+    "id": "D3",
+    "text": "进度两个算例 83/71 通过",
+    "verify": "projects read 测试"
+   },
+   {
+    "id": "D4",
+    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+   },
+   {
+    "id": "D5",
+    "text": "契约与路由一致",
+    "verify": "node scripts/check-openapi-routes.mjs"
+   },
+   {
+    "id": "D6",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [
+   [
+    "projects read",
+    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+   ],
+   [
+    "openapi routes",
+    "node scripts/openapi-merge.mjs --check && node scripts/check-openapi-routes.mjs"
+   ]
+  ],
+  "post_cmds": [
+   "node scripts/openapi-merge.mjs",
+   "pnpm --filter @rdw/shared run gen:api"
+  ],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(api): 项目模块骨架与只读接口（列表、详情、访问权限判定）（PRJ-02A）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
