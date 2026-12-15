@@ -4127,7 +4127,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema:
+              schema: &a1
                 type: object
                 required:
                   - id
@@ -4318,133 +4318,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema:
-                type: object
-                required:
-                  - id
-                  - code
-                  - name
-                  - description
-                  - difficulty
-                  - priority
-                  - status
-                  - pm_id
-                  - pm_name
-                  - member_count
-                  - task_total
-                  - task_accepted
-                  - progress
-                  - plan_start
-                  - plan_end
-                  - can_manage
-                  - deliverables
-                  - paused_at
-                  - created_at
-                  - show_points
-                  - members
-                properties:
-                  id:
-                    type: integer
-                    format: int64
-                  code:
-                    type: string
-                  name:
-                    type: string
-                  description:
-                    type: string
-                  difficulty:
-                    type: string
-                    enum:
-                      - S
-                      - M
-                      - L
-                      - XL
-                  priority:
-                    type: string
-                    enum:
-                      - P0
-                      - P1
-                      - P2
-                      - P3
-                  status:
-                    type: string
-                    enum:
-                      - active
-                      - paused
-                      - completed
-                      - cancelled
-                  pm_id:
-                    type: integer
-                    format: int64
-                  pm_name:
-                    type: string
-                  member_count:
-                    type: integer
-                  task_total:
-                    type: integer
-                  task_accepted:
-                    type: integer
-                  progress:
-                    type: integer
-                  plan_start:
-                    type:
-                      - string
-                      - "null"
-                    format: date
-                  plan_end:
-                    type:
-                      - string
-                      - "null"
-                    format: date
-                  can_manage:
-                    type: boolean
-                  deliverables:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                        - text
-                        - done
-                      properties:
-                        text:
-                          type: string
-                        done:
-                          type: boolean
-                  paused_at:
-                    type:
-                      - string
-                      - "null"
-                    format: date-time
-                  created_at:
-                    type: string
-                    format: date-time
-                  show_points:
-                    type: boolean
-                  members:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                        - user_id
-                        - display_name
-                        - member_role
-                        - is_pm
-                        - open_task_count
-                      properties:
-                        user_id:
-                          type: integer
-                          format: int64
-                        display_name:
-                          type: string
-                        member_role:
-                          type: string
-                          enum:
-                            - member
-                            - observer
-                        is_pm:
-                          type: boolean
-                        open_task_count:
-                          type: integer
+              schema: *a1
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4545,133 +4419,7 @@ paths:
           description: 成功，返回项目详情
           content:
             application/json:
-              schema:
-                type: object
-                required:
-                  - id
-                  - code
-                  - name
-                  - description
-                  - difficulty
-                  - priority
-                  - status
-                  - pm_id
-                  - pm_name
-                  - member_count
-                  - task_total
-                  - task_accepted
-                  - progress
-                  - plan_start
-                  - plan_end
-                  - can_manage
-                  - deliverables
-                  - paused_at
-                  - created_at
-                  - show_points
-                  - members
-                properties:
-                  id:
-                    type: integer
-                    format: int64
-                  code:
-                    type: string
-                  name:
-                    type: string
-                  description:
-                    type: string
-                  difficulty:
-                    type: string
-                    enum:
-                      - S
-                      - M
-                      - L
-                      - XL
-                  priority:
-                    type: string
-                    enum:
-                      - P0
-                      - P1
-                      - P2
-                      - P3
-                  status:
-                    type: string
-                    enum:
-                      - active
-                      - paused
-                      - completed
-                      - cancelled
-                  pm_id:
-                    type: integer
-                    format: int64
-                  pm_name:
-                    type: string
-                  member_count:
-                    type: integer
-                  task_total:
-                    type: integer
-                  task_accepted:
-                    type: integer
-                  progress:
-                    type: integer
-                  plan_start:
-                    type:
-                      - string
-                      - "null"
-                    format: date
-                  plan_end:
-                    type:
-                      - string
-                      - "null"
-                    format: date
-                  can_manage:
-                    type: boolean
-                  deliverables:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                        - text
-                        - done
-                      properties:
-                        text:
-                          type: string
-                        done:
-                          type: boolean
-                  paused_at:
-                    type:
-                      - string
-                      - "null"
-                    format: date-time
-                  created_at:
-                    type: string
-                    format: date-time
-                  show_points:
-                    type: boolean
-                  members:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                        - user_id
-                        - display_name
-                        - member_role
-                        - is_pm
-                        - open_task_count
-                      properties:
-                        user_id:
-                          type: integer
-                          format: int64
-                        display_name:
-                          type: string
-                        member_role:
-                          type: string
-                          enum:
-                            - member
-                            - observer
-                        is_pm:
-                          type: boolean
-                        open_task_count:
-                          type: integer
+              schema: *a1
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4853,6 +4601,170 @@ paths:
                           format: int64
                         predecessor_lag_days:
                           type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /projects/{id}/complete:
+    parameters:
+      - $ref: "#/paths/~1projects~1{id}/parameters"
+    post:
+      operationId: completeProject
+      tags:
+        - projects
+      summary: 完成项目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 2
+                  maxLength: 500
+      responses:
+        "200":
+          description: 成功，返回项目详情
+          content:
+            application/json:
+              schema: *a1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 业务规则不允许完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    nullable: true
+                  requestId:
+                    type: string
+  /projects/{id}/reopen:
+    parameters:
+      - $ref: "#/paths/~1projects~1{id}/parameters"
+    post:
+      operationId: reopenProject
+      tags:
+        - projects
+      summary: 重开已完成项目
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 2
+                  maxLength: 500
+      responses:
+        "200":
+          description: 成功，返回项目详情
+          content:
+            application/json:
+              schema: *a1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 业务规则不允许重开
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  details:
+                    type: object
+                    nullable: true
+                  requestId:
+                    type: string
+  /projects/{id}/status-logs:
+    parameters:
+      - $ref: "#/paths/~1projects~1{id}/parameters"
+    get:
+      operationId: listProjectStatusLogs
+      tags:
+        - projects
+      summary: 项目状态变更日志
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - from_status
+                        - to_status
+                        - reason
+                        - actor_id
+                        - actor_name
+                        - created_at
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        from_status:
+                          type: string
+                        to_status:
+                          type: string
+                        reason:
+                          type: string
+                        actor_id:
+                          type: integer
+                          format: int64
+                        actor_name:
+                          type: string
+                        created_at:
+                          type: string
+                          format: date-time
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6511,7 +6423,7 @@ paths:
           description: 创建成功
           content:
             application/json:
-              schema: &a1
+              schema: &a2
                 type: object
                 required:
                   - id
@@ -6721,7 +6633,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema: *a1
+              schema: *a2
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -6818,7 +6730,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema: *a1
+              schema: *a2
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -7303,7 +7215,7 @@ paths:
                 properties:
                   items:
                     type: array
-                    items: &a2
+                    items: &a3
                       type: object
                       required:
                         - id
@@ -7423,7 +7335,7 @@ paths:
           description: 创建成功
           content:
             application/json:
-              schema: *a2
+              schema: *a3
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -7522,7 +7434,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema: *a2
+              schema: *a3
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -7580,7 +7492,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema: *a2
+              schema: *a3
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -7640,7 +7552,7 @@ paths:
           description: 成功
           content:
             application/json:
-              schema: *a2
+              schema: *a3
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

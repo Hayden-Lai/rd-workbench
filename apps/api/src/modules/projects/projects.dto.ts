@@ -68,3 +68,18 @@ export const ProjectUpdateSchema = z
 
 export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>;
 
+export const ProjectCompleteBodySchema = z
+  .object({
+    reason: z.string().trim().max(500).optional(),
+  })
+  .optional();
+
+export type ProjectCompleteBody = z.infer<typeof ProjectCompleteBodySchema>;
+
+export const ProjectReopenBodySchema = z
+  .object({
+    reason: z.string().trim().max(500).optional(),
+  })
+  .optional();
+
+export type ProjectReopenBody = z.infer<typeof ProjectReopenBodySchema>;

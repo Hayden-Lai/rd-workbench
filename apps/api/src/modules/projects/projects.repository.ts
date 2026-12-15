@@ -292,6 +292,43 @@ const LIST_PROJECT_TASKS_SQL = `
    ORDER BY t.start_date ASC, t.id ASC
 `;
 
+const COUNT_UNACCEPTED_TASKS_SQL = `
+  SELECT count(*)::int AS count
+    FROM task
+   WHERE project_id = $1
+     AND status <> 'cancelled'
+     AND status NOT IN ('accepted', 'closed')
+`;
+
+const UPDATE_PROJECT_STATUS_SQL = `
+  UPDATE project
+     SET status = $2,
+         updated_at = $3
+   WHERE id = $1
+     AND deleted_at IS NULL
+`;
+
+const INSERT_PROJECT_STATUS_LOG_SQL = `
+  INSERT INTO project_status_log
+    (project_id, from_status, to_status, reason, actor_id, created_at)
+  VALUES
+    ($1, $2, $3, $4, $5, $6)
+`;
+
+const LIST_PROJECT_STATUS_LOGS_SQL = `
+  SELECT psl.id,
+         psl.from_status,
+         psl.to_status,
+         psl.reason,
+         psl.actor_id,
+         u.display_name AS actor_name,
+         psl.created_at
+    FROM project_status_log psl
+    JOIN app_user u ON u.id = psl.actor_id
+   WHERE psl.project_id = $1
+   ORDER BY psl.created_at DESC, psl.id DESC
+`;
+
 export interface ProjectSummaryRow {
   id: number;
   code: string;
@@ -394,6 +431,16 @@ export interface ProjectTaskRow {
   fixed_points: number | null;
   predecessor_task_id: number | null;
   predecessor_lag_days: number;
+}
+
+export interface ProjectStatusLogRow {
+  id: number;
+  from_status: string;
+  to_status: string;
+  reason: string;
+  actor_id: number;
+  actor_name: string;
+  created_at: Date;
 }
 
 export interface ListProjectsFilter {
@@ -772,6 +819,58 @@ export class ProjectsRepository {
     }));
   }
 
+  async countUnacceptedTasks(
+    q: Queryable,
+    projectId: number,
+  ): Promise<number> {
+    const result = await q.query<{ count: number }>(
+      COUNT_UNACCEPTED_TASKS_SQL,
+      [projectId],
+    );
+    return result.rows[0]?.count ?? 0;
+  }
+
+  async updateProjectStatus(
+    q: Queryable,
+    projectId: number,
+    status: 'active' | 'completed',
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPDATE_PROJECT_STATUS_SQL, [projectId, status, now]);
+  }
+
+  async insertStatusLog(
+    q: Queryable,
+    input: {
+      projectId: number;
+      fromStatus: 'active' | 'completed';
+      toStatus: 'active' | 'completed';
+      reason: string;
+      actorId: number;
+      now: Date;
+    },
+  ): Promise<void> {
+    await q.query(INSERT_PROJECT_STATUS_LOG_SQL, [
+      input.projectId,
+      input.fromStatus,
+      input.toStatus,
+      input.reason,
+      input.actorId,
+      input.now,
+    ]);
+  }
+
+  async listStatusLogs(
+    q: Queryable,
+    projectId: number,
+  ): Promise<ProjectStatusLogRow[]> {
+    const result = await q.query<ProjectStatusLogRow>(
+      LIST_PROJECT_STATUS_LOGS_SQL,
+      [projectId],
+    );
+    return result.rows;
+  }
+
   async projectCodeExists(q: Queryable, code: string): Promise<boolean> {
     const result = await q.query<{ exists: boolean }>(PROJECT_CODE_EXISTS_SQL, [
       code,
@@ -920,4 +1019,3 @@ export class ProjectsRepository {
     return Number.isFinite(parsed) ? parsed : 0;
   }
 }
-

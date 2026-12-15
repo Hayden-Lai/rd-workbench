@@ -22,3 +22,7 @@
 | 12-15 17:18 | PRJ-02C | reviewer | 1 | 打回 | 检查未过：lint、typecheck；功能与测试基本符合规格，但 lint 与 typecheck 失败（D5 未满足），需修复未使用变量与可能 undefined 的访问。 |
 | 12-15 17:21 | PRJ-02C | reviewer | 2 | 打回 | PRJ-02C 实现基本符合规格，但存在一个 P0 级路由顺序问题（静态路由被参数路由遮蔽）和一个 P1 级权限校验缺失，需修复后才能合入。 |
 | 12-15 17:26 | PRJ-02C | reviewer | 3 | 打回 | PRJ-02C 实现基本符合规格，但存在一个 P0 级路由顺序问题（静态路由被参数路由遮蔽）和一个 P1 级权限校验缺失，需修复后才能合入。 |
+| 12-15 18:32 | PRJ-03A | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test、build、projects-status-a；四项检查全部失败：lint 有未使用变量、typecheck/test/build 因 api-types.gen.ts 类型错误失败、projects-status-a 测试有 1 个用例失败（reopen 不带 reason 期望 42 |
+| 12-15 18:37 | PRJ-03A | reviewer | 1 | 打回 | 检查未过：typecheck、test、build、projects-status-a；四项检查中 typecheck/test/build 因 api-types.gen.ts 类型错误失败，projects-status-a 有 1 个用例失败（reopen 不带 reason 期望 422 实际 400），D5 与 D2 |
+| 12-15 18:43 | PRJ-03A | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败（D5 未满足），测试文件 5 处数组下标可能 undefined 未判空；其余检查通过，功能与契约基本符合规格。 |
+| 12-15 18:47 | PRJ-03A | reviewer | 3 | 通过 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |

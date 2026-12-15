@@ -16,15 +16,19 @@ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   AddProjectMemberBodySchema,
+  ProjectCompleteBodySchema,
   ProjectCreateSchema,
   ProjectIdParamSchema,
   ProjectListQuerySchema,
   ProjectMemberPathParamsSchema,
+  ProjectReopenBodySchema,
   ProjectUpdateSchema,
   type AddProjectMemberBody,
+  type ProjectCompleteBody,
   type ProjectCreate,
   type ProjectListQuery,
   type ProjectMemberPathParams,
+  type ProjectReopenBody,
   type ProjectUpdate,
 } from './projects.dto';
 import { ProjectsService } from './projects.service';
@@ -57,6 +61,14 @@ export class ProjectsController {
     return this.projectsService.listProjectOptions(request.user);
   }
 
+  @Get(':id/status-logs')
+  async statusLogs(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.listStatusLogs(request.user, id);
+  }
+
   @Get(':id')
   async get(
     @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
@@ -73,6 +85,28 @@ export class ProjectsController {
     @Req() request: AuthedRequest,
   ) {
     return this.projectsService.create(request.user, body);
+  }
+
+  @Post(':id/complete')
+  @HttpCode(200)
+  async complete(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(ProjectCompleteBodySchema))
+    body: ProjectCompleteBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.complete(request.user, id, body?.reason);
+  }
+
+  @Post(':id/reopen')
+  @HttpCode(200)
+  async reopen(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Body(new ZodValidationPipe(ProjectReopenBodySchema))
+    body: ProjectReopenBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.reopen(request.user, id, body?.reason);
   }
 
   @Patch(':id')
@@ -127,4 +161,3 @@ export class ProjectsController {
     return this.projectsService.listProjectTasks(request.user, id);
   }
 }
-

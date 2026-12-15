@@ -17,4 +17,3 @@ import { ProjectsService } from './projects.service';
   ],
 })
 export class ProjectsModule {}
-

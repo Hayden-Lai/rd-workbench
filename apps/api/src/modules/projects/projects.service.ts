@@ -315,6 +315,147 @@ export class ProjectsService {
     return { items };
   }
 
+  async complete(actor: Actor, projectId: number, reason?: string) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    const normalizedReason = this.normalizeCompleteReason(reason);
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status !== 'active') {
+        throw new AppError('RULE_TASK_STATE_INVALID', '只有进行中的项目可以完成');
+      }
+
+      const nonCancelled = await this.repository.countNonCancelledTasks(
+        q,
+        projectId,
+      );
+      if (nonCancelled === 0) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '项目没有任务，不能完成，只能取消',
+        );
+      }
+
+      const unaccepted = await this.repository.countUnacceptedTasks(
+        q,
+        projectId,
+      );
+      if (unaccepted > 0) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          `还有 ${unaccepted} 个任务未验收`,
+        );
+      }
+
+      const undone = (current.deliverables ?? []).filter(
+        (item) => !item.done,
+      ).length;
+      if (undone > 0) {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          `交付 DoD 还有 ${undone} 项未勾选`,
+        );
+      }
+
+      const now = this.clock.now();
+      await this.repository.updateProjectStatus(q, projectId, 'completed', now);
+      await this.repository.insertStatusLog(q, {
+        projectId,
+        fromStatus: 'active',
+        toStatus: 'completed',
+        reason: normalizedReason,
+        actorId: actor.id,
+        now,
+      });
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.status_change',
+          targetType: 'project',
+          targetId: String(projectId),
+          before: { status: 'active' },
+          after: { status: 'completed' },
+          reason: normalizedReason,
+        },
+        q,
+      );
+    });
+
+    return this.get(actor, projectId);
+  }
+
+  async reopen(actor: Actor, projectId: number, reason?: string) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    const normalizedReason = this.normalizeReopenReason(reason);
+
+    await this.db.tx(async (q) => {
+      const current = await this.repository.findProjectForWrite(q, projectId);
+      if (!current) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (current.status !== 'completed') {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '只有已完成的项目可以重开',
+        );
+      }
+
+      const now = this.clock.now();
+      await this.repository.updateProjectStatus(q, projectId, 'active', now);
+      await this.repository.insertStatusLog(q, {
+        projectId,
+        fromStatus: 'completed',
+        toStatus: 'active',
+        reason: normalizedReason,
+        actorId: actor.id,
+        now,
+      });
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.status_change',
+          targetType: 'project',
+          targetId: String(projectId),
+          before: { status: 'completed' },
+          after: { status: 'active' },
+          reason: normalizedReason,
+        },
+        q,
+      );
+    });
+
+    return this.get(actor, projectId);
+  }
+
+  async listStatusLogs(actor: Actor, projectId: number) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+
+    const items = await this.repository.listStatusLogs(this.db, projectId);
+    return { items };
+  }
+
   async create(actor: Actor, dto: ProjectCreate) {
     const now = this.clock.now();
     const deliverables = this.normalizeCreateDeliverables(dto.deliverables ?? []);
@@ -555,6 +696,36 @@ export class ProjectsService {
     });
   }
 
+  private normalizeCompleteReason(reason?: string): string {
+    if (reason === undefined) {
+      return '项目完成';
+    }
+
+    const trimmed = reason.trim();
+    if (trimmed.length < 2) {
+      throw new AppError('RULE_REASON_REQUIRED', '必须填写原因', undefined, 422);
+    }
+    if (trimmed.length > 500) {
+      throw new AppError('VALIDATION_FAILED', '原因不能超过 500 字');
+    }
+    return trimmed;
+  }
+
+  private normalizeReopenReason(reason?: string): string {
+    if (reason === undefined) {
+      throw new AppError('RULE_REASON_REQUIRED', '必须填写原因', undefined, 422);
+    }
+
+    const trimmed = reason.trim();
+    if (trimmed.length < 2) {
+      throw new AppError('RULE_REASON_REQUIRED', '必须填写原因', undefined, 422);
+    }
+    if (trimmed.length > 500) {
+      throw new AppError('VALIDATION_FAILED', '原因不能超过 500 字');
+    }
+    return trimmed;
+  }
+
   private normalizeCreateDeliverables(
     inputs: string[],
   ): Array<{ text: string; done: boolean }> {
@@ -596,4 +767,3 @@ export class ProjectsService {
     );
   }
 }
-

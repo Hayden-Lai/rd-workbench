@@ -3858,6 +3858,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 完成项目 */
+        post: operations["completeProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重开已完成项目 */
+        post: operations["reopenProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/status-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 项目状态变更日志 */
+        get: operations["listProjectStatusLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -7602,6 +7653,215 @@ export interface operations {
                             /** Format: int64 */
                             predecessor_task_id: number | null;
                             predecessor_lag_days: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    completeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功，返回项目详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        description: string;
+                        /** @enum {string} */
+                        difficulty: "S" | "M" | "L" | "XL";
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "active" | "paused" | "completed" | "cancelled";
+                        /** Format: int64 */
+                        pm_id: number;
+                        pm_name: string;
+                        member_count: number;
+                        task_total: number;
+                        task_accepted: number;
+                        progress: number;
+                        /** Format: date */
+                        plan_start: string | null;
+                        /** Format: date */
+                        plan_end: string | null;
+                        can_manage: boolean;
+                        deliverables: {
+                            text: string;
+                            done: boolean;
+                        }[];
+                        /** Format: date-time */
+                        paused_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        show_points: boolean;
+                        members: {
+                            /** Format: int64 */
+                            user_id: number;
+                            display_name: string;
+                            /** @enum {string} */
+                            member_role: "member" | "observer";
+                            is_pm: boolean;
+                            open_task_count: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 业务规则不允许完成 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    reopenProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功，返回项目详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        id: number;
+                        code: string;
+                        name: string;
+                        description: string;
+                        /** @enum {string} */
+                        difficulty: "S" | "M" | "L" | "XL";
+                        /** @enum {string} */
+                        priority: "P0" | "P1" | "P2" | "P3";
+                        /** @enum {string} */
+                        status: "active" | "paused" | "completed" | "cancelled";
+                        /** Format: int64 */
+                        pm_id: number;
+                        pm_name: string;
+                        member_count: number;
+                        task_total: number;
+                        task_accepted: number;
+                        progress: number;
+                        /** Format: date */
+                        plan_start: string | null;
+                        /** Format: date */
+                        plan_end: string | null;
+                        can_manage: boolean;
+                        deliverables: {
+                            text: string;
+                            done: boolean;
+                        }[];
+                        /** Format: date-time */
+                        paused_at: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        show_points: boolean;
+                        members: {
+                            /** Format: int64 */
+                            user_id: number;
+                            display_name: string;
+                            /** @enum {string} */
+                            member_role: "member" | "observer";
+                            is_pm: boolean;
+                            open_task_count: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 业务规则不允许重开 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    listProjectStatusLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: int64 */
+                            id: number;
+                            from_status: string;
+                            to_status: string;
+                            reason: string;
+                            /** Format: int64 */
+                            actor_id: number;
+                            actor_name: string;
+                            /** Format: date-time */
+                            created_at: string;
                         }[];
                     };
                 };
