@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
-import BaseButton from '../base/BaseButton.vue';
-import BaseModal from '../base/BaseModal.vue';
-import FormInput from '../form/FormInput.vue';
 import type { User } from '../../api/users';
 
 const props = withDefaults(
@@ -106,114 +103,81 @@ function submit(): void {
 </script>
 
 <template>
-  <BaseModal
-    :visible="visible"
+  <el-dialog
+    v-if="visible"
+    :model-value="visible"
     :title="isEdit ? '编辑用户' : '新建用户'"
-    :footer="false"
-    @update:visible="!$event && emit('cancel')"
+    width="520px"
+    :close-on-click-modal="false"
+    @update:model-value="!$event && emit('cancel')"
   >
-    <form class="user-form" @submit.prevent="submit">
-      <FormInput v-model="form.username" label="用户名" :disabled="isEdit" required />
-      <p v-if="errors.username" class="field-error">{{ errors.username }}</p>
+    <el-form class="user-form" label-width="90px">
+      <el-form-item label="用户名" :error="errors.username" required>
+        <el-input v-model="form.username" :disabled="isEdit" />
+      </el-form-item>
 
-      <FormInput v-model="form.display_name" label="姓名" required />
-      <p v-if="errors.displayName" class="field-error">{{ errors.displayName }}</p>
+      <el-form-item label="姓名" :error="errors.displayName" required>
+        <el-input v-model="form.display_name" />
+      </el-form-item>
 
-      <FormInput v-model="form.email" label="邮箱" type="email" />
-      <p v-if="errors.email" class="field-error">{{ errors.email }}</p>
+      <el-form-item label="邮箱" :error="errors.email">
+        <el-input v-model="form.email" type="email" />
+      </el-form-item>
 
-      <FormInput v-model="form.phone" label="电话" />
+      <el-form-item label="电话">
+        <el-input v-model="form.phone" />
+      </el-form-item>
 
-      <FormInput
+      <el-form-item
         v-if="!isEdit"
-        v-model="form.password"
         label="初始密码"
-        type="password"
+        :error="errors.password"
         required
-      />
-      <p v-if="errors.password" class="field-error">{{ errors.password }}</p>
+      >
+        <el-input v-model="form.password" type="password" show-password />
+      </el-form-item>
 
       <div class="user-form-grid">
-        <label class="native-label">
-          <span>主角色 ID <em>*</em></span>
-          <input v-model="form.primary_role_id" type="number" />
-        </label>
-        <label class="native-label">
-          <span>KPI 角色 ID</span>
-          <input v-model="form.kpi_role_id" type="number" />
-        </label>
-        <label class="native-label">
-          <span>组织 ID</span>
-          <input v-model="form.org_unit_id" type="number" />
-        </label>
+        <el-form-item label="主角色 ID" :error="errors.role" required>
+          <el-input v-model="form.primary_role_id" type="number" />
+        </el-form-item>
+        <el-form-item label="KPI 角色 ID">
+          <el-input v-model="form.kpi_role_id" type="number" />
+        </el-form-item>
+        <el-form-item label="组织 ID">
+          <el-input v-model="form.org_unit_id" type="number" />
+        </el-form-item>
       </div>
-      <p v-if="errors.role" class="field-error">{{ errors.role }}</p>
 
-      <FormInput v-model="form.wecom_userid" label="企微账号" />
+      <el-form-item label="企微账号">
+        <el-input v-model="form.wecom_userid" />
+      </el-form-item>
+    </el-form>
 
-      <div class="user-form-actions">
-        <BaseButton type="button" variant="secondary" size="sm" @click="emit('cancel')">
-          取消
-        </BaseButton>
-        <BaseButton
-          type="submit"
-          variant="primary"
-          size="sm"
-          :disabled="invalid || submitting"
-          :loading="submitting"
-        >
-          保存
-        </BaseButton>
-      </div>
-    </form>
-  </BaseModal>
+    <template #footer>
+      <el-button @click="emit('cancel')">取消</el-button>
+      <el-button
+        type="primary"
+        :disabled="invalid || submitting"
+        :loading="submitting"
+        @click="submit"
+      >
+        保存
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <style scoped>
 .user-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 
 .user-form-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-}
-
-.native-label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.native-label em {
-  color: var(--state-danger);
-  font-style: normal;
-}
-
-.native-label input {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
-}
-
-.field-error {
-  font-size: 10px;
-  color: var(--state-danger);
-}
-
-.user-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 4px;
 }
 </style>

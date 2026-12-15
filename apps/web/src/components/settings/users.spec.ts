@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
-import { defineComponent, h } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia, setActivePinia, type Pinia } from 'pinia';
+import { defineComponent, h, nextTick } from 'vue';
+import ElementPlus from 'element-plus';
+import { ApiError } from '../../api/client';
 
 const { replaceMock } = vi.hoisted(() => ({ replaceMock: vi.fn() }));
 
@@ -54,12 +56,11 @@ const mockedStatus = vi.mocked(setUserStatus);
 const mockedReset = vi.mocked(resetUserPassword);
 const mockedConfirm = vi.mocked(confirmDanger);
 
-const TeleportStub = defineComponent({
-  name: 'TeleportStub',
-  setup(_, { slots }) {
-    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
-  },
-});
+class ResizeObserverMock {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
 
 function user(overrides: Partial<User> = {}): User {
   return {
@@ -82,7 +83,7 @@ function user(overrides: Partial<User> = {}): User {
   };
 }
 
-function setupStore(permissions: string[]) {
+function setupStore(permissions: string[]): Pinia {
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useSessionStore();
@@ -99,18 +100,66 @@ function setupStore(permissions: string[]) {
   return pinia;
 }
 
-function mountUsers(pinia: ReturnType<typeof createPinia>) {
+function mountUsers(pinia: Pinia) {
   return mount(UsersView, {
-    global: { plugins: [pinia], stubs: { Teleport: TeleportStub } },
+    attachTo: document.body,
+    global: { plugins: [pinia, ElementPlus] },
   });
 }
 
-function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
+function buttonByText(wrapper: VueWrapper, text: string) {
   return wrapper.findAll('button').find((button) => button.text().includes(text));
+}
+
+function bodyButtonByText(text: string): HTMLElement | undefined {
+  const button = Array.from(document.body.querySelectorAll('button')).find(
+    (node) => node.textContent?.includes(text),
+  );
+  return button instanceof HTMLElement ? button : undefined;
+}
+
+function menuItemByText(text: string): HTMLElement {
+  const item = Array.from(
+    document.querySelectorAll('.el-dropdown-menu__item'),
+  ).find((node) => node.textContent?.includes(text));
+  if (!item || !(item instanceof HTMLElement)) {
+    throw new Error(`找不到下拉菜单项：${text}`);
+  }
+  return item;
+}
+
+function isDisabledMenuItem(item: HTMLElement): boolean {
+  return (
+    item.classList.contains('is-disabled') ||
+    item.getAttribute('aria-disabled') === 'true'
+  );
+}
+
+async function openMoreMenu(wrapper: VueWrapper): Promise<void> {
+  const moreButton = buttonByText(wrapper, '更多');
+  expect(moreButton).toBeDefined();
+  await moreButton?.trigger('click');
+  await nextTick();
+  await flushPromises();
+  await nextTick();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
   mockedConfirm.mockResolvedValue(true);
   mockedList.mockResolvedValue({
     items: [user()],
@@ -122,12 +171,17 @@ beforeEach(() => {
   mockedReset.mockResolvedValue({ temporaryPassword: 'Temp#12345' });
 });
 
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
 describe('users page', () => {
   it('设置台导航与用户列表、弹窗、停用调用', async () => {
     const pinia = setupStore(['settings.view', 'user.manage']);
     const layout = mount(SettingsLayout, {
+      attachTo: document.body,
       global: {
-        plugins: [pinia],
+        plugins: [pinia, ElementPlus],
         stubs: {
           RouterLink: defineComponent({
             props: ['to'],
@@ -150,15 +204,21 @@ describe('users page', () => {
 
     await buttonByText(wrapper, '新建用户')?.trigger('click');
     await flushPromises();
-    expect(wrapper.find('.user-form').exists()).toBe(true);
+    expect(document.body.querySelector('.user-form')).not.toBeNull();
+    await bodyButtonByText('取消')?.click();
+    await flushPromises();
+    expect(document.body.querySelector('.user-form')).toBeNull();
 
     await buttonByText(wrapper, '编辑')?.trigger('click');
     await flushPromises();
-    expect(wrapper.find('.user-form').exists()).toBe(true);
+    expect(document.body.querySelector('.user-form')).not.toBeNull();
+    await bodyButtonByText('取消')?.click();
+    await flushPromises();
 
-    const disable = buttonByText(wrapper, '停用');
-    expect(disable?.attributes('disabled')).toBeUndefined();
-    await disable?.trigger('click');
+    await openMoreMenu(wrapper);
+    const disable = menuItemByText('停用');
+    expect(isDisabledMenuItem(disable)).toBe(false);
+    await disable.click();
     await flushPromises();
     expect(mockedStatus).toHaveBeenCalledWith(1, 'disabled');
   });
@@ -166,7 +226,8 @@ describe('users page', () => {
   it('无 settings.view 时跳转 403', async () => {
     const pinia = setupStore(['user.manage']);
     const layout = mount(SettingsLayout, {
-      global: { plugins: [pinia], stubs: { RouterView: true } },
+      attachTo: document.body,
+      global: { plugins: [pinia, ElementPlus], stubs: { RouterView: true } },
     });
     await flushPromises();
     expect(layout.text()).toContain('无权限访问设置台');
@@ -184,8 +245,10 @@ describe('last boss hint', () => {
     });
     const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
     await flushPromises();
-    const disable = buttonByText(wrapper, '停用');
-    expect(disable?.attributes('disabled')).toBeDefined();
+    await openMoreMenu(wrapper);
+    const disable = menuItemByText('停用');
+    await flushPromises();
+    expect(isDisabledMenuItem(disable)).toBe(true);
     expect(wrapper.text()).toContain('不能停用最后一个 BOSS');
   });
 });
@@ -195,17 +258,87 @@ describe('reset password once', () => {
     const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
     await flushPromises();
 
-    await buttonByText(wrapper, '重置密码')?.trigger('click');
+    await openMoreMenu(wrapper);
+    await menuItemByText('重置密码').click();
     await flushPromises();
-    expect(wrapper.text()).toContain('Temp#12345');
+    expect(document.body.textContent).toContain('Temp#12345');
 
-    await buttonByText(wrapper, '关闭')?.trigger('click');
+    await bodyButtonByText('关闭')?.click();
     await flushPromises();
-    expect(wrapper.text()).not.toContain('Temp#12345');
+    expect(document.body.textContent).not.toContain('Temp#12345');
 
-    mockedReset.mockReturnValue(new Promise(() => undefined));
-    await buttonByText(wrapper, '重置密码')?.trigger('click');
+    mockedReset.mockReturnValue(
+      new Promise<{ temporaryPassword: string }>(() => undefined),
+    );
+    await openMoreMenu(wrapper);
+    await menuItemByText('重置密码').click();
     await flushPromises();
-    expect(wrapper.text()).not.toContain('Temp#12345');
+    expect(document.body.textContent).not.toContain('Temp#12345');
+  });
+});
+
+describe('search and states', () => {
+  it('搜索触发列表刷新', async () => {
+    mockedList.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
+    await flushPromises();
+
+    const input = wrapper.find('input');
+    await input.setValue('alice');
+    await input.trigger('keyup.enter');
+    await flushPromises();
+
+    expect(mockedList).toHaveBeenCalledWith(
+      expect.objectContaining({ keyword: 'alice' }),
+    );
+  });
+
+  it('空列表显示空状态', async () => {
+    mockedList.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
+    await flushPromises();
+    expect(wrapper.text()).toContain('暂无用户');
+  });
+
+  it('加载失败显示错误与重试', async () => {
+    mockedList.mockRejectedValue(
+      new ApiError({
+        code: 'INTERNAL_ERROR',
+        message: '加载用户失败',
+        status: 500,
+      }),
+    );
+    const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
+    await flushPromises();
+    expect(wrapper.text()).toContain('加载用户失败');
+
+    await buttonByText(wrapper, '重试')?.trigger('click');
+    await flushPromises();
+    expect(mockedList).toHaveBeenCalledTimes(2);
+  });
+
+  it('角色代码显示中文', async () => {
+    mockedList.mockResolvedValue({
+      items: [user({ primaryRoleCode: 'engineer', kpiRoleCode: 'leader' })],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    const wrapper = mountUsers(setupStore(['settings.view', 'user.manage']));
+    await flushPromises();
+    expect(wrapper.text()).toContain('工程师');
+    expect(wrapper.text()).toContain('组长');
+    expect(wrapper.text()).not.toContain('engineer');
+    expect(wrapper.text()).not.toContain('leader');
   });
 });
