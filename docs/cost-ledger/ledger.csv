@@ -1152,7 +1152,8 @@ ts_utc,task,round,role,model,finish,hit,miss,out,secs,peak,cost_usd
 2026-12-15T12:40:15+00:00,EP-09,3,frontend,deepseek-v4-pro,stop,65536,13248,10479,130.4,False,0.030934
 2026-12-15T12:41:07+00:00,EP-09,3,reviewer,deepseek-v4-pro,stop,9600,47349,384,6.1,False,0.032222
 2026-12-15T12:47:58+00:00,EP-09b,0,frontend,deepseek-v4-pro,stop,7424,37277,18959,188.3,False,0.062305
-2026-12-15T12:48:56+00:00,EP-09b,0,reviewer,deepseek-v4-pro,stop,9088,46971,454,9.9,False,0.03212026-12-15T13:29:32+00:00,EP-02,0,frontend,deepseek-v4-pro,,0,0,0,486.7,False,0.0
+2026-12-15T12:48:56+00:00,EP-09b,0,reviewer,deepseek-v4-pro,stop,9088,46971,454,9.9,False,0.03212
+2026-12-15T13:29:32+00:00,EP-02,0,frontend,deepseek-v4-pro,,0,0,0,486.7,False,0.0
 2026-12-15T13:37:03+00:00,EP-02,1,frontend,deepseek-v4-pro,stop,57472,168,45166,451.4,False,0.090804
 2026-12-15T13:38:20+00:00,EP-02,1,reviewer,deepseek-v4-pro,stop,9088,49478,1767,22.4,False,0.036354
 2026-12-15T13:43:17+00:00,EP-02,2,frontend,deepseek-v4-pro,stop,24064,54287,28495,297.1,False,0.092779
@@ -1160,7 +1161,8 @@ ts_utc,task,round,role,model,finish,hit,miss,out,secs,peak,cost_usd
 2026-12-15T13:49:12+00:00,EP-02,3,frontend,deepseek-v4-pro,stop,32768,44598,26408,288.6,False,0.082443
 2026-12-15T13:50:37+00:00,EP-02,3,reviewer,deepseek-v4-pro,stop,9856,47546,1002,16.6,False,0.033581
 
-2026-12-15T12:48:56+00:00,EP-09b,0,reviewer,deepseek-v4-pro,stop,9088,46971,454,9.9,False,0.03212026-12-15T13:26:25+00:00,EP-04,0,frontend,deepseek-v4-pro,stop,7424,47667,28257,299.2,False,0.087572
+2026-12-15T12:48:56+00:00,EP-09b,0,reviewer,deepseek-v4-pro,stop,9088,46971,454,9.9,False,0.03212
+2026-12-15T13:26:25+00:00,EP-04,0,frontend,deepseek-v4-pro,stop,7424,47667,28257,299.2,False,0.087572
 2026-12-15T13:27:33+00:00,EP-04,0,reviewer,deepseek-v4-pro,stop,9088,48405,1029,15.9,False,0.034185
 2026-12-15T13:29:37+00:00,EP-04,1,frontend,deepseek-v4-pro,stop,24064,41870,13720,124.0,False,0.055329
 2026-12-15T13:30:44+00:00,EP-04,1,reviewer,deepseek-v4-pro,stop,9088,48350,1263,18.5,False,0.034612
