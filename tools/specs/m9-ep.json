@@ -1,0 +1,706 @@
+{
+ "EP-00": {
+  "title": "EP-00 Element Plus 接入：全量注册、中文 locale、主题映射、确认弹窗工具",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/main.ts",
+   "apps/web/src/styles/element-theme.css",
+   "apps/web/src/utils/confirm.ts",
+   "apps/web/src/utils/confirm.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-00.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/main.ts",
+   "apps/web/src/styles/base.css",
+   "apps/web/src/styles/themes.css",
+   "apps/web/package.json",
+   "apps/web/vite.config.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-00.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "Element Plus 全量注册并使用中文 locale，样式导入顺序正确",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "主题变量映射到现有令牌（indigo 主色、中性灰）",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "confirmDanger/confirmAction 签名与规格一致，取消返回 false",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 接入 Element Plus（全量注册、中文、主题映射、确认弹窗工具）（EP-00）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-01": {
+  "title": "EP-01 工作台首页（含销售首页补内容）迁移到 Element Plus",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/DashboardView.vue",
+   "apps/web/src/views/DashboardView.spec.ts",
+   "apps/web/src/components/dashboard/**"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-01.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/DashboardView.vue",
+   "apps/web/src/views/DashboardView.spec.ts",
+   "apps/web/src/components/dashboard/RealtimeScoreCard.vue",
+   "apps/web/src/components/dashboard/RoleMetrics.vue",
+   "apps/web/src/components/dashboard/TaskListCard.vue",
+   "apps/web/src/components/dashboard/TodoCard.vue",
+   "apps/web/src/components/dashboard/dashboard-api.spec.ts",
+   "apps/web/src/api/dashboard.ts",
+   "apps/web/src/api/support.ts",
+   "apps/web/src/api/content.ts",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/composables/usePermission.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-01.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "首页五角色均使用 Element Plus 组件，不再引用手写 Base* 组件",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "销售首页有支持单与内容需求最近 5 条及两个快捷按钮，且无分数/验收/结算入口",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "加载/空/错误三态齐全，错误可重试",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 工作台首页迁移到 Element Plus 并补销售首页内容（EP-01）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-02": {
+  "title": "EP-02 我的计划与任务（MyWorkView/任务列表）迁移到 Element Plus，更新进度与阻塞改对话框",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts",
+   "apps/web/src/components/tasks/TaskList.vue",
+   "apps/web/src/components/tasks/TaskList.spec.ts",
+   "apps/web/src/components/tasks/PlanActions.vue",
+   "apps/web/src/components/tasks/PlanActions.spec.ts",
+   "apps/web/src/components/tasks/WipHint.vue",
+   "apps/web/src/components/tasks/LoadBar.vue",
+   "apps/web/src/components/tasks/LoadBar.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-02.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/MyWorkView.vue",
+   "apps/web/src/views/MyWorkView.spec.ts",
+   "apps/web/src/components/tasks/TaskList.vue",
+   "apps/web/src/components/tasks/TaskList.spec.ts",
+   "apps/web/src/components/tasks/PlanActions.vue",
+   "apps/web/src/components/tasks/PlanActions.spec.ts",
+   "apps/web/src/components/tasks/StatusActions.vue",
+   "apps/web/src/components/tasks/WipHint.vue",
+   "apps/web/src/components/tasks/LoadBar.vue",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/api/plans.ts",
+   "apps/web/src/composables/usePermission.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-02.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "列表、筛选、分页使用 Element Plus",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "更新进度、阻塞、取消均为 Element Plus 对话框/确认，无 window.prompt/confirm",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "每行一个主按钮，其余在更多菜单，无权限按钮隐藏",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 我的计划与任务迁移到 Element Plus，更新进度与阻塞改对话框（EP-02）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-03": {
+  "title": "EP-03 任务详情页（TaskDetailView）迁移到 Element Plus，Plane 风格左正文右属性栏",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/views/TaskDetailView.spec.ts",
+   "apps/web/src/components/tasks/TaskDetailProps.vue",
+   "apps/web/src/components/tasks/TaskDetailProps.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-03.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/TaskDetailView.vue",
+   "apps/web/src/views/TaskDetailView.spec.ts",
+   "apps/web/src/api/tasks.ts",
+   "apps/web/src/components/tasks/TaskHeader.vue",
+   "apps/web/src/components/tasks/StatusActions.vue",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/stores/session.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-03.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "详情页为左正文右属性栏，草稿/未开始属性可行内编辑，其余只读",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "主按钮一个，其余在更多菜单，危险项红色确认",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "无 window.prompt/confirm，对话框均为 Element Plus",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 任务详情页迁移到 Element Plus（左正文右属性栏、行内编辑）（EP-03）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-04": {
+  "title": "EP-04 支持中心列表与新建支持单迁移到 Element Plus",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/support/SupportListView.vue",
+   "apps/web/src/views/support/SupportListView.spec.ts",
+   "apps/web/src/views/support/SupportNewView.vue",
+   "apps/web/src/views/support/SupportNewView.spec.ts",
+   "apps/web/src/components/support/SupportStatusTag.vue",
+   "apps/web/src/components/support/SupportPriorityTag.vue",
+   "apps/web/src/components/support/SupportTierTag.vue",
+   "apps/web/src/components/support/SupportTags.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-04.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/support/SupportListView.vue",
+   "apps/web/src/views/support/SupportNewView.vue",
+   "apps/web/src/components/support/SupportStatusTag.vue",
+   "apps/web/src/components/support/SupportPriorityTag.vue",
+   "apps/web/src/components/support/SupportTierTag.vue",
+   "apps/web/src/components/support/SupportTags.spec.ts",
+   "apps/web/src/api/support.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/stores/session.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-04.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "列表与新建页使用 Element Plus，销售/内部默认页签正确",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "提交成功跳详情，无手写 Base/Form 组件",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "四态齐全",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 支持中心列表与新建支持单迁移到 Element Plus（EP-04）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-05": {
+  "title": "EP-05 支持单详情迁移到 Element Plus（左对话流右属性栏）",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/views/support/SupportDetailView.spec.ts",
+   "apps/web/src/components/support/SupportTimeline.vue",
+   "apps/web/src/components/support/SupportActions.vue",
+   "apps/web/src/components/support/SupportActions.spec.ts",
+   "apps/web/src/components/support/SupportTimeline.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-05.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/components/support/SupportTimeline.vue",
+   "apps/web/src/components/support/SupportActions.vue",
+   "apps/web/src/components/support/SupportStatusTag.vue",
+   "apps/web/src/components/support/SupportPriorityTag.vue",
+   "apps/web/src/components/support/SupportTierTag.vue",
+   "apps/web/src/api/support.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/stores/session.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-05.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "详情页左正文右属性栏，销售看不到内部评估",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "主按钮唯一，危险操作确认，无 prompt/confirm",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "四态齐全",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 支持单详情迁移到 Element Plus（左对话流右属性栏）（EP-05）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-06": {
+  "title": "EP-06 验收中心与证据详情迁移到 Element Plus",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "验收",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/AcceptanceView.vue",
+   "apps/web/src/views/AcceptanceView.spec.ts",
+   "apps/web/src/components/acceptance/AcceptanceQueueTable.vue",
+   "apps/web/src/components/acceptance/RejectDialog.vue",
+   "apps/web/src/components/acceptance/EvidenceDialog.vue",
+   "apps/web/src/components/acceptance/acceptance.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-06.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/AcceptanceView.vue",
+   "apps/web/src/components/acceptance/AcceptanceQueueTable.vue",
+   "apps/web/src/components/acceptance/RejectDialog.vue",
+   "apps/web/src/components/acceptance/EvidenceDialog.vue",
+   "apps/web/src/components/acceptance/acceptanceApi.ts",
+   "apps/web/src/components/acceptance/acceptance.spec.ts",
+   "apps/web/src/api/evidence.ts",
+   "apps/web/src/composables/usePermission.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-06.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "验收队列与证据详情使用 Element Plus",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "通过/批量通过需确认，打回必须填意见",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "无 BaseModal 与浏览器弹框",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D4",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 验收中心与证据详情迁移到 Element Plus（EP-06）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-07": {
+  "title": "EP-07 结算页迁移到 Element Plus，默认显示最近一个有数据的月份",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "结算（仅前端展示与默认月份）",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/views/SettlementView.spec.ts",
+   "apps/web/src/components/settlement/SettlementTable.vue",
+   "apps/web/src/components/settlement/SettlementActions.vue",
+   "apps/web/src/components/settlement/settlement.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-07.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/SettlementView.vue",
+   "apps/web/src/views/SettlementView.spec.ts",
+   "apps/web/src/components/settlement/SettlementTable.vue",
+   "apps/web/src/components/settlement/SettlementActions.vue",
+   "apps/web/src/components/settlement/settlement.spec.ts",
+   "apps/web/src/api/settlement.ts",
+   "apps/web/src/api/period.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/stores/session.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-07.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "结算页 Element Plus，默认最近有数据月份（回溯≤12 月）",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "手动选月后不再回溯，危险操作确认",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 结算页迁移到 Element Plus，默认显示最近一个有数据的月份（EP-07）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ },
+ "EP-08": {
+  "title": "EP-08 我的积分页迁移到 Element Plus，默认显示最近一个有数据的月份",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "积分（仅前端展示与默认月份）",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/views/MyPointsView.vue",
+   "apps/web/src/views/MyPointsView.spec.ts",
+   "apps/web/src/components/points/**"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/package.json",
+   "pnpm-lock.yaml",
+   "apps/web/src/router/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/layouts/**",
+   "apps/web/src/api/**"
+  ],
+  "context": [
+   "docs/specs/EP-08.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/views/MyPointsView.vue",
+   "apps/web/src/components/points/PointsBreakdown.vue",
+   "apps/web/src/components/points/PointsRateCard.vue",
+   "apps/web/src/components/points/FeedbackBadge.vue",
+   "apps/web/src/components/points/KpiCard.vue",
+   "apps/web/src/components/points/CrossMonthLines.vue",
+   "apps/web/src/components/points/points.spec.ts",
+   "apps/web/src/api/points.ts",
+   "apps/web/src/api/period.ts",
+   "apps/web/src/stores/session.ts"
+  ],
+  "instructions": "严格按 docs/specs/EP-08.md 实现（product 角色编写、总管审核）。参考资料与公共约定见 docs/design/ep-migration.md。页面必须使用 Element Plus（main.ts 已全量注册，confirm 工具在 apps/web/src/utils/confirm.ts）。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "积分页 Element Plus，默认最近有数据月份",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D2",
+    "text": "反馈只显示正常/关注，保留过程参考说明",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "lint/typecheck/test/build 全绿，已有用例不删",
+    "verify": "审阅/测试"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 我的积分页迁移到 Element Plus，默认显示最近一个有数据的月份（EP-08）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
+ }
+}

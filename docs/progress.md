@@ -11,6 +11,7 @@
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
 | PRJ-02B | done | DeepSeek 自审 | 2 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 | $0.4052 | 自动编号生成采用 SELECT 全部 PRJ-* 后取最大值的方案，并发下依赖唯一约束重试；当前实现可工作，但高并发时可；assertEligibleMembers 对每个成员逐条查询并调用 getCurrentUserContext，成员较 |
+| EP-00 | done | DeepSeek 自审 | 0 | EP-00 实现符合规格：Element Plus 全量注册、中文 locale、样式导入顺序正确，主题变量映射完整，confirm 工具签名与行为符合要求，测试覆盖充分，四项检查全绿。 | $0.1522 | — |
 | PRJ-02A | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 | $0.8115 | — |
 | PRJ-01 | done | DeepSeek 自审 | 1 | 迁移 0021 严格按任务卡建表建列，约束测试覆盖 DoD 要求且全部通过，data-model.md 同步准确，四项检查全绿。 | $0.3033 | — |
 | FX-38 | blocked | DeepSeek 自审 | 3 | 功能基本实现，但存在一个 P0 级问题：MonthPicker 的隐藏 input[type=month] 在测试中无法通过 setValue 触发 change 事件，导致 SettlementView 的月份切换测试失败；同时存在若干  | $0.3636 | MonthPicker 组件中使用了 now() 获取当前时间，但未在组件卸载时清理时钟，可能导致测试间相互影响。 |
@@ -458,3 +459,9 @@
   - 第 1、3 轮：DeepSeek 失误（projects.service.ts number|undefined 严格类型错误，其余检查通过）。
   - 第 2 轮：审核员误判引发回退（审核员要求 PATCH 加 project.edit，与规格矛盾，写手照改后测试再次 403）。
   - 处理：规格 §10 第 3 条更正（测试先插权限码再 grant；PATCH 不加 project.edit）；review-checklist 增「审核意见不得与规格矛盾」「严格类型判空」；第二次尝试。
+## 2026-12-15 16:21 T-9 前端迁移 Element Plus（Plane 风格）
+- 方案变更记入 plan.md §18、requirements.md；公共约定 docs/design/ep-migration.md；规格 docs/specs/EP-00～08.md（product 角色写，总管审核）。
+- EP-00（Element Plus 全量注册、中文、主题映射、confirmDanger/confirmAction 工具）：DeepSeek 0 轮返工通过，提交 f149736。
+- 16:30 起并行跑 EP-01～03（首页、我的任务、任务详情）；16:36 用户流程变更：第 3 步「UI 设计稿」不再跳过，页面设计稿用户确认前不写页面业务代码。已中止 EP-01～03（工作树无改动、未合入任何页面代码）；EP-04～08 规格已备，同样等设计稿确认。
+- 16:37 出第一批设计稿（Open Design，linear-app 设计系统 + frontend-design 技能，不生图）：P-02 工作台、P-03 任务列表、P-04 任务详情、P-03 我的计划；输出 docs/design/P-NN-*/。
+- 工具问题：/workspace/tools/open-design/bin/od-design.py 在 16:35 版本里有语法错误（授权句里的换行写成了真换行，py_compile 报 unterminated string），已在 tools/od-design.py 修好副本使用；共享脚本本身没动。
