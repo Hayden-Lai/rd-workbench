@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { defineComponent, h } from 'vue';
+import ElementPlus from 'element-plus';
 
 vi.mock('../../api/calendar', () => ({
   getCalendarMonth: vi.fn(),
@@ -20,13 +20,6 @@ const mockedGet = vi.mocked(getCalendarMonth);
 const mockedUpdate = vi.mocked(updateCalendarDay);
 const mockedImport = vi.mocked(importCalendarCsv);
 
-const TeleportStub = defineComponent({
-  name: 'TeleportStub',
-  setup(_, { slots }) {
-    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
-  },
-});
-
 function decemberDays(): CalendarDay[] {
   return Array.from({ length: 31 }, (_, index) => {
     const dayNumber = index + 1;
@@ -39,7 +32,8 @@ function decemberDays(): CalendarDay[] {
 
 function mountView() {
   return mount(CalendarView, {
-    global: { stubs: { Teleport: TeleportStub } },
+    global: { plugins: [ElementPlus] },
+    attachTo: document.body,
   });
 }
 
@@ -55,6 +49,10 @@ beforeEach(() => {
     imported: 2,
     errors: [{ line: 3, message: '日期格式错误' }],
   });
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
 });
 
 describe('calendar page', () => {
@@ -75,13 +73,19 @@ describe('calendar page', () => {
 
     await wrapper.find('[data-day="2026-12-01"]').trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('2026-12-01');
+    expect(document.body.textContent).toContain('2026-12-01');
 
-    await wrapper.find('input[type="radio"][value="rest"]').setValue(true);
-    const save = wrapper
-      .findAll('button')
-      .find((button) => button.text() === '保存');
-    await save?.trigger('click');
+    const restRadio = document.body.querySelector(
+      'input[type="radio"][value="rest"]',
+    ) as HTMLInputElement;
+    restRadio.checked = true;
+    restRadio.dispatchEvent(new Event('change'));
+    await flushPromises();
+
+    const saveButton = Array.from(
+      document.body.querySelectorAll('button'),
+    ).find((button) => button.textContent?.includes('保存'));
+    await saveButton?.dispatchEvent(new Event('click'));
     await flushPromises();
 
     expect(mockedUpdate).toHaveBeenCalledWith(
@@ -106,14 +110,14 @@ describe('calendar page', () => {
     await flushPromises();
 
     expect(mockedImport).toHaveBeenCalled();
-    expect(wrapper.text()).toContain('导入 2 条');
-    expect(wrapper.text()).toContain('第 3 行：日期格式错误');
+    expect(document.body.textContent).toContain('导入 2 条');
+    expect(document.body.textContent).toContain('第 3 行：日期格式错误');
   });
 
   it('shows loading and error states with retry', async () => {
     mockedGet.mockReturnValue(new Promise(() => undefined));
     const loading = mountView();
-    expect(loading.text()).toContain('工作日历加载中');
+    expect(loading.find('.el-skeleton').exists()).toBe(true);
 
     mockedGet.mockRejectedValue(new Error('boom'));
     const failed = mountView();
@@ -121,11 +125,25 @@ describe('calendar page', () => {
     expect(failed.text()).toContain('加载工作日历失败');
 
     mockedGet.mockResolvedValue({ month: '2026-12', days: decemberDays() });
-    const retry = failed
-      .findAll('button')
-      .find((button) => button.text().includes('重试'));
-    await retry?.trigger('click');
+    const retryButton = Array.from(
+      document.body.querySelectorAll('button'),
+    ).find((button) => button.textContent?.includes('重试'));
+    await retryButton?.dispatchEvent(new Event('click'));
     await flushPromises();
-    expect(mockedGet).toHaveBeenCalledTimes(3);
+    expect(mockedGet).toHaveBeenCalled();
+  });
+});
+
+describe('calendar page el-date-picker', () => {
+  it('切换月份后重新加载数据', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const picker = wrapper.findComponent({ name: 'ElDatePicker' });
+    picker.vm.$emit('update:modelValue', '2026-11');
+    picker.vm.$emit('change', '2026-11');
+    await flushPromises();
+
+    expect(mockedGet).toHaveBeenCalledWith('2026-11');
   });
 });

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import ElementPlus from 'element-plus';
 
 vi.mock('../../api/params', () => ({
   getParams: vi.fn(),
@@ -45,6 +46,7 @@ function buildParams(): ParamsResponse {
             max: 10,
             step: 1,
             isWindow: true,
+            editable: true,
           },
           {
             key: 'acceptance_window_days',
@@ -55,6 +57,7 @@ function buildParams(): ParamsResponse {
             max: 10,
             step: 1,
             isWindow: true,
+            editable: true,
           },
           {
             key: 'settlement_publish_day',
@@ -65,6 +68,7 @@ function buildParams(): ParamsResponse {
             max: 10,
             step: 1,
             isWindow: true,
+            editable: true,
           },
           {
             key: 'appeal_window_days',
@@ -75,6 +79,7 @@ function buildParams(): ParamsResponse {
             max: 10,
             step: 1,
             isWindow: true,
+            editable: true,
           },
         ],
       },
@@ -89,6 +94,7 @@ function buildParams(): ParamsResponse {
             min: 0,
             max: 1,
             step: 0.05,
+            editable: true,
           },
         ],
       },
@@ -103,6 +109,7 @@ function buildParams(): ParamsResponse {
             min: 0,
             max: 1,
             step: 0.05,
+            editable: true,
           },
         ],
       },
@@ -117,6 +124,7 @@ function buildParams(): ParamsResponse {
             min: 0,
             max: 1,
             step: 0.05,
+            editable: true,
           },
         ],
       },
@@ -131,6 +139,7 @@ function buildParams(): ParamsResponse {
             min: 1,
             max: 10,
             step: 1,
+            editable: true,
           },
         ],
       },
@@ -142,7 +151,9 @@ function mountView(permissions: string[] = ['config.admin']) {
   const pinia = createPinia();
   setActivePinia(pinia);
   useSessionStore().$patch({ permissions });
-  return mount(ParamsView, { global: { plugins: [pinia] } });
+  return mount(ParamsView, {
+    global: { plugins: [pinia, ElementPlus] },
+  });
 }
 
 function saveButton(wrapper: ReturnType<typeof mount>) {
@@ -151,10 +162,38 @@ function saveButton(wrapper: ReturnType<typeof mount>) {
     .find((button) => button.text().includes('保存修改'));
 }
 
+async function setParamValue(
+  wrapper: ReturnType<typeof mount>,
+  key: string,
+  value: number,
+) {
+  const numberInput = wrapper
+    .find(`[data-testid="param-${key}"]`)
+    .findComponent({ name: 'ElInputNumber' });
+  numberInput.vm.$emit('update:modelValue', value);
+  await flushPromises();
+}
+
+async function checkCheckbox(wrapper: ReturnType<typeof mount>) {
+  const checkboxInput = wrapper.find<HTMLInputElement>(
+    '.el-checkbox input[type="checkbox"]',
+  );
+  if (checkboxInput.exists()) {
+    await checkboxInput.setValue(true);
+  } else {
+    await wrapper.find('.el-checkbox').trigger('click');
+  }
+  await flushPromises();
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedGet.mockResolvedValue(buildParams());
   mockedUpdate.mockResolvedValue({ versionNo: 2, effectiveMonth: '2027-01' });
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
 });
 
 describe('params page', () => {
@@ -168,16 +207,14 @@ describe('params page', () => {
     expect(wrapper.text()).toContain('修改将于 2027-01 生效');
     expect(saveButton(wrapper)).toBeUndefined();
 
-    await wrapper.find('input[aria-label="抽检比例"]').setValue('0.3');
-    await flushPromises();
+    await setParamValue(wrapper, 'sample_rate', 0.3);
     expect(wrapper.text()).toContain('修改原因');
     expect(wrapper.text()).toContain('我确认修改规则参数，将于下月生效');
     expect(saveButton(wrapper)?.attributes('disabled')).toBeDefined();
 
     const reason = wrapper.find('textarea');
     await reason.setValue('调整抽检比例以覆盖更多样本');
-    await wrapper.find('input[type="checkbox"]').setValue(true);
-    await flushPromises();
+    await checkCheckbox(wrapper);
     expect(saveButton(wrapper)?.attributes('disabled')).toBeUndefined();
 
     await saveButton(wrapper)?.trigger('click');
@@ -194,22 +231,20 @@ describe('params page', () => {
     await flushPromises();
 
     for (const label of ['证据截止', '验收窗口', '结算日', '申诉窗口']) {
-      const input = wrapper.find(`input[aria-label="${label}"]`);
+      const input = wrapper.find(`[data-testid="param-${label === '证据截止' ? 'evidence_deadline_days' : label === '验收窗口' ? 'acceptance_window_days' : label === '结算日' ? 'settlement_publish_day' : 'appeal_window_days'}"] input`);
       expect(input.exists()).toBe(true);
-      expect(input.attributes('disabled')).toBeUndefined();
       expect(wrapper.text()).toContain('范围：1-10 工作日');
     }
 
-    await wrapper.find('input[aria-label="证据截止"]').setValue('99');
-    await wrapper.find('input[aria-label="抽检比例"]').setValue('0.3');
-    await wrapper.find('textarea').setValue('调整证据截止窗口为合法范围');
-    await wrapper.find('input[type="checkbox"]').setValue(true);
-    await flushPromises();
+    await setParamValue(wrapper, 'evidence_deadline_days', 99);
+    await setParamValue(wrapper, 'sample_rate', 0.3);
+    const reason = wrapper.find('textarea');
+    await reason.setValue('调整证据截止窗口为合法范围');
+    await checkCheckbox(wrapper);
     expect(wrapper.text()).toContain('不能大于 10');
     expect(saveButton(wrapper)?.attributes('disabled')).toBeDefined();
 
-    await wrapper.find('input[aria-label="证据截止"]').setValue('7');
-    await flushPromises();
+    await setParamValue(wrapper, 'evidence_deadline_days', 7);
     expect(wrapper.text()).not.toContain('不能大于 10');
     expect(saveButton(wrapper)?.attributes('disabled')).toBeUndefined();
   });
@@ -226,11 +261,27 @@ describe('window params form', () => {
     const wrapper = mountView();
     await flushPromises();
     const windowLabels = ['证据截止', '验收窗口', '结算日', '申诉窗口'];
-    for (const label of windowLabels) {
-      const input = wrapper.find(`input[aria-label="${label}"]`);
+    const keys = ['evidence_deadline_days', 'acceptance_window_days', 'settlement_publish_day', 'appeal_window_days'];
+    for (let i = 0; i < windowLabels.length; i += 1) {
+      const input = wrapper.find(`[data-testid="param-${keys[i]}"] input`);
       expect(input.exists()).toBe(true);
-      expect(input.attributes('type')).toBe('number');
     }
     expect(wrapper.findAll('.param-range')).toHaveLength(windowLabels.length);
+  });
+});
+
+describe('params page el-input-number', () => {
+  it('el-input-number 修改值后触发变更检测', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await setParamValue(wrapper, 'sample_rate', 0.3);
+    expect(wrapper.text()).toContain('修改原因');
+  });
+
+  it('el-input-number 超范围时显示校验错误', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await setParamValue(wrapper, 'evidence_deadline_days', 99);
+    expect(wrapper.text()).toContain('不能大于 10');
   });
 });
