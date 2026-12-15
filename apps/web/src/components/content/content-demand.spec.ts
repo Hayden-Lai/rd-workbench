@@ -339,3 +339,31 @@ describe('content demand view', () => {
     expect(text).toContain('其他');
   });
 });
+
+describe('content demand status case-insensitive', () => {
+  it('大写状态显示中文且操作按钮与小写状态一致', async () => {
+    const executing = {
+      ...demand(),
+      status: 'EXECUTING' as unknown as ContentDemand['status'],
+    };
+    const claimed = {
+      ...demand({ id: 2, demandNo: 'CD-20261214-0002' }),
+      status: 'CLAIMED' as unknown as ContentDemand['status'],
+    };
+    mockedList.mockResolvedValue({
+      items: [executing, claimed],
+      page: 1,
+      pageSize: 20,
+      total: 2,
+    });
+    const wrapper = mountView(['sales_ops'], ['content.request.create']);
+    await flushPromises();
+    expect(wrapper.text()).toContain('执行中');
+    expect(wrapper.text()).toContain('已认领');
+    expect(wrapper.text()).not.toContain('EXECUTING');
+    expect(wrapper.text()).not.toContain('CLAIMED');
+    expect(buttonByText(wrapper, '认领')).toBeUndefined();
+    expect(buttonByText(wrapper, '撤回')).toBeUndefined();
+    expect(buttonByText(wrapper, '更多')).toBeUndefined();
+  });
+});
