@@ -820,4 +820,5 @@ SELECT count(*)::int AS depth
 1. 上一轮 11 个用例全部 skipped 的真实原因：测试在 beforeAll 里 `INSERT INTO org_unit (name) ...` 没有给 type 列，触发「null value in column "type" of relation "org_unit" violates not-null constraint」，整个 describe 失败。**不是 resetDb 的问题**，`resetDb` 在 test/helpers/test-db.ts 里确实存在，保持原有导入写法即可。
 2. org_unit 表的 type 列 NOT NULL。插入组织时必须写成：`INSERT INTO org_unit (type, name) VALUES ('group', '研发一组') RETURNING id`（写法与 apps/api/test/projects-read.spec.ts 第 134 行一致）。
 3. 其它表插入测试数据前，先对照已有 projects-read.spec.ts / projects-members.spec.ts 的插入语句，把所有 NOT NULL 列都填上。
-
+4. 测试库只跑迁移、没有种子数据，permission 表里默认没有 project.view 等权限行。grant 之前必须先插入权限行，否则 role_permission 插不进任何行、所有请求 403。写法：`INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING`，然后再 `INSERT INTO role_permission (role_id, permission_id) SELECT $1, id FROM permission WHERE code = $2 ON CONFLICT DO NOTHING`（与 projects-read.spec.ts 第 128 行一致）。permission 表没有 name 列，只插 code。
+5. period 表 status 列 NOT NULL；插入 period 时把 NOT NULL 列都填上，照已有测试的插入语句写。

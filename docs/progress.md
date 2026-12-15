@@ -485,3 +485,8 @@
 - 3 轮返工均因 projects-gantt 11 个用例全部 skipped。
 - 返工原因类别：**规格缺失**（规格没写 org_unit.type NOT NULL，测试插入组织漏 type）+ **审核员误判**（把原因判成 resetDb 不存在，写手跟着改错方向）。
 - 处理：规格补 §10 测试数据注意事项，重跑。
+
+### PRJ-04B 第 2 次（blocked，759413d）
+- 返工原因类别：**检查输出丢失**（apitest.sh 过滤掉了小写 error: 行，写手看不到真实报错，已修）+ **规格缺失**（没写测试库无权限种子，grant 前需先插 permission 行；period.status NOT NULL）。
+- 第 3 轮时 9 个用例 403，根因是 grant 没插 permission 行，审核员判成「装饰器缺失」属误判。
+- 处理：规格 §10 补 4、5 条，第 3 次重跑。
