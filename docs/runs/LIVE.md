@@ -85,3 +85,7 @@
 | 12-15 22:25 | EP-03d | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：TaskDetailView 行内编辑用例失败，MyWorkView 7 个用例因 ElSelect 递归更新失败；当前 nextTick 包装未解决根因，且引入了 627 个未处理错误。 |
 | 12-15 22:32 | EP-03d | reviewer | 3 | 打回 | 检查未过：test；测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 |
 | 12-15 22:40 | TEST-ENV-01 | reviewer | 0 | 通过 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 |
+| 12-15 22:53 | EP-07 | reviewer | 0 | 打回 | 检查未过：test；测试失败：SettlementView 默认月份回溯逻辑在全部无数据时未正确显示当月，且存在 ElDropdown 递归更新导致的未处理错误，需修复。 |
+| 12-15 22:57 | EP-07 | reviewer | 1 | 打回 | 检查未过：test；测试失败：54 个未处理错误，根因是 ElDropdown 递归更新（测试中触发 dropdown 的方式与组件实现冲突），四项检查未全绿，DoD D3 未满足。 |
+| 12-15 23:02 | EP-07 | reviewer | 2 | 打回 | 检查未过：test；测试失败（3 个用例）且存在未处理的递归更新错误，DoD D3 未满足；需修复测试与组件实现。 |
+| 12-15 23:06 | EP-07 | reviewer | 3 | 打回 | 检查未过：test；测试失败 3 个，根因是 el-dropdown 在测试环境未渲染菜单项（teleport 与触发方式），以及 SettlementView 选月测试的日期选择器事件模拟不匹配；需修复测试或组件交互。 |
