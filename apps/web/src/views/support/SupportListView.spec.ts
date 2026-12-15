@@ -1,7 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import ElementPlus from 'element-plus';
 import type { RoleCode } from '@rdw/shared';
+
+class ResizeObserverMock {
+  observe(): void {
+    // jsdom 无 ResizeObserver，Element Plus 表格需要此 API。
+  }
+
+  unobserve(): void {
+    // jsdom 无 ResizeObserver，Element Plus 表格需要此 API。
+  }
+
+  disconnect(): void {
+    // jsdom 无 ResizeObserver，Element Plus 表格需要此 API。
+  }
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
@@ -41,7 +58,9 @@ function mountView(roles: RoleCode[], permissions: string[]) {
   setActivePinia(pinia);
   const store = useSessionStore();
   store.$patch({ roles, permissions });
-  return mount(SupportListView, { global: { plugins: [pinia] } });
+  return mount(SupportListView, {
+    global: { plugins: [pinia, ElementPlus] },
+  });
 }
 
 beforeEach(() => {
@@ -75,8 +94,8 @@ describe('support list roles', () => {
     expect(wrapper.text()).toContain('内部支持');
 
     const internal = wrapper
-      .findAll('button')
-      .find((button) => button.text() === '内部支持');
+      .findAll('[role="tab"]')
+      .find((tab) => tab.text() === '内部支持');
     await internal?.trigger('click');
     await flushPromises();
     expect(mockedList).toHaveBeenLastCalledWith(
@@ -107,7 +126,7 @@ describe('support list states', () => {
   it('加载、空、错误、无权限状态', async () => {
     mockedList.mockReturnValue(new Promise(() => undefined));
     const loading = mountView(['engineer'], ['support.view']);
-    expect(loading.text()).toContain('支持单加载中');
+    expect(loading.find('.el-skeleton').exists()).toBe(true);
 
     mockedList.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
     const empty = mountView(['engineer'], ['support.view']);
@@ -118,6 +137,7 @@ describe('support list states', () => {
     const failed = mountView(['engineer'], ['support.view']);
     await flushPromises();
     expect(failed.text()).toContain('加载支持单失败');
+    expect(failed.text()).toContain('重试');
 
     mockedList.mockClear();
     const forbidden = mountView(['engineer'], []);

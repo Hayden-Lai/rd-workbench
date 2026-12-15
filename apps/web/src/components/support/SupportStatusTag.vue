@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import BaseTag from '../base/BaseTag.vue';
+import { ElTag } from 'element-plus';
 import type { SupportTicketStatus } from '../../api/support';
+
+type BaseColor =
+  | 'default'
+  | 'primary'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'info';
+type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
 
 const props = defineProps<{
   status: SupportTicketStatus | string;
 }>();
 
-const MAP: Record<string, { label: string; color: 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info' }> = {
+const MAP: Record<string, { label: string; color: BaseColor }> = {
   pending_evaluation: { label: '待评估', color: 'default' },
   claimed: { label: '已领取', color: 'info' },
   processing: { label: '处理中', color: 'warning' },
@@ -17,11 +26,30 @@ const MAP: Record<string, { label: string; color: 'default' | 'primary' | 'succe
   cancelled: { label: '已作废', color: 'danger' },
 };
 
+const COLOR_TO_EL_TYPE: Record<BaseColor, ElTagType> = {
+  default: 'info',
+  primary: 'primary',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
+  info: 'info',
+};
+
 const meta = computed(
   () => MAP[props.status] ?? { label: props.status, color: 'default' as const },
 );
+
+const elType = computed(() => COLOR_TO_EL_TYPE[meta.value.color]);
+const legacyClass = computed(() => `tag-${meta.value.color}`);
 </script>
 
 <template>
-  <BaseTag :color="meta.color" size="sm">{{ meta.label }}</BaseTag>
+  <ElTag
+    :type="elType"
+    size="small"
+    effect="light"
+    :class="['tag', legacyClass]"
+  >
+    {{ meta.label }}
+  </ElTag>
 </template>
