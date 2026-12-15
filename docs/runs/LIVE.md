@@ -36,3 +36,7 @@
 | 12-15 19:40 | PRJ-04B | reviewer | 1 | 打回 | 检查未过：projects-gantt；实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 |
 | 12-15 19:44 | PRJ-04B | reviewer | 2 | 打回 | 检查未过：projects-gantt；实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 |
 | 12-15 19:50 | PRJ-04B | reviewer | 3 | 打回 | 检查未过：projects-gantt；实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 |
+| 12-15 19:59 | PRJ-04B | reviewer | 0 | 打回 | 检查未过：lint、projects-gantt；测试文件全部跳过（11 skipped）导致 D2 未满足，且 lint 有 2 个 error（未使用变量）导致 D5 未满足；需修复测试跳过根因与 lint 错误。 |
+| 12-15 20:08 | PRJ-04B | reviewer | 1 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因测试数据插入 permission 表时使用了不存在的 name 列而全部跳过，D2 未满足；实现代码本身基本符合规格，但测试失败根因必须修复。 |
+| 12-15 20:12 | PRJ-04B | reviewer | 2 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因 period 表 status 非空约束失败（11 个用例全部跳过），D2 未满足；实现代码本身基本符合规格，但测试数据插入必须修复。 |
+| 12-15 20:14 | PRJ-04B | reviewer | 3 | 打回 | 检查未过：projects-gantt；projects-gantt 测试 9 个失败，根因是权限装饰器缺失导致所有请求返回 403；实现代码基本符合规格，但必须修复权限与测试失败。 |
