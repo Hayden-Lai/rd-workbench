@@ -639,3 +639,9 @@
 - 返工原因类别：**环境问题**（拉取 T-9 模板后 rd-workbench 未重装依赖，typecheck 报找不到 @pureadmin/table/volar、unplugin-icons 类型；已 pnpm install --frozen-lockfile）+ **审核员误判**（把流水线写的 docs/runs 当超范围；把占位详情页当未实现；要求加本任务不做的新建按钮）+ **测试选择器错误**（el-input 的 data-testid 透传到内部 input，写成了后代选择器）。
 - 第 3 轮产物我单独验证：lint 0 错误、typecheck、build 通过，web 测试 396/397，只差上面那个选择器。
 - 处理：规格补 §10，重跑。
+
+### PRJ-05B 第 2 次（blocked，4c99d7a）→ 总管复核后合入 72b5272
+- 四项检查通过；blocked 原因全是审核员误判：① 详情页占位「建设中」被当成未实现（占位是本任务要求）；② 说列表接口契约是分页结构、字段应为 camelCase（与后端实际响应 {items:[snake_case]} 不符）；③ 把流水线写的 docs/runs 当超范围写入。返工原因类别：**审核员误判**。
+- 处理：把 DeepSeek 第 3 轮输出原样写回，检查全过。总管审核另发现：关键词搜不到结果时显示「暂无项目」且搜索框消失。交 DeepSeek frontend 单独修一轮（fe_fix.py），修复并补 1 个用例。
+- 检查：lint 0 错误（13 警告），typecheck 通过，web 63 文件 398 用例通过，build 通过；api 15 个既有失败不变。
+- 5 角色浏览器核对（5193 → 3210）：BOSS/经理/组长/工程师正常显示项目列表，工程师只看到自己可见的 2 个项目；销售进 403，菜单无「项目」。页面错误 0。截图 /workspace/projects/rd-ui/shots-prj/b1-list/。
