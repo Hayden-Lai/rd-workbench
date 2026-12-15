@@ -397,3 +397,4 @@
 - 12/15 02:21 Asia/Shanghai：FX-24D 返工 3 轮 blocked（f7df41d），第 9 幕第三到五步仍用辅助脚本。
 - 12/15 02:40 Asia/Shanghai：FX-24E 合入（d9fc7a0，按钮逐条对照后端规则），FX-29B 合入（1ad26a5，问题池可见按权限码），FX-30 合入（aad64fb，详情补 submitterId/tierStatus/confirmedAt）。真实浏览器含支持单 49/1（唯一失败为 S1 无需审批，脚本误判），冒烟（aad64fb）81 通过 / 0 失败。演示手册第 9 幕已全部改为页面操作，辅助脚本步骤删除，docx 已重生成。FX 累计 $6.84。
 - 12/15 02:50 Asia/Shanghai：FX-31 合入（00c110b，后端开始处理/提交证据仅限当前处理人，其余 403）。冒烟（00c110b）81/0；真实浏览器含支持单（S1）49/1（S1 无需审批，脚本误判）。今晚流水线停止，不再开新任务。FX 累计 $6.94。
+- 12/15 09:50 Asia/Shanghai：FX-32 日期范围选择框合入（741aaab，返工 1 轮）。新建通用组件 components/form/DateRangePicker.vue，新建任务页的「开始日期 + 截止日期」合并为一个「日期范围」输入（第一下开始、第二下结束，Delete/Backspace/清除可清空，结束不早于开始）；提交字段 start_date/due_date 不变，后台未改。全仓成对日期只有新建任务页这一处。浏览器实测：第一下 2026-12-01、第二下 2026-12-20，保存后库里 start_date=2026-12-01、due_date=2026-12-20；完整演示 52/1（唯一失败为 S1 无需审批的脚本误判）；冒烟 81/0。用户电脑 git pull --ff-only 到 741aaab，只改 web，vite 热更新；5173 与 /api/health 均 200。DeepSeek 花费 $0.30。
