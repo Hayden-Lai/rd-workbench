@@ -1,0 +1,773 @@
+diff --git a/apps/web/src/components/dashboard/RealtimeScoreCard.vue b/apps/web/src/components/dashboard/RealtimeScoreCard.vue
+index cfb716f..0798cb3 100644
+--- a/apps/web/src/components/dashboard/RealtimeScoreCard.vue
++++ b/apps/web/src/components/dashboard/RealtimeScoreCard.vue
+@@ -1,7 +1,7 @@
+ <script setup lang="ts">
+ import { computed } from 'vue';
+ import BaseCard from '../base/BaseCard.vue';
+-import BaseLoading from '../base/BaseLoading.vue';
++import BaseSkeleton from '../base/BaseSkeleton.vue';
+ import type { RealtimeScore } from '../../api/points';
+ 
+ const props = withDefaults(
+@@ -31,7 +31,7 @@ const estimatedTotal = computed(
+ 
+ <template>
+   <BaseCard title="实时积分" data-testid="realtime-score">
+-    <BaseLoading v-if="loading" text="积分加载中..." />
++    <BaseSkeleton v-if="loading" :lines="4" />
+     <template v-else>
+       <div class="realtime-layers">
+         <div v-for="layer in layers" :key="layer.key" class="realtime-layer">
+diff --git a/apps/web/src/components/dashboard/RoleMetrics.vue b/apps/web/src/components/dashboard/RoleMetrics.vue
+index 2b64b97..9c8ab86 100644
+--- a/apps/web/src/components/dashboard/RoleMetrics.vue
++++ b/apps/web/src/components/dashboard/RoleMetrics.vue
+@@ -1,6 +1,5 @@
+ <script setup lang="ts">
+ import { computed } from 'vue';
+-import BaseStatCard from '../base/BaseStatCard.vue';
+ import type { DashboardMetric } from '../../api/dashboard';
+ 
+ const props = defineProps<{
+@@ -21,16 +20,13 @@ const visibleMetrics = computed(() => {
+ 
+ <template>
+   <div class="role-metrics" data-testid="role-metrics">
+-    <BaseStatCard
+-      v-for="metric in visibleMetrics"
+-      :key="metric.key"
+-      :label="metric.label"
+-      :value="metric.value"
+-      :unit="metric.unit"
+-      :trend="metric.trend ?? 'flat'"
+-      :loading="loading"
+-      color="primary"
+-    />
++    <article v-for="metric in visibleMetrics" :key="metric.key" class="metric-card">
++      <div class="metric-label">{{ metric.label }}</div>
++      <div v-if="loading" class="metric-skeleton" aria-label="加载中"></div>
++      <div v-else class="metric-value">
++        {{ metric.value }}<small v-if="metric.unit" class="metric-unit">{{ metric.unit }}</small>
++      </div>
++    </article>
+   </div>
+ </template>
+ 
+@@ -41,6 +37,55 @@ const visibleMetrics = computed(() => {
+   gap: 12px;
+ }
+ 
++.metric-card {
++  background: var(--surface);
++  border: 1px solid var(--border);
++  border-radius: var(--r-lg);
++  padding: 15px 17px;
++  min-width: 0;
++}
++
++.metric-label {
++  font-size: 10.5px;
++  color: var(--muted);
++}
++
++.metric-value {
++  font-family: var(--font-display);
++  font-size: 28px;
++  line-height: 1.15;
++  font-weight: 550;
++  margin-top: 8px;
++  letter-spacing: -0.02em;
++  font-variant-numeric: tabular-nums;
++}
++
++.metric-unit {
++  font-family: var(--font-sans);
++  font-size: 11px;
++  font-weight: 400;
++  color: var(--muted);
++  margin-left: 3px;
++}
++
++.metric-skeleton {
++  height: 32px;
++  margin-top: 8px;
++  border-radius: 6px;
++  background: var(--surface-3);
++  animation: metric-pulse 1.4s ease-in-out infinite;
++}
++
++@keyframes metric-pulse {
++  0%,
++  100% {
++    opacity: 1;
++  }
++  50% {
++    opacity: 0.45;
++  }
++}
++
+ @media (max-width: 1100px) {
+   .role-metrics {
+     grid-template-columns: repeat(2, minmax(0, 1fr));
+diff --git a/apps/web/src/components/dashboard/TaskListCard.vue b/apps/web/src/components/dashboard/TaskListCard.vue
+index e7648dc..9fa3911 100644
+--- a/apps/web/src/components/dashboard/TaskListCard.vue
++++ b/apps/web/src/components/dashboard/TaskListCard.vue
+@@ -1,15 +1,29 @@
+ <script setup lang="ts">
++import { computed } from 'vue';
+ import BaseCard from '../base/BaseCard.vue';
+ import BaseEmpty from '../base/BaseEmpty.vue';
+-import BaseLoading from '../base/BaseLoading.vue';
++import BaseSkeleton from '../base/BaseSkeleton.vue';
+ import type { TaskSummary } from '../../api/dashboard';
+ 
+-withDefaults(
++const props = withDefaults(
+   defineProps<{
+     tasks: TaskSummary[];
+     loading?: boolean;
++    role?: string;
+   }>(),
+-  { loading: false },
++  { loading: false, role: 'engineer' },
++);
++
++const emptyDescription = computed(() =>
++  props.role === 'sales_ops' ? '暂无支持单或内容需求' : '暂无本月任务',
++);
++
++const emptyActionHref = computed(() =>
++  props.role === 'sales_ops' ? '/support' : '/my-work',
++);
++
++const emptyActionText = computed(() =>
++  props.role === 'sales_ops' ? '去支持中心' : '去我的计划与任务',
+ );
+ 
+ const PRIORITY_LABEL: Record<string, string> = {
+@@ -32,9 +46,13 @@ const STATUS_LABEL: Record<string, string> = {
+ </script>
+ 
+ <template>
+-  <BaseCard title="今日/本周任务" data-testid="task-list-card">
+-    <BaseLoading v-if="loading" text="任务加载中..." />
+-    <BaseEmpty v-else-if="tasks.length === 0" description="暂无待办任务" />
++  <BaseCard title="本月任务" data-testid="task-list-card">
++    <BaseSkeleton v-if="loading" :lines="3" />
++    <BaseEmpty v-else-if="tasks.length === 0" :description="emptyDescription">
++      <template #actions>
++        <a class="task-empty-action" :href="emptyActionHref">{{ emptyActionText }}</a>
++      </template>
++    </BaseEmpty>
+     <ul v-else class="task-list">
+       <li v-for="task in tasks" :key="task.id" class="task-item">
+         <div class="task-main">
+@@ -108,4 +126,21 @@ const STATUS_LABEL: Record<string, string> = {
+   color: var(--accent);
+   border-color: var(--accent-border);
+ }
++
++.task-empty-action {
++  font-size: 12px;
++  color: var(--accent);
++  font-weight: 550;
++  text-decoration: none;
++}
++
++.task-empty-action:hover {
++  text-decoration: underline;
++}
++
++.task-empty-action:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++  text-decoration: none;
++}
+ </style>
+diff --git a/apps/web/src/components/dashboard/TodoCard.vue b/apps/web/src/components/dashboard/TodoCard.vue
+new file mode 100644
+index 0000000..35bc512
+--- /dev/null
++++ b/apps/web/src/components/dashboard/TodoCard.vue
+@@ -0,0 +1,293 @@
++<script setup lang="ts">
++import { computed, onMounted, ref } from 'vue';
++import BaseEmpty from '../base/BaseEmpty.vue';
++import BaseSkeleton from '../base/BaseSkeleton.vue';
++import {
++  getQueue,
++  type AcceptanceQueueItem,
++} from '../acceptance/acceptanceApi';
++import type { TaskSummary } from '../../api/dashboard';
++
++const ACTIVE_TASK_STATUSES = new Set(['todo', 'active', 'blocked', 'rejected']);
++
++const props = withDefaults(
++  defineProps<{
++    tasks: TaskSummary[];
++    role: string;
++    acceptanceReview: boolean;
++    loading?: boolean;
++  }>(),
++  { acceptanceReview: false, loading: false },
++);
++
++const queueLoading = ref(false);
++const queueError = ref(false);
++const queueItems = ref<AcceptanceQueueItem[]>([]);
++const queueTotal = ref(0);
++
++const todoTasks = computed(() => {
++  if (props.role === 'sales_ops') {
++    return props.tasks;
++  }
++  return props.tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status));
++});
++
++const moreHref = computed(() => {
++  if (props.acceptanceReview) return '/acceptance';
++  if (props.role === 'sales_ops') return '/support';
++  return '/my-work';
++});
++
++const emptyDescription = computed(() => {
++  if (props.acceptanceReview) return '暂无待验收任务';
++  if (props.role === 'sales_ops') return '暂无待处理的销售事项';
++  return '暂无待处理任务';
++});
++
++const emptyActionText = computed(() => {
++  if (props.acceptanceReview) return '去验收中心';
++  if (props.role === 'sales_ops') return '去支持中心';
++  return '去我的计划与任务';
++});
++
++const emptyActionHref = computed(() => {
++  if (props.acceptanceReview) return '/acceptance';
++  if (props.role === 'sales_ops') return '/support';
++  return '/my-work';
++});
++
++function formatSubmittedAt(value: string | null): string {
++  if (!value) return '—';
++  return value.slice(0, 16).replace('T', ' ');
++}
++
++async function loadQueue(): Promise<void> {
++  queueLoading.value = true;
++  queueError.value = false;
++  try {
++    const result = await getQueue({ status: 'pending', pageSize: 10 });
++    queueItems.value = result.items;
++    queueTotal.value = result.total;
++  } catch {
++    queueError.value = true;
++    queueItems.value = [];
++    queueTotal.value = 0;
++  } finally {
++    queueLoading.value = false;
++  }
++}
++
++onMounted(() => {
++  if (props.acceptanceReview) {
++    void loadQueue();
++  }
++});
++</script>
++
++<template>
++  <section class="todo-card" data-testid="todo-card">
++    <header class="todo-header">
++      <div class="todo-header-left">
++        <h2 class="todo-title">我待处理</h2>
++        <span v-if="acceptanceReview" class="todo-total">共 {{ queueTotal }} 条</span>
++      </div>
++      <a :href="moreHref" class="todo-more">查看全部</a>
++    </header>
++
++    <div v-if="acceptanceReview">
++      <BaseSkeleton v-if="loading || queueLoading" :lines="3" />
++      <div v-else-if="queueError" class="todo-error" role="alert">
++        <span>待验收列表加载失败</span>
++        <button type="button" class="todo-retry" @click="loadQueue">重试</button>
++      </div>
++      <BaseEmpty v-else-if="queueItems.length === 0" :description="emptyDescription">
++        <template #actions>
++          <a class="todo-action" :href="emptyActionHref">{{ emptyActionText }}</a>
++        </template>
++      </BaseEmpty>
++      <ul v-else class="todo-list">
++        <li v-for="item in queueItems" :key="item.taskId" class="todo-item">
++          <div class="todo-item-main">
++            <span class="todo-item-title">{{ item.title }}</span>
++            <span class="todo-item-meta">
++              {{ item.taskNo }} · {{ item.ownerName }} · 提交
++              {{ formatSubmittedAt(item.submittedAt) }}
++            </span>
++          </div>
++          <a
++            class="todo-item-link"
++            :href="`/acceptance?taskId=${encodeURIComponent(item.taskId)}`"
++          >
++            去验收
++          </a>
++        </li>
++      </ul>
++    </div>
++
++    <template v-else>
++      <BaseSkeleton v-if="loading" :lines="3" />
++      <BaseEmpty v-else-if="todoTasks.length === 0" :description="emptyDescription">
++        <template #actions>
++          <a class="todo-action" :href="emptyActionHref">{{ emptyActionText }}</a>
++        </template>
++      </BaseEmpty>
++      <ul v-else class="todo-list">
++        <li v-for="task in todoTasks" :key="task.id" class="todo-item">
++          <a
++            class="todo-item-main todo-item-main--link"
++            :href="role === 'sales_ops' ? '/support' : `/tasks/${task.id}`"
++          >
++            <span class="todo-item-title">{{ task.title }}</span>
++            <span class="todo-item-meta">
++              {{ task.ownerName }} · 截止 {{ task.dueDate }}
++            </span>
++          </a>
++        </li>
++      </ul>
++    </template>
++  </section>
++</template>
++
++<style scoped>
++.todo-card {
++  background: var(--surface);
++  border: 1px solid var(--border);
++  border-radius: var(--r-lg);
++  padding: 14px 16px;
++  min-width: 0;
++}
++
++.todo-header {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  margin-bottom: 10px;
++}
++
++.todo-header-left {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  min-width: 0;
++}
++
++.todo-title {
++  font-size: 14px;
++  font-weight: 650;
++}
++
++.todo-total {
++  font-size: 10.5px;
++  color: var(--muted);
++  background: var(--surface-2);
++  padding: 2px 8px;
++  border-radius: 999px;
++}
++
++.todo-more {
++  font-size: 11.5px;
++  color: var(--accent);
++  font-weight: 550;
++  flex-shrink: 0;
++}
++
++.todo-list {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++  list-style: none;
++  margin: 0;
++  padding: 0;
++}
++
++.todo-item {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  padding: 9px 11px;
++  border: 1px solid var(--border);
++  border-radius: var(--r-md);
++  background: var(--surface);
++}
++
++.todo-item-main {
++  display: flex;
++  flex-direction: column;
++  gap: 3px;
++  min-width: 0;
++  color: inherit;
++  text-decoration: none;
++}
++
++.todo-item-main--link:hover {
++  color: var(--accent);
++}
++
++.todo-item-title {
++  font-size: 12.5px;
++  font-weight: 550;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.todo-item-meta {
++  font-size: 10.5px;
++  color: var(--muted);
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.todo-item-link {
++  font-size: 11px;
++  color: var(--accent);
++  font-weight: 550;
++  flex-shrink: 0;
++  text-decoration: none;
++}
++
++.todo-action {
++  font-size: 12px;
++  color: var(--accent);
++  font-weight: 550;
++  text-decoration: none;
++}
++
++.todo-error {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 8px;
++  color: var(--state-danger);
++  font-size: 12px;
++  padding: 9px 11px;
++  border: 1px solid var(--danger-border);
++  border-radius: var(--r-md);
++  background: var(--surface-2);
++}
++
++.todo-retry {
++  border: 0;
++  background: none;
++  color: var(--accent);
++  font-size: 12px;
++  cursor: pointer;
++  padding: 0;
++}
++
++.todo-card a:hover,
++.todo-more:hover,
++.todo-item-link:hover {
++  text-decoration: underline;
++}
++
++.todo-card a:focus-visible,
++.todo-retry:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++  text-decoration: none;
++}
++</style>
+diff --git a/apps/web/src/views/DashboardView.spec.ts b/apps/web/src/views/DashboardView.spec.ts
+index 354e10c..63810a4 100644
+--- a/apps/web/src/views/DashboardView.spec.ts
++++ b/apps/web/src/views/DashboardView.spec.ts
+@@ -10,6 +10,9 @@ vi.mock('../api/dashboard', () => ({
+ vi.mock('../api/points', () => ({
+   getMyPoints: vi.fn(),
+ }));
++vi.mock('../components/acceptance/acceptanceApi', () => ({
++  getQueue: vi.fn(),
++}));
+ vi.mock('echarts/core', () => ({
+   init: vi.fn(() => ({
+     setOption: vi.fn(),
+@@ -33,10 +36,12 @@ import DashboardView from './DashboardView.vue';
+ import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
+ import { getDashboard } from '../api/dashboard';
+ import { getMyPoints } from '../api/points';
++import { getQueue } from '../components/acceptance/acceptanceApi';
+ import { useSessionStore } from '../stores/session';
+ 
+ const mockedDashboard = vi.mocked(getDashboard);
+ const mockedPoints = vi.mocked(getMyPoints);
++const mockedQueue = vi.mocked(getQueue);
+ 
+ const DASHBOARD_DATA = {
+   metrics: [
+@@ -77,6 +82,30 @@ const SALES_DATA = {
+   tasks: [],
+ };
+ 
++const QUEUE_DATA = {
++  items: [
++    {
++      taskId: '12',
++      taskNo: 'T-12',
++      title: '待验收任务',
++      ownerId: '2',
++      ownerName: '李四',
++      category: 'A',
++      workTypeCode: 'A_L',
++      submittedAt: '2026-12-12T10:00:00.000Z',
++      evidenceText: '证据说明',
++      evidenceVersion: 1,
++      attachments: [],
++      isSelfReview: false,
++      sampled: false,
++      dueAt: '2026-12-20',
++    },
++  ],
++  page: 1,
++  pageSize: 10,
++  total: 1,
++};
++
+ function mountAs(roles: RoleCode[], permissions: string[]) {
+   const pinia: Pinia = createPinia();
+   setActivePinia(pinia);
+@@ -96,6 +125,7 @@ beforeEach(() => {
+   vi.clearAllMocks();
+   mockedDashboard.mockResolvedValue(DASHBOARD_DATA);
+   mockedPoints.mockResolvedValue(POINTS_DATA);
++  mockedQueue.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
+ });
+ 
+ describe('dashboard roles', () => {
+@@ -131,3 +161,47 @@ describe('realtime card', () => {
+     expect(text).toContain('过程参考，以结算为准');
+   });
+ });
++
++describe('todo card', () => {
++  it('有验收权限的角色渲染我待处理卡片并调用待验收队列', async () => {
++    mockedQueue.mockResolvedValue(QUEUE_DATA);
++
++    const wrapper = mountAs(['boss'], ['workbench.view', 'acceptance.review']);
++    await settle();
++
++    expect(mockedQueue).toHaveBeenCalledWith({ status: 'pending', pageSize: 10 });
++    const todoCard = wrapper.find('[data-testid="todo-card"]');
++    expect(todoCard.exists()).toBe(true);
++    expect(todoCard.text()).toContain('T-12');
++    expect(todoCard.text()).toContain('待验收任务');
++    expect(todoCard.text()).toContain('去验收');
++  });
++
++  it('BOSS 通配符权限可触发验收队列', async () => {
++    mockedQueue.mockResolvedValue(QUEUE_DATA);
++
++    const wrapper = mountAs(['boss'], ['workbench.view', '*']);
++    await settle();
++
++    expect(mockedQueue).toHaveBeenCalledWith({ status: 'pending', pageSize: 10 });
++    expect(wrapper.find('[data-testid="todo-card"]').exists()).toBe(true);
++    expect(wrapper.text()).toContain('待验收任务');
++  });
++
++  it('工程师不调用验收队列', async () => {
++    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
++    await settle();
++
++    expect(mockedQueue).not.toHaveBeenCalled();
++    expect(wrapper.find('[data-testid="todo-card"]').exists()).toBe(true);
++  });
++
++  it('待处理为空时显示原因说明和下一步', async () => {
++    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
++    await settle();
++
++    const todoCard = wrapper.find('[data-testid="todo-card"]');
++    expect(todoCard.text()).toContain('暂无待处理任务');
++    expect(todoCard.text()).toContain('去我的计划与任务');
++  });
++});
+diff --git a/apps/web/src/views/DashboardView.vue b/apps/web/src/views/DashboardView.vue
+index e57fea3..f32c6cb 100644
+--- a/apps/web/src/views/DashboardView.vue
++++ b/apps/web/src/views/DashboardView.vue
+@@ -2,22 +2,18 @@
+ import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
+ import BaseEmpty from '../components/base/BaseEmpty.vue';
+ import BaseError from '../components/base/BaseError.vue';
+-import BaseLoading from '../components/base/BaseLoading.vue';
++import BaseSkeleton from '../components/base/BaseSkeleton.vue';
++import PageHeader from '../components/base/PageHeader.vue';
++import RoleMetrics from '../components/dashboard/RoleMetrics.vue';
++import TodoCard from '../components/dashboard/TodoCard.vue';
++import TaskListCard from '../components/dashboard/TaskListCard.vue';
++import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
+ import type { DashboardData } from '../api/dashboard';
+ import type { MyPoints } from '../api/points';
+ import { ApiError } from '../api/client';
+ import { usePermission } from '../composables/usePermission';
+ import { useSessionStore } from '../stores/session';
+ 
+-const RoleMetrics = defineAsyncComponent(
+-  () => import('../components/dashboard/RoleMetrics.vue'),
+-);
+-const TaskListCard = defineAsyncComponent(
+-  () => import('../components/dashboard/TaskListCard.vue'),
+-);
+-const RealtimeScoreCard = defineAsyncComponent(
+-  () => import('../components/dashboard/RealtimeScoreCard.vue'),
+-);
+ const StructureChart = defineAsyncComponent(
+   () => import('../components/charts/StructureChart.vue'),
+ );
+@@ -40,6 +36,10 @@ const role = computed(() => {
+ });
+ const canViewPoints = computed(() => hasPermission('points.view'));
+ const showRealtime = computed(() => role.value !== 'sales_ops');
++const canReviewAcceptance = computed(
++  () => role.value !== 'sales_ops' && hasPermission('acceptance.review'),
++);
++
+ const structureData = computed(() => {
+   const current = points.value;
+   if (!current) return [];
+@@ -51,6 +51,10 @@ const structureData = computed(() => {
+   ];
+ });
+ 
++const hasStructureData = computed(() =>
++  structureData.value.some((item) => item.actual > 0 || item.planned > 0),
++);
++
+ function errorMessage(cause: unknown): string {
+   if (cause instanceof ApiError) {
+     return cause.message;
+@@ -98,17 +102,13 @@ onMounted(load);
+ 
+ <template>
+   <section class="dashboard">
+-    <header class="dashboard-header">
+-      <h1>工作台</h1>
+-      <p class="dashboard-subtitle">本月概览与待办任务</p>
+-    </header>
++    <PageHeader title="工作台" description="本月概览与待办" />
+ 
+-    <BaseLoading v-if="loading" size="lg" text="工作台加载中..." />
++    <div v-if="loading" class="dashboard-skeleton" aria-busy="true">
++      <BaseSkeleton :lines="8" />
++    </div>
+ 
+-    <BaseEmpty
+-      v-else-if="forbidden"
+-      description="没有查看工作台的权限"
+-    />
++    <BaseEmpty v-else-if="forbidden" description="没有查看工作台的权限" />
+ 
+     <BaseError
+       v-else-if="error"
+@@ -121,17 +121,33 @@ onMounted(load);
+       <RoleMetrics :metrics="data.metrics" :role="role" />
+ 
+       <div class="dashboard-grid">
+-        <TaskListCard :tasks="data.tasks" />
+-        <RealtimeScoreCard
+-          v-if="showRealtime"
+-          :realtime="points?.realtime ?? null"
+-        />
++        <div class="dashboard-left">
++          <TodoCard
++            :tasks="data.tasks"
++            :role="role"
++            :acceptance-review="canReviewAcceptance"
++            :loading="loading"
++          />
++          <TaskListCard :tasks="data.tasks" :role="role" />
++        </div>
++
++        <div class="dashboard-right">
++          <RealtimeScoreCard
++            v-if="showRealtime"
++            :realtime="points?.realtime ?? null"
++          />
++
++          <section v-if="showRealtime && points" class="dashboard-chart">
++            <h2>积分结构（A/B/C/D 实得 vs 计划）</h2>
++            <StructureChart v-if="hasStructureData" :data="structureData" />
++            <BaseEmpty
++              v-else
++              class="dashboard-chart-empty"
++              description="暂无积分数据"
++            />
++          </section>
++        </div>
+       </div>
+-
+-      <section v-if="showRealtime && points" class="dashboard-chart">
+-        <h2>积分结构（A/B/C/D 实得 vs 计划）</h2>
+-        <StructureChart :data="structureData" />
+-      </section>
+     </template>
+   </section>
+ </template>
+@@ -143,15 +159,8 @@ onMounted(load);
+   gap: 14px;
+ }
+ 
+-.dashboard-header h1 {
+-  font-size: 20px;
+-  font-weight: 600;
+-}
+-
+-.dashboard-subtitle {
+-  margin-top: 3px;
+-  font-size: 11.5px;
+-  color: var(--muted);
++.dashboard-skeleton {
++  padding: 4px 0;
+ }
+ 
+ .dashboard-grid {
+@@ -161,6 +170,14 @@ onMounted(load);
+   align-items: start;
+ }
+ 
++.dashboard-left,
++.dashboard-right {
++  display: flex;
++  min-width: 0;
++  flex-direction: column;
++  gap: 12px;
++}
++
+ .dashboard-chart {
+   padding: 11px 13px;
+   border: 1px solid var(--border);
+@@ -173,4 +190,15 @@ onMounted(load);
+   font-weight: 600;
+   margin-bottom: 6px;
+ }
++
++.dashboard-chart-empty {
++  min-height: 150px;
++  padding: 12px 0;
++}
++
++@media (max-width: 900px) {
++  .dashboard-grid {
++    grid-template-columns: 1fr;
++  }
++}
+ </style>
