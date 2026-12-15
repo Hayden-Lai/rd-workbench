@@ -15,11 +15,11 @@
   /* 边框与主色 */
   --border: #e4e4e7;
   --border-soft: #f4f4f5;
-  --accent: #2563eb;
+  --accent: #4f46e5;
   --accent-on: #ffffff;
   --danger-on: #ffffff;
-  --accent-hover: #1d4ed8;
-  --accent-active: #1e40af;
+  --accent-hover: #4338ca;
+  --accent-active: #3730a3;
 
   /* 状态色 */
   --success: #16a34a;
@@ -95,8 +95,8 @@
   --qr-ink: #18181b;
 
   /* 旧的色彩切换器已合并为明暗两套，保留变量避免残留样式丢失 */
-  --sw-light: #2563eb;
-  --sw-light-bg: #eff6ff;
+  --sw-light: #4f46e5;
+  --sw-light-bg: #eef2ff;
   --sw-dark: #0f172a;
   --sw-dark-bg: #0b1120;
 }
@@ -107,9 +107,9 @@
   --faint: #a1a1aa;
   --border-strong: #d4d4d8;
 
-  --accent-soft: #eff6ff;
-  --accent-border: #bfdbfe;
-  --accent-border-strong: #93c5fd;
+  --accent-soft: #eef2ff;
+  --accent-border: #c7d2fe;
+  --accent-border-strong: #a5b4fc;
   --accent-on-dark: #ffffff;
 
   --sidebar: var(--surface);

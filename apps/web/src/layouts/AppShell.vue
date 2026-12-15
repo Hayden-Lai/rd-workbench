@@ -364,7 +364,7 @@ async function handleLogout(): Promise<void> {
   flex: none;
   flex-direction: column;
   gap: 20px;
-  width: 240px;
+  width: 216px;
   padding: 16px 12px;
   background: var(--sidebar);
   border-right: 1px solid var(--border);
