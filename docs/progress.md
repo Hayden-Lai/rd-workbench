@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-00 | done | DeepSeek 自审 | 0 | EP-00 实现符合规格：Element Plus 全量注册、中文 locale、样式导入顺序正确，主题变量映射完整，confirm 工具签名与行为符合要求，测试覆盖充分，四项检查全绿。 | $0.1522 | — |
 | PRJ-02A | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 | $0.8115 | — |
 | PRJ-01 | done | DeepSeek 自审 | 1 | 迁移 0021 严格按任务卡建表建列，约束测试覆盖 DoD 要求且全部通过，data-model.md 同步准确，四项检查全绿。 | $0.3033 | — |
 | FX-38 | blocked | DeepSeek 自审 | 3 | 功能基本实现，但存在一个 P0 级问题：MonthPicker 的隐藏 input[type=month] 在测试中无法通过 setValue 触发 change 事件，导致 SettlementView 的月份切换测试失败；同时存在若干  | $0.3636 | MonthPicker 组件中使用了 now() 获取当前时间，但未在组件卸载时清理时钟，可能导致测试间相互影响。 |

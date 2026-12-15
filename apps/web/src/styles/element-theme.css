@@ -1,0 +1,47 @@
+/* element-theme.css —— Element Plus 变量映射到设计令牌，并随 data-theme 自动切换 */
+
+:root {
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--accent) 70%, #fff);
+  --el-color-primary-light-5: color-mix(in srgb, var(--accent) 50%, #fff);
+  --el-color-primary-light-7: color-mix(in srgb, var(--accent) 30%, #fff);
+  --el-color-primary-light-8: color-mix(in srgb, var(--accent) 20%, #fff);
+  --el-color-primary-light-9: color-mix(in srgb, var(--accent) 10%, #fff);
+  --el-color-primary-dark-2: var(--accent-hover);
+  --el-color-success: var(--success);
+  --el-color-warning: var(--warn);
+  --el-color-danger: var(--danger);
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border-soft);
+  --el-border-color-lighter: var(--border-soft);
+  --el-text-color-primary: var(--fg);
+  --el-text-color-regular: var(--fg-2);
+  --el-text-color-secondary: var(--muted);
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--bg);
+  --el-fill-color-light: var(--surface-warm);
+  --el-fill-color-lighter: var(--surface-warm);
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-font-family: var(--font-body);
+}
+
+.el-table th.el-table__cell {
+  background-color: var(--surface-warm);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.el-dialog {
+  border-radius: 12px;
+}
+
+.el-button {
+  font-weight: 500;
+}
+
+.el-tag {
+  background-color: var(--surface-warm);
+  border-color: var(--border-soft);
+  color: var(--fg-2);
+}
