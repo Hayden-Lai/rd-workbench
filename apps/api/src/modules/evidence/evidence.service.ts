@@ -188,8 +188,11 @@ export class EvidenceService {
     userId: number,
   ): Promise<EvidenceTaskRow> {
     const context = await this.permissionService.getCurrentUserContext(userId);
-    const hasTaskEvidence = context.permissions.includes('task.evidence');
-    const hasAcceptanceReview = context.permissions.includes('acceptance.review');
+    const hasWildcard = context.permissions.includes('*');
+    const hasTaskEvidence =
+      hasWildcard || context.permissions.includes('task.evidence');
+    const hasAcceptanceReview =
+      hasWildcard || context.permissions.includes('acceptance.review');
 
     // 二者权限都没有：明确返回 403，不判断任务是否存在，避免泄露存在性。
     if (!hasTaskEvidence && !hasAcceptanceReview) {

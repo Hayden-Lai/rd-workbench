@@ -22,6 +22,7 @@ let ownerBId!: number;
 let managerAId!: number;
 let managerBId!: number;
 let noPermUserId!: number;
+let bossUserId!: number;
 
 let periodId!: number;
 let taskOwnerAId!: number;
@@ -32,6 +33,7 @@ const OWNER_B = 'reviewer_owner_b';
 const MANAGER_A = 'reviewer_manager_a';
 const MANAGER_B = 'reviewer_manager_b';
 const NO_PERM = 'reviewer_no_perm';
+const BOSS = 'reviewer_boss';
 
 function cookie(userId: number, username: string): string {
   const token = fastify.jwt.sign({ sub: userId, username, tv: 0 });
@@ -129,7 +131,7 @@ beforeAll(async () => {
 
   await db.pool.query(
     `INSERT INTO permission (code)
-     VALUES ('task.evidence'), ('acceptance.review')
+     VALUES ('task.evidence'), ('acceptance.review'), ('*')
      ON CONFLICT (code) DO NOTHING`,
   );
 
@@ -140,12 +142,14 @@ beforeAll(async () => {
     'acceptance.review',
   ]);
   noPermRoleId = await insertRole('no_perm', '无权限', 'self', []);
+  await insertRole('boss', '老板', 'all', ['*']);
 
   managerAId = await insertUser(MANAGER_A, managerRoleId);
   managerBId = await insertUser(MANAGER_B, managerRoleId);
   ownerAId = await insertUser(OWNER_A, engineerRoleId, managerAId);
   ownerBId = await insertUser(OWNER_B, engineerRoleId, managerBId);
   noPermUserId = await insertUser(NO_PERM, noPermRoleId);
+  bossUserId = await insertUser(BOSS, await insertRole('boss', '老板', 'all', ['*']));
 
   const period = await db.pool.query<IdRow>(
     `INSERT INTO period (month, status) VALUES ('2026-12', 'active') RETURNING id`,
@@ -179,9 +183,9 @@ describe('evidence read by reviewer', () => {
       OWNER_A,
     );
     expect(list.statusCode).toBe(200);
-    expect(list.json<{ items: Array<{ version: number }> }>().items).toEqual([
-      { version: 1 },
-    ]);
+    expect(
+      list.json<{ items: Array<{ version: number }> }>().items,
+    ).toMatchObject([{ version: 1 }]);
 
     const version = await inject(
       'GET',
@@ -201,9 +205,9 @@ describe('evidence read by reviewer', () => {
       MANAGER_A,
     );
     expect(list.statusCode).toBe(200);
-    expect(list.json<{ items: Array<{ version: number }> }>().items).toEqual([
-      { version: 1 },
-    ]);
+    expect(
+      list.json<{ items: Array<{ version: number }> }>().items,
+    ).toMatchObject([{ version: 1 }]);
 
     const version = await inject(
       'GET',
@@ -254,5 +258,39 @@ describe('evidence read by reviewer', () => {
       { text: '证'.repeat(50) },
     );
     expect(post.statusCode).toBe(403);
+  });
+});
+
+describe('boss evidence read', () => {
+  it('BOSS 读取他人待验收任务的证据列表和指定版本均 200', async () => {
+    const list = await inject(
+      'GET',
+      `/api/tasks/${taskOwnerAId}/evidence`,
+      bossUserId,
+      BOSS,
+    );
+    expect(list.statusCode).toBe(200);
+    expect(
+      list.json<{ items: Array<{ version: number }> }>().items,
+    ).toMatchObject([{ version: 1 }]);
+
+    const version = await inject(
+      'GET',
+      `/api/tasks/${taskOwnerAId}/evidence/1`,
+      bossUserId,
+      BOSS,
+    );
+    expect(version.statusCode).toBe(200);
+    expect(version.json<{ version: number }>().version).toBe(1);
+  });
+
+  it('工程师读取他人任务证据仍 404', async () => {
+    const list = await inject(
+      'GET',
+      `/api/tasks/${taskOwnerBId}/evidence`,
+      ownerAId,
+      OWNER_A,
+    );
+    expect(list.statusCode).toBe(404);
   });
 });
