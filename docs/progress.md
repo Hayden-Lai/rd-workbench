@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-02C | blocked | DeepSeek 自审 | 3 | PRJ-02C 实现基本符合规格，但存在一个 P0 级路由顺序问题（静态路由被参数路由遮蔽）和一个 P1 级权限校验缺失，需修复后才能合入。 | $0.6287 | — |
 | PRJ-02B | done | DeepSeek 自审 | 2 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 | $0.4052 | 自动编号生成采用 SELECT 全部 PRJ-* 后取最大值的方案，并发下依赖唯一约束重试；当前实现可工作，但高并发时可；assertEligibleMembers 对每个成员逐条查询并调用 getCurrentUserContext，成员较 |
 | EP-00 | done | DeepSeek 自审 | 0 | EP-00 实现符合规格：Element Plus 全量注册、中文 locale、样式导入顺序正确，主题变量映射完整，confirm 工具签名与行为符合要求，测试覆盖充分，四项检查全绿。 | $0.1522 | — |
 | PRJ-02A | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但存在一个 P0 级 SQL 注入风险（LIKE 转义不完整）和一个 P1 级契约不一致（列表响应缺少 show_points 字段），需修复后合入。 | $0.8115 | — |
