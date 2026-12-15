@@ -51,3 +51,7 @@
 | 12-15 20:21 | EP-01b | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性类型收窄后与 'sales_ops' 比较无重叠，需修复类型判断；其余 DoD 基本满足。 |
 | 12-15 20:24 | EP-01b | reviewer | 3 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do |
 | 12-15 20:31 | EP-01b2 | reviewer | 0 | 通过 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 |
+| 12-15 20:43 | EP-03 | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，存在测试文件未导入 afterEach、ElMessage mock 类型不匹配、组件类型错误以及递归更新导致的测试失败，DoD D4 未满足。 |
+| 12-15 20:48 | EP-03 | reviewer | 1 | 打回 | 范围违规 1 个；检查未过：test；测试失败：2 个用例失败且伴随 12 个未处理错误（ElSelect/ElDropdown 递归更新），根因是测试通过 $emit 同时触发 update:modelValue 与 change 导致重复保存/递归更新，以及 pending |
+| 12-15 20:51 | EP-03 | frontend | 2 | 打回 | 写手输出没有文件块 |
+| 12-15 20:56 | EP-03 | reviewer | 3 | 打回 | 范围违规 1 个；检查未过：test；测试失败：2 个用例失败并伴随 ElSelect/ElDropdown 递归更新错误，根因是测试通过 $emit 触发 change 导致 v-model 与 change 循环保存，以及 pending 状态仍渲染了提交证据按钮。 |

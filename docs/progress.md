@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-03 | blocked | DeepSeek 自审 | 3 | 测试失败：2 个用例失败并伴随 ElSelect/ElDropdown 递归更新错误，根因是测试通过 $emit 触发 change 导致 v-model 与 change 循环保存，以及 pending 状态仍渲染了提交证据按钮。 | $0.3911 | — |
 | EP-01b2 | done | DeepSeek 自审 | 0 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 | $0.1325 | formatCreatedAt 对无效日期回退为 value.slice(0,16).replace('T',' ')， |
 | EP-01b | blocked | DeepSeek 自审 | 3 | typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do | $0.3302 | — |
 | EP-01a2 | done | DeepSeek 自审 | 2 | 7 条修改均有代码或测试对应，四项检查全绿，未发现 P0/P1 问题。 | $0.2493 | Intl.DateTimeFormat 实例在模块顶层创建，若未来需要动态切换语言或时区不够灵活；当前需求固定 Asia；新增测试使用 vi.useFakeTimers 后依赖 afterEach 恢复真实计时器，若测试中途失败可能影响后续用 |
