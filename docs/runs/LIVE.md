@@ -32,3 +32,7 @@
 | 12-15 19:15 | PRJ-04A | backend | 0 | 打回 | 写手输出没有文件块 |
 | 12-15 19:21 | PRJ-04A | reviewer | 1 | 打回 | 检查未过：tasks-project-link；实现基本符合规格，但专项测试「普通成员给自己建 → 201」失败（实际 403），根因是权限判定把普通成员给自己建任务误判为无权限，必须修复。 |
 | 12-15 19:25 | PRJ-04A | reviewer | 2 | 通过 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |
+| 12-15 19:38 | PRJ-04B | reviewer | 0 | 打回 | 检查未过：typecheck、projects-gantt；测试文件引用了未定义的 resetDb，导致 typecheck 与 projects-gantt 测试失败；其余实现基本符合规格，但需修复该引用后才能通过 D2/D5。 |
+| 12-15 19:40 | PRJ-04B | reviewer | 1 | 打回 | 检查未过：projects-gantt；实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 |
+| 12-15 19:44 | PRJ-04B | reviewer | 2 | 打回 | 检查未过：projects-gantt；实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 |
+| 12-15 19:50 | PRJ-04B | reviewer | 3 | 打回 | 检查未过：projects-gantt；实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 |

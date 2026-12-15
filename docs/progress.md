@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-04B | blocked | DeepSeek 自审 | 3 | 实现基本符合规格，但 projects-gantt 测试全部跳过（11 skipped），根因是测试文件引用了 test/helpers 中不存在的 resetDb 导出，导致 D2/D5 检查失败，必须修复。 | $0.4844 | — |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
 | PRJ-03A | done | DeepSeek 自审 | 3 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5651 | complete 方法中 countNonCancelledTasks 与 countUnacceptedTasks 两；normalizeCompleteReason 与 normalizeReopenReason 存在重复代码，可提取公共 |
