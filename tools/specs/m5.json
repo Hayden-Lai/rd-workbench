@@ -136,8 +136,8 @@
    },
    {
     "id": "D5",
-    "text": "契约与路由一致",
-    "verify": "node scripts/check-openapi-routes.mjs"
+    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不归本任务，不要去改）",
+    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
    },
    {
     "id": "D6",
@@ -151,8 +151,8 @@
     "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
    ],
    [
-    "openapi routes",
-    "node scripts/openapi-merge.mjs --check && node scripts/check-openapi-routes.mjs"
+    "openapi projects",
+    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
    ]
   ],
   "post_cmds": [

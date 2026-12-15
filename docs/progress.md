@@ -438,3 +438,5 @@
 ## 2026-12-15 M5 项目模块与甘特图（14:42 开始）
 - 用户 14:42 要求先做项目功能和甘特图；拆分见 plan.md §17（PRJ-01～PRJ-09）。
 - 新页面用 Element Plus（14:28 拍板），旧页面不迁移。
+- PRJ-02A 第一次运行（15:07–15:26）中止重跑：第 0 轮写手只输出元信息没有文件块；第 1 轮打回两条——①测试 beforeAll 的 SQL 参数类型冲突，18 个用例全部跳过（**DeepSeek 写错**）；②额外检查 check-openapi-routes 因 AI 模块 3 个既有缺失路由必然失败（**规格缺陷**：检查项把既有问题算进本任务）。按规则先改规格：检查改为只看 projects 路由，规格补第 10 节第 7、8 条后从头重跑。第一次尝试的补丁存 rd-diag/prj/PRJ-02A-attempt1.patch，过程记录在 docs/runs/PRJ-02A/。
+- 工具：ds_client 改为流式调用，每次调用的提示词与原始回复存 docs/runs/<任务>/r<轮>-<角色>-prompt|response.md（写入前密钥过滤），docs/runs/LIVE.md 每轮一行，任务结束自动推送 GitHub。
