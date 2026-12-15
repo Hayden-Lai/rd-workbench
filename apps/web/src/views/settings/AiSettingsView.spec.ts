@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
+import { ElMessage } from 'element-plus';
 
 vi.mock('../../api/ai', () => ({
   listProviders: vi.fn(),
@@ -34,7 +36,7 @@ const mocked = {
   updateRoute: vi.mocked(updateRoute),
 };
 
-const TeleportStub = { template: '<div><slot /></div>' };
+enableAutoUnmount(afterEach);
 
 function provider(overrides: Partial<AiProvider> = {}): AiProvider {
   return {
@@ -73,7 +75,8 @@ function presetModels(): AiModel[] {
 
 function mountView() {
   return mount(AiSettingsView, {
-    global: { stubs: { teleport: TeleportStub } },
+    attachTo: document.body,
+    global: { plugins: [ElementPlus] },
   });
 }
 
@@ -83,8 +86,33 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
     .find((button) => button.text().trim() === text);
 }
 
+function findInput(placeholder: string): HTMLInputElement {
+  const input = Array.from(
+    document.body.querySelectorAll<HTMLInputElement>('input'),
+  ).find((item) => item.placeholder === placeholder);
+  if (!input) {
+    throw new Error(`未找到 placeholder 为 ${placeholder} 的输入框`);
+  }
+  return input;
+}
+
+function setInputValue(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function submitDialogForm(): Promise<void> {
+  const form = document.body.querySelector('form');
+  if (!form) {
+    throw new Error('未找到对话框表单');
+  }
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await flushPromises();
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  ElMessage.closeAll();
   mocked.listProviders.mockResolvedValue([provider()]);
   mocked.listModels.mockResolvedValue([]);
   mocked.listRoutes.mockResolvedValue([
@@ -108,15 +136,16 @@ describe('ai settings form', () => {
     await buttonByText(wrapper, '新增服务商')?.trigger('click');
     await flushPromises();
 
-    const inputs = wrapper.find('form').findAll('input');
-    await inputs[0]!.setValue('新服务商');
-    await wrapper.find('select').setValue('anthropic');
-    await inputs[1]!.setValue('https://api.example.com');
-    await inputs[2]!.setValue('sk-secret');
-    await inputs[3]!.setValue('15000');
-    await inputs[4]!.setValue('3');
-    await wrapper.find('form').trigger('submit');
+    setInputValue(findInput('请输入名称'), '新服务商');
+    wrapper
+      .findComponent({ name: 'ElSelect' })
+      .vm.$emit('update:modelValue', 'anthropic');
+    setInputValue(findInput('请输入 Base URL'), 'https://api.example.com');
+    setInputValue(findInput('请输入 API Key'), 'sk-secret');
+    setInputValue(findInput('超时（ms）'), '15000');
+    setInputValue(findInput('重试次数'), '3');
     await flushPromises();
+    await submitDialogForm();
 
     expect(mocked.createProvider).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -136,14 +165,10 @@ describe('ai settings form', () => {
     await buttonByText(wrapper, '编辑')?.trigger('click');
     await flushPromises();
 
-    const keyInput = wrapper
-      .findAll('input')
-      .find((input) => input.attributes('type') === 'password');
-    expect(keyInput?.attributes('placeholder')).toBe('****abcd');
-    expect((keyInput?.element as HTMLInputElement).value).toBe('');
+    const keyInput = findInput('****abcd');
+    expect(keyInput.value).toBe('');
 
-    await wrapper.find('form').trigger('submit');
-    await flushPromises();
+    await submitDialogForm();
     expect(mocked.updateProvider).toHaveBeenCalledWith(
       '1',
       expect.not.objectContaining({ apiKey: expect.anything() }),
@@ -191,11 +216,12 @@ describe('ai test button', () => {
   it('总开关默认关闭，切换调用 updateRoute', async () => {
     const wrapper = mountView();
     await flushPromises();
-    const checkbox = wrapper.find('input[type="checkbox"]');
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false);
-    await checkbox.setValue(true);
+    const switchInput = wrapper.find<HTMLInputElement>('.el-switch__input');
+    expect(switchInput.element.checked).toBe(false);
+
+    await wrapper.find('.el-switch').trigger('click');
     await flushPromises();
     expect(mocked.updateRoute).toHaveBeenCalledWith('suggestions', true);
-    expect((checkbox.element as HTMLInputElement).checked).toBe(true);
+    expect(switchInput.element.checked).toBe(true);
   });
 });
