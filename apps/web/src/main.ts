@@ -63,7 +63,7 @@ getPlatformConfig(app).then(async config => {
 
   // 应用启动时恢复内存 session；失败则清理模板登录态并回登录页。
   const sessionStore = useSessionStore();
-  if (!sessionStore.user) {
+  if (!sessionStore.user && router.currentRoute.value.path !== "/login") {
     try {
       await sessionStore.fetchMe();
     } catch {
