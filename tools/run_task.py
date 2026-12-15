@@ -134,7 +134,7 @@ def dts_digest(prefix="apps/api/src/"):
     return _DTS[prefix]
 
 
-GEN_DEFAULT = ["docs/api/openapi.yaml", "packages/shared/src/api-types.gen.ts", "pnpm-lock.yaml"]
+GEN_DEFAULT = ["docs/api/openapi.yaml", "packages/shared/src/api-types.gen.ts", "pnpm-lock.yaml", "docs/runs/**"]
 
 
 def scope_block(spec):
@@ -327,7 +327,7 @@ def main():
                 for attempt in range(3):  # NEEDS_CONTEXT：补上写手点名的文件后同轮重试，不算返工
                     if attempt:
                         msgs = [{"role": "system", "content": system_prompt(spec)}, {"role": "user", "content": task_prompt(spec, feedback, current) + note}]
-                    text, rec = ds_client.call_full(msgs, model, task=tid, round_no=rnd, role="writer", max_tokens=spec.get("max_tokens", 64000), thinking=bool(spec.get("thinking")))
+                    text, rec = ds_client.call_full(msgs, model, task=tid, round_no=rnd, role=spec.get("role") or "writer", max_tokens=spec.get("max_tokens", 64000), thinking=bool(spec.get("thinking")))
                     cost += rec["cost_usd"]
                     meta, files = parse_output(text)
                     if files or str(meta.get("status")) != "NEEDS_CONTEXT":
@@ -340,7 +340,7 @@ def main():
                 history.append({"round": rnd, "error": str(e)}); final = "blocked"; break
             if not files:
                 feedback = "上一轮没有任何 <<<FILE>>> 块或格式错误（必须直接输出 <<<FILE path=\"...\">>> 整文件 <<<END>>>）。元信息：%s" % json.dumps(meta, ensure_ascii=False)[:500]
-                history.append({"round": rnd, "error": "无文件块", "meta": meta}); continue
+                history.append({"round": rnd, "error": "无文件块", "meta": meta}); live_line(tid, spec.get("role") or "writer", rnd, "打回", "写手输出没有文件块"); continue
             for p, body in files:
                 p = p.strip().removeprefix("./")
                 if not guard.allowed(p, spec["allowed"]):
@@ -356,7 +356,7 @@ def main():
                 history.append({"round": rnd, "error": "pnpm install 失败"})
         for cmd in spec.get("post_cmds", []):
             sh(cmd, 1200)
-        extra_ok = set(spec.get("generated", [])) | {"pnpm-lock.yaml"}
+        extra_ok = set(spec.get("generated", [])) | {"pnpm-lock.yaml", "docs/runs/**"}
         for p in changed_paths():
             if not (guard.allowed(p, spec["allowed"]) or any(guard.glob_to_re(g).match(p) for g in extra_ok)):
                 violations.append(p)
@@ -375,6 +375,8 @@ def main():
             # 审核失败绝不能合入：verdict 非 approved，下方 done 条件不可能成立
             rv = {"verdict": "needs_changes", "summary": "审核调用失败：%s" % e, "findings": [], "review_error": True}
         checks_ok = all(c["ok"] is not False for c in checks)
+        live_line(tid, "reviewer", rnd, "通过" if (rv.get("verdict") == "approved" and not rv.get("review_error") and all(c["ok"] is not False for c in checks) and not violations) else "打回",
+                  rv.get("summary") or "", checks, violations)
         history.append({"round": rnd, "verdict": rv.get("verdict"), "summary": rv.get("summary"), "findings": rv.get("findings", []),
                         "checks": {c["name"]: c["ok"] for c in checks}, "violations": violations, "scan": scan})
         if rv.get("verdict") == "approved" and not rv.get("review_error") and checks_ok and not violations:
@@ -417,7 +419,7 @@ def main():
             patch = patch[:400000] + "\n…（补丁截断）"
         Path("docs/reviews/%s.blocked.patch" % tid).write_text(patch, encoding="utf-8")
         for p in files_changed:
-            if p.startswith(("docs/cost-ledger/", "docs/reviews/")) or p in ("docs/progress.md", "docs/tasks.json"):
+            if p.startswith(("docs/cost-ledger/", "docs/reviews/", "docs/runs/")) or p in ("docs/progress.md", "docs/tasks.json"):
                 continue
             revert(p)
         if any(p.endswith("package.json") for p in files_changed):  # package.json/锁文件已还原，node_modules 也要回到与锁文件一致，避免失败任务装的依赖污染后续任务
@@ -430,9 +432,34 @@ def main():
         print(json.dumps({"task": tid, "status": "done", "rework": rounds, "cost_usd": round(cost, 4), "commit": sha.strip(),
                           "checks": {c["name"]: c["ok"] for c in checks}, "p2": len([f for f in rv.get("findings", []) if f.get("level") == "P2"])}, ensure_ascii=False))
     else:
-        sh("git add docs/reviews docs/cost-ledger docs/progress.md docs/tasks.json && git commit -q -m %s -- docs/reviews docs/cost-ledger docs/progress.md docs/tasks.json" % json.dumps("docs(review): 记录 %s 未通过（%s）" % (tid, final), ensure_ascii=False))
+        sh("git add docs/reviews docs/cost-ledger docs/progress.md docs/tasks.json docs/runs && git commit -q -m %s -- docs/reviews docs/cost-ledger docs/progress.md docs/tasks.json docs/runs" % json.dumps("docs(review): 记录 %s 未通过（%s）" % (tid, final), ensure_ascii=False))
         lh = {k: (str(v)[:300] if k in ("summary", "error") else v) for k, v in (history[-1] if history else {}).items() if k in ("round", "verdict", "summary", "error")}
         print(json.dumps({"task": tid, "status": final, "rework": rounds, "cost_usd": round(cost, 4), "last": lh}, ensure_ascii=False))
+    if not manual and os.environ.get("RDW_NO_PUSH") != "1":
+        push_github()
+
+
+def live_line(tid, role, rnd, result, reason, checks=None, violations=None):
+    """docs/runs/LIVE.md：每轮一行（北京时间、任务、角色、轮次、结果、一句话原因）。"""
+    from datetime import timedelta, timezone as _tz
+    bad = [c["name"] for c in (checks or []) if c.get("ok") is False]
+    why = re.sub(r"\s+", " ", str(reason))[:120]
+    if bad:
+        why = "检查未过：%s；%s" % ("、".join(bad), why)
+    if violations:
+        why = "范围违规 %d 个；%s" % (len(violations), why)
+    f = Path("docs/runs/LIVE.md")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if not f.exists():
+        f.write_text("# DeepSeek 编写过程实时记录\n\n| 时间（北京） | 任务 | 角色 | 轮次 | 结果 | 原因 |\n|---|---|---|---|---|---|\n", encoding="utf-8")
+    now = datetime.now(_tz.utc).astimezone(_tz(timedelta(hours=8))).strftime("%m-%d %H:%M")
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write("| %s | %s | %s | %s | %s | %s |\n" % (now, tid, role, rnd, result, ds_client.redact(why).replace("|", "/")))
+
+
+def push_github():
+    # 推送只用 fast-forward；令牌从环境变量拼请求头，不进命令行文本、不进日志
+    sh('B=$(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0); git -c http.extraHeader="Authorization: Basic $B" push -q github main 2>&1 | sed -E "s/[A-Za-z0-9+\\/=]{40,}/[REDACTED]/g" | tail -3', 300)
 
 
 def write_report(spec, final, rounds, history, checks, stat, files, cost, manual):
