@@ -610,3 +610,11 @@
 - EP-19 设置-初始化与 AI 设置：blocked，返工 3 轮，费用 $0.3592。原因：EP-19 在 t9-ep-b 上跑，那里还是 EP-17 的 WIP（未含 EP-17b），全量检查被范围外的 OrgUnitsView/WorkTypesView 失败拖累，属分支基线问题。第 3 轮版本的 4 个文件放到含 EP-17b 的 t9-ep 上：全量 test 62 文件 388 用例通过，typecheck、lint、build 通过，提交 f341243，验收通过。截图 /workspace/projects/rd-ui/shots-ep/b5-settings/。
 - FIX-UI-02（DeepSeek：用户管理主角色列 group_leader 显示「组长」）：2 轮返工通过，提交 94fdb52，费用 $0.1969。返工原因：总管登记任务时沿用了 EP-17b 的 DoD（要求改 WorkTypesView 测试），与允许范围矛盾，属规格/任务卡问题。浏览器核对：主角色列全部中文。截图 /workspace/projects/rd-ui/shots-ep/b5-settings2/。
 - 复核：全量 test 62 文件 389 用例通过，typecheck 0 错，lint 0 错误，build 通过。apps/web/src 无 window.confirm/prompt/alert。仍引用旧手写组件的：任务详情的 EvidencePanel、任务列表看板 TaskBoard（子组件）。
+
+## T-9 续（12/16 01:48–02:15）
+- rebase：t9-ep 已在 rd-ep-b 上 rebase 到 github/main b0bc914，新分支 t9-rebased（最新 9d9c70d）。apps/web 与 t9-ep 一致；apps/api 含 main 的 T-10 项目后端。已推送的 t9-ep 未改动。
+- EP-20（DeepSeek：任务详情 EvidencePanel、任务列表看板 TaskBoard 及子组件迁移到 Element Plus）：规格 docs/specs/EP-20.md（提交 5013383），0 轮返工通过，提交 a4eac60，费用 $0.0774。仍引用旧手写组件的只有 StatusActions、FileUploader、TaskHeader、CycleChangeDialog、ContentDemandActions、StructureChart、DataTable，均无页面引用，用户看不到。
+- FIX-UI-03（DeepSeek：任务详情负责人是当前用户且无 owner-options 权限时显示当前用户姓名）：浏览器发现郑雅琴打开自己的任务 /tasks/15 时负责人显示「用户 15」（GET /api/tasks/owner-options 对工程师返回 403，任务详情接口不返回 owner_name）。规格 docs/specs/FIX-UI-03.md（提交 f182260），2 轮返工通过，提交 eebf50c，费用 $0.1836。返工原因：与本任务无关的 WorkTypesView.spec.ts 偶发失败（「未找到可见下拉菜单项」），审核员据此判 D2 不满足；之后单独跑 3 次全量 apps/web 均 390/390 通过，属偶发。实现与第 0 轮一致。浏览器核对：郑雅琴看 /tasks/15 负责人显示「郑雅琴」，证据面板为 Element Plus 样式；许国栋、张三显示「郑雅琴」；林建华看该任务显示「任务不存在」（不在其数据范围，后端行为）。截图 /workspace/projects/rd-ui/shots-ep/b7-fixui03/。
+- 四项检查（t9-rebased，eebf50c）：lint 0 错误（13 警告），typecheck 通过，build 通过；apps/web test 62 文件 390 用例通过；packages/shared 13 文件 165 用例通过。apps/api test 有 15 个用例失败（10 个文件），在 main（b0bc914，rd-workbench）上单独跑结果相同、失败用例完全一致，apps/api 与 main 无差异，属 main 后端既有问题（T-10 范围），非本次迁移引入。另注意：apps/api 的 vitest 有失败时退出码仍为 0，pnpm run test 退出码不能作为依据，需看汇总行。
+- 5 角色浏览器核对（5192，t9-rebased）：页面错误 0。张三 20 个路由全部可进；许国栋 设置 8 页 → 403，其余可进；林建华 结算、设置 → 403；郑雅琴 团队计划、新建任务、验收、结算、设置 → 403；何晓琳 我的计划与任务、团队计划、新建任务、验收、结算、我的积分与结算、设置 → 403。截图 /workspace/projects/rd-ui/shots-ep/b8-final/。
+- 剩余问题：规则参数页 A/B/C 类目标分显示 JSON 字符串（旧版遗留）；销售首页「内容需求」列表状态显示英文 CLAIMED、EXECUTING（首页未做状态中文映射）；负责人不是当前用户且当前用户无权读 owner-options 时仍显示「用户 <id>」（需后端在任务详情返回负责人姓名）；WorkTypesView.spec.ts 偶发失败；apps/api 15 个既有失败。
