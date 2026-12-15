@@ -42,6 +42,17 @@ interface OrgUnitRow extends OrgUnit {
 
 type DropdownCommand = string;
 
+function isOrgUnitRow(value: unknown): value is OrgUnitRow {
+  if (typeof value !== 'object' || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === 'number' &&
+    typeof row.depth === 'number' &&
+    typeof row.name === 'string' &&
+    (row.type === 'team' || row.type === 'group')
+  );
+}
+
 function messageOf(cause: unknown, fallback: string): string {
   if (cause instanceof ApiError) {
     return cause.message || fallback;
@@ -256,7 +267,8 @@ function handleHeaderCommand(command: DropdownCommand): void {
   }
 }
 
-function handleRowCommand(command: DropdownCommand, row: OrgUnitRow): void {
+function handleRowCommand(command: DropdownCommand, row: unknown): void {
+  if (!isOrgUnitRow(row)) return;
   if (command === 'assign') {
     openAssign(row);
   } else if (command === 'rename') {
@@ -264,7 +276,8 @@ function handleRowCommand(command: DropdownCommand, row: OrgUnitRow): void {
   }
 }
 
-function rowClassName({ row }: { row: OrgUnitRow }): string {
+function rowClassName({ row }: { row: unknown }): string {
+  if (!isOrgUnitRow(row)) return 'org-row--root';
   return row.depth > 0 ? 'org-row--child' : 'org-row--root';
 }
 

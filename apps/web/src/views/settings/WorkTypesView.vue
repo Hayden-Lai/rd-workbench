@@ -42,6 +42,22 @@ const form = reactive<WorkTypeForm>({
 
 type DropdownCommand = string;
 
+function isWorkType(value: unknown): value is WorkType {
+  if (typeof value !== 'object' || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === 'number' &&
+    typeof row.code === 'string' &&
+    typeof row.name === 'string' &&
+    typeof row.category === 'string' &&
+    typeof row.fixedPoints === 'number' &&
+    typeof row.defaultDays === 'number' &&
+    typeof row.acceptMode === 'string' &&
+    typeof row.isSystem === 'boolean' &&
+    typeof row.isActive === 'boolean'
+  );
+}
+
 const CATEGORY_LABEL: Record<string, string> = {
   A: 'A 类',
   B: 'B 类',
@@ -191,7 +207,8 @@ async function remove(item: WorkType): Promise<void> {
   }
 }
 
-function handleCommand(command: DropdownCommand, item: WorkType): void {
+function handleCommand(command: DropdownCommand, item: unknown): void {
+  if (!isWorkType(item)) return;
   if (command === 'toggle') {
     void toggleActive(item);
   } else if (command === 'edit') {

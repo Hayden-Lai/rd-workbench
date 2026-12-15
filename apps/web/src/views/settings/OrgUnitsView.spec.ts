@@ -109,6 +109,38 @@ function buttonsByText(text: string): HTMLButtonElement[] {
   );
 }
 
+function isDropdownItemVisible(element: HTMLElement): boolean {
+  const popper = element.closest('.el-popper');
+  const popperElement = popper instanceof HTMLElement ? popper : null;
+  if (!popperElement) return true;
+  return (
+    popperElement.style.display !== 'none' &&
+    popperElement.getAttribute('aria-hidden') !== 'true'
+  );
+}
+
+function visibleDropdownItems(): HTMLElement[] {
+  return Array.from(
+    document.body.querySelectorAll<HTMLElement>('.el-dropdown-menu__item'),
+  ).filter((element) => isDropdownItemVisible(element));
+}
+
+async function waitForDropdownItem(text: string): Promise<HTMLElement> {
+  let item: HTMLElement | undefined;
+  await vi.waitFor(() => {
+    item = visibleDropdownItems().find((element) =>
+      (element.textContent ?? '').includes(text),
+    );
+    if (!item) {
+      throw new Error(`未找到下拉菜单项 ${text}`);
+    }
+  });
+  if (!item) {
+    throw new Error(`未找到下拉菜单项 ${text}`);
+  }
+  return item;
+}
+
 async function clickButtonText(text: string, index = 0): Promise<void> {
   const button = buttonsByText(text)[index];
   if (!button) throw new Error(`未找到按钮 ${text}`);
@@ -117,13 +149,7 @@ async function clickButtonText(text: string, index = 0): Promise<void> {
 }
 
 async function clickDropdownItem(text: string): Promise<void> {
-  const items = Array.from(
-    document.body.querySelectorAll<HTMLElement>('.el-dropdown-menu__item'),
-  );
-  const item = items.find((element) =>
-    (element.textContent ?? '').includes(text),
-  );
-  if (!item) throw new Error(`未找到下拉菜单项 ${text}`);
+  const item = await waitForDropdownItem(text);
   item.click();
   await nextTick();
   await flushPromises();
