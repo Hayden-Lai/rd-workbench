@@ -142,7 +142,7 @@ export class ContentCoreRepository {
   ): Promise<ContentDemandRow | null> {
     const scope = buildContentScopeClause(ctx, 2);
     const exceptions: string[] = [];
-    if (opts.allowSubmittedReview) {
+    if (opts.allowSubmittedReview && ctx.scope !== 'self') {
       exceptions.push(`status = 'SUBMITTED'`);
     }
     if (opts.allowPoolView && ctx.hasPoolView) {
@@ -166,12 +166,21 @@ export class ContentCoreRepository {
       status?: string;
       kind?: string;
       submitter?: number;
+      allowSubmittedReview?: boolean;
     },
   ): Promise<{ items: ContentDemandRow[]; total: number }> {
     const scope = buildContentScopeClause(ctx, 1);
-    const baseCondition = ctx.hasPoolView
-      ? `(${scope.sql} OR status = 'POOLED')`
-      : scope.sql;
+    const exceptions: string[] = [];
+    if (ctx.hasPoolView) {
+      exceptions.push(`status = 'POOLED'`);
+    }
+    if (filter.allowSubmittedReview && ctx.scope !== 'self') {
+      exceptions.push(`status = 'SUBMITTED'`);
+    }
+    const baseCondition =
+      exceptions.length > 0
+        ? `(${scope.sql} OR ${exceptions.join(' OR ')})`
+        : scope.sql;
     const conditions = [baseCondition];
     const params: unknown[] = [...scope.params];
     if (filter.status) {

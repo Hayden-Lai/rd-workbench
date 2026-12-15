@@ -28,6 +28,11 @@ export interface Actor {
   id: number;
 }
 
+interface ContentAccess {
+  ctx: ContentScopeContext;
+  canReviewAllSubmitted: boolean;
+}
+
 const DB_TO_API: Record<string, string> = {
   DRAFT: 'draft',
   SUBMITTED: 'submitted',
@@ -145,7 +150,9 @@ export class ContentCoreService {
     pageSize: number;
     total: number;
   }> {
-    const ctx = await this.resolveContentScope(actor.id);
+    const { ctx, canReviewAllSubmitted } = await this.resolveContentAccess(
+      actor.id,
+    );
     const status = filter.status ? API_TO_DB[filter.status] : undefined;
     const result = await this.repository.list(this.db, ctx, {
       page: filter.page,
@@ -155,6 +162,7 @@ export class ContentCoreService {
       ...(filter.submitter !== undefined
         ? { submitter: filter.submitter }
         : {}),
+      ...(canReviewAllSubmitted ? { allowSubmittedReview: true } : {}),
     });
     return {
       items: result.items.map((row) => this.view(row)),
@@ -167,6 +175,7 @@ export class ContentCoreService {
   async get(actor: Actor, id: number): Promise<Record<string, unknown>> {
     const demand = await this.requireVisible(actor, id, this.db, {
       allowPoolView: true,
+      allowSubmittedReview: true,
     });
     return this.view(demand);
   }
@@ -342,7 +351,7 @@ export class ContentCoreService {
         throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
       }
 
-      const ctx = await this.resolveContentScope(actor.id, q);
+      const { ctx } = await this.resolveContentAccess(actor.id, q);
       if (!isDemandInContentScope(demand, ctx)) {
         throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
       }
@@ -379,8 +388,17 @@ export class ContentCoreService {
     q: Queryable = this.db,
     opts: { allowSubmittedReview?: boolean; allowPoolView?: boolean } = {},
   ): Promise<ContentDemandRow> {
-    const ctx = await this.resolveContentScope(actor.id, q);
-    const demand = await this.repository.findByIdVisible(q, id, ctx, opts);
+    const { ctx, canReviewAllSubmitted } = await this.resolveContentAccess(
+      actor.id,
+      q,
+    );
+    const allowSubmittedReview =
+      opts.allowSubmittedReview === true && canReviewAllSubmitted;
+    const allowPoolView = opts.allowPoolView === true;
+    const demand = await this.repository.findByIdVisible(q, id, ctx, {
+      allowSubmittedReview,
+      allowPoolView,
+    });
     if (!demand) {
       throw new AppError('NOT_FOUND', '内容需求不存在或无权访问');
     }
@@ -420,10 +438,10 @@ export class ContentCoreService {
     };
   }
 
-  private async resolveContentScope(
+  private async resolveContentAccess(
     userId: number,
     q: Queryable = this.db,
-  ): Promise<ContentScopeContext> {
+  ): Promise<ContentAccess> {
     const context = await this.permissionService.getCurrentUserContext(userId);
     const scope = pickContentScope(context.scopes);
     const result: ContentScopeContext = {
@@ -437,6 +455,11 @@ export class ContentCoreService {
     } else if (scope === 'team') {
       result.memberIds = await listTeamMemberIds(q, userId);
     }
-    return result;
+    return {
+      ctx: result,
+      canReviewAllSubmitted:
+        scope !== 'self' &&
+        context.permissions.includes('content.request.review'),
+    };
   }
 }
