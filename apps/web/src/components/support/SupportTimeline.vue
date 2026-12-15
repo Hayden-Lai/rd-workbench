@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseTag from '../base/BaseTag.vue';
+import { ElEmpty, ElTag } from 'element-plus';
 import type { SupportEvent } from '../../api/support';
 
-const props = defineProps<{
-  events: SupportEvent[];
-  userNames?: Record<number, string>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    events: SupportEvent[];
+    userNames?: Record<number, string>;
+    isSales?: boolean;
+  }>(),
+  { userNames: () => ({}), isSales: false },
+);
 
 function operatorLabel(id: number): string {
-  return props.userNames?.[id] ?? `用户 ${id}`;
+  return props.userNames[id] ?? `用户 ${id}`;
 }
 
 const EVENT_LABEL: Record<string, string> = {
@@ -32,6 +35,14 @@ function statusLabel(value: string | null): string {
   return STATUS_LABEL[value] ?? value;
 }
 
+function isInternalNote(note: string): boolean {
+  return note.startsWith('内部备注：');
+}
+
+function noteText(note: string): string {
+  return note.slice('内部备注：'.length).trim();
+}
+
 function formatTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -52,22 +63,36 @@ function formatTime(value: string): string {
 
 <template>
   <section class="support-timeline">
-    <BaseEmpty v-if="events.length === 0" description="暂无事件记录" />
+    <ElEmpty v-if="events.length === 0" description="暂无事件记录" :image-size="80" />
     <ol v-else class="timeline-list">
       <li v-for="event in events" :key="event.id" class="timeline-item">
         <span class="timeline-dot" aria-hidden="true"></span>
         <div class="timeline-body">
           <div class="timeline-head">
-            <BaseTag color="info" size="sm">
+            <ElTag size="small" type="info" effect="plain">
               {{ EVENT_LABEL[event.eventType] ?? event.eventType }}
-            </BaseTag>
+            </ElTag>
             <span class="timeline-status">
               {{ statusLabel(event.fromStatus) }} → {{ statusLabel(event.toStatus) }}
             </span>
             <span class="timeline-time">{{ formatTime(event.createdAt) }}</span>
           </div>
           <p class="timeline-meta">操作人：{{ operatorLabel(event.operatorId) }}</p>
-          <p v-if="event.note" class="timeline-note">{{ event.note }}</p>
+
+          <div
+            v-if="event.note && isInternalNote(event.note) && !isSales"
+            class="note-bubble note-bubble-internal"
+            aria-label="内部备注"
+          >
+            <span class="note-badge">仅内部可见</span>
+            <span>{{ noteText(event.note) }}</span>
+          </div>
+          <div
+            v-else-if="event.note && !isInternalNote(event.note)"
+            class="note-bubble note-bubble-public"
+          >
+            {{ event.note }}
+          </div>
         </div>
       </li>
     </ol>
@@ -83,7 +108,7 @@ function formatTime(value: string): string {
 .timeline-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -91,45 +116,74 @@ function formatTime(value: string): string {
 
 .timeline-item {
   display: flex;
-  gap: 9px;
+  gap: var(--space-3);
 }
 
 .timeline-dot {
-  width: 7px;
-  height: 7px;
-  margin-top: 7px;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--faint);
   flex-shrink: 0;
 }
 
 .timeline-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+  gap: 4px;
 }
 
 .timeline-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .timeline-status {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--fg-2);
 }
 
 .timeline-time {
-  font-size: 10px;
+  margin-left: auto;
+  font-size: var(--text-xs);
   color: var(--faint);
 }
 
-.timeline-meta,
-.timeline-note {
-  font-size: 10.5px;
+.timeline-meta {
+  margin: 0;
+  font-size: var(--text-xs);
   color: var(--muted);
+}
+
+.note-bubble {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.note-bubble-internal {
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  color: var(--state-warn);
+}
+
+.note-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-pill);
+  background: var(--warn-soft);
+  color: var(--state-warn);
+  font-size: 11px;
 }
 </style>

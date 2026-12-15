@@ -1,8 +1,20 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import BaseButton from '../base/BaseButton.vue';
+import {
+  ElButton,
+  ElDialog,
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElOption,
+  ElSelect,
+} from 'element-plus';
 import type { RoleCode } from '@rdw/shared';
 import type { SupportTicket } from '../../api/support';
+import { confirmAction, confirmDanger } from '@/utils/confirm';
 
 export interface SupportEvidencePayload {
   rootCause: string;
@@ -12,6 +24,25 @@ export interface SupportEvidencePayload {
 
 const TIER_OPTIONS = ['S1', 'S2', 'S2L'] as const;
 type SelectableTier = (typeof TIER_OPTIONS)[number];
+
+type DialogType = 'evidence' | 'reject' | 'evaluate' | null;
+type ActionKey =
+  | 'approve'
+  | 'reject'
+  | 'evaluate'
+  | 'claim'
+  | 'process'
+  | 'submitEvidence'
+  | 'accept'
+  | 'close'
+  | 'confirm'
+  | 'reopen';
+
+interface SupportActionItem {
+  key: ActionKey;
+  label: string;
+  danger?: boolean;
+}
 
 const props = withDefaults(
   defineProps<{
@@ -26,17 +57,19 @@ const props = withDefaults(
   { loading: false },
 );
 
-const emit = defineEmits<{
-  evaluate: [tier: SelectableTier];
-  approve: [approve: boolean];
-  claim: [];
-  process: [];
-  submitEvidence: [evidence: SupportEvidencePayload];
-  accept: [];
-  close: [];
-  confirm: [];
-  reopen: [];
-}>();
+type SupportActionEmits = {
+  (e: 'evaluate', tier: SelectableTier): void;
+  (e: 'approve', approve: boolean, reason?: string): void;
+  (e: 'claim'): void;
+  (e: 'process'): void;
+  (e: 'submitEvidence', evidence: SupportEvidencePayload): void;
+  (e: 'accept'): void;
+  (e: 'close'): void;
+  (e: 'confirm'): void;
+  (e: 'reopen'): void;
+};
+
+const emit = defineEmits<SupportActionEmits>();
 
 const roles = computed(() => props.currentUser.roles);
 const isSales = computed(() => roles.value.includes('sales_ops'));
@@ -79,6 +112,10 @@ watch(
   },
   { immediate: true },
 );
+
+const dialogVisible = ref(false);
+const dialogType = ref<DialogType>(null);
+const rejectReason = ref('');
 
 const canEvaluate = computed(
   () =>
@@ -165,158 +202,265 @@ const canReopen = computed(
     props.ticket.status === 'closed' &&
     withinReopenWindow.value,
 );
+
+const availableActions = computed<SupportActionItem[]>(() => {
+  const actions: SupportActionItem[] = [];
+  if (canApprove.value) {
+    actions.push({ key: 'approve', label: '审批通过' });
+    actions.push({ key: 'reject', label: '驳回', danger: true });
+  }
+  if (canEvaluate.value) {
+    actions.push({ key: 'evaluate', label: '评估档位' });
+  }
+  if (canClaim.value) {
+    actions.push({ key: 'claim', label: '认领' });
+  }
+  if (canProcess.value) {
+    actions.push({ key: 'process', label: '开始处理' });
+  }
+  if (canSubmitEvidence.value) {
+    actions.push({ key: 'submitEvidence', label: '提交处理证据' });
+  }
+  if (canAccept.value) {
+    actions.push({ key: 'accept', label: '研发验收' });
+  }
+  if (canClose.value) {
+    actions.push({ key: 'close', label: '关闭', danger: true });
+  }
+  if (canConfirm.value) {
+    actions.push({ key: 'confirm', label: '销售确认' });
+  }
+  if (canReopen.value) {
+    actions.push({ key: 'reopen', label: '重开', danger: true });
+  }
+  return actions;
+});
+
+const primaryAction = computed(() => availableActions.value[0] ?? null);
+const secondaryActions = computed(() => availableActions.value.slice(1));
+
+const dialogTitle = computed(() => {
+  if (dialogType.value === 'evidence') return '提交处理证据';
+  if (dialogType.value === 'reject') return '驳回';
+  if (dialogType.value === 'evaluate') return '评估档位';
+  return '';
+});
+
+const dialogConfirmType = computed<'primary' | 'danger'>(() =>
+  dialogType.value === 'reject' ? 'danger' : 'primary',
+);
+
+const dialogConfirmDisabled = computed(() => {
+  if (dialogType.value === 'reject') return !rejectReason.value.trim();
+  if (dialogType.value === 'evidence') return !evidenceComplete.value;
+  return false;
+});
+
+function openDialog(type: Exclude<DialogType, null>): void {
+  dialogType.value = type;
+  if (type === 'reject') rejectReason.value = '';
+  dialogVisible.value = true;
+}
+
+function handleDialogConfirm(): void {
+  if (!dialogType.value || dialogConfirmDisabled.value) return;
+
+  if (dialogType.value === 'evaluate') {
+    emit('evaluate', selectedTier.value);
+  } else if (dialogType.value === 'reject') {
+    emit('approve', false, rejectReason.value);
+  } else if (dialogType.value === 'evidence') {
+    emit('submitEvidence', {
+      rootCause: evidence.rootCause,
+      action: evidence.action,
+      verification: evidence.verification,
+    });
+  }
+
+  dialogVisible.value = false;
+}
+
+async function handleAction(action: SupportActionItem): Promise<void> {
+  if (props.loading) return;
+
+  if (action.key === 'evaluate') {
+    openDialog('evaluate');
+    return;
+  }
+
+  if (action.key === 'submitEvidence') {
+    openDialog('evidence');
+    return;
+  }
+
+  if (action.key === 'reject') {
+    openDialog('reject');
+    return;
+  }
+
+  if (action.key === 'close') {
+    const confirmed = await confirmDanger('确认关闭该支持单？');
+    if (!confirmed) return;
+    emit('close');
+    return;
+  }
+
+  if (action.key === 'reopen') {
+    const confirmed = await confirmAction('确认申请重开该支持单？');
+    if (!confirmed) return;
+    emit('reopen');
+    return;
+  }
+
+  if (action.key === 'approve') {
+    emit('approve', true);
+    return;
+  }
+
+  if (action.key === 'claim') {
+    emit('claim');
+    return;
+  }
+
+  if (action.key === 'process') {
+    emit('process');
+    return;
+  }
+
+  if (action.key === 'accept') {
+    emit('accept');
+    return;
+  }
+
+  if (action.key === 'confirm') {
+    emit('confirm');
+  }
+}
+
+function handlePrimaryClick(): void {
+  if (primaryAction.value) {
+    void handleAction(primaryAction.value);
+  }
+}
+
+function handleSecondaryCommand(key: string): void {
+  const action = secondaryActions.value.find((item) => item.key === key);
+  if (action) {
+    void handleAction(action);
+  }
+}
 </script>
 
 <template>
   <div class="support-actions">
-    <template v-if="canEvaluate">
-      <label class="tier-select">
-        <span>档位</span>
-        <select v-model="selectedTier" :disabled="loading">
-          <option v-for="tier in TIER_OPTIONS" :key="tier" :value="tier">
-            {{ tier }}
-          </option>
-        </select>
-      </label>
-      <BaseButton
-        type="button"
-        variant="primary"
-        size="sm"
-        :disabled="loading"
-        :loading="loading"
-        @click="emit('evaluate', selectedTier)"
-      >
-        评估档位
-      </BaseButton>
-    </template>
-
-    <template v-if="canApprove">
-      <BaseButton
-        type="button"
-        variant="primary"
-        size="sm"
-        :disabled="loading"
-        :loading="loading"
-        @click="emit('approve', true)"
-      >
-        审批通过
-      </BaseButton>
-      <BaseButton
-        type="button"
-        variant="secondary"
-        size="sm"
-        :disabled="loading"
-        @click="emit('approve', false)"
-      >
-        驳回
-      </BaseButton>
-    </template>
-
-    <BaseButton
-      v-if="canClaim"
-      type="button"
-      variant="primary"
-      size="sm"
-      :disabled="loading"
+    <ElButton
+      v-if="primaryAction"
+      type="primary"
+      class="support-actions-main"
+      :class="{ 'support-actions-main--danger': primaryAction.danger }"
       :loading="loading"
-      @click="emit('claim')"
-    >
-      认领
-    </BaseButton>
-
-    <BaseButton
-      v-if="canProcess"
-      type="button"
-      variant="secondary"
-      size="sm"
       :disabled="loading"
-      @click="emit('process')"
+      @click="handlePrimaryClick"
     >
-      开始处理
-    </BaseButton>
+      {{ primaryAction.label }}
+    </ElButton>
 
-    <template v-if="canSubmitEvidence">
-      <div class="evidence-form">
-        <label>
-          <span>根因</span>
-          <textarea v-model="evidence.rootCause" :disabled="loading"></textarea>
-        </label>
-        <label>
-          <span>处理动作</span>
-          <textarea v-model="evidence.action" :disabled="loading"></textarea>
-        </label>
-        <label>
-          <span>验证结果</span>
-          <textarea v-model="evidence.verification" :disabled="loading"></textarea>
-        </label>
-      </div>
-      <BaseButton
-        type="button"
-        variant="primary"
-        size="sm"
-        :disabled="loading || !evidenceComplete"
-        :loading="loading"
-        @click="
-          emit('submitEvidence', {
-            rootCause: evidence.rootCause,
-            action: evidence.action,
-            verification: evidence.verification,
-          })
-        "
-      >
-        提交处理证据
-      </BaseButton>
-      <p v-if="!evidenceComplete" class="support-actions-hint">
-        需先填写根因、处理动作、验证结果三项证据
-      </p>
-    </template>
-
-    <BaseButton
-      v-if="canAccept"
-      type="button"
-      variant="primary"
-      size="sm"
-      :disabled="loading"
-      :loading="loading"
-      @click="emit('accept')"
+    <ElDropdown
+      v-if="secondaryActions.length > 0"
+      trigger="click"
+      :teleported="false"
+      @command="handleSecondaryCommand"
     >
-      研发验收
-    </BaseButton>
+      <ElButton class="support-actions-more" :disabled="loading">
+        更多
+      </ElButton>
+      <template #dropdown>
+        <ElDropdownMenu>
+          <ElDropdownItem
+            v-for="action in secondaryActions"
+            :key="action.key"
+            :command="action.key"
+            :class="{ 'support-actions-item--danger': action.danger }"
+          >
+            {{ action.label }}
+          </ElDropdownItem>
+        </ElDropdownMenu>
+      </template>
+    </ElDropdown>
 
-    <BaseButton
-      v-if="canClose"
-      type="button"
-      variant="primary"
-      size="sm"
-      :disabled="loading"
-      :loading="loading"
-      @click="emit('close')"
+    <ElDialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="480px"
+      destroy-on-close
     >
-      关闭
-    </BaseButton>
+      <ElForm label-position="top" @submit.prevent>
+        <ElFormItem v-if="dialogType === 'evaluate'" label="档位">
+          <ElSelect v-model="selectedTier" placeholder="请选择档位">
+            <ElOption
+              v-for="tier in TIER_OPTIONS"
+              :key="tier"
+              :label="tier"
+              :value="tier"
+            />
+          </ElSelect>
+        </ElFormItem>
 
-    <BaseButton
-      v-if="canConfirm"
-      type="button"
-      variant="primary"
-      size="sm"
-      :disabled="loading"
-      :loading="loading"
-      @click="emit('confirm')"
-    >
-      销售确认
-    </BaseButton>
+        <ElFormItem
+          v-else-if="dialogType === 'reject'"
+          label="驳回原因"
+          required
+        >
+          <ElInput
+            v-model="rejectReason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入驳回原因"
+          />
+        </ElFormItem>
 
-    <BaseButton
-      v-if="canReopen"
-      type="button"
-      variant="secondary"
-      size="sm"
-      :disabled="loading"
-      @click="emit('reopen')"
-    >
-      重开
-    </BaseButton>
+        <template v-else-if="dialogType === 'evidence'">
+          <ElFormItem label="根因" required>
+            <ElInput
+              v-model="evidence.rootCause"
+              type="textarea"
+              :rows="3"
+              placeholder="请填写根因"
+            />
+          </ElFormItem>
+          <ElFormItem label="处理动作" required>
+            <ElInput
+              v-model="evidence.action"
+              type="textarea"
+              :rows="3"
+              placeholder="请填写处理动作"
+            />
+          </ElFormItem>
+          <ElFormItem label="验证结果" required>
+            <ElInput
+              v-model="evidence.verification"
+              type="textarea"
+              :rows="3"
+              placeholder="请填写验证结果"
+            />
+          </ElFormItem>
+          <p v-if="!evidenceComplete" class="support-actions-hint">
+            需先填写根因、处理动作、验证结果三项证据
+          </p>
+        </template>
+      </ElForm>
+
+      <template #footer>
+        <ElButton @click="dialogVisible = false">取消</ElButton>
+        <ElButton
+          :type="dialogConfirmType"
+          :disabled="dialogConfirmDisabled"
+          @click="handleDialogConfirm"
+        >
+          确定
+        </ElButton>
+      </template>
+    </ElDialog>
   </div>
 </template>
 
@@ -324,64 +468,32 @@ const canReopen = computed(
 .support-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
+.support-actions-main--danger {
+  --el-button-bg-color: var(--danger);
+  --el-button-border-color: var(--danger);
+  --el-button-text-color: var(--danger-on);
+  --el-button-hover-bg-color: var(--state-danger);
+  --el-button-hover-border-color: var(--state-danger);
+  --el-button-hover-text-color: var(--danger-on);
+  --el-button-active-bg-color: var(--state-danger);
+  --el-button-active-border-color: var(--state-danger);
+}
+
+.support-actions-more {
+  color: var(--fg-2);
+}
+
+.support-actions-item--danger {
+  color: var(--danger);
+}
+
 .support-actions-hint {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 10.5px;
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
   color: var(--state-warning);
-}
-
-.tier-select {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.tier-select select {
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: 11.5px;
-}
-
-.evidence-form {
-  flex-basis: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin: 2px 0 4px;
-}
-
-.evidence-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.evidence-form textarea {
-  min-height: 64px;
-  resize: vertical;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: 12px;
-}
-
-.evidence-form textarea:disabled {
-  background: var(--muted-bg, #f5f5f5);
 }
 </style>

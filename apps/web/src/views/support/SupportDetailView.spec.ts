@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { RoleCode } from '@rdw/shared';
 
@@ -13,6 +14,7 @@ vi.mock('vue-router', () => ({
 vi.mock('../../api/support', () => ({
   getSupportTicket: vi.fn(),
   getSupportEvents: vi.fn(),
+  listSupportTickets: vi.fn(),
   evaluateTier: vi.fn(),
   approveTier: vi.fn(),
   transitionTicket: vi.fn(),
@@ -20,6 +22,63 @@ vi.mock('../../api/support', () => ({
   confirmSupportTicket: vi.fn(),
   reopenSupportTicket: vi.fn(),
 }));
+vi.mock('../../api/tasks', () => ({
+  listOwnerOptions: vi.fn(),
+}));
+vi.mock('@/utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+
+const ElDropdownStub = defineComponent({
+  name: 'ElDropdownStub',
+  setup(_, { slots }) {
+    return () =>
+      h('div', { class: 'el-dropdown-stub' }, [
+        slots.default?.(),
+        slots.dropdown?.(),
+      ]);
+  },
+});
+
+const ElDropdownMenuStub = defineComponent({
+  name: 'ElDropdownMenuStub',
+  setup(_, { slots }) {
+    return () => h('ul', { class: 'el-dropdown-menu' }, slots.default?.());
+  },
+});
+
+const ElDropdownItemStub = defineComponent({
+  name: 'ElDropdownItemStub',
+  setup(_, { slots }) {
+    return () =>
+      h('li', { class: 'el-dropdown-menu__item' }, slots.default?.());
+  },
+});
+
+const ElSelectStub = defineComponent({
+  name: 'ElSelectStub',
+  props: {
+    modelValue: { type: String, default: '' },
+  },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    const tiers = ['S1', 'S2', 'S2L'];
+    return () =>
+      h(
+        'select',
+        {
+          value: props.modelValue ?? '',
+          'data-testid': 'tier-select',
+          onChange: (event: Event) => {
+            const target = event.target as HTMLSelectElement;
+            emit('update:modelValue', target.value);
+          },
+        },
+        tiers.map((tier) => h('option', { value: tier }, tier)),
+      );
+  },
+});
 
 import SupportDetailView from './SupportDetailView.vue';
 import {
@@ -28,21 +87,28 @@ import {
   evaluateTier,
   getSupportEvents,
   getSupportTicket,
+  listSupportTickets,
   reopenSupportTicket,
   submitSupportAcceptance,
   transitionTicket,
 } from '../../api/support';
+import { listOwnerOptions } from '../../api/tasks';
+import { confirmAction, confirmDanger } from '@/utils/confirm';
 import type { SupportTicket } from '../../api/support';
 import { useSessionStore } from '../../stores/session';
 
 const mockedGet = vi.mocked(getSupportTicket);
 const mockedEvents = vi.mocked(getSupportEvents);
+const mockedListTickets = vi.mocked(listSupportTickets);
+const mockedOwnerOptions = vi.mocked(listOwnerOptions);
 const mockedEvaluate = vi.mocked(evaluateTier);
 const mockedApprove = vi.mocked(approveTier);
 const mockedTransition = vi.mocked(transitionTicket);
 const mockedSubmit = vi.mocked(submitSupportAcceptance);
 const mockedConfirm = vi.mocked(confirmSupportTicket);
 const mockedReopen = vi.mocked(reopenSupportTicket);
+const mockedConfirmDanger = vi.mocked(confirmDanger);
+const mockedConfirmAction = vi.mocked(confirmAction);
 
 const BASE: SupportTicket = {
   id: '1',
@@ -76,7 +142,7 @@ function mountView(
   roles: RoleCode[],
   permissions: string[],
   ticket: SupportTicket,
-) {
+): VueWrapper {
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useSessionStore();
@@ -92,11 +158,37 @@ function mountView(
   });
   mockedGet.mockResolvedValue(ticket);
   mockedEvents.mockResolvedValue([]);
-  return mount(SupportDetailView, { global: { plugins: [pinia] } });
+  return mount(SupportDetailView, {
+    global: {
+      plugins: [pinia],
+      stubs: {
+        Teleport: true,
+        ElDropdown: ElDropdownStub,
+        ElDropdownMenu: ElDropdownMenuStub,
+        ElDropdownItem: ElDropdownItemStub,
+        ElSelect: ElSelectStub,
+      },
+    },
+  });
 }
 
-function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
-  return wrapper.findAll('button').find((button) => button.text() === text);
+function buttonByText(wrapper: VueWrapper, text: string) {
+  return wrapper
+    .findAll('button')
+    .find((button) => button.element.textContent?.trim() === text);
+}
+
+async function openMore(wrapper: VueWrapper): Promise<void> {
+  const trigger = wrapper.find('.support-actions-more');
+  if (trigger.exists()) {
+    await trigger.trigger('click');
+    await flushPromises();
+  }
+}
+
+async function confirmDialog(wrapper: VueWrapper): Promise<void> {
+  await buttonByText(wrapper, '确定')?.trigger('click');
+  await flushPromises();
 }
 
 beforeEach(() => {
@@ -107,6 +199,15 @@ beforeEach(() => {
   mockedSubmit.mockResolvedValue(undefined);
   mockedConfirm.mockResolvedValue(undefined);
   mockedReopen.mockResolvedValue(undefined);
+  mockedListTickets.mockResolvedValue({
+    items: [],
+    page: 1,
+    pageSize: 100,
+    total: 0,
+  });
+  mockedOwnerOptions.mockResolvedValue([]);
+  mockedConfirmDanger.mockResolvedValue(true);
+  mockedConfirmAction.mockResolvedValue(true);
 });
 
 describe('support detail actions', () => {
@@ -137,14 +238,15 @@ describe('support detail actions', () => {
       { ...BASE, status: 'processing', assigneeId: 5 },
     );
     await flushPromises();
+    await buttonByText(submit, '提交处理证据')?.trigger('click');
+    await flushPromises();
 
     const submitTextareas = submit.findAll('textarea');
     expect(submitTextareas).toHaveLength(3);
     await submitTextareas[0]?.setValue('电源板故障');
     await submitTextareas[1]?.setValue('更换电源板');
     await submitTextareas[2]?.setValue('连续运行 24h');
-    await buttonByText(submit, '提交处理证据')?.trigger('click');
-    await flushPromises();
+    await confirmDialog(submit);
     expect(mockedSubmit).toHaveBeenCalledWith('1', {
       rootCause: '电源板故障',
       action: '更换电源板',
@@ -179,8 +281,11 @@ describe('support detail actions', () => {
       { ...BASE, status: 'processing', assigneeId: 5 },
     );
     await flushPromises();
+    await buttonByText(wrapper, '提交处理证据')?.trigger('click');
+    await flushPromises();
+
     expect(
-      buttonByText(wrapper, '提交处理证据')?.attributes('disabled'),
+      buttonByText(wrapper, '确定')?.attributes('disabled'),
     ).toBeDefined();
     expect(wrapper.text()).toContain('需先填写根因、处理动作、验证结果三项证据');
   });
@@ -193,13 +298,13 @@ describe('support detail actions', () => {
     );
     await flushPromises();
 
-    const select = wrapper.find('select');
-    expect(select.exists()).toBe(true);
-    expect((select.element as HTMLSelectElement).value).toBe('S2');
-
-    await select.setValue('S2L');
     await buttonByText(wrapper, '评估档位')?.trigger('click');
     await flushPromises();
+
+    const select = wrapper.find('[data-testid="tier-select"]');
+    expect(select.exists()).toBe(true);
+    await select.setValue('S2L');
+    await confirmDialog(wrapper);
 
     expect(mockedEvaluate).toHaveBeenCalledWith('1', 'S2L');
     expect(mockedEvaluate).toHaveBeenCalledTimes(1);
@@ -237,7 +342,8 @@ describe('support detail actions', () => {
     );
     await flushPromises();
     expect(buttonByText(manager, '审批通过')).toBeTruthy();
-    expect(buttonByText(manager, '驳回')).toBeTruthy();
+    await openMore(manager);
+    expect(manager.text()).toContain('驳回');
 
     const boss = mountView(
       ['boss'],
@@ -246,7 +352,8 @@ describe('support detail actions', () => {
     );
     await flushPromises();
     expect(buttonByText(boss, '审批通过')).toBeTruthy();
-    expect(buttonByText(boss, '驳回')).toBeTruthy();
+    await openMore(boss);
+    expect(boss.text()).toContain('驳回');
 
     const leader = mountView(
       ['group_leader'],
@@ -255,7 +362,7 @@ describe('support detail actions', () => {
     );
     await flushPromises();
     expect(buttonByText(leader, '审批通过')).toBeUndefined();
-    expect(buttonByText(leader, '驳回')).toBeUndefined();
+    expect(leader.text()).not.toContain('驳回');
 
     const wrongTier = mountView(
       ['manager'],
@@ -264,7 +371,7 @@ describe('support detail actions', () => {
     );
     await flushPromises();
     expect(buttonByText(wrongTier, '审批通过')).toBeUndefined();
-    expect(buttonByText(wrongTier, '驳回')).toBeUndefined();
+    expect(wrongTier.text()).not.toContain('驳回');
   });
 
   it('待评估且未领取且有 support.claim 时显示认领，已领取不显示', async () => {
@@ -326,8 +433,12 @@ describe('support detail actions', () => {
       { ...BASE, status: 'processing', assigneeId: 5 },
     );
     await flushPromises();
+    expect(buttonByText(shown, '提交处理证据')).toBeTruthy();
+
+    await buttonByText(shown, '提交处理证据')?.trigger('click');
+    await flushPromises();
     expect(
-      buttonByText(shown, '提交处理证据')?.attributes('disabled'),
+      buttonByText(shown, '确定')?.attributes('disabled'),
     ).toBeDefined();
 
     const notAssignee = mountView(
@@ -469,6 +580,28 @@ describe('support detail sales redaction', () => {
     expect(wrapper.text()).not.toContain('分数');
     expect(wrapper.text()).not.toContain('积分');
     expect(wrapper.text()).not.toContain('结算');
-    expect(buttonByText(wrapper, '领取')).toBeUndefined();
+    expect(buttonByText(wrapper, '认领')).toBeUndefined();
+  });
+});
+
+describe('SupportDetailView - 销售看不到内部评估区块', () => {
+  it('销售角色不渲染内部评估卡片', async () => {
+    const wrapper = mountView(['sales_ops'], ['support.view'], BASE);
+    await flushPromises();
+    expect(wrapper.find('[aria-label="内部评估"]').exists()).toBe(false);
+  });
+});
+
+describe('SupportDetailView - 主按钮只有一个', () => {
+  it('页面顶部只有一个 primary 按钮', async () => {
+    const wrapper = mountView(
+      ['engineer'],
+      ['support.view', 'support.claim'],
+      BASE,
+    );
+    await flushPromises();
+    expect(
+      wrapper.findAll('.support-detail-head .el-button--primary'),
+    ).toHaveLength(1);
   });
 });
