@@ -492,3 +492,6 @@
 - TPL-02 结果：DeepSeek 修两个测试文件，首轮 + 返工 3 轮后仍 blocked（lint/typecheck/build 通过，LoginView.spec.ts 仍有 5 个用例失败：mock 包装没有把登录参数转交给 session store 的 login，新增的“刷新恢复”用例断言的是 mock 固定值）。原因：DeepSeek 写的测试有误，规格本身没问题。返工次数已用完，按规则停下，未合入任何 TPL-02 改动（失败版本只存在 docs/reviews/TPL-02.blocked.patch）。当前分支上 typecheck 仍报 LoginView.spec.ts 的 defineComponent 导入错误，test 仍有 1 个用例失败（user.spec 登出断言 toBeUndefined 实际为 null）；lint 0 错误、build 通过。这两个都是测试文件问题，不影响运行。
 - 页面冒烟（5 个账号 × 12 个页面，无 JS 报错）：403 的页面与后端返回的权限码完全一致（许国栋无用户管理；林建华无结算与用户管理；郑雅琴无团队计划、验收、结算、用户管理；何晓琳无我的计划、团队计划、验收、结算、积分、用户管理），属于正确的权限拦截。
 - 已删除模板登录页参考目录 views/login-template。
+
+| EP-09b | done | DeepSeek 自审 | 0 | EP-09b 三项功能修正均已实现并有对应测试覆盖，四项检查全绿，未发现 P0/P1 问题。 | $0.0944 | statusDotColor 和 statusText 中仍保留 draft 状态映射，但 PlanTask.statu |
+| EP-09 | blocked | DeepSeek 自审 | 3 | 测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 | $0.4234 | — |

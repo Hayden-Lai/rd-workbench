@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
-import type { RoleCode } from '@rdw/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 vi.mock('../api/plans', () => ({
   getMyPlan: vi.fn(),
@@ -15,6 +16,10 @@ vi.mock('../api/tasks', () => ({
   unblockTask: vi.fn(),
   submitForAcceptance: vi.fn(),
 }));
+vi.mock('@/utils/confirm', () => ({
+  confirmAction: vi.fn(),
+  confirmDanger: vi.fn(),
+}));
 
 import MyWorkView from './MyWorkView.vue';
 import { getMyPlan } from '../api/plans';
@@ -24,6 +29,8 @@ import { useSessionStore } from '../stores/session';
 
 const mockedPlan = vi.mocked(getMyPlan);
 const mockedTasks = vi.mocked(listTasks);
+
+type TestRole = 'boss' | 'manager' | 'group_leader' | 'engineer' | 'sales_ops';
 
 const PLAN = {
   id: 1,
@@ -54,22 +61,63 @@ const TASKS = {
   total: 1,
 };
 
-function createWrapper(roles: RoleCode[] = []) {
+const wrappers: VueWrapper[] = [];
+
+function createWrapper(roles: TestRole[] = []) {
   const pinia = createAppPinia();
   const session = useSessionStore(pinia);
   session.roles = roles;
-  return mount(MyWorkView, {
-    global: {
-      plugins: [pinia],
-      stubs: { RouterLink: { template: '<a><slot /></a>' } },
-    },
+
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { template: '<div />' } }],
   });
+
+  const wrapper = mount(MyWorkView, {
+    global: {
+      plugins: [pinia, ElementPlus, router],
+      stubs: {
+        RouterLink: { template: '<a><slot /></a>' },
+        Teleport: true,
+      },
+    },
+    attachTo: document.body,
+  });
+
+  wrappers.push(wrapper);
+  return wrapper;
+}
+
+async function openTaskTab(wrapper: VueWrapper): Promise<void> {
+  const taskTab = wrapper
+    .findAll('.el-tabs__item')
+    .find((item) => item.text().trim() === '任务');
+  await taskTab?.trigger('click');
+  await flushPromises();
+}
+
+function installResizeObserver(): void {
+  if (!window.ResizeObserver) {
+    window.ResizeObserver = class ResizeObserverMock {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    } as unknown as typeof ResizeObserver;
+  }
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   mockedPlan.mockResolvedValue(PLAN);
   mockedTasks.mockResolvedValue(TASKS);
+  installResizeObserver();
+  document.body.replaceChildren();
+});
+
+afterEach(() => {
+  wrappers.forEach((wrapper) => wrapper.unmount());
+  wrappers.length = 0;
+  document.body.replaceChildren();
 });
 
 describe('MyWorkView', () => {
@@ -81,6 +129,8 @@ describe('MyWorkView', () => {
     expect(mockedTasks).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('我的计划与任务');
     expect(wrapper.text()).toContain('确认计划');
+
+    await openTaskTab(wrapper);
     expect(wrapper.find('.task-list').exists()).toBe(true);
     expect(mockedTasks).toHaveBeenCalledWith(
       expect.objectContaining({ owner: 'me' }),
@@ -88,14 +138,16 @@ describe('MyWorkView', () => {
 
     const boardTab = wrapper
       .findAll('button')
-      .find((button) => button.text() === '看板');
+      .find((button) => button.text().trim() === '看板');
     await boardTab?.trigger('click');
     expect(wrapper.find('.task-board').exists()).toBe(true);
     expect(wrapper.find('.task-list').exists()).toBe(false);
 
-    const monthInput = wrapper.find('input[type="month"]');
+    const monthInput = wrapper.find('.my-work-month input');
     await monthInput.setValue('2026-11');
+    await monthInput.trigger('change');
     await flushPromises();
+
     expect(mockedPlan).toHaveBeenLastCalledWith('2026-11');
     expect(mockedTasks).toHaveBeenLastCalledWith(
       expect.objectContaining({ owner: 'me', month: '2026-11' }),
@@ -103,8 +155,9 @@ describe('MyWorkView', () => {
   });
 
   it('BOSS 角色请求全部任务且显示 BOSS 视图提示', async () => {
-    const wrapper = createWrapper(['boss'] as RoleCode[]);
+    const wrapper = createWrapper(['boss'] as TestRole[]);
     await flushPromises();
+    await openTaskTab(wrapper);
 
     expect(mockedTasks).toHaveBeenCalledTimes(1);
     const taskParams = mockedTasks.mock.calls[0]?.[0];
@@ -115,8 +168,9 @@ describe('MyWorkView', () => {
   });
 
   it('工程师角色请求我的任务且不显示 BOSS 视图提示', async () => {
-    const wrapper = createWrapper(['engineer'] as RoleCode[]);
+    const wrapper = createWrapper(['engineer'] as TestRole[]);
     await flushPromises();
+    await openTaskTab(wrapper);
 
     expect(mockedTasks).toHaveBeenCalledWith(
       expect.objectContaining({ owner: 'me' }),
