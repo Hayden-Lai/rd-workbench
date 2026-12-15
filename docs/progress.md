@@ -656,3 +656,13 @@
 - 检查：lint 0 错误（13 警告），typecheck 通过，web 64 文件 416 用例通过，build 通过；api 15 个既有失败不变。
 - 5 角色浏览器核对：BOSS/经理正常；组长看不到项目 1（显示「项目不存在或无权查看」，控制台 404 为后端按数据范围返回），能看项目 3；工程师郑雅琴能看项目 1（含积分列）；销售 403。截图 /workspace/projects/rd-ui/shots-prj/b2-detail/。
 - 小问题：状态日志里初始记录显示「进行中 → 进行中」（演示数据初始化写入），不影响功能。
+
+### FIX-UI-04（7a99c87）
+- 通过：r0 因未使用导入 lint 失败返工 1 轮（原因类别：未使用变量）。销售首页内容需求状态先转小写再查表，补齐 15 个状态，未知状态显示「未知状态」。截图 /workspace/projects/rd-ui/shots-prj/b0-fix04/。
+
+### PRJ-05D1（blocked 于 fc238c1 → 总管复核后合入 767303f）
+- 流水线 4 轮均因 2 个校验用例失败被打回；审核员还把本任务允许的测试文件修改说成「违反测试只读规则」（误判）。
+- 返工原因类别：**框架特性理解错误**：script setup 组件经 wrapper.vm 调用暴露的 submit 时，暴露对象被自动解包，submit 内 formRef.value 为 undefined，validate 结果为 undefined，原判断只拦 false，校验被跳过。
+- 处理：原样写回 DeepSeek r3 输出；交 DeepSeek frontend 修 3 轮小修：① 加显式校验（拦住了提交，但错误提示改用 ElMessage，而测试 spy 掉了 ElMessage，文案断言失败；并引入 pm_id === '' 类型错误）；② 类型修正，两个用例改断言 errorSpy 调用参数；③ 列表页重复弹出「项目已创建」，删掉列表页那一句。
+- 检查：lint 0 错误（13 警告），typecheck 通过，web 65 文件 427 用例通过，build 通过。
+- 5 角色浏览器核对：经理看到「新建项目」主按钮；组长、工程师不显示；销售 403。经理打开新建弹窗、空表单点确定，提示「请输入项目名称」，未提交。页面错误 0。截图 /workspace/projects/rd-ui/shots-prj/b3-create/。
