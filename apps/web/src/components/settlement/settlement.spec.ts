@@ -1,6 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  enableAutoUnmount,
+  flushPromises,
+  mount,
+  type VueWrapper,
+} from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+
+vi.mock('element-plus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('element-plus')>();
+  return {
+    ...actual,
+    ElMessage: {
+      ...actual.ElMessage,
+      success: vi.fn(),
+      error: vi.fn(),
+      warning: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../../api/settlement', () => ({
   getSettlement: vi.fn(),
@@ -15,6 +33,12 @@ vi.mock('../../api/period', () => ({
   ensurePeriod: vi.fn(),
 }));
 
+vi.mock('../../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+
+import ElementPlus, { ElMessage } from 'element-plus';
 import SettlementView from '../../views/SettlementView.vue';
 import {
   checkSettlement,
@@ -25,6 +49,7 @@ import {
 } from '../../api/settlement';
 import type { SettlementBatch, SettlementRow } from '../../api/settlement';
 import { ensurePeriod, getPeriodByMonth } from '../../api/period';
+import { confirmDanger } from '../../utils/confirm';
 import { useSessionStore } from '../../stores/session';
 
 const mockedGet = vi.mocked(getSettlement);
@@ -34,6 +59,8 @@ const mockedPublish = vi.mocked(publishSettlement);
 const mockedNewVersion = vi.mocked(createNewVersion);
 const mockedGetPeriod = vi.mocked(getPeriodByMonth);
 const mockedEnsurePeriod = vi.mocked(ensurePeriod);
+const mockedConfirmDanger = vi.mocked(confirmDanger);
+const successMessage = vi.mocked(ElMessage.success);
 
 const DRAFT_BATCH: SettlementBatch = {
   id: 1,
@@ -65,36 +92,61 @@ const ROWS: SettlementRow[] = [
   },
 ];
 
-function mountView(permissions: string[]) {
+const CURRENT_MONTH = new Date().toISOString().slice(0, 7);
+
+enableAutoUnmount(afterEach);
+
+function mountView(permissions: string[]): VueWrapper {
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useSessionStore();
   store.$patch({ permissions });
-  return mount(SettlementView, { global: { plugins: [pinia] } });
+
+  return mount(SettlementView, {
+    global: {
+      plugins: [pinia, ElementPlus],
+      stubs: { teleport: true },
+    },
+  });
 }
 
-async function renderView(permissions: string[]) {
+async function renderView(permissions: string[]): Promise<VueWrapper> {
   const wrapper = mountView(permissions);
-  const input = wrapper.get('input[type="month"]');
-  await input.setValue('2026-12');
   await flushPromises();
   return wrapper;
 }
 
-function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
-  return wrapper.findAll('button').find((button) => button.text() === text);
+function buttonByText(wrapper: VueWrapper, text: string) {
+  return wrapper
+    .findAll('.el-button')
+    .find((button) => button.text().trim() === text);
+}
+
+function dropdownItemByText(wrapper: VueWrapper, text: string) {
+  return wrapper
+    .findAll('.el-dropdown-menu__item')
+    .find((item) => item.text().trim() === text);
+}
+
+async function openMoreMenu(wrapper: VueWrapper): Promise<void> {
+  const trigger = buttonByText(wrapper, '更多');
+  if (!trigger) {
+    throw new Error('更多按钮不存在');
+  }
+  await trigger.trigger('click');
+  await flushPromises();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockedGetPeriod.mockResolvedValue({
     id: 1,
-    month: '2026-12',
+    month: CURRENT_MONTH,
     status: 'active',
   });
   mockedEnsurePeriod.mockResolvedValue({
     id: 1,
-    month: '2026-12',
+    month: CURRENT_MONTH,
     status: 'active',
     created: false,
   });
@@ -107,21 +159,33 @@ beforeEach(() => {
 
 describe('settlement actions', () => {
   it('生成草稿→检查异常→发布流程', async () => {
-    const wrapper = await renderView(['settlement.view', 'settlement.publish']);
+    const wrapper = await renderView([
+      'settlement.view',
+      'settlement.publish',
+    ]);
 
-    await buttonByText(wrapper, '生成草稿')?.trigger('click');
+    await openMoreMenu(wrapper);
+    const generate = dropdownItemByText(wrapper, '生成草稿');
+    expect(generate).toBeDefined();
+    await generate?.trigger('click');
     await flushPromises();
     expect(mockedGenerate).toHaveBeenCalledWith(1);
 
-    await buttonByText(wrapper, '检查异常')?.trigger('click');
+    await openMoreMenu(wrapper);
+    const check = dropdownItemByText(wrapper, '检查异常');
+    expect(check).toBeDefined();
+    await check?.trigger('click');
     await flushPromises();
     expect(mockedCheck).toHaveBeenCalledWith(1);
-    expect(wrapper.text()).toContain('无异常');
+    expect(successMessage).toHaveBeenCalledWith('检查完成，无异常');
 
-    await buttonByText(wrapper, '发布')?.trigger('click');
+    mockedConfirmDanger.mockResolvedValue(true);
+    const publish = buttonByText(wrapper, '发布');
+    expect(publish).toBeDefined();
+    await publish?.trigger('click');
     await flushPromises();
     expect(mockedPublish).toHaveBeenCalledWith(1);
-    expect(wrapper.text()).toContain('发布成功');
+    expect(successMessage).toHaveBeenCalledWith('发布成功');
   });
 
   it('组长看不到发布按钮', async () => {
@@ -133,17 +197,72 @@ describe('settlement actions', () => {
 describe('settlement readonly', () => {
   it('发布后行只读，修改入口生成新版本', async () => {
     mockedGet.mockResolvedValue({
-      batch: { ...DRAFT_BATCH, status: 'published', publishedAt: '2026-12-14T10:00:00Z' },
+      batch: {
+        ...DRAFT_BATCH,
+        status: 'published',
+        publishedAt: '2026-12-14T10:00:00Z',
+      },
       rows: ROWS,
     });
-    const wrapper = await renderView(['settlement.view', 'settlement.publish']);
+
+    const wrapper = await renderView([
+      'settlement.view',
+      'settlement.publish',
+    ]);
 
     expect(wrapper.text()).toContain('已发布');
-    expect(wrapper.findAll('button').some((button) => button.text().includes('编辑'))).toBe(false);
+    expect(
+      wrapper.findAll('.el-button').some((button) => button.text().includes('编辑')),
+    ).toBe(false);
 
-    await buttonByText(wrapper, '生成新版本')?.trigger('click');
+    const newVersion = buttonByText(wrapper, '生成新版本');
+    expect(newVersion).toBeDefined();
+    await newVersion?.trigger('click');
     await flushPromises();
+
     expect(mockedNewVersion).toHaveBeenCalledWith(1);
-    expect(wrapper.text()).toContain('新版本已生成');
+    expect(successMessage).toHaveBeenCalledWith('新版本已生成');
+  });
+});
+
+describe('settlement actions element plus', () => {
+  it('草稿状态显示发布主按钮和更多菜单', async () => {
+    const wrapper = await renderView([
+      'settlement.view',
+      'settlement.publish',
+    ]);
+
+    expect(buttonByText(wrapper, '发布')).toBeDefined();
+
+    await openMoreMenu(wrapper);
+    expect(dropdownItemByText(wrapper, '生成草稿')).toBeDefined();
+    expect(dropdownItemByText(wrapper, '检查异常')).toBeDefined();
+  });
+
+  it('已发布状态显示生成新版本主按钮', async () => {
+    mockedGet.mockResolvedValue({
+      batch: {
+        ...DRAFT_BATCH,
+        status: 'published',
+        publishedAt: '2026-12-14T10:00:00Z',
+      },
+      rows: ROWS,
+    });
+
+    const wrapper = await renderView([
+      'settlement.view',
+      'settlement.publish',
+    ]);
+
+    expect(buttonByText(wrapper, '生成新版本')).toBeDefined();
+    expect(buttonByText(wrapper, '发布')).toBeUndefined();
+  });
+
+  it('无权限时操作按钮隐藏', async () => {
+    const wrapper = await renderView(['settlement.view']);
+
+    expect(buttonByText(wrapper, '发布')).toBeUndefined();
+    expect(buttonByText(wrapper, '生成新版本')).toBeUndefined();
+    expect(buttonByText(wrapper, '更多')).toBeUndefined();
   });
 });
