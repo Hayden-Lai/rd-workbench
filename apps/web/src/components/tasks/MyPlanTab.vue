@@ -30,7 +30,7 @@ const plan = ref<Plan | null>(null);
 const loading = ref(true);
 const error = ref('');
 const submitting = ref(false);
-const categoryFilter = ref('全部');
+const categoryFilter = ref('ALL');
 const objectionVisible = ref(false);
 const objectionReason = ref('');
 const objectionError = ref('');
@@ -65,19 +65,18 @@ const loadBarWidth = computed(() => {
   return `${Math.min(100, Math.max(0, rate))}%`;
 });
 
-const categories = [
-  '全部',
-  '支持',
-  '研发交付',
-  '客户支持',
-  '技术文档',
-  '社区互动',
-  '跨月',
-] as const;
+const categories: Array<{ value: string; label: string }> = [
+  { value: 'ALL', label: '全部' },
+  { value: 'A', label: '研发交付(A)' },
+  { value: 'B', label: '客户支持(B)' },
+  { value: 'C', label: '技术文档(C)' },
+  { value: 'D', label: '社区互动(D)' },
+  { value: 'W4', label: '协作运营(W4)' },
+];
 
 const filteredTasks = computed(() => {
   if (!plan.value) return [];
-  if (categoryFilter.value === '全部') return plan.value.tasks;
+  if (categoryFilter.value === 'ALL') return plan.value.tasks;
   return plan.value.tasks.filter(
     (task) => task.category === categoryFilter.value,
   );
@@ -99,14 +98,26 @@ async function load(): Promise<void> {
   }
 }
 
+function categoryLabel(category: string): string {
+  const labels: Record<string, string> = {
+    A: '研发交付',
+    B: '客户支持',
+    C: '技术文档',
+    D: '社区互动',
+    W4: '协作运营',
+  };
+  return labels[category] ?? category;
+}
+
 function statusDotColor(status: string): string {
   const colors: Record<string, string> = {
     draft: 'var(--muted)',
-    idle: 'var(--muted)',
+    todo: 'var(--muted)',
     active: 'var(--accent)',
     blocked: 'var(--state-danger)',
     pending: 'var(--state-warn)',
     accepted: 'var(--state-success)',
+    rejected: 'var(--state-danger)',
     cancelled: 'var(--muted)',
   };
   return colors[status] ?? 'var(--muted)';
@@ -115,11 +126,12 @@ function statusDotColor(status: string): string {
 function statusText(status: string): string {
   const texts: Record<string, string> = {
     draft: '草稿',
-    idle: '未开始',
+    todo: '待开始',
     active: '进行中',
     blocked: '阻塞',
     pending: '待验收',
     accepted: '已验收',
+    rejected: '已驳回',
     cancelled: '已取消',
   };
   return texts[status] ?? status;
@@ -127,15 +139,16 @@ function statusText(status: string): string {
 
 function statusTone(status: string): string {
   const tones: Record<string, string> = {
-    draft: 'is-muted',
-    idle: 'is-muted',
-    active: 'is-info',
-    blocked: 'is-danger',
-    pending: 'is-warn',
-    accepted: 'is-ok',
-    cancelled: 'is-muted',
+    draft: 'muted',
+    todo: 'muted',
+    active: 'info',
+    blocked: 'danger',
+    pending: 'warn',
+    accepted: 'ok',
+    rejected: 'danger',
+    cancelled: 'muted',
   };
-  return tones[status] ?? 'is-muted';
+  return tones[status] ?? 'muted';
 }
 
 async function handleConfirm(): Promise<void> {
@@ -280,12 +293,11 @@ onMounted(load);
     <template v-else>
       <div class="plan-status-line">
         <el-tag v-if="isDraft" type="warning" effect="plain">
-          待确认 · 版本 v2
+          待确认
         </el-tag>
         <el-tag v-else type="success" effect="plain">
-          {{ statusLabel }} · 版本 v2
+          {{ statusLabel }}
         </el-tag>
-        <p>相对上一版，发票回传签名算法从 2.0 人天收束为 1.0，并标为阻塞。</p>
       </div>
 
       <div class="plan-metrics">
@@ -336,10 +348,10 @@ onMounted(load);
       <el-radio-group v-model="categoryFilter" class="category-filter" size="small">
         <el-radio-button
           v-for="category in categories"
-          :key="category"
-          :value="category"
+          :key="category.value"
+          :value="category.value"
         >
-          {{ category }}
+          {{ category.label }}
         </el-radio-button>
       </el-radio-group>
 
@@ -357,7 +369,7 @@ onMounted(load);
 
         <el-table-column label="分类" width="120">
           <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.category }}</el-tag>
+            <el-tag size="small" type="info">{{ categoryLabel(row.category) }}</el-tag>
           </template>
         </el-table-column>
 
