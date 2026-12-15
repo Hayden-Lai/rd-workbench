@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-32 | done | DeepSeek 自审 | 1 | FX-32 实现符合 DoD：通用 DateRangePicker 组件与新建任务页替换完成，测试覆盖要求场景，四项检查与专项测试均通过，未发现 P0/P1 问题。 | $0.2994 | 日历面板使用 position: absolute 定位，未处理视口边缘溢出（如靠近页面右侧时面板可能超出可视区域）。；面板打开后未实现点击外部关闭（仅 Esc 关闭），可能影响交互体验。；日历面板中日期按钮的键盘导航仅支持 Enter 选择，未实现方向键在日期间移动。 |
 | FX-31 | done | DeepSeek 自审 | 0 | FX-31 实现符合 DoD：开始处理与提交证据均限制为当前处理人，非处理人返回 403，非处理中状态提交证据返回 422；测试覆盖完整，四项检查通过。 | $0.0953 | nextAssignee 计算中，claimed→processing 时使用 ticket.assignee_id ? |
 | FX-30 | done | DeepSeek 自审 | 0 | DoD 全部满足：viewFor 的 full 对象新增三个字段，SALES_FIELDS 只追加 submitterId 与 confirmedAt，repository 参数化补查 tier_status/confirmed_at，契约 | $0.0648 | 测试中经理详情的 tierStatus 与 confirmedAt 仅用 toHaveProperty 断言存在，未断言 |
 | FX-29B | done | DeepSeek 自审 | 1 | FX-29B 按权限码控制问题池可见性，DoD 全部满足，测试覆盖新增场景且原有用例保留，四项检查通过。 | $0.0889 | canViewPool 每次列表/详情调用都会查询权限，若列表分页频繁可能产生额外查询；可考虑在 service 层缓存 |

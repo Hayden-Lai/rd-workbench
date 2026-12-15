@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
@@ -16,6 +16,7 @@ vi.mock('../api/tasks', () => ({
 }));
 
 import NewTaskView from './NewTaskView.vue';
+import DateRangePicker from '../components/form/DateRangePicker.vue';
 import { listWorkTypeOptions } from '../api/work-types';
 import { createTask, listOwnerOptions } from '../api/tasks';
 import { useSessionStore } from '../stores/session';
@@ -76,6 +77,48 @@ function mountView() {
   return mount(NewTaskView, { global: { plugins: [pinia] } });
 }
 
+function extractMonth(text: string): string {
+  return text.match(/\d{4}-\d{2}/)?.[0] ?? '';
+}
+
+async function ensurePanelOpen(picker: VueWrapper): Promise<void> {
+  if (picker.find('.date-range-panel').exists()) {
+    return;
+  }
+  await picker.find('.date-range-trigger').trigger('click');
+  await flushPromises();
+}
+
+async function pickDate(picker: VueWrapper, dateStr: string): Promise<void> {
+  await ensurePanelOpen(picker);
+
+  const targetMonth = dateStr.slice(0, 7);
+  const monthElement = picker.find('.date-range-month');
+  if (!monthElement.exists()) {
+    throw new Error('找不到日期范围面板的月份显示');
+  }
+
+  let currentMonth = extractMonth(monthElement.text());
+  let guard = 0;
+  while (currentMonth !== targetMonth && guard < 24) {
+    if (currentMonth < targetMonth) {
+      await picker.find('.date-range-next').trigger('click');
+    } else {
+      await picker.find('.date-range-prev').trigger('click');
+    }
+    await flushPromises();
+    currentMonth = extractMonth(picker.find('.date-range-month').text());
+    guard += 1;
+  }
+
+  const dayButton = picker.find(`button[aria-label="${dateStr}"]`);
+  if (!dayButton.exists()) {
+    throw new Error(`日历面板中没有日期 ${dateStr}`);
+  }
+  await dayButton.trigger('click');
+  await flushPromises();
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedTypes.mockResolvedValue(WORK_TYPES);
@@ -106,9 +149,10 @@ describe('new task validation', () => {
 
     await selects[0]?.setValue('B_S');
     await wrapper.find('input').setValue('支持任务');
-    const dateInputs = wrapper.findAll('input[type="date"]');
-    await dateInputs[0]?.setValue('2026-12-15');
-    await dateInputs[1]?.setValue('2026-12-20');
+
+    const picker = wrapper.findComponent(DateRangePicker);
+    await pickDate(picker, '2026-12-15');
+    await pickDate(picker, '2026-12-20');
 
     expect(wrapper.text()).toContain('请先完善 DoD 验收标准');
     const submit = wrapper
@@ -125,9 +169,10 @@ describe('new task validation', () => {
     expect(wrapper.findAll('input').some((input) => input.element.value === '代码')).toBe(true);
 
     await wrapper.find('input').setValue('跨月任务');
-    const dateInputs = wrapper.findAll('input[type="date"]');
-    await dateInputs[0]?.setValue('2026-12-15');
-    await dateInputs[1]?.setValue('2027-01-10');
+
+    const picker = wrapper.findComponent(DateRangePicker);
+    await pickDate(picker, '2026-12-15');
+    await pickDate(picker, '2027-01-10');
 
     const numberInputs = wrapper.findAll('input[type="number"]');
     await numberInputs[0]?.setValue('5');
@@ -171,9 +216,10 @@ describe('new task assignee', () => {
 
     await wrapper.findAll('select')[0]?.setValue('A_S');
     await wrapper.find('input').setValue('指派任务');
-    const dateInputs = wrapper.findAll('input[type="date"]');
-    await dateInputs[0]?.setValue('2026-12-15');
-    await dateInputs[1]?.setValue('2026-12-20');
+
+    const picker = wrapper.findComponent(DateRangePicker);
+    await pickDate(picker, '2026-12-15');
+    await pickDate(picker, '2026-12-20');
 
     const ownerSelect = wrapper.findAll('select')[2];
     if (!ownerSelect) {

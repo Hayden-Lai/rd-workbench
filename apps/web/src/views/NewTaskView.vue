@@ -5,6 +5,7 @@ import BaseButton from '../components/base/BaseButton.vue';
 import BaseEmpty from '../components/base/BaseEmpty.vue';
 import BaseError from '../components/base/BaseError.vue';
 import BaseLoading from '../components/base/BaseLoading.vue';
+import DateRangePicker from '../components/form/DateRangePicker.vue';
 import FormInput from '../components/form/FormInput.vue';
 import FormSelect from '../components/form/FormSelect.vue';
 import FormTextarea from '../components/form/FormTextarea.vue';
@@ -179,6 +180,16 @@ function onDatesChange(): void {
   }));
 }
 
+function onStartDateChange(value: string): void {
+  startDate.value = value;
+  onDatesChange();
+}
+
+function onEndDateChange(value: string): void {
+  dueDate.value = value;
+  onDatesChange();
+}
+
 async function submit(): Promise<void> {
   if (!canSubmit.value || !selectedType.value) return;
   const ownerIdValue = ownerId.value;
@@ -254,19 +265,12 @@ onMounted(loadOptions);
           :options="ownerOptions.map((item) => ({ value: item.id, label: ownerLabel(item) }))"
           @update:model-value="onOwnerChange"
         />
-        <FormInput
-          v-model="startDate"
-          type="date"
-          label="开始日期"
+        <DateRangePicker
+          :start="startDate"
+          :end="dueDate"
           required
-          @update:model-value="onDatesChange"
-        />
-        <FormInput
-          v-model="dueDate"
-          type="date"
-          label="截止日期"
-          required
-          @update:model-value="onDatesChange"
+          @update:start="onStartDateChange"
+          @update:end="onEndDateChange"
         />
         <FormInput
           :model-value="String(planDays)"
