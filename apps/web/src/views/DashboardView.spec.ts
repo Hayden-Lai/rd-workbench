@@ -3,6 +3,13 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Pinia } from 'pinia';
 import type { RoleCode } from '@rdw/shared';
+import ElementPlus from 'element-plus';
+
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
 
 vi.mock('../api/dashboard', () => ({
   getDashboard: vi.fn(),
@@ -111,7 +118,11 @@ function mountAs(roles: RoleCode[], permissions: string[]) {
   setActivePinia(pinia);
   const store = useSessionStore();
   store.$patch({ roles, permissions });
-  return mount(DashboardView, { global: { plugins: [pinia] } });
+  return mount(DashboardView, {
+    global: {
+      plugins: [pinia, ElementPlus],
+    },
+  });
 }
 
 async function settle(): Promise<void> {
@@ -123,6 +134,7 @@ async function settle(): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  pushMock.mockReset();
   mockedDashboard.mockResolvedValue(DASHBOARD_DATA);
   mockedPoints.mockResolvedValue(POINTS_DATA);
   mockedQueue.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
@@ -130,11 +142,19 @@ beforeEach(() => {
 
 describe('dashboard roles', () => {
   it('工程师/经理/BOSS 渲染实时四层卡，销售不渲染', async () => {
-    const roles: RoleCode[] = ['engineer', 'group_leader', 'manager', 'boss'];
-    for (const role of roles) {
+    for (const role of ['engineer', 'group_leader'] as RoleCode[]) {
       const wrapper = mountAs([role], ['workbench.view', 'points.view']);
       await settle();
       expect(wrapper.find('[data-testid="realtime-score"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="team-progress"]').exists()).toBe(false);
+      wrapper.unmount();
+    }
+
+    for (const role of ['manager', 'boss'] as RoleCode[]) {
+      const wrapper = mountAs([role], ['workbench.view', 'points.view']);
+      await settle();
+      expect(wrapper.find('[data-testid="team-progress"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="realtime-score"]').exists()).toBe(false);
       wrapper.unmount();
     }
 
@@ -142,8 +162,11 @@ describe('dashboard roles', () => {
     const sales = mountAs(['sales_ops'], ['workbench.view']);
     await settle();
     expect(sales.find('[data-testid="realtime-score"]').exists()).toBe(false);
+    expect(sales.find('[data-testid="team-progress"]').exists()).toBe(false);
     expect(sales.text()).toContain('我的支持单');
     expect(sales.text()).not.toContain('本月积分');
+    expect(sales.find('[data-testid="todo-card"]').exists()).toBe(true);
+    expect(sales.find('[data-testid="task-list-card"]').exists()).toBe(true);
   });
 });
 
@@ -151,6 +174,7 @@ describe('realtime card', () => {
   it('显示四层、预计上限与过程参考文案', () => {
     const wrapper = mount(RealtimeScoreCard, {
       props: { realtime: POINTS_DATA.realtime },
+      global: { plugins: [ElementPlus] },
     });
     const text = wrapper.text();
     expect(text).toContain('已结算');
@@ -203,5 +227,85 @@ describe('todo card', () => {
     const todoCard = wrapper.find('[data-testid="todo-card"]');
     expect(todoCard.text()).toContain('暂无待处理任务');
     expect(todoCard.text()).toContain('去我的计划与任务');
+  });
+
+  it('验收队列加载失败显示错误与重试按钮，点击重试再次请求', async () => {
+    mockedQueue
+      .mockRejectedValueOnce(new Error('网络错误'))
+      .mockResolvedValueOnce(QUEUE_DATA);
+
+    const wrapper = mountAs(['boss'], ['workbench.view', 'acceptance.review']);
+    await settle();
+
+    expect(wrapper.text()).toContain('待验收列表加载失败');
+    const retry = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('重试'));
+    expect(retry).toBeTruthy();
+    await retry?.trigger('click');
+    await settle();
+
+    expect(mockedQueue).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('待验收任务');
+  });
+});
+
+describe('task list card', () => {
+  it('本月任务为空时显示空状态与去我的计划与任务按钮', async () => {
+    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
+    await settle();
+
+    const taskListCard = wrapper.find('[data-testid="task-list-card"]');
+    expect(taskListCard.text()).toContain('暂无本月任务');
+    expect(taskListCard.text()).toContain('去我的计划与任务');
+  });
+
+  it('本月任务列表显示任务编号、标题、负责人、截止日期、状态', async () => {
+    mockedDashboard.mockResolvedValue({
+      ...DASHBOARD_DATA,
+      tasks: [
+        {
+          id: 1,
+          taskNo: 'T-100',
+          title: '测试任务',
+          status: 'active',
+          priority: 'P1',
+          dueDate: '2026-12-20',
+          ownerName: '张三',
+        },
+      ],
+    });
+
+    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
+    await settle();
+
+    const taskListCard = wrapper.find('[data-testid="task-list-card"]');
+    expect(taskListCard.text()).toContain('T-100');
+    expect(taskListCard.text()).toContain('测试任务');
+    expect(taskListCard.text()).toContain('张三');
+    expect(taskListCard.text()).toContain('2026-12-20');
+    expect(taskListCard.text()).toContain('进行中');
+  });
+});
+
+describe('role metrics', () => {
+  it('指标卡点击跳转对应页面', async () => {
+    const wrapper = mountAs(['manager'], ['workbench.view', 'acceptance.review']);
+    await settle();
+
+    const metricButton = wrapper.find('[data-key="pendingAcceptance"]');
+    await metricButton.trigger('click');
+
+    expect(pushMock).toHaveBeenCalledWith('/acceptance');
+  });
+
+  it('销售指标卡过滤积分相关', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    const metrics = wrapper.find('[data-testid="role-metrics"]');
+    expect(metrics.text()).not.toContain('本月积分');
+    expect(metrics.text()).not.toContain('分');
   });
 });

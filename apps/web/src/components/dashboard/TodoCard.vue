@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseSkeleton from '../base/BaseSkeleton.vue';
+import { useRouter } from 'vue-router';
 import {
   getQueue,
   type AcceptanceQueueItem,
@@ -20,6 +19,8 @@ const props = withDefaults(
   { acceptanceReview: false, loading: false },
 );
 
+const router = useRouter();
+
 const queueLoading = ref(false);
 const queueError = ref(false);
 const queueItems = ref<AcceptanceQueueItem[]>([]);
@@ -32,7 +33,7 @@ const todoTasks = computed(() => {
   return props.tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status));
 });
 
-const moreHref = computed(() => {
+const morePath = computed(() => {
   if (props.acceptanceReview) return '/acceptance';
   if (props.role === 'sales_ops') return '/support';
   return '/my-work';
@@ -50,17 +51,12 @@ const emptyActionText = computed(() => {
   return '去我的计划与任务';
 });
 
-const emptyActionHref = computed(() => {
-  if (props.acceptanceReview) return '/acceptance';
-  if (props.role === 'sales_ops') return '/support';
-  return '/my-work';
-});
-
 function formatSubmittedAt(value: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value.slice(0, 16).replace('T', ' ');
-  // 后端返回 UTC 时间，统一按北京时间显示
+  if (Number.isNaN(date.getTime())) {
+    return value.slice(0, 16).replace('T', ' ');
+  }
   const parts = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai',
     year: 'numeric',
@@ -70,9 +66,38 @@ function formatSubmittedAt(value: string | null): string {
     minute: '2-digit',
     hour12: false,
   }).formatToParts(date);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? '';
   const hour = get('hour') === '24' ? '00' : get('hour');
   return `${get('year')}-${get('month')}-${get('day')} ${hour}:${get('minute')}`;
+}
+
+function statusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    draft: '草稿',
+    todo: '待开始',
+    active: '进行中',
+    blocked: '阻塞',
+    pending: '待验收',
+    accepted: '已验收',
+    rejected: '已驳回',
+    cancelled: '已取消',
+  };
+  return labels[status] ?? status;
+}
+
+function dotClass(status: string): string {
+  const map: Record<string, string> = {
+    draft: 'dot--draft',
+    todo: 'dot--idle',
+    active: 'dot--active',
+    blocked: 'dot--blocked',
+    pending: 'dot--pending',
+    accepted: 'dot--accepted',
+    cancelled: 'dot--cancelled',
+    rejected: 'dot--danger',
+  };
+  return map[status] ?? 'dot--idle';
 }
 
 async function loadQueue(): Promise<void> {
@@ -81,7 +106,9 @@ async function loadQueue(): Promise<void> {
   try {
     const result = await getQueue({ status: 'pending', pageSize: 10 });
     queueItems.value = result.items;
-    queueTotal.value = Number.isFinite(result.total) ? result.total : result.items.length;
+    queueTotal.value = Number.isFinite(result.total)
+      ? result.total
+      : result.items.length;
   } catch {
     queueError.value = true;
     queueItems.value = [];
@@ -89,6 +116,18 @@ async function loadQueue(): Promise<void> {
   } finally {
     queueLoading.value = false;
   }
+}
+
+function goMore(): void {
+  void router.push(morePath.value);
+}
+
+function goAcceptance(taskId: string): void {
+  void router.push(`/acceptance?taskId=${encodeURIComponent(taskId)}`);
+}
+
+function goTask(taskId: number): void {
+  void router.push(`/tasks/${taskId}`);
 }
 
 onMounted(() => {
@@ -99,67 +138,110 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="todo-card" data-testid="todo-card">
-    <header class="todo-header">
-      <div class="todo-header-left">
-        <h2 class="todo-title">我待处理</h2>
-        <span v-if="acceptanceReview" class="todo-total">共 {{ queueTotal }} 条</span>
+  <el-card class="todo-card" shadow="never" data-testid="todo-card">
+    <template #header>
+      <div class="todo-header">
+        <div class="todo-header-left">
+          <span class="todo-title">我待处理</span>
+          <el-tag
+            v-if="acceptanceReview"
+            size="small"
+            type="info"
+            class="todo-tag"
+          >
+            {{ queueTotal }}
+          </el-tag>
+        </div>
+        <el-button link type="primary" class="todo-more" @click="goMore">
+          查看全部
+        </el-button>
       </div>
-      <a :href="moreHref" class="todo-more">查看全部</a>
-    </header>
+    </template>
 
     <div v-if="acceptanceReview">
-      <BaseSkeleton v-if="loading || queueLoading" :lines="3" />
-      <div v-else-if="queueError" class="todo-error" role="alert">
-        <span>待验收列表加载失败</span>
-        <button type="button" class="todo-retry" @click="loadQueue">重试</button>
-      </div>
-      <BaseEmpty v-else-if="queueItems.length === 0" :description="emptyDescription">
-        <template #actions>
-          <a class="todo-action" :href="emptyActionHref">{{ emptyActionText }}</a>
-        </template>
-      </BaseEmpty>
+      <el-skeleton v-if="loading || queueLoading" :rows="3" animated />
+      <template v-else-if="queueError">
+        <el-alert
+          type="error"
+          :closable="false"
+          show-icon
+          class="todo-error"
+        >
+          <template #title>待验收列表加载失败</template>
+        </el-alert>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          native-type="button"
+          class="todo-retry"
+          @click="loadQueue"
+        >
+          重试
+        </el-button>
+      </template>
+      <el-empty
+        v-else-if="queueItems.length === 0"
+        :description="emptyDescription"
+      >
+        <el-button link type="primary" @click="goMore">
+          {{ emptyActionText }}
+        </el-button>
+      </el-empty>
       <ul v-else class="todo-list">
-        <li v-for="item in queueItems" :key="item.taskId" class="todo-item">
+        <li
+          v-for="item in queueItems"
+          :key="item.taskId"
+          class="todo-item"
+        >
+          <span class="dot dot--pending"></span>
           <div class="todo-item-main">
-            <span class="todo-item-title">{{ item.title }}</span>
+            <span class="todo-item-title">{{ item.taskNo }} · {{ item.title }}</span>
             <span class="todo-item-meta">
-              {{ item.taskNo }} · {{ item.ownerName }} · 提交
-              {{ formatSubmittedAt(item.submittedAt) }}
+              {{ item.ownerName }} · 提交 {{ formatSubmittedAt(item.submittedAt) }}
             </span>
           </div>
-          <a
+          <el-button
+            link
+            type="primary"
             class="todo-item-link"
-            :href="`/acceptance?taskId=${encodeURIComponent(item.taskId)}`"
+            @click="goAcceptance(item.taskId)"
           >
             去验收
-          </a>
+          </el-button>
         </li>
       </ul>
     </div>
 
     <template v-else>
-      <BaseSkeleton v-if="loading" :lines="3" />
-      <BaseEmpty v-else-if="todoTasks.length === 0" :description="emptyDescription">
-        <template #actions>
-          <a class="todo-action" :href="emptyActionHref">{{ emptyActionText }}</a>
-        </template>
-      </BaseEmpty>
+      <el-skeleton v-if="loading" :rows="3" animated />
+      <el-empty
+        v-else-if="todoTasks.length === 0"
+        :description="emptyDescription"
+      >
+        <el-button link type="primary" @click="goMore">
+          {{ emptyActionText }}
+        </el-button>
+      </el-empty>
       <ul v-else class="todo-list">
-        <li v-for="task in todoTasks" :key="task.id" class="todo-item">
-          <a
-            class="todo-item-main todo-item-main--link"
-            :href="role === 'sales_ops' ? '/support' : `/tasks/${task.id}`"
-          >
+        <li
+          v-for="task in todoTasks"
+          :key="task.id"
+          class="todo-item todo-item--clickable"
+          @click="goTask(task.id)"
+        >
+          <span class="dot" :class="dotClass(task.status)"></span>
+          <div class="todo-item-main">
             <span class="todo-item-title">{{ task.title }}</span>
             <span class="todo-item-meta">
               {{ task.ownerName }} · 截止 {{ task.dueDate }}
             </span>
-          </a>
+          </div>
+          <span class="todo-status">{{ statusLabel(task.status) }}</span>
         </li>
       </ul>
     </template>
-  </section>
+  </el-card>
 </template>
 
 <style scoped>
@@ -167,8 +249,6 @@ onMounted(() => {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: 14px 16px;
-  min-width: 0;
 }
 
 .todo-header {
@@ -176,7 +256,6 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 10px;
 }
 
 .todo-header-left {
@@ -187,23 +266,16 @@ onMounted(() => {
 }
 
 .todo-title {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
 }
 
-.todo-total {
-  font-size: 10.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  padding: 2px 8px;
-  border-radius: 999px;
+.todo-tag {
+  margin-left: 4px;
 }
 
 .todo-more {
-  font-size: 11.5px;
-  color: var(--accent);
-  font-weight: 550;
-  flex-shrink: 0;
+  font-size: 12px;
 }
 
 .todo-list {
@@ -218,25 +290,27 @@ onMounted(() => {
 .todo-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 9px 11px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
 }
 
+.todo-item--clickable {
+  cursor: pointer;
+}
+
+.todo-item--clickable:hover {
+  border-color: var(--accent-border);
+}
+
 .todo-item-main {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.todo-item-main--link:hover {
-  color: var(--accent);
 }
 
 .todo-item-title {
@@ -256,52 +330,39 @@ onMounted(() => {
 }
 
 .todo-item-link {
-  font-size: 11px;
-  color: var(--accent);
-  font-weight: 550;
   flex-shrink: 0;
-  text-decoration: none;
+  font-size: 12px;
 }
 
-.todo-action {
-  font-size: 12px;
-  color: var(--accent);
-  font-weight: 550;
-  text-decoration: none;
+.todo-status {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .todo-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--state-danger);
-  font-size: 12px;
-  padding: 9px 11px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
+  align-items: flex-start;
+  margin-bottom: 8px;
 }
 
 .todo-retry {
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 0;
+  margin: 0;
 }
 
-.todo-card a:hover,
-.todo-more:hover,
-.todo-item-link:hover {
-  text-decoration: underline;
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--muted);
 }
 
-.todo-card a:focus-visible,
-.todo-retry:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  text-decoration: none;
-}
+.dot--draft { background: var(--muted); }
+.dot--idle { background: var(--muted); }
+.dot--active { background: var(--meta); }
+.dot--blocked { background: var(--danger); }
+.dot--pending { background: var(--warn); }
+.dot--accepted { background: var(--success); }
+.dot--cancelled { background: var(--faint); }
+.dot--danger { background: var(--danger); }
 </style>
