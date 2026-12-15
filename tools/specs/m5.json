@@ -566,7 +566,7 @@
    "apps/api/test/helpers/test-db.ts",
    "docs/api/paths/projects.yaml"
   ],
-  "instructions": "严格按 docs/specs/PRJ-03B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
+  "instructions": "严格按 docs/specs/PRJ-03B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'（例如 '#/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema' 或 '#/paths/.../parameters'），openapi-typescript 会生成 paths[...][\"schema\"] 导致 api-types.gen.ts 类型错误（PRJ-02B/03A 已踩过）；需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
   "dod": [
    {
     "id": "D1",
@@ -782,7 +782,7 @@
    "apps/api/test/helpers/test-db.ts",
    "docs/api/paths/projects.yaml"
   ],
-  "instructions": "严格按 docs/specs/PRJ-04B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
+  "instructions": "严格按 docs/specs/PRJ-04B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'（例如 '#/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema' 或 '#/paths/.../parameters'），openapi-typescript 会生成 paths[...][\"schema\"] 导致 api-types.gen.ts 类型错误（PRJ-02B/03A 已踩过）；需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
   "dod": [
    {
     "id": "D1",
