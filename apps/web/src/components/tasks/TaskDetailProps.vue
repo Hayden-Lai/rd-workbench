@@ -533,4 +533,3 @@ async function saveEdit(): Promise<void> {
   font-size: 11px;
 }
 </style>
-

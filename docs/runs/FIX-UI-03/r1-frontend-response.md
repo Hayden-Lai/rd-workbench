@@ -1,0 +1,3 @@
+# FIX-UI-03 第 1 轮 frontend 原始回复（2026-12-16 02:00:04 北京时间）
+
+{"status":"DONE_WITH_CONCERNS","files":["apps/web/src/views/TaskDetailView.vue","apps/web/src/views/TaskDetailView.spec.ts","apps/web/src/components/tasks/TaskDetailProps.vue","apps/web/src/components/tasks/TaskDetailProps.spec.ts"],"needs":[],"concerns":["上一轮审核报错的 WorkTypesView.spec.ts 不在本次允许写入范围内，无法修改；该失败为既有 flaky 用例（下拉菜单项在测试环境未挂载），与本任务改动无关。我只能在本次范围内保证相关文件通过，不能修复范围外失败。","扫描提示的 docs/runs/** 为流水线生成物，按规则我不输出、不修改。"],"self_review":"D1 已在 TaskDetailView.vue 的 effectiveOwnerOptions 中实现：当前用户是负责人且 ownerOptions 缺少当前用户时补充当前用户姓名；已有测试用例保留，并新增/保持验证 owner-options 失败时显示当前用户姓名、不显示「用户 <id>」的用例。D2：本次范围内文件未引入 any/@ts-ignore、未改测试名、无新增依赖、无密钥；类型与现有签名一致。无法自行验证全量测试，因为 WorkTypesView.spec.ts 超出可写范围且上一轮报告其失败与本次无关。"}

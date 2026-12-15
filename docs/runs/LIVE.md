@@ -153,3 +153,6 @@
 | 12-16 01:42 | FIX-UI-02 | reviewer | 1 | 打回 | 检查未过：test；任务卡 DoD 与写入范围自相矛盾：D2 要求修改 WorkTypesView 测试，但允许写入范围只有 UsersView.vue 和 users.spec.ts，且当前全量 test 因 WorkTypesView.spec.ts 失败 |
 | 12-16 01:44 | FIX-UI-02 | reviewer | 2 | 通过 | 修改符合 FIX-UI-02 规格：UsersView 增加 group_leader 中文映射，测试新增用例验证主角色与 KPI 角色显示中文，四项检查全绿，无越界改动。 |
 | 12-16 01:51 | EP-20 | reviewer | 0 | 通过 | 两个组件已按要求迁移到 Element Plus，不再引用手写 base/form 组件；四项检查全绿，DoD 满足。 |
+| 12-16 01:59 | FIX-UI-03 | reviewer | 0 | 打回 | 检查未过：test；D1 实现正确且新增测试覆盖了目标场景，但四项检查中 test 失败（WorkTypesView.spec.ts 与本次改动无关的既有用例失败），不满足 D2，需修复或确认测试环境问题。 |
+| 12-16 02:00 | FIX-UI-03 | frontend | 1 | 打回 | 写手输出没有文件块 |
+| 12-16 02:02 | FIX-UI-03 | reviewer | 2 | 通过 | FIX-UI-03 最小修改正确：新增 effectiveOwnerOptions 计算属性在 owner-options 不可用且当前用户为负责人时注入当前用户姓名，测试覆盖该场景，四项检查全绿，无越界改动。 |

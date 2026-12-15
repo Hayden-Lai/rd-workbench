@@ -45,6 +45,26 @@ interface TaskExtra {
 const extra = ref<TaskExtra>({ workTypeName: '', createdBy: null });
 const ownerOptions = ref<TaskOwnerOption[]>([]);
 
+const effectiveOwnerOptions = computed<TaskOwnerOption[]>(() => {
+  const options = ownerOptions.value;
+  const currentUser = sessionStore.user;
+  if (!currentUser || !task.value || task.value.ownerId !== currentUser.id) {
+    return options;
+  }
+  if (options.some((option) => option.id === currentUser.id)) {
+    return options;
+  }
+  return [
+    ...options,
+    {
+      id: currentUser.id,
+      displayName: currentUser.displayName,
+      orgUnitName: null,
+      roles: [],
+    },
+  ];
+});
+
 const crossMonth = computed<CrossMonthSummary | null>(() => {
   const current = task.value;
   if (!current?.isCrossMonth || !current.monthAllocs?.length) {
@@ -636,7 +656,7 @@ onMounted(() => {
             :can-edit-task="canEditTask"
             :can-edit-cycle="canEditCycle"
             :cross-month="crossMonth"
-            :owner-options="ownerOptions"
+            :owner-options="effectiveOwnerOptions"
             @saved="onTaskSaved"
           />
         </aside>
@@ -978,4 +998,3 @@ onMounted(() => {
   }
 }
 </style>
-

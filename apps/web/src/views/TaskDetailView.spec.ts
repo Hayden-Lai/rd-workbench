@@ -218,6 +218,18 @@ describe('task detail start and evidence', () => {
     expect(wrapper.text()).not.toContain('开始');
   });
 
+  it('当前用户是负责人且 owner-options 请求失败时显示当前用户姓名', async () => {
+    const task = makeTask({ status: 'draft', ownerId: 1, ownerName: '' });
+    vi.mocked(getTaskDetail).mockResolvedValue(task);
+    vi.mocked(listOwnerOptions).mockRejectedValue(new Error('403'));
+
+    const wrapper = mountView(task, [], 1);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('测试用户');
+    expect(wrapper.text()).not.toContain('用户 1');
+  });
+
   it('active 负责人可提交证据，提交后重新加载记录', async () => {
     const task = makeTask({ status: 'active' });
     const submitted = makeEvidence({
