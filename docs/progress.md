@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-03b | blocked | DeepSeek 自审 | 3 | 测试仍失败且存在 Unhandled Error，DoD 未满足；根因是 ElDropdown stub 未提供 provide 的 contentRef，且测试断言被修改以迁就实现。 | $0.3914 | 文件末尾删除空行，属于无关格式改动。 |
 | EP-03 | blocked | DeepSeek 自审 | 3 | 测试失败：2 个用例失败并伴随 ElSelect/ElDropdown 递归更新错误，根因是测试通过 $emit 触发 change 导致 v-model 与 change 循环保存，以及 pending 状态仍渲染了提交证据按钮。 | $0.3911 | — |
 | EP-01b2 | done | DeepSeek 自审 | 0 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 | $0.1325 | formatCreatedAt 对无效日期回退为 value.slice(0,16).replace('T',' ')， |
 | EP-01b | blocked | DeepSeek 自审 | 3 | typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do | $0.3302 | — |

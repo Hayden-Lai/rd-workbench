@@ -72,3 +72,7 @@
 | 12-15 20:48 | EP-03 | reviewer | 1 | 打回 | 范围违规 1 个；检查未过：test；测试失败：2 个用例失败且伴随 12 个未处理错误（ElSelect/ElDropdown 递归更新），根因是测试通过 $emit 同时触发 update:modelValue 与 change 导致重复保存/递归更新，以及 pending |
 | 12-15 20:51 | EP-03 | frontend | 2 | 打回 | 写手输出没有文件块 |
 | 12-15 20:56 | EP-03 | reviewer | 3 | 打回 | 范围违规 1 个；检查未过：test；测试失败：2 个用例失败并伴随 ElSelect/ElDropdown 递归更新错误，根因是测试通过 $emit 触发 change 导致 v-model 与 change 循环保存，以及 pending 状态仍渲染了提交证据按钮。 |
+| 12-15 21:04 | EP-03b | reviewer | 0 | 打回 | 检查未过：test；测试仍失败且存在 12 个 Unhandled Errors，D1/D2 未满足；根因是 ElSelect 的 change 事件在测试中触发递归更新，且测试对 ElDropdown 的交互方式仍不稳定。 |
+| 12-15 21:08 | EP-03b | reviewer | 1 | 打回 | 检查未过：test；测试仍失败且存在 12 个 Unhandled Errors，D1/D2 未满足；修改测试断言放宽了原有检查，且未解决 ElSelect/ElDropdown 递归更新根因。 |
+| 12-15 21:14 | EP-03b | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：ElSelect stub 未提供 ElOption 上下文导致 ElementPlusError，且 ElDropdown stub 未渲染默认插槽导致 findComponent 找不到；当前改动未满足 D1/D2。 |
+| 12-15 21:18 | EP-03b | reviewer | 3 | 打回 | 检查未过：test；测试仍失败且存在 Unhandled Error，DoD 未满足；根因是 ElDropdown stub 未提供 provide 的 contentRef，且测试断言被修改以迁就实现。 |
