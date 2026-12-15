@@ -98,3 +98,4 @@
 | 12-15 23:32 | EP-08 | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：测试文件把 MockApiError 当类型使用导致 TS2749；组件迁移到 Element Plus 后测试未适配（el-table 渲染为空、月份回退逻辑与测试期望不一致）。 |
 | 12-15 23:37 | EP-08 | reviewer | 1 | 通过 | EP-08 迁移到 Element Plus 并实现默认最近有数据月份，DoD 全部满足，四项检查通过，无 P0/P1 问题。 |
 | 12-15 23:42 | EP-08b | reviewer | 0 | 通过 | 实现符合 EP-08b 规格：按积分内容判断有无数据，成功但全 0 时继续回溯，全部无数据保持当月；四项检查全绿，已有用例未删。 |
+| 12-15 23:45 | EP-08c | reviewer | 0 | 通过 | hasPointsData 已移除 estimatedMax 判断，新增测试覆盖仅 estimatedMax 非零时回溯上月，四项检查全绿，改动在允许范围内。 |

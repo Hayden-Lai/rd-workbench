@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-08c | done | DeepSeek 自审 | 0 | hasPointsData 已移除 estimatedMax 判断，新增测试覆盖仅 estimatedMax 非零时回溯上月，四项检查全绿，改动在允许范围内。 | $0.0692 | — |
 | EP-08b | done | DeepSeek 自审 | 0 | 实现符合 EP-08b 规格：按积分内容判断有无数据，成功但全 0 时继续回溯，全部无数据保持当月；四项检查全绿，已有用例未删。 | $0.0793 | hasPointsData 未检查 realtime.estimatedTotal，但规格只要求 settled/con |
 | EP-08 | done | DeepSeek 自审 | 1 | EP-08 迁移到 Element Plus 并实现默认最近有数据月份，DoD 全部满足，四项检查通过，无 P0/P1 问题。 | $0.2165 | findLatestMonthWithData 固定最多回溯 12 个月，若用户超过一年无数据则显示当月空状态而非更早月；handleMonthChange 中清空月份后调用 restoreDefault 会重新触发默认搜索，但 el-dat |
 | EP-05 | blocked | DeepSeek 自审 | 3 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作未调用 confirmDanger，与 D2「危险操作确认」要求不符；另有测试断言与实现不一致的问题。 | $0.4905 | — |

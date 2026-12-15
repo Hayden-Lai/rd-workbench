@@ -101,6 +101,19 @@ function makeZeroPoints(): MyPoints {
   };
 }
 
+function makeOnlyEstimatedMaxPoints(): MyPoints {
+  return {
+    ...makeZeroPoints(),
+    realtime: {
+      settled: 0,
+      confirmed: 0,
+      pending: 0,
+      estimatedMax: 10,
+      estimatedTotal: 10,
+    },
+  };
+}
+
 function makeNotFoundError() {
   return new MockApiError({
     code: 'NOT_FOUND',
@@ -289,6 +302,36 @@ describe('my points view default month', () => {
     const breakdown = wrapper.findComponent(PointsBreakdown);
     expect(breakdown.exists()).toBe(true);
     expect(breakdown.props('total')).toBe(88);
+  });
+
+  it('当月成功返回但仅 estimatedMax 不为 0 时继续回溯到上月有数据的月份', async () => {
+    const pointsMock = vi.mocked(getMyPoints);
+    const settlementMock = vi.mocked(getMySettlement);
+
+    pointsMock.mockImplementation(async (month?: string) => {
+      if (month === '2026-12') {
+        return makeOnlyEstimatedMaxPoints();
+      }
+      if (month === '2026-11') {
+        return makePoints('2026-11');
+      }
+      throw makeNotFoundError();
+    });
+    settlementMock.mockResolvedValue(null);
+
+    const wrapper = mount(MyPointsView, {
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+
+    expect(pointsMock.mock.calls.map(([month]) => month)).toEqual([
+      '2026-12',
+      '2026-11',
+    ]);
+
+    const breakdown = wrapper.findComponent(PointsBreakdown);
+    expect(breakdown.exists()).toBe(true);
+    expect(breakdown.props('total')).toBe(58);
   });
 
   it('所有月份都成功但全 0 时默认显示当月', async () => {
