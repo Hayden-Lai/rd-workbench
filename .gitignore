@@ -7,3 +7,8 @@ coverage
 .ai-runs
 .data
 *.tsbuildinfo
+
+# 模板构建配置（不含密钥，需随仓库提交）
+!apps/web/.env
+!apps/web/.env.development
+!apps/web/.env.production
