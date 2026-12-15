@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-08 | done | DeepSeek 自审 | 1 | EP-08 迁移到 Element Plus 并实现默认最近有数据月份，DoD 全部满足，四项检查通过，无 P0/P1 问题。 | $0.2165 | findLatestMonthWithData 固定最多回溯 12 个月，若用户超过一年无数据则显示当月空状态而非更早月；handleMonthChange 中清空月份后调用 restoreDefault 会重新触发默认搜索，但 el-dat |
 | EP-05 | blocked | DeepSeek 自审 | 3 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作未调用 confirmDanger，与 D2「危险操作确认」要求不符；另有测试断言与实现不一致的问题。 | $0.4905 | — |
 | TEST-ENV-03 | done | DeepSeek 自审 | 1 | 两个测试文件的 openMoreMenu 均按要求在点击后等待下拉项渲染，未改实现文件，四项检查全绿，DoD 全部满足。 | $0.1397 | — |
 | EP-07 | blocked | DeepSeek 自审 | 3 | 测试失败 3 个，根因是 el-dropdown 在测试环境未渲染菜单项（teleport 与触发方式），以及 SettlementView 选月测试的日期选择器事件模拟不匹配；需修复测试或组件交互。 | $0.4244 | — |

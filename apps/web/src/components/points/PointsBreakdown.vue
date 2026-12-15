@@ -9,63 +9,52 @@ const props = defineProps<{
   total: number;
 }>();
 
-const items = computed(() => [
+type BreakdownRow = {
+  key: string;
+  label: string;
+  value: number;
+};
+
+const rows = computed<BreakdownRow[]>(() => [
   { key: 'A', label: 'A 类', value: props.a },
   { key: 'B', label: 'B 类', value: props.b },
   { key: 'C', label: 'C 类', value: props.c },
   { key: 'D', label: 'D 类', value: props.d },
+  { key: 'total', label: '总分', value: props.total },
 ]);
 
-const totalText = computed(() => Number(props.total.toFixed(2)));
+function rowClass({ row }: { row: BreakdownRow }): string {
+  return row.key === 'total' ? 'points-total-row' : '';
+}
 </script>
 
 <template>
-  <section class="points-breakdown">
-    <div v-for="item in items" :key="item.key" class="breakdown-item">
-      <span class="breakdown-label">{{ item.label }}</span>
-      <span class="breakdown-value">{{ item.value }}</span>
-    </div>
-    <div class="breakdown-item breakdown-total">
-      <span class="breakdown-label">总分</span>
-      <span class="breakdown-value">{{ totalText }}</span>
-    </div>
-  </section>
+  <el-table
+    :data="rows"
+    size="small"
+    :row-class-name="rowClass"
+    class="points-breakdown-table"
+  >
+    <el-table-column prop="label" label="类别" min-width="120" />
+    <el-table-column prop="value" label="分值" min-width="120" align="right" />
+  </el-table>
 </template>
 
 <style scoped>
-.points-breakdown {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 9px;
-}
-
-.breakdown-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+.points-breakdown-table {
+  width: 100%;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
 }
 
-.breakdown-label {
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.breakdown-value {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-}
-
-.breakdown-total {
-  border-color: var(--accent-border);
+.points-breakdown-table :deep(.points-total-row) {
   background: var(--accent-soft);
 }
 
-.breakdown-total .breakdown-value {
+.points-breakdown-table :deep(.points-total-row) td {
   color: var(--accent);
+  font-weight: 600;
 }
 </style>

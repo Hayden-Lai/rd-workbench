@@ -95,3 +95,5 @@
 | 12-15 23:06 | EP-07 | reviewer | 3 | 打回 | 检查未过：test；测试失败 3 个，根因是 el-dropdown 在测试环境未渲染菜单项（teleport 与触发方式），以及 SettlementView 选月测试的日期选择器事件模拟不匹配；需修复测试或组件交互。 |
 | 12-15 23:22 | TEST-ENV-03 | reviewer | 0 | 打回 | 检查未过：test；两个测试文件的 openMoreMenu 已按要求添加 vi.waitFor 等待下拉项渲染，但全量 test 仍失败（3 个用例），D3 未满足，需修复等待逻辑或选择器。 |
 | 12-15 23:24 | TEST-ENV-03 | reviewer | 1 | 通过 | 两个测试文件的 openMoreMenu 均按要求在点击后等待下拉项渲染，未改实现文件，四项检查全绿，DoD 全部满足。 |
+| 12-15 23:32 | EP-08 | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：测试文件把 MockApiError 当类型使用导致 TS2749；组件迁移到 Element Plus 后测试未适配（el-table 渲染为空、月份回退逻辑与测试期望不一致）。 |
+| 12-15 23:37 | EP-08 | reviewer | 1 | 通过 | EP-08 迁移到 Element Plus 并实现默认最近有数据月份，DoD 全部满足，四项检查通过，无 P0/P1 问题。 |

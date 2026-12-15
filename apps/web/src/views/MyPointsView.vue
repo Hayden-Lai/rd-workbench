@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
+import { onMounted, ref } from 'vue';
+import { ElMessage } from 'element-plus';
+import FeedbackBadge from '../components/points/FeedbackBadge.vue';
 import PointsBreakdown from '../components/points/PointsBreakdown.vue';
 import PointsRateCard from '../components/points/PointsRateCard.vue';
-import FeedbackBadge from '../components/points/FeedbackBadge.vue';
 import KpiCard from '../components/points/KpiCard.vue';
 import CrossMonthLines from '../components/points/CrossMonthLines.vue';
 import { ApiError } from '../api/client';
@@ -16,65 +14,174 @@ import {
   type MySettlementRow,
 } from '../api/points';
 
-const month = ref(new Date().toISOString().slice(0, 7));
+const month = ref('');
+const selectedMonth = ref('');
 const points = ref<MyPoints | null>(null);
 const settlement = ref<MySettlementRow | null>(null);
 const loading = ref(true);
 const error = ref('');
+const searchingDefault = ref(false);
 
-const hasData = computed(() => points.value !== null);
+let defaultSearchResult: { month: string; points: MyPoints | null } | null =
+  null;
+
+function currentMonthValue(): string {
+  return new Date().toISOString().slice(0, 7);
+}
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载积分失败，请稍后重试';
 }
 
+function prevMonth(monthValue: string): string {
+  const [year, monthNumber] = monthValue.split('-').map(Number);
+  const date = new Date(year, monthNumber - 2, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+async function findLatestMonthWithData(): Promise<string> {
+  const current = currentMonthValue();
+  let cursor = current;
+
+  for (let index = 0; index < 12; index += 1) {
+    try {
+      const data = await getMyPoints(cursor);
+      defaultSearchResult = { month: cursor, points: data };
+      return cursor;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) {
+        cursor = prevMonth(cursor);
+        continue;
+      }
+      throw cause;
+    }
+  }
+
+  defaultSearchResult = { month: current, points: null };
+  return current;
+}
+
 async function load(): Promise<void> {
+  if (!month.value) {
+    return;
+  }
+
   loading.value = true;
   error.value = '';
+
   try {
-    const [pointsData, settlementData] = await Promise.all([
-      getMyPoints(month.value).catch((cause: unknown) => {
+    let pointsData: MyPoints | null;
+    const canUseDefaultCache =
+      defaultSearchResult !== null &&
+      defaultSearchResult.month === month.value &&
+      selectedMonth.value === '';
+
+    if (canUseDefaultCache) {
+      pointsData = defaultSearchResult.points;
+    } else {
+      pointsData = await getMyPoints(month.value).catch((cause: unknown) => {
         if (cause instanceof ApiError && cause.status === 404) {
           return null;
         }
         throw cause;
-      }),
-      getMySettlement(month.value),
-    ]);
+      });
+    }
+
+    const settlementData = await getMySettlement(month.value);
     points.value = pointsData;
     settlement.value = settlementData;
   } catch (cause) {
-    error.value = messageOf(cause);
+    const message = messageOf(cause);
+    error.value = message;
+    ElMessage.error(message);
   } finally {
     loading.value = false;
   }
 }
 
-onMounted(load);
+async function restoreDefault(): Promise<void> {
+  searchingDefault.value = true;
+  error.value = '';
+
+  try {
+    month.value = await findLatestMonthWithData();
+  } catch (cause) {
+    const message = messageOf(cause);
+    month.value = currentMonthValue();
+    error.value = message;
+    ElMessage.error(message);
+    return;
+  } finally {
+    searchingDefault.value = false;
+  }
+
+  await load();
+}
+
+async function handleMonthChange(value: string | null): Promise<void> {
+  if (value === null || value === '') {
+    selectedMonth.value = '';
+    month.value = '';
+    defaultSearchResult = null;
+    await restoreDefault();
+    return;
+  }
+
+  selectedMonth.value = value;
+  month.value = value;
+  defaultSearchResult = null;
+  await load();
+}
+
+onMounted(() => {
+  void restoreDefault();
+});
 </script>
 
 <template>
   <section class="my-points">
-    <header class="my-points-head">
+    <header class="my-points__header">
       <div>
-        <h1>我的积分与结算</h1>
-        <p class="my-points-subtitle">过程参考，以结算为准</p>
+        <h1 class="my-points__title">我的积分与结算</h1>
+        <p class="my-points__subtitle">过程参考，以结算为准</p>
       </div>
-      <label class="my-points-month">
-        <span>月份</span>
-        <input v-model="month" type="month" @change="load" />
-      </label>
+
+      <el-date-picker
+        v-model="month"
+        type="month"
+        format="YYYY-MM"
+        value-format="YYYY-MM"
+        clearable
+        placeholder="选择月份"
+        class="my-points__month"
+        @change="handleMonthChange"
+      />
     </header>
 
-    <BaseLoading v-if="loading" size="lg" text="积分加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="!hasData" description="暂无积分数据" />
+    <el-skeleton
+      v-if="loading || searchingDefault"
+      :rows="6"
+      animated
+      class="my-points__skeleton"
+    />
+
+    <div v-else-if="error" class="my-points__state">
+      <el-alert type="error" :title="error" show-icon :closable="false" />
+      <el-button type="primary" @click="load">重试</el-button>
+    </div>
+
+    <el-empty
+      v-else-if="!points"
+      description="该月份暂无积分数据，请选择其他月份"
+    />
 
     <template v-else-if="points">
-      <div class="my-points-feedback">
-        <span class="my-points-feedback-label">两档反馈</span>
-        <FeedbackBadge :feedback="points.feedback === 'attention' ? 'attention' : 'normal'" />
-      </div>
+      <section class="points-card points-card--inline">
+        <span class="points-card__muted">两档反馈</span>
+        <FeedbackBadge
+          :feedback="points.feedback === 'attention' ? 'attention' : 'normal'"
+        />
+      </section>
 
       <PointsBreakdown
         :a="points.a"
@@ -94,20 +201,33 @@ onMounted(load);
         :grade="points.grade"
       />
 
-      <section class="my-points-section">
-        <h2>跨月任务明细</h2>
+      <section class="points-card">
+        <h2 class="points-card__title">跨月任务明细</h2>
         <CrossMonthLines :items="points.crossMonthItems ?? []" />
       </section>
 
-      <section class="my-points-section">
-        <h2>结算结果</h2>
-        <BaseEmpty v-if="!settlement" description="未发布结算" />
-        <div v-else class="my-points-settlement">
-          <span>总分 {{ settlement.totalPoints }}</span>
-          <span>A 完成率 {{ settlement.aRate }}%</span>
-          <span>A 占比 {{ settlement.aShare }}%</span>
-          <span>规则版本 {{ settlement.ruleVersionNo }}</span>
-        </div>
+      <section class="points-card">
+        <h2 class="points-card__title">结算结果</h2>
+        <el-empty v-if="!settlement" description="未发布结算" />
+        <el-descriptions
+          v-else
+          :column="4"
+          border
+          class="settlement-descriptions"
+        >
+          <el-descriptions-item label="总分">
+            {{ settlement.totalPoints }}
+          </el-descriptions-item>
+          <el-descriptions-item label="A 完成率">
+            {{ settlement.aRate }}%
+          </el-descriptions-item>
+          <el-descriptions-item label="A 占比">
+            {{ settlement.aShare }}%
+          </el-descriptions-item>
+          <el-descriptions-item label="规则版本">
+            {{ settlement.ruleVersionNo }}
+          </el-descriptions-item>
+        </el-descriptions>
       </section>
     </template>
   </section>
@@ -117,76 +237,75 @@ onMounted(load);
 .my-points {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
+  background: var(--bg);
 }
 
-.my-points-head {
+.my-points__header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
-.my-points-head h1 {
-  font-size: 20px;
+.my-points__title {
+  font-size: var(--text-xl);
   font-weight: 600;
-}
-
-.my-points-subtitle {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.my-points-month {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.my-points-month input {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
   color: var(--fg);
-  font-size: 11.5px;
 }
 
-.my-points-feedback {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.my-points-feedback-label {
-  font-size: 10.5px;
+.my-points__subtitle {
+  margin-top: 4px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
-.my-points-section {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 13px;
+.my-points__month {
+  width: 160px;
+}
+
+.my-points__skeleton {
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
 }
 
-.my-points-section h2 {
-  font-size: 12px;
-  font-weight: 600;
+.my-points__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.my-points-settlement {
+.points-card {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  font-size: 11.5px;
-  color: var(--fg-2);
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.points-card--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.points-card__muted {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.points-card__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.settlement-descriptions {
+  width: 100%;
 }
 </style>
