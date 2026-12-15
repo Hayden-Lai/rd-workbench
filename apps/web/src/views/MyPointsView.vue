@@ -42,8 +42,7 @@ function hasPointsData(data: MyPoints): boolean {
     data.d !== 0 ||
     data.realtime.settled !== 0 ||
     data.realtime.confirmed !== 0 ||
-    data.realtime.pending !== 0 ||
-    data.realtime.estimatedMax !== 0
+    data.realtime.pending !== 0
   );
 }
 
