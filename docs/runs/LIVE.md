@@ -50,3 +50,4 @@
 | 12-15 20:19 | EP-01b | reviewer | 1 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367。需修复类型标注或比较方式。 |
 | 12-15 20:21 | EP-01b | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性类型收窄后与 'sales_ops' 比较无重叠，需修复类型判断；其余 DoD 基本满足。 |
 | 12-15 20:24 | EP-01b | reviewer | 3 | 打回 | 检查未过：typecheck；typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do |
+| 12-15 20:31 | EP-01b2 | reviewer | 0 | 通过 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 |

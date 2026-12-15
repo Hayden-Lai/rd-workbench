@@ -20,6 +20,12 @@ vi.mock('../api/points', () => ({
 vi.mock('../components/acceptance/acceptanceApi', () => ({
   getQueue: vi.fn(),
 }));
+vi.mock('../api/support', () => ({
+  listSupportTickets: vi.fn(),
+}));
+vi.mock('../api/content', () => ({
+  listContentDemands: vi.fn(),
+}));
 vi.mock('echarts/core', () => ({
   init: vi.fn(() => ({
     setOption: vi.fn(),
@@ -44,11 +50,17 @@ import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
 import { getDashboard } from '../api/dashboard';
 import { getMyPoints } from '../api/points';
 import { getQueue } from '../components/acceptance/acceptanceApi';
+import { listSupportTickets } from '../api/support';
+import { listContentDemands } from '../api/content';
+import type { SupportTicketListResponse } from '../api/support';
+import type { ContentDemandListResponse } from '../api/content';
 import { useSessionStore } from '../stores/session';
 
 const mockedDashboard = vi.mocked(getDashboard);
 const mockedPoints = vi.mocked(getMyPoints);
 const mockedQueue = vi.mocked(getQueue);
+const mockedSupport = vi.mocked(listSupportTickets);
+const mockedContent = vi.mocked(listContentDemands);
 
 const DASHBOARD_DATA = {
   metrics: [
@@ -113,6 +125,59 @@ const QUEUE_DATA = {
   total: 1,
 };
 
+const SUPPORT_ITEM: SupportTicketListResponse['items'][number] = {
+  id: '1',
+  ticketNo: 'S-001',
+  title: '支持单标题',
+  customer: '客户A',
+  model: null,
+  fwVersion: null,
+  issue: '问题描述',
+  repro: null,
+  expectedAt: null,
+  contact: null,
+  priority: 'P2',
+  tier: 'S1',
+  status: 'pending_evaluation',
+  submitterName: '何晓琳',
+  createdAt: '2026-12-12T08:00:00.000Z',
+  updatedAt: '2026-12-12T08:00:00.000Z',
+};
+
+const CONTENT_ITEM: ContentDemandListResponse['items'][number] = {
+  id: 1,
+  demandNo: 'C-001',
+  title: '内容需求标题',
+  audience: '行业用户',
+  expectedAt: '2026-12-25',
+  kind: 'ARTICLE',
+  refs: [],
+  format: '公众号文章',
+  submitterId: 1,
+  status: 'submitted',
+  reviewerId: null,
+  claimerId: null,
+  taskId: null,
+  reviewResult: null,
+  reviewReason: null,
+  createdAt: '2026-12-12T08:00:00.000Z',
+  updatedAt: '2026-12-12T08:00:00.000Z',
+};
+
+const SUPPORT_LIST_RESPONSE: SupportTicketListResponse = {
+  items: [SUPPORT_ITEM],
+  page: 1,
+  pageSize: 5,
+  total: 1,
+};
+
+const CONTENT_LIST_RESPONSE: ContentDemandListResponse = {
+  items: [CONTENT_ITEM],
+  page: 1,
+  pageSize: 5,
+  total: 1,
+};
+
 function mountAs(roles: RoleCode[], permissions: string[]) {
   const pinia: Pinia = createPinia();
   setActivePinia(pinia);
@@ -138,6 +203,8 @@ beforeEach(() => {
   mockedDashboard.mockResolvedValue(DASHBOARD_DATA);
   mockedPoints.mockResolvedValue(POINTS_DATA);
   mockedQueue.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
+  mockedSupport.mockResolvedValue({ items: [], page: 1, pageSize: 5, total: 0 });
+  mockedContent.mockResolvedValue({ items: [], page: 1, pageSize: 5, total: 0 });
 });
 
 afterEach(() => {
@@ -169,8 +236,9 @@ describe('dashboard roles', () => {
     expect(sales.find('[data-testid="team-progress"]').exists()).toBe(false);
     expect(sales.text()).toContain('我的支持单');
     expect(sales.text()).not.toContain('本月积分');
-    expect(sales.find('[data-testid="todo-card"]').exists()).toBe(true);
-    expect(sales.find('[data-testid="task-list-card"]').exists()).toBe(true);
+    expect(sales.find('[data-testid="sales-home-card"]').exists()).toBe(true);
+    expect(sales.find('[data-testid="todo-card"]').exists()).toBe(false);
+    expect(sales.find('[data-testid="task-list-card"]').exists()).toBe(false);
     expect(sales.find('.quick-actions').exists()).toBe(false);
   });
 
@@ -195,6 +263,109 @@ describe('dashboard roles', () => {
     await settle();
     expect(wrapper.find('[data-testid="team-progress"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="realtime-score"]').exists()).toBe(false);
+  });
+});
+
+describe('sales home card', () => {
+  it('销售首页渲染两个列表与两个快捷按钮', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    mockedSupport.mockResolvedValue(SUPPORT_LIST_RESPONSE);
+    mockedContent.mockResolvedValue(CONTENT_LIST_RESPONSE);
+
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    expect(wrapper.text()).toContain('我提交的支持单');
+    expect(wrapper.text()).toContain('内容需求');
+    expect(wrapper.text()).toContain('提交支持单');
+    expect(wrapper.text()).toContain('新建内容需求');
+    expect(wrapper.find('[data-testid="sales-support-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="sales-content-panel"]').exists()).toBe(true);
+    expect(mockedSupport).toHaveBeenCalledWith({
+      scope: 'mine',
+      page: 1,
+      pageSize: 5,
+    });
+    expect(mockedContent).toHaveBeenCalledWith({ page: 1, pageSize: 5 });
+  });
+
+  it('销售首页不含积分、验收、结算字样', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    mockedSupport.mockResolvedValue(SUPPORT_LIST_RESPONSE);
+    mockedContent.mockResolvedValue(CONTENT_LIST_RESPONSE);
+
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    expect(wrapper.text()).not.toContain('积分');
+    expect(wrapper.text()).not.toContain('验收');
+    expect(wrapper.text()).not.toContain('结算');
+  });
+
+  it('销售首页支持单列表为空时显示空状态与新建按钮', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    mockedSupport.mockResolvedValue({ items: [], page: 1, pageSize: 5, total: 0 });
+    mockedContent.mockResolvedValue(CONTENT_LIST_RESPONSE);
+
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    expect(wrapper.text()).toContain('暂无支持单');
+    expect(wrapper.find('[data-testid="empty-support-create"]').exists()).toBe(true);
+  });
+
+  it('销售首页内容需求列表为空时显示空状态与新建按钮', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    mockedSupport.mockResolvedValue(SUPPORT_LIST_RESPONSE);
+    mockedContent.mockResolvedValue({ items: [], page: 1, pageSize: 5, total: 0 });
+
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    expect(wrapper.text()).toContain('暂无内容需求');
+    expect(wrapper.find('[data-testid="empty-content-create"]').exists()).toBe(true);
+  });
+
+  it('销售首页支持单列表加载失败显示错误与重试按钮，点击重试再次请求', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    mockedSupport
+      .mockRejectedValueOnce(new Error('网络错误'))
+      .mockResolvedValueOnce(SUPPORT_LIST_RESPONSE);
+    mockedContent.mockResolvedValue({ items: [], page: 1, pageSize: 5, total: 0 });
+
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    expect(wrapper.text()).toContain('支持单列表加载失败');
+    const retry = wrapper.find('[data-testid="support-retry"]');
+    expect(retry.exists()).toBe(true);
+    await retry.trigger('click');
+    await settle();
+
+    expect(mockedSupport).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('支持单标题');
+    expect(wrapper.text()).not.toContain('支持单列表加载失败');
+  });
+
+  it('销售首页内容需求列表加载失败显示错误与重试按钮，点击重试再次请求', async () => {
+    mockedDashboard.mockResolvedValue(SALES_DATA);
+    mockedSupport.mockResolvedValue(SUPPORT_LIST_RESPONSE);
+    mockedContent
+      .mockRejectedValueOnce(new Error('网络错误'))
+      .mockResolvedValueOnce(CONTENT_LIST_RESPONSE);
+
+    const wrapper = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+
+    expect(wrapper.text()).toContain('内容需求列表加载失败');
+    const retry = wrapper.find('[data-testid="content-retry"]');
+    expect(retry.exists()).toBe(true);
+    await retry.trigger('click');
+    await settle();
+
+    expect(mockedContent).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('内容需求标题');
+    expect(wrapper.text()).not.toContain('内容需求列表加载失败');
   });
 });
 

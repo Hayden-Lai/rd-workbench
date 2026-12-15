@@ -8,6 +8,7 @@ import TaskListCard from '../components/dashboard/TaskListCard.vue';
 import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
 import TeamProgressCard from '../components/dashboard/TeamProgressCard.vue';
 import QuickActionsCard from '../components/dashboard/QuickActionsCard.vue';
+import SalesHomeCard from '../components/dashboard/SalesHomeCard.vue';
 import { getDashboard, type DashboardData } from '../api/dashboard';
 import { getMyPoints, type MyPoints } from '../api/points';
 import { ApiError } from '../api/client';
@@ -34,6 +35,8 @@ const role = computed(() => {
   if (sessionStore.roles.includes('group_leader')) return 'group_leader';
   return 'engineer';
 });
+
+const isSalesOps = computed(() => role.value === 'sales_ops');
 
 const canViewPoints = computed(() => hasPermission('points.view'));
 const isManagerLevel = computed(
@@ -194,10 +197,9 @@ onMounted(load);
     <template v-else-if="data">
       <RoleMetrics :metrics="data.metrics" :role="role" :loading="false" />
 
-      <div
-        class="dashboard-grid"
-        :class="{ 'dashboard-grid--single': role === 'sales_ops' }"
-      >
+      <SalesHomeCard v-if="isSalesOps" />
+
+      <div v-else class="dashboard-grid">
         <div class="dashboard-left">
           <TodoCard
             :tasks="data.tasks"
@@ -220,7 +222,7 @@ onMounted(load);
             <TeamProgressCard :points="points" :loading="false" />
           </template>
 
-          <template v-if="role !== 'sales_ops'">
+          <template v-if="!isSalesOps">
             <QuickActionsCard
               :role="role"
               :has-acceptance-review="canReviewAcceptance"

@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-01b2 | done | DeepSeek 自审 | 0 | 销售首页补内容实现符合 DoD，四项检查全绿，测试覆盖三态与权限隔离，无越界改动。 | $0.1325 | formatCreatedAt 对无效日期回退为 value.slice(0,16).replace('T',' ')， |
 | EP-01b | blocked | DeepSeek 自审 | 3 | typecheck 失败：DashboardView.vue 中 role 计算属性被显式标注为 RoleCode 后，模板里 role === 'sales_ops' 的比较因类型收窄报 TS2367；需修复类型标注或比较方式。其余 Do | $0.3302 | — |
 | EP-01a2 | done | DeepSeek 自审 | 2 | 7 条修改均有代码或测试对应，四项检查全绿，未发现 P0/P1 问题。 | $0.2493 | Intl.DateTimeFormat 实例在模块顶层创建，若未来需要动态切换语言或时区不够灵活；当前需求固定 Asia；新增测试使用 vi.useFakeTimers 后依赖 afterEach 恢复真实计时器，若测试中途失败可能影响后续用 |
 | EP-01a | blocked | DeepSeek 自审 | 3 | 整体迁移到 Element Plus 且四项检查通过，但存在测试与 DoD 矛盾（销售角色行为被改变）、角色判定逻辑与规格不一致、以及若干可访问性/健壮性问题，需修复后再合入。 | $0.3192 | 快捷操作卡中『新建任务』与 DashboardView 头部『新建任务』按钮重复，且 QuickActionsCard ；团队进度卡使用 el-progress circle 展示 A 类进度，但未显示 A 类实际值/上限，且 B/C/D 进；currentMonth 使用 new Date() 直接取本地时间，未按 Asia/Shanghai 格式化，可能因用 |
