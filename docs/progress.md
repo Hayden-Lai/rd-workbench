@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-01a2 | done | DeepSeek 自审 | 2 | 7 条修改均有代码或测试对应，四项检查全绿，未发现 P0/P1 问题。 | $0.2493 | Intl.DateTimeFormat 实例在模块顶层创建，若未来需要动态切换语言或时区不够灵活；当前需求固定 Asia；新增测试使用 vi.useFakeTimers 后依赖 afterEach 恢复真实计时器，若测试中途失败可能影响后续用 |
 | EP-01a | blocked | DeepSeek 自审 | 3 | 整体迁移到 Element Plus 且四项检查通过，但存在测试与 DoD 矛盾（销售角色行为被改变）、角色判定逻辑与规格不一致、以及若干可访问性/健壮性问题，需修复后再合入。 | $0.3192 | 快捷操作卡中『新建任务』与 DashboardView 头部『新建任务』按钮重复，且 QuickActionsCard ；团队进度卡使用 el-progress circle 展示 A 类进度，但未显示 A 类实际值/上限，且 B/C/D 进；currentMonth 使用 new Date() 直接取本地时间，未按 Asia/Shanghai 格式化，可能因用 |
 | EP-01 | blocked | DeepSeek 自审 | 3 | EP-01 大部分 DoD 已满足，但存在一个 P0（销售首页内容需求列表未按“我的”范围过滤，可能泄露他人数据）和一个 P1（新增 clock.ts 违反根规则“业务代码不得直接 new Date()”且与任务卡要求矛盾），需修复后合入。 | $0.4135 | rowClick 使用 window.location.assign 进行整页跳转，与 SPA 路由方式不一致，且测试中；HREF_BY_KEY 中 pendingConfirm 映射到 /support，但该 key 语义可能对应验收确认， |
 | TPL-02b | done | DeepSeek 自审 | 0 | 仅将 user.spec.ts 第 100 行断言由 toBeUndefined() 改为 toBeNull()，与规格 docs/specs/TPL-02b.md 完全一致，四项检查全部通过。 | $0.0626 | — |

@@ -123,7 +123,7 @@ function goMore(): void {
 }
 
 function goAcceptance(taskId: string): void {
-  void router.push(`/acceptance?taskId=${encodeURIComponent(taskId)}`);
+  void router.push({ path: '/acceptance', query: { taskId } });
 }
 
 function goTask(taskId: number): void {
@@ -171,7 +171,7 @@ onMounted(() => {
         </el-alert>
         <el-button
           size="small"
-          text
+          link
           type="primary"
           native-type="button"
           class="todo-retry"

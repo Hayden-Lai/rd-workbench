@@ -1,0 +1,3 @@
+# EP-01a2 第 0 轮 reviewer 原始回复（2026-12-15 20:01:25 北京时间）
+
+{"verdict":"needs_changes","summary":"大部分修改符合 EP-01a2 要求，但存在一个测试期望与实现不一致的问题：TeamProgressCard 的 bar-value 改为百分比后，测试仍期望显示 actual/cap，导致测试通过但行为与规格不符。","dod":[{"id":"D1","met":false,"evidence":"7 条修改中大部分有对应代码或测试，但 TeamProgressCard 的 bar-value 显示改为百分比后，测试未同步更新，导致测试期望与实现矛盾。"},{"id":"D2","met":true,"evidence":"lint/typecheck/test/build 均通过，已有用例未删除。"}],"tests_contradict_dod":true,"findings":[{"level":"P0","file":"apps/web/src/components/dashboard/TeamProgressCard.vue","issue":"bar-value 从 actual/cap 改为百分比后，测试仍期望显示 actual/cap，导致测试通过但行为与规格不符。","fix":"更新测试期望为百分比格式，或恢复显示 actual/cap 并调整规格。"}]}

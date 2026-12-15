@@ -92,6 +92,7 @@ function displayValue(metric: DashboardMetric): string {
         type="button"
         class="metric-button metric-button--clickable"
         :data-key="metric.key"
+        :aria-label="'查看：' + metric.label"
         @click="navigate(metric)"
       >
         <el-icon class="metric-icon">
