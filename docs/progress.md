@@ -673,3 +673,12 @@
 - 通过：r0 因未使用导入、类型不匹配、组件测试失败被打回（返工原因类别：未使用变量 / 严格类型 / 测试代码错误），r1 通过。
 - 总管复核：lint 0 错误（13 警告），typecheck 通过，web 66 文件 443 用例通过，build 通过；无 window.prompt/confirm；删除、移除成员用 confirmDanger。
 - 5 角色浏览器核对：经理在项目 1 看到主按钮「完成」+「更多」，交付物可勾选，成员页签有「添加成员」和「移除」（PM 行无移除）；BOSS 在已暂停的项目 3 看到主按钮「恢复」；工程师郑雅琴、组长只读，无操作按钮；销售 403。组长/工程师访问无权项目时控制台 404 是后端按数据范围返回。截图 /workspace/projects/rd-ui/shots-prj/b4-detail-actions/。
+
+### PRJ-06A（blocked 于 7e7d6ac → 总管复核后合入）
+- 流水线：r0、r1、r2 均因 build/test 失败被打回，r3 写手没有文件块，最终 blocked。审核员把原因说成「frappe-gantt 依赖未安装/锁文件未更新」，属于误判：依赖已安装，锁文件已更新。
+- 真正原因 1：**依赖导入路径**。frappe-gantt 1.4.0 的 package.json 有 exports，没有导出 ./dist/frappe-gantt.css，规格 §3.13 给的样式导入路径无法解析，build 失败，ProjectGantt.spec 与 ProjectDetailView.spec 无法加载。
+- 真正原因 2：**渲染时机**。load() 在 loading 仍为 true 时（骨架屏阶段）调用 renderGantt()，此时甘特容器尚未渲染，ganttEl 为 null，甘特图永远不会创建。4 个组件用例失败。
+- 处理：从 r0–r2 的写手输出恢复代码；交 DeepSeek frontend 单独修 2 轮（fe_fix r4 把样式改为相对路径 ../../../node_modules/frappe-gantt/dist/frappe-gantt.css，不改 vite 配置；r5 在 nextTick 前先把 loading 置 false）。流水线返工 3 轮 + 单独修复 2 轮。
+- 检查：lint 0 错误（13 警告），typecheck 通过，build 通过；web 68 文件，458 通过，1 失败：WorkTypesView「默认类型无编辑/删除，自定义类型有」。该用例在基线 d3d0405 的独立 worktree 中同样失败，与本任务无关。api 既有失败不变。
+- 5 角色浏览器核对（/projects/1?tab=gantt、/projects/3?tab=gantt）：BOSS、经理、工程师能看到甘特图；组长看不到项目 1（「项目不存在或无权查看」），能看项目 3；销售 403。截图 /workspace/projects/rd-ui/shots-prj/b5-gantt/。
+- 遗留：从左侧边缘开始的任务条，条内文字左侧被裁掉一点；frappe 默认没有左侧留白。可在 06B 处理。
