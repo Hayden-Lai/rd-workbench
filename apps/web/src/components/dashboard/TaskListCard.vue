@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import BaseCard from '../base/BaseCard.vue';
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseSkeleton from '../base/BaseSkeleton.vue';
+import { useRouter } from 'vue-router';
 import type { TaskSummary } from '../../api/dashboard';
 
 const props = withDefaults(
@@ -14,11 +12,13 @@ const props = withDefaults(
   { loading: false, role: 'engineer' },
 );
 
+const router = useRouter();
+
 const emptyDescription = computed(() =>
   props.role === 'sales_ops' ? '暂无支持单或内容需求' : '暂无本月任务',
 );
 
-const emptyActionHref = computed(() =>
+const emptyActionPath = computed(() =>
   props.role === 'sales_ops' ? '/support' : '/my-work',
 );
 
@@ -43,104 +43,88 @@ const STATUS_LABEL: Record<string, string> = {
   rejected: '已驳回',
   cancelled: '已取消',
 };
+
+function statusTagType(status: string): 'success' | 'warning' | 'danger' | 'info' {
+  if (status === 'accepted') return 'success';
+  if (status === 'pending') return 'warning';
+  if (status === 'blocked' || status === 'rejected') return 'danger';
+  return 'info';
+}
+
+function goTask(row: TaskSummary): void {
+  void router.push(`/tasks/${row.id}`);
+}
+
+function goEmpty(): void {
+  void router.push(emptyActionPath.value);
+}
 </script>
 
 <template>
-  <BaseCard title="本月任务" data-testid="task-list-card">
-    <BaseSkeleton v-if="loading" :lines="3" />
-    <BaseEmpty v-else-if="tasks.length === 0" :description="emptyDescription">
-      <template #actions>
-        <a class="task-empty-action" :href="emptyActionHref">{{ emptyActionText }}</a>
-      </template>
-    </BaseEmpty>
-    <ul v-else class="task-list">
-      <li v-for="task in tasks" :key="task.id" class="task-item">
-        <div class="task-main">
-          <span class="task-title">{{ task.title }}</span>
-          <span class="task-meta">
-            {{ task.ownerName }} · 截止 {{ task.dueDate }}
-          </span>
-        </div>
-        <div class="task-tags">
-          <span class="tag tag-priority">{{ PRIORITY_LABEL[task.priority] ?? task.priority }}</span>
-          <span class="tag">{{ STATUS_LABEL[task.status] ?? task.status }}</span>
-        </div>
-      </li>
-    </ul>
-  </BaseCard>
+  <el-card class="task-list-card" shadow="never" data-testid="task-list-card">
+    <template #header>本月任务</template>
+
+    <el-skeleton v-if="loading" :rows="3" animated />
+    <el-empty v-else-if="tasks.length === 0" :description="emptyDescription">
+      <el-button link type="primary" @click="goEmpty">
+        {{ emptyActionText }}
+      </el-button>
+    </el-empty>
+    <el-table
+      v-else
+      :data="tasks"
+      size="small"
+      class="task-table"
+      @row-click="goTask"
+    >
+      <el-table-column label="任务" min-width="220">
+        <template #default="{ row }">
+          <span class="task-no">{{ row.taskNo }}</span>
+          <span class="task-title">{{ row.title }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="ownerName" label="负责人" width="110" />
+      <el-table-column label="优先级" width="90">
+        <template #default="{ row }">
+          <el-tag size="small" effect="plain">
+            {{ PRIORITY_LABEL[row.priority] ?? row.priority }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="dueDate" label="截止" width="110" />
+      <el-table-column label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag size="small" :type="statusTagType(row.status)">
+            {{ STATUS_LABEL[row.status] ?? row.status }}
+          </el-tag>
+        </template>
+      </el-table-column>
+    </el-table>
+  </el-card>
 </template>
 
 <style scoped>
-.task-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.task-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+.task-list-card {
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
 }
 
-.task-main {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+.task-table {
+  width: 100%;
+}
+
+.task-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.task-no {
+  margin-right: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .task-title {
-  font-size: 12.5px;
-  font-weight: 550;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-meta {
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.task-tags {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.tag {
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 1px 6px;
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.tag-priority {
-  color: var(--accent);
-  border-color: var(--accent-border);
-}
-
-.task-empty-action {
-  font-size: 12px;
-  color: var(--accent);
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.task-empty-action:hover {
-  text-decoration: underline;
-}
-
-.task-empty-action:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  text-decoration: none;
+  color: var(--fg);
 }
 </style>

@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseSkeleton from '../components/base/BaseSkeleton.vue';
-import PageHeader from '../components/base/PageHeader.vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { Plus } from '@element-plus/icons-vue';
 import RoleMetrics from '../components/dashboard/RoleMetrics.vue';
 import TodoCard from '../components/dashboard/TodoCard.vue';
 import TaskListCard from '../components/dashboard/TaskListCard.vue';
 import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
-import type { DashboardData } from '../api/dashboard';
-import type { MyPoints } from '../api/points';
+import TeamProgressCard from '../components/dashboard/TeamProgressCard.vue';
+import QuickActionsCard from '../components/dashboard/QuickActionsCard.vue';
+import { getDashboard, type DashboardData } from '../api/dashboard';
+import { getMyPoints, type MyPoints } from '../api/points';
 import { ApiError } from '../api/client';
-import { usePermission } from '../composables/usePermission';
 import { useSessionStore } from '../stores/session';
+import { usePermission } from '../composables/usePermission';
 
-const StructureChart = defineAsyncComponent(
-  () => import('../components/charts/StructureChart.vue'),
-);
-
+const router = useRouter();
 const sessionStore = useSessionStore();
 const { hasPermission } = usePermission();
 
@@ -34,26 +31,37 @@ const role = computed(() => {
   if (sessionStore.roles.includes('group_leader')) return 'group_leader';
   return 'engineer';
 });
+
 const canViewPoints = computed(() => hasPermission('points.view'));
-const showRealtime = computed(() => role.value !== 'sales_ops');
+const isManagerLevel = computed(
+  () => role.value === 'manager' || role.value === 'boss',
+);
+const isIndividual = computed(
+  () => role.value === 'engineer' || role.value === 'group_leader',
+);
+const showRealtime = computed(() => isIndividual.value);
+const showTeamProgress = computed(() => isManagerLevel.value);
 const canReviewAcceptance = computed(
   () => role.value !== 'sales_ops' && hasPermission('acceptance.review'),
 );
+const hasSettlement = computed(
+  () => role.value !== 'sales_ops' && hasPermission('settlement.view'),
+);
 
-const structureData = computed(() => {
-  const current = points.value;
-  if (!current) return [];
-  return [
-    { category: 'A' as const, actual: current.a, planned: current.planCaps?.a ?? 0 },
-    { category: 'B' as const, actual: current.b, planned: current.planCaps?.b ?? 0 },
-    { category: 'C' as const, actual: current.c, planned: current.planCaps?.c ?? 0 },
-    { category: 'D' as const, actual: current.d, planned: current.planCaps?.d ?? 0 },
-  ];
+const currentMonth = computed(() => {
+  const now = new Date();
+  return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月`;
 });
 
-const hasStructureData = computed(() =>
-  structureData.value.some((item) => item.actual > 0 || item.planned > 0),
+const greeting = computed(
+  () => `早上好，${sessionStore.user?.displayName ?? '同事'}`,
 );
+
+const roleDescription = computed(() => {
+  if (isManagerLevel.value) return '处理待验收事项，并查看团队本月进度。';
+  if (role.value === 'sales_ops') return '跟进支持单与内容需求。';
+  return '查看本月任务与积分进度。';
+});
 
 function errorMessage(cause: unknown): string {
   if (cause instanceof ApiError) {
@@ -67,22 +75,16 @@ async function load(): Promise<void> {
   error.value = '';
   forbidden.value = false;
   try {
-    const dashboardPromise = import('../api/dashboard').then((module) =>
-      module.getDashboard(),
-    );
-    const myPointsPromise = canViewPoints.value
-      ? import('../api/points')
-          .then((module) => module.getMyPoints())
-          .catch((cause: unknown) => {
+    const [dashboard, myPoints] = await Promise.all([
+      getDashboard(),
+      canViewPoints.value
+        ? getMyPoints().catch((cause: unknown) => {
             if (cause instanceof ApiError && cause.status === 403) {
               return null;
             }
             throw cause;
           })
-      : Promise.resolve(null);
-    const [dashboard, myPoints] = await Promise.all([
-      dashboardPromise,
-      myPointsPromise,
+        : Promise.resolve(null),
     ]);
     data.value = dashboard;
     points.value = myPoints;
@@ -97,55 +99,91 @@ async function load(): Promise<void> {
   }
 }
 
+function goNewTask(): void {
+  void router.push('/tasks/new');
+}
+
 onMounted(load);
 </script>
 
 <template>
   <section class="dashboard">
-    <PageHeader title="工作台" description="本月概览与待办" />
+    <header class="dashboard-header">
+      <div class="header-left">
+        <div class="header-title-row">
+          <h1>{{ greeting }}</h1>
+          <span class="month-badge">{{ currentMonth }}</span>
+        </div>
+        <p class="header-description">{{ roleDescription }}</p>
+      </div>
+      <el-button type="primary" :icon="Plus" @click="goNewTask">
+        新建任务
+      </el-button>
+    </header>
 
-    <div v-if="loading" class="dashboard-skeleton" aria-busy="true">
-      <BaseSkeleton :lines="8" />
+    <div v-if="loading" class="page-skeleton" aria-busy="true">
+      <el-skeleton :rows="10" animated />
     </div>
 
-    <BaseEmpty v-else-if="forbidden" description="没有查看工作台的权限" />
+    <el-empty v-else-if="forbidden" description="没有查看工作台的权限" />
 
-    <BaseError
+    <el-alert
       v-else-if="error"
-      retryable
-      :description="error"
-      @retry="load"
-    />
+      type="error"
+      :closable="false"
+      class="page-error"
+      show-icon
+    >
+      <template #title>
+        <span>{{ error }}</span>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          class="retry-button"
+          @click="load"
+        >
+          重试
+        </el-button>
+      </template>
+    </el-alert>
 
     <template v-else-if="data">
-      <RoleMetrics :metrics="data.metrics" :role="role" />
+      <RoleMetrics :metrics="data.metrics" :role="role" :loading="false" />
 
-      <div class="dashboard-grid">
+      <div
+        class="dashboard-grid"
+        :class="{ 'dashboard-grid--single': role === 'sales_ops' }"
+      >
         <div class="dashboard-left">
           <TodoCard
             :tasks="data.tasks"
             :role="role"
             :acceptance-review="canReviewAcceptance"
-            :loading="loading"
+            :loading="false"
           />
-          <TaskListCard :tasks="data.tasks" :role="role" />
+          <TaskListCard :tasks="data.tasks" :role="role" :loading="false" />
         </div>
 
         <div class="dashboard-right">
-          <RealtimeScoreCard
-            v-if="showRealtime"
-            :realtime="points?.realtime ?? null"
-          />
-
-          <section v-if="showRealtime && points" class="dashboard-chart">
-            <h2>积分结构（A/B/C/D 实得 vs 计划）</h2>
-            <StructureChart v-if="hasStructureData" :data="structureData" />
-            <BaseEmpty
-              v-else
-              class="dashboard-chart-empty"
-              description="暂无积分数据"
+          <template v-if="showRealtime">
+            <RealtimeScoreCard
+              :realtime="points?.realtime ?? null"
+              :loading="false"
             />
-          </section>
+          </template>
+
+          <template v-if="showTeamProgress">
+            <TeamProgressCard :points="points" :loading="false" />
+          </template>
+
+          <template v-if="role !== 'sales_ops'">
+            <QuickActionsCard
+              :role="role"
+              :has-acceptance-review="canReviewAcceptance"
+              :has-settlement="hasSettlement"
+            />
+          </template>
         </div>
       </div>
     </template>
@@ -157,17 +195,74 @@ onMounted(load);
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding: 0 0 8px;
 }
 
-.dashboard-skeleton {
+.dashboard-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header-left {
+  min-width: 0;
+}
+
+.header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+
+.month-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.header-description {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.page-skeleton {
   padding: 4px 0;
+}
+
+.page-error {
+  align-items: flex-start;
+}
+
+.retry-button {
+  margin-left: 8px;
 }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   gap: 12px;
   align-items: start;
+}
+
+.dashboard-grid--single {
+  grid-template-columns: 1fr;
 }
 
 .dashboard-left,
@@ -178,25 +273,7 @@ onMounted(load);
   gap: 12px;
 }
 
-.dashboard-chart {
-  padding: 11px 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
-.dashboard-chart h2 {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-.dashboard-chart-empty {
-  min-height: 150px;
-  padding: 12px 0;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
   }

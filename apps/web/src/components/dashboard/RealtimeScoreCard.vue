@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import BaseCard from '../base/BaseCard.vue';
-import BaseSkeleton from '../base/BaseSkeleton.vue';
 import type { RealtimeScore } from '../../api/points';
 
 const props = withDefaults(
@@ -30,29 +28,40 @@ const estimatedTotal = computed(
 </script>
 
 <template>
-  <BaseCard title="实时积分" data-testid="realtime-score">
-    <BaseSkeleton v-if="loading" :lines="4" />
+  <el-card class="realtime-score-card" shadow="never" data-testid="realtime-score">
+    <template #header>实时积分</template>
+
+    <el-skeleton v-if="loading" :rows="4" animated />
     <template v-else>
-      <div class="realtime-layers">
-        <div v-for="layer in layers" :key="layer.key" class="realtime-layer">
+      <ul class="realtime-layers">
+        <li v-for="layer in layers" :key="layer.key" class="realtime-layer">
           <span class="realtime-label">{{ layer.label }}</span>
           <span class="realtime-value">{{ layer.value }}</span>
-        </div>
-      </div>
+        </li>
+      </ul>
       <div class="realtime-total">
         <span>预计上限</span>
         <strong>{{ estimatedTotal }}</strong>
       </div>
       <p class="realtime-note">过程参考，以结算为准</p>
     </template>
-  </BaseCard>
+  </el-card>
 </template>
 
 <style scoped>
+.realtime-score-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
 .realtime-layers {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .realtime-layer {
