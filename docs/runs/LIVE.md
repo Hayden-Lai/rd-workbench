@@ -89,3 +89,5 @@
 | 12-15 22:57 | EP-07 | reviewer | 1 | 打回 | 检查未过：test；测试失败：54 个未处理错误，根因是 ElDropdown 递归更新（测试中触发 dropdown 的方式与组件实现冲突），四项检查未全绿，DoD D3 未满足。 |
 | 12-15 23:02 | EP-07 | reviewer | 2 | 打回 | 检查未过：test；测试失败（3 个用例）且存在未处理的递归更新错误，DoD D3 未满足；需修复测试与组件实现。 |
 | 12-15 23:06 | EP-07 | reviewer | 3 | 打回 | 检查未过：test；测试失败 3 个，根因是 el-dropdown 在测试环境未渲染菜单项（teleport 与触发方式），以及 SettlementView 选月测试的日期选择器事件模拟不匹配；需修复测试或组件交互。 |
+| 12-15 23:22 | TEST-ENV-03 | reviewer | 0 | 打回 | 检查未过：test；两个测试文件的 openMoreMenu 已按要求添加 vi.waitFor 等待下拉项渲染，但全量 test 仍失败（3 个用例），D3 未满足，需修复等待逻辑或选择器。 |
+| 12-15 23:24 | TEST-ENV-03 | reviewer | 1 | 通过 | 两个测试文件的 openMoreMenu 均按要求在点击后等待下拉项渲染，未改实现文件，四项检查全绿，DoD 全部满足。 |
