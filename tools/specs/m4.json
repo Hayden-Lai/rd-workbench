@@ -2423,5 +2423,65 @@
     "checks": true,
     "max_rework": 3,
     "sensitive": true
+  },
+  "FX-32": {
+    "title": "FX-32 日期范围选择框：成对的开始/结束日期合并为一个输入",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/web/src/components/form/DateRangePicker.vue",
+      "apps/web/src/components/form/DateRangePicker.spec.ts",
+      "apps/web/src/views/NewTaskView.vue",
+      "apps/web/src/views/NewTaskView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/shared/**",
+      "apps/web/src/api/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml"
+    ],
+    "context": [
+      "apps/web/src/views/NewTaskView.vue",
+      "apps/web/src/views/NewTaskView.spec.ts",
+      "apps/web/src/components/form/FormInput.vue",
+      "docs/pages.md"
+    ],
+    "instructions": "需求变更（用户 12/15 09:34 原话）：「日期方面，我想要做到只有一个输入位置，然后可以在里面点击日期，第一次点击为开始，第二次点击为结束」。项目没有 UI 组件库（不要引入 Element Plus 等任何新依赖）。\n\n现状：apps/web 里成对的开始/结束日期只有「新建任务」页 NewTaskView.vue 的两个 <FormInput type=\"date\" label=\"开始日期\"> / <FormInput type=\"date\" label=\"截止日期\">（v-model 分别是 startDate、dueDate），提交 POST /tasks 时字段 start_date、due_date 为 YYYY-MM-DD。单个日期（支持单期望时间、内容需求期望完成时间）和月份选择不改。\n\n要求：\n1. 新建通用组件 apps/web/src/components/form/DateRangePicker.vue：\n   - props：start: string、end: string（YYYY-MM-DD 或 ''）、label?: string、required?: boolean、disabled?: boolean、error?: string。emits：update:start、update:end。v-model:start / v-model:end。\n   - 页面上只有一个输入位置：一个可点击/可聚焦的触发框（role 或 aria 写明「日期范围」），显示已选范围「YYYY-MM-DD 至 YYYY-MM-DD」，未选时显示占位「请选择开始和结束日期」。label 显示为「日期范围」（可用 props.label 覆盖）。\n   - 点击触发框弹出日历面板（月份网格，可切换上/下月），在日历里第一次点击某天 = 开始日期（同时清空结束，emit update:start、update:end ''）；第二次点击 = 结束日期。若第二次点的日期早于开始日期，则把它当作新的开始日期（结束仍为空），保证结束日期不会早于开始日期。选定结束日期后关闭面板。开始与结束之间的日期在面板里高亮。\n   - 键盘：触发框聚焦时按 Enter/空格打开面板；按 Delete 或 Backspace 清空开始和结束（emit 两个 ''）；面板里有「清除」按钮，效果相同。Esc 关闭面板。面板内日期按钮可聚焦并用 Enter 选择。每个日期按钮要有可访问名称（aria-label 为该日 YYYY-MM-DD），便于测试和读屏。\n   - 日期一律按本地日历字符串 YYYY-MM-DD 处理，不要用 toISOString()（会有时区偏移）；不要 new Date() 以外读取当前时间来决定业务规则（展示当前月份可用 new Date()）。\n   - 样式沿用项目现有 CSS 变量（var(--border)、var(--surface) 等），与 FormInput 视觉一致。\n2. NewTaskView.vue：把两个日期 FormInput 换成一个 <DateRangePicker v-model:start=\"startDate\" v-model:end=\"dueDate\" required @... />，任一日期变化后仍调用 onDatesChange（跨月分摊逻辑不变）。提交字段与校验逻辑不变（canSubmit 仍要求两个日期都有）。\n3. 测试：\n   - 新建 apps/web/src/components/form/DateRangePicker.spec.ts（describe('date range picker')）：打开面板后第一次点击发出 update:start；第二次点击发出 update:end；第二次点早于开始的日期时改为新的开始且结束为空；Delete/Backspace 或清除按钮清空两者；显示文本。\n   - NewTaskView.spec.ts 中现有用例的标题全部保留；只有因为日期输入由两个变成一个而导致的取值方式可以调整（例如改为打开日期范围面板后点击对应日期按钮）。删除或改名任何已有用例会被 keep tests 检查直接判不通过。\n4. 不改后台接口、不改 api 调用的字段名与格式。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "通用日期范围选择框 + 新建任务页替换",
+        "verify": "pnpm --filter @rdw/web test -t \"date range picker\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "date range picker",
+        "pnpm --filter @rdw/web test -t \"date range picker\""
+      ],
+      [
+        "new task",
+        "pnpm --filter @rdw/web test -t \"new task\""
+      ],
+      [
+        "keep tests",
+        "python3 /workspace/projects/rd-diag/keep_tests.py apps/web/src/views/NewTaskView.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 日期范围选择框，新建任务开始/截止日期合并为一个输入（FX-32）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
