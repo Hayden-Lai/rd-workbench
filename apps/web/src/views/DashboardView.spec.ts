@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Pinia } from 'pinia';
@@ -140,6 +140,10 @@ beforeEach(() => {
   mockedQueue.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('dashboard roles', () => {
   it('工程师/经理/BOSS 渲染实时四层卡，销售不渲染', async () => {
     for (const role of ['engineer', 'group_leader'] as RoleCode[]) {
@@ -167,7 +171,52 @@ describe('dashboard roles', () => {
     expect(sales.text()).not.toContain('本月积分');
     expect(sales.find('[data-testid="todo-card"]').exists()).toBe(true);
     expect(sales.find('[data-testid="task-list-card"]').exists()).toBe(true);
+    expect(sales.find('.quick-actions').exists()).toBe(false);
   });
+
+  it('销售看不到新建任务主按钮，经理可见', async () => {
+    const sales = mountAs(['sales_ops'], ['workbench.view']);
+    await settle();
+    expect(sales.find('[data-testid="create-task-button"]').exists()).toBe(false);
+
+    const manager = mountAs(
+      ['manager'],
+      ['workbench.view', 'points.view', 'task.create'],
+    );
+    await settle();
+    expect(manager.find('[data-testid="create-task-button"]').exists()).toBe(true);
+  });
+
+  it('同时有 manager 与 group_leader 时按 manager 展示', async () => {
+    const wrapper = mountAs(
+      ['group_leader', 'manager'],
+      ['workbench.view', 'points.view'],
+    );
+    await settle();
+    expect(wrapper.find('[data-testid="team-progress"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="realtime-score"]').exists()).toBe(false);
+  });
+});
+
+describe('greeting & month', () => {
+  it.each([
+    ['2026-12-11T22:00:00Z', '早上好', '2026 年 12 月'],
+    ['2026-12-12T05:00:00Z', '下午好', '2026 年 12 月'],
+    ['2026-12-12T10:00:00Z', '晚上好', '2026 年 12 月'],
+  ])(
+    '按 Asia/Shanghai 显示 %s 的问候为 %s',
+    async (time, greetingText, monthText) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(time));
+
+      const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
+      expect(wrapper.text()).toContain(greetingText);
+      expect(wrapper.text()).toContain(monthText);
+
+      await vi.runAllTimersAsync();
+      wrapper.unmount();
+    },
+  );
 });
 
 describe('realtime card', () => {
@@ -286,6 +335,47 @@ describe('task list card', () => {
     expect(taskListCard.text()).toContain('2026-12-20');
     expect(taskListCard.text()).toContain('进行中');
   });
+
+  it('点击任务行跳转任务详情', async () => {
+    mockedDashboard.mockResolvedValue({
+      ...DASHBOARD_DATA,
+      tasks: [
+        {
+          id: 7,
+          taskNo: 'T-107',
+          title: '点击跳转任务',
+          status: 'active',
+          priority: 'P2',
+          dueDate: '2026-12-21',
+          ownerName: '赵六',
+        },
+      ],
+    });
+
+    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
+    await settle();
+
+    const row = wrapper.find('.el-table__row');
+    expect(row.exists()).toBe(true);
+    await row.trigger('click');
+
+    expect(pushMock).toHaveBeenCalledWith('/tasks/7');
+  });
+});
+
+describe('team progress card', () => {
+  it('显示 A 实际值/上限与 B/C/D 百分比', async () => {
+    const wrapper = mountAs(['manager'], ['workbench.view', 'points.view']);
+    await settle();
+
+    const teamProgress = wrapper.find('[data-testid="team-progress"]');
+    expect(teamProgress.exists()).toBe(true);
+    const text = teamProgress.text();
+    expect(text).toContain('10/20');
+    expect(text).toContain('70%');
+    expect(text).toContain('80%');
+    expect(text).toContain('60%');
+  });
 });
 
 describe('role metrics', () => {
@@ -294,6 +384,7 @@ describe('role metrics', () => {
     await settle();
 
     const metricButton = wrapper.find('[data-key="pendingAcceptance"]');
+    expect(metricButton.attributes('aria-label')).toBe('查看：待验收');
     await metricButton.trigger('click');
 
     expect(pushMock).toHaveBeenCalledWith('/acceptance');

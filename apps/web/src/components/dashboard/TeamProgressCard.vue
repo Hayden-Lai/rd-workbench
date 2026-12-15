@@ -62,12 +62,17 @@ const barItems = computed(() => {
     <el-skeleton v-if="loading" :rows="4" animated />
     <el-empty v-else-if="!hasData" description="暂无积分数据" />
     <div v-else class="team-progress-body">
-      <el-progress
-        type="circle"
-        :percentage="rateA"
-        :width="84"
-        :stroke-width="6"
-      />
+      <div class="circle-wrap">
+        <el-progress
+          type="circle"
+          :percentage="rateA"
+          :width="84"
+          :stroke-width="6"
+        />
+        <span class="circle-caption">
+          {{ points?.a ?? 0 }}/{{ points?.planCaps?.a ?? 0 }}
+        </span>
+      </div>
       <div class="bars">
         <div v-for="item in barItems" :key="item.key" class="bar-row">
           <span class="bar-key">{{ item.key }}</span>
@@ -77,7 +82,7 @@ const barItems = computed(() => {
             :show-text="false"
             class="bar-progress"
           />
-          <span class="bar-value">{{ item.actual }}/{{ item.cap }}</span>
+          <span class="bar-value">{{ item.rate }}%</span>
         </div>
       </div>
     </div>
@@ -95,6 +100,19 @@ const barItems = computed(() => {
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.circle-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.circle-caption {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .bars {

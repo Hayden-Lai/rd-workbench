@@ -60,3 +60,6 @@
 | 12-15 19:45 | EP-01a | reviewer | 1 | 打回 | 检查未过：typecheck、build；typecheck 与 build 因 RoleMetrics.vue 导入了 @element-plus/icons-vue 不存在的 Inbox 图标而失败，需替换为真实存在的图标；其余 DoD 基本满足。 |
 | 12-15 19:47 | EP-01a | reviewer | 2 | 打回 | 整体迁移方向正确，Element Plus 组件替换到位，但存在测试与 DoD 矛盾、销售角色行为被改变、以及若干可访问性与交互缺陷，需修复后合入。 |
 | 12-15 19:50 | EP-01a | reviewer | 3 | 打回 | 整体迁移到 Element Plus 且四项检查通过，但存在测试与 DoD 矛盾（销售角色行为被改变）、角色判定逻辑与规格不一致、以及若干可访问性/健壮性问题，需修复后再合入。 |
+| 12-15 20:01 | EP-01a2 | reviewer | 0 | 打回 | 大部分修改符合 EP-01a2 要求，但存在一个测试期望与实现不一致的问题：TeamProgressCard 的 bar-value 改为百分比后，测试仍期望显示 actual/cap，导致测试通过但行为与规格不符。 |
+| 12-15 20:03 | EP-01a2 | reviewer | 1 | 打回 | 大部分修改符合 EP-01a2 要求，但存在一个 P0 级问题：新增了 docs/runs/EP-01a2/r0-frontend-prompt.md 文件，超出允许写入范围，违反任务卡硬性规则。 |
+| 12-15 20:08 | EP-01a2 | reviewer | 2 | 通过 | 7 条修改均有代码或测试对应，四项检查全绿，未发现 P0/P1 问题。 |

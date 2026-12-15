@@ -24,6 +24,9 @@ const forbidden = ref(false);
 const data = ref<DashboardData | null>(null);
 const points = ref<MyPoints | null>(null);
 
+const canCreateTask = computed(() => hasPermission('task.create'));
+
+// 角色优先级与后端一致：sales_ops > boss > manager > group_leader > engineer
 const role = computed(() => {
   if (sessionStore.roles.includes('sales_ops')) return 'sales_ops';
   if (sessionStore.roles.includes('boss')) return 'boss';
@@ -48,14 +51,48 @@ const hasSettlement = computed(
   () => role.value !== 'sales_ops' && hasPermission('settlement.view'),
 );
 
-const currentMonth = computed(() => {
-  const now = new Date();
-  return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月`;
+const SHANGHAI_NOW_FORMATTER = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  hour: '2-digit',
+  hour12: false,
 });
 
-const greeting = computed(
-  () => `早上好，${sessionStore.user?.displayName ?? '同事'}`,
-);
+interface ShanghaiNowMeta {
+  year: string;
+  month: string;
+  hour: number;
+}
+
+function getShanghaiNowMeta(): ShanghaiNowMeta {
+  const parts = SHANGHAI_NOW_FORMATTER.formatToParts(new Date());
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  const hourText = get('hour');
+  const parsedHour = Number(hourText);
+  return {
+    year: get('year'),
+    month: get('month'),
+    hour: Number.isFinite(parsedHour) ? parsedHour : 0,
+  };
+}
+
+function greetingPrefix(hour: number): string {
+  if (hour >= 5 && hour <= 11) return '早上好';
+  if (hour >= 12 && hour <= 17) return '下午好';
+  return '晚上好';
+}
+
+const currentMonth = computed(() => {
+  const { year, month } = getShanghaiNowMeta();
+  return `${year} 年 ${Number(month)} 月`;
+});
+
+const greeting = computed(() => {
+  const { hour } = getShanghaiNowMeta();
+  return `${greetingPrefix(hour)}，${sessionStore.user?.displayName ?? '同事'}`;
+});
 
 const roleDescription = computed(() => {
   if (isManagerLevel.value) return '处理待验收事项，并查看团队本月进度。';
@@ -116,7 +153,13 @@ onMounted(load);
         </div>
         <p class="header-description">{{ roleDescription }}</p>
       </div>
-      <el-button type="primary" :icon="Plus" @click="goNewTask">
+      <el-button
+        v-if="canCreateTask"
+        type="primary"
+        :icon="Plus"
+        data-testid="create-task-button"
+        @click="goNewTask"
+      >
         新建任务
       </el-button>
     </header>
