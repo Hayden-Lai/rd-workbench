@@ -1298,5 +1298,77 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "EP-09b": {
+    "title": "EP-09b 我的计划页签修正：去虚构内容、分类筛选、状态文案",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/components/tasks/MyPlanTab.vue",
+      "apps/web/src/components/tasks/MyPlanTab.spec.ts",
+      "apps/web/src/views/MyWorkView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/EP-09b.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/components/tasks/MyPlanTab.vue",
+      "apps/web/src/components/tasks/MyPlanTab.spec.ts",
+      "apps/web/src/views/MyWorkView.spec.ts",
+      "apps/web/src/components/tasks/TaskList.vue",
+      "apps/web/src/api/plans.ts"
+    ],
+    "instructions": "严格按 docs/specs/EP-09b.md 逐条修改，在现有文件基础上小改，不重写。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。docs/runs/** 是流水线写的，不算越界。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "虚构的版本号与说明句已删除",
+        "verify": "测试"
+      },
+      {
+        "id": "D2",
+        "text": "分类筛选按 category 代码过滤且按钮文案正确",
+        "verify": "测试"
+      },
+      {
+        "id": "D3",
+        "text": "状态显示中文，与 TaskList 一致",
+        "verify": "测试"
+      },
+      {
+        "id": "D4",
+        "text": "lint/typecheck/test/build 全绿",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 我的计划页签去虚构内容、分类筛选与状态文案（EP-09b）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
