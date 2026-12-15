@@ -2832,5 +2832,63 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "FIX-UI-02": {
+    "title": "FIX-UI-02 用户管理主角色列显示中文",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/settings/UsersView.vue",
+      "apps/web/src/components/settings/users.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/FIX-UI-02.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/settings/UsersView.vue",
+      "apps/web/src/components/settings/users.spec.ts"
+    ],
+    "instructions": "严格按 docs/specs/FIX-UI-02.md 做最小修改。已有测试用例名不得删除，不用 any/@ts-ignore。不要在测试里 stub Teleport。不要输出思考过程，只输出文件块。docs/runs/** 是流水线写的，不算越界。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "typecheck 0 错误",
+        "verify": "检查"
+      },
+      {
+        "id": "D2",
+        "text": "WorkTypesView 测试只统计可见下拉项，全量 test 通过",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 用户管理主角色列 group_leader 显示为组长（FIX-UI-02）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
