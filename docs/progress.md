@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| TPL-02a | done | DeepSeek 自审 | 0 | 仅按规格完成两处机械修正：defineComponent 改从 vue 导入、4 处选择器改为 input[data-testid]，未改 mock 结构、未增删用例，四项检查全绿。 | $0.0653 | — |
 | PRJ-03A | done | DeepSeek 自审 | 3 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5651 | complete 方法中 countNonCancelledTasks 与 countUnacceptedTasks 两；normalizeCompleteReason 与 normalizeReopenReason 存在重复代码，可提取公共 |
 | PRJ-02C | blocked | DeepSeek 自审 | 3 | PRJ-02C 实现基本符合规格，但存在一个 P0 级路由顺序问题（静态路由被参数路由遮蔽）和一个 P1 级权限校验缺失，需修复后才能合入。 | $0.6287 | — |
 | PRJ-02B | done | DeepSeek 自审 | 2 | PRJ-02B 三个写接口实现符合规格第 9 节与第 10 节修正，四项检查及 projects write/read、openapi 检查全部通过，无 P0/P1 问题。 | $0.4052 | 自动编号生成采用 SELECT 全部 PRJ-* 后取最大值的方案，并发下依赖唯一约束重试；当前实现可工作，但高并发时可；assertEligibleMembers 对每个成员逐条查询并调用 getCurrentUserContext，成员较 |

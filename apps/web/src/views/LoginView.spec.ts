@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
+import { defineComponent } from 'vue';
 import {
   createMemoryHistory,
   createRouter,
-  defineComponent,
   type Router,
 } from 'vue-router';
 import ElementPlus from 'element-plus';
@@ -80,8 +80,8 @@ async function submitLogin(
   password: string,
   remember: boolean,
 ): Promise<void> {
-  await wrapper.get('div[data-testid="username"] input').setValue(username);
-  await wrapper.get('div[data-testid="password"] input').setValue(password);
+  await wrapper.get('input[data-testid="username"]').setValue(username);
+  await wrapper.get('input[data-testid="password"]').setValue(password);
   if (remember) {
     await wrapper
       .get('label[data-testid="remember"] input[type="checkbox"]')
@@ -210,10 +210,10 @@ describe('no prefilled', () => {
     const wrapper = mountLoginView();
 
     const usernameInput = wrapper.get(
-      'div[data-testid="username"] input',
+      'input[data-testid="username"]',
     ).element as HTMLInputElement;
     const passwordInput = wrapper.get(
-      'div[data-testid="password"] input',
+      'input[data-testid="password"]',
     ).element as HTMLInputElement;
 
     expect(usernameInput.value).toBe('');
