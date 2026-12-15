@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseToast from '../../components/base/BaseToast.vue';
-import FormInput from '../../components/form/FormInput.vue';
-import FormTextarea from '../../components/form/FormTextarea.vue';
+import { ElMessage } from 'element-plus';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
 import {
@@ -31,10 +27,14 @@ const form = reactive({
 
 const submitting = ref(false);
 const submitError = ref('');
-const toastVisible = ref(false);
-const toastMessage = ref('');
 
-const today = new Date().toISOString().slice(0, 10);
+const now = new Date();
+const today = [
+  now.getFullYear(),
+  String(now.getMonth() + 1).padStart(2, '0'),
+  String(now.getDate()).padStart(2, '0'),
+].join('-');
+const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
 const requiredErrors = computed(() => ({
   customer: form.customer.trim() ? '' : '该字段为必填项',
@@ -55,6 +55,10 @@ const hasErrors = computed(
     Object.values(requiredErrors.value).some((message) => message !== '') ||
     expectedAtError.value !== '',
 );
+
+function disabledDate(date: Date): boolean {
+  return date < todayStart;
+}
 
 function validate(): boolean {
   return !hasErrors.value;
@@ -77,15 +81,13 @@ async function submit(): Promise<void> {
       priority: form.priority,
       tier: form.tier,
     });
-    toastMessage.value = '提交成功';
-    toastVisible.value = true;
+    ElMessage.success('提交成功');
     await router.push(`/support/${ticket.id}`);
   } catch (cause) {
     const message =
       cause instanceof ApiError ? cause.message : '提交失败，请稍后重试';
     submitError.value = message;
-    toastMessage.value = message;
-    toastVisible.value = true;
+    ElMessage.error(message);
   } finally {
     submitting.value = false;
   }
@@ -99,98 +101,114 @@ async function submit(): Promise<void> {
       <p class="support-subtitle">提交客户问题，进入支持流程</p>
     </header>
 
-    <BaseError v-if="!canCreate" description="无权限提交支持单（403）" />
+    <el-alert
+      v-if="!canCreate"
+      type="error"
+      :closable="false"
+      title="无权限提交支持单（403）"
+    />
 
-    <form v-else class="support-form" @submit.prevent="submit">
+    <el-form
+      v-else
+      class="support-form"
+      label-position="top"
+      @submit.prevent="submit"
+    >
       <div class="form-grid">
-        <div>
-          <FormInput v-model="form.customer" label="客户" required />
+        <el-form-item label="客户" required>
+          <el-input v-model="form.customer" />
           <p v-if="requiredErrors.customer" class="field-error">
             {{ requiredErrors.customer }}
           </p>
-        </div>
-        <div>
-          <FormInput v-model="form.model" label="型号" required />
+        </el-form-item>
+
+        <el-form-item label="型号" required>
+          <el-input v-model="form.model" />
           <p v-if="requiredErrors.model" class="field-error">
             {{ requiredErrors.model }}
           </p>
-        </div>
-        <div>
-          <FormInput v-model="form.fw_version" label="固件版本" required />
+        </el-form-item>
+
+        <el-form-item label="固件版本" required>
+          <el-input v-model="form.fw_version" />
           <p v-if="requiredErrors.fw_version" class="field-error">
             {{ requiredErrors.fw_version }}
           </p>
-        </div>
-        <div>
-          <label class="native-label">
-            <span>期望时间 <em>*</em></span>
-            <input v-model="form.expected_at" type="date" :min="today" />
-          </label>
+        </el-form-item>
+
+        <el-form-item label="期望时间" required>
+          <el-date-picker
+            v-model="form.expected_at"
+            type="date"
+            value-format="YYYY-MM-DD"
+            :disabled-date="disabledDate"
+            style="width: 100%"
+          />
           <p v-if="requiredErrors.expected_at" class="field-error">
             {{ requiredErrors.expected_at }}
           </p>
           <p v-else-if="expectedAtError" class="field-error">
             {{ expectedAtError }}
           </p>
-        </div>
-        <div>
-          <FormInput v-model="form.contact" label="联系人" required />
+        </el-form-item>
+
+        <el-form-item label="联系人" required>
+          <el-input v-model="form.contact" />
           <p v-if="requiredErrors.contact" class="field-error">
             {{ requiredErrors.contact }}
           </p>
-        </div>
-        <div>
-          <label class="native-label">
-            <span>优先级 <em>*</em></span>
-            <select v-model="form.priority">
-              <option value="P0">P0</option>
-              <option value="P1">P1</option>
-              <option value="P2">P2</option>
-              <option value="P3">P3</option>
-            </select>
-          </label>
-        </div>
-        <div>
-          <label class="native-label">
-            <span>档位 <em>*</em></span>
-            <select v-model="form.tier">
-              <option value="S1">S1</option>
-              <option value="S2">S2</option>
-              <option value="S2L">S2L</option>
-              <option value="project">项目支持</option>
-            </select>
-          </label>
-        </div>
+        </el-form-item>
+
+        <el-form-item label="优先级" required>
+          <el-select v-model="form.priority" style="width: 100%">
+            <el-option label="P0" value="P0" />
+            <el-option label="P1" value="P1" />
+            <el-option label="P2" value="P2" />
+            <el-option label="P3" value="P3" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="档位" required>
+          <el-select v-model="form.tier" style="width: 100%">
+            <el-option label="S1" value="S1" />
+            <el-option label="S2" value="S2" />
+            <el-option label="S2L" value="S2L" />
+            <el-option label="项目支持" value="project" />
+          </el-select>
+        </el-form-item>
       </div>
 
-      <div>
-        <FormTextarea v-model="form.issue" label="问题描述" :rows="4" required />
+      <el-form-item label="问题描述" required>
+        <el-input v-model="form.issue" type="textarea" :rows="4" />
         <p v-if="requiredErrors.issue" class="field-error">
           {{ requiredErrors.issue }}
         </p>
-      </div>
-      <div>
-        <FormTextarea v-model="form.repro" label="复现步骤" :rows="3" />
-      </div>
+      </el-form-item>
 
-      <p v-if="submitError" class="submit-error" role="alert">
-        {{ submitError }}
-      </p>
+      <el-form-item label="复现步骤">
+        <el-input v-model="form.repro" type="textarea" :rows="3" />
+      </el-form-item>
+
+      <el-alert
+        v-if="submitError"
+        type="error"
+        :closable="false"
+        :title="submitError"
+      />
 
       <div class="support-actions">
-        <BaseButton
-          type="submit"
-          variant="primary"
-          size="sm"
-          :disabled="hasErrors || submitting"
+        <el-button @click="router.push('/support')">取消</el-button>
+        <el-button
+          type="primary"
+          native-type="button"
           :loading="submitting"
+          :disabled="hasErrors"
+          @click="submit"
         >
           提交
-        </BaseButton>
+        </el-button>
       </div>
-    </form>
-
-    <BaseToast v-model:visible="toastVisible" :message="toastMessage" />
+    </el-form>
   </section>
 </template>
 
@@ -198,25 +216,25 @@ async function submit(): Promise<void> {
 .support-new {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: var(--space-3);
 }
 
 .support-head h1 {
-  font-size: 20px;
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 
 .support-subtitle {
-  margin-top: 3px;
-  font-size: 11.5px;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
 .support-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 13px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -225,46 +243,18 @@ async function submit(): Promise<void> {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.native-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.native-label em {
-  color: var(--state-danger);
-  font-style: normal;
-}
-
-.native-label input,
-.native-label select {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
+  gap: var(--space-3);
 }
 
 .field-error {
-  margin-top: 3px;
-  font-size: 10px;
-  color: var(--state-danger);
-}
-
-.submit-error {
-  font-size: 11px;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
   color: var(--state-danger);
 }
 
 .support-actions {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 </style>

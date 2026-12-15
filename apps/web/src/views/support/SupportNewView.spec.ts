@@ -1,7 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h } from 'vue';
+import ElementPlus, { ElMessage } from 'element-plus';
+
+class ResizeObserverMock {
+  observe(): void {
+    // jsdom 无 ResizeObserver，Element Plus 表单组件需要此 API。
+  }
+
+  unobserve(): void {
+    // jsdom 无 ResizeObserver，Element Plus 表单组件需要此 API。
+  }
+
+  disconnect(): void {
+    // jsdom 无 ResizeObserver，Element Plus 表单组件需要此 API。
+  }
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
@@ -19,6 +37,9 @@ import { useSessionStore } from '../../stores/session';
 
 const mockedCreate = vi.mocked(createSupportTicket);
 
+let successSpy: ReturnType<typeof vi.spyOn>;
+let errorSpy: ReturnType<typeof vi.spyOn>;
+
 const TeleportStub = defineComponent({
   name: 'TeleportStub',
   setup(_, { slots }) {
@@ -26,34 +47,78 @@ const TeleportStub = defineComponent({
   },
 });
 
+interface SupportNewVm {
+  form: {
+    customer: string;
+    model: string;
+    fw_version: string;
+    issue: string;
+    repro: string;
+    expected_at: string;
+    contact: string;
+    priority: string;
+    tier: string;
+  };
+}
+
 function mountView(permissions: string[] = ['support.create']) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useSessionStore();
   store.$patch({ permissions });
   return mount(SupportNewView, {
-    global: { plugins: [pinia], stubs: { Teleport: TeleportStub } },
+    global: {
+      plugins: [pinia, ElementPlus],
+      stubs: { Teleport: TeleportStub },
+    },
   });
 }
 
-function submitButton(wrapper: ReturnType<typeof mount>) {
-  return wrapper.find('button[type="submit"]');
+type ViewWrapper = ReturnType<typeof mountView>;
+
+function controlByLabel(wrapper: ViewWrapper, label: string) {
+  const item = wrapper
+    .findAll('.el-form-item')
+    .find((candidate) => candidate.text().startsWith(label));
+  if (!item) throw new Error(`未找到字段：${label}`);
+  const textarea = item.find('textarea');
+  if (textarea.exists()) return textarea;
+  return item.find('input');
 }
 
-async function fillForm(wrapper: ReturnType<typeof mount>): Promise<void> {
-  const inputs = wrapper.findAll('input');
-  await inputs[0]?.setValue('客户甲');
-  await inputs[1]?.setValue('M1');
-  await inputs[2]?.setValue('1.0.0');
-  await inputs[3]?.setValue('2027-01-20');
-  await inputs[4]?.setValue('张三 13800000000');
-  const textareas = wrapper.findAll('textarea');
-  await textareas[0]?.setValue('设备无法启动');
-  await textareas[1]?.setValue('上电后无反应');
+function submitButton(wrapper: ViewWrapper) {
+  const button = wrapper
+    .findAll('button')
+    .find((candidate) => candidate.text() === '提交');
+  if (!button) throw new Error('未找到提交按钮');
+  return button;
+}
+
+async function setExpectedAt(wrapper: ViewWrapper, value: string): Promise<void> {
+  const vm = wrapper.vm as unknown as SupportNewVm;
+  vm.form.expected_at = value;
+  await nextTick();
+}
+
+async function fillForm(wrapper: ViewWrapper): Promise<void> {
+  await controlByLabel(wrapper, '客户').setValue('客户甲');
+  await controlByLabel(wrapper, '型号').setValue('M1');
+  await controlByLabel(wrapper, '固件版本').setValue('1.0.0');
+  await setExpectedAt(wrapper, '2027-01-20');
+  await controlByLabel(wrapper, '联系人').setValue('张三 13800000000');
+  await controlByLabel(wrapper, '问题描述').setValue('设备无法启动');
+  await controlByLabel(wrapper, '复现步骤').setValue('上电后无反应');
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
+  successSpy = vi
+    .spyOn(ElMessage, 'success')
+    .mockImplementation(() => undefined as unknown as ReturnType<typeof ElMessage.success>);
+  errorSpy = vi
+    .spyOn(ElMessage, 'error')
+    .mockImplementation(() => undefined as unknown as ReturnType<typeof ElMessage.error>);
   mockedCreate.mockResolvedValue({
     id: '7',
     ticketNo: 'ST-20261214-0007',
@@ -78,21 +143,18 @@ describe('support new form', () => {
   it('必填为空时禁用并提示，日期早于今天报错', async () => {
     const wrapper = mountView();
     expect(wrapper.text()).toContain('该字段为必填项');
-    expect(submitButton(wrapper).exists()).toBe(true);
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
 
-    const date = wrapper.findAll('input')[3];
-    await date?.setValue('2020-01-01');
+    await setExpectedAt(wrapper, '2020-01-01');
     expect(wrapper.text()).toContain('期望时间不能早于今天');
   });
 
   it('填写完整后提交并跳转详情', async () => {
     const wrapper = mountView();
     await fillForm(wrapper);
-    const button = submitButton(wrapper);
-    expect(button.attributes('disabled')).toBeUndefined();
+    expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
 
-    await wrapper.find('form').trigger('submit');
+    await submitButton(wrapper).trigger('click');
     await flushPromises();
     expect(mockedCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -105,6 +167,7 @@ describe('support new form', () => {
         tier: 'S2',
       }),
     );
+    expect(successSpy).toHaveBeenCalledWith('提交成功');
     expect(pushMock).toHaveBeenCalledWith('/support/7');
   });
 
@@ -118,9 +181,10 @@ describe('support new form', () => {
     );
     const wrapper = mountView();
     await fillForm(wrapper);
-    await wrapper.find('form').trigger('submit');
+    await submitButton(wrapper).trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('客户名称已存在');
+    expect(errorSpy).toHaveBeenCalledWith('客户名称已存在');
   });
 
   it('无权限显示 403', async () => {
