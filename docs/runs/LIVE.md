@@ -43,3 +43,7 @@
 | 12-15 19:45 | EP-01a | reviewer | 1 | 打回 | 检查未过：typecheck、build；typecheck 与 build 因 RoleMetrics.vue 导入了 @element-plus/icons-vue 不存在的 Inbox 图标而失败，需替换为真实存在的图标；其余 DoD 基本满足。 |
 | 12-15 19:47 | EP-01a | reviewer | 2 | 打回 | 整体迁移方向正确，Element Plus 组件替换到位，但存在测试与 DoD 矛盾、销售角色行为被改变、以及若干可访问性与交互缺陷，需修复后合入。 |
 | 12-15 19:50 | EP-01a | reviewer | 3 | 打回 | 整体迁移到 Element Plus 且四项检查通过，但存在测试与 DoD 矛盾（销售角色行为被改变）、角色判定逻辑与规格不一致、以及若干可访问性/健壮性问题，需修复后再合入。 |
+| 12-15 20:04 | EP-09 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；四项检查中 lint/typecheck/test 均失败，且存在超范围写入 docs/runs/EP-09/r0-frontend-prompt.md，DoD 未满足。 |
+| 12-15 20:09 | EP-09 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，且 MyPlanTab 测试断言与实现文案不一致，DoD 未满足。 |
+| 12-15 20:14 | EP-09 | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败（@rdw/shared 模块解析错误），且 diff 包含允许范围外的 docs/runs/EP-09/r0-frontend-prompt.md 文件，违反写入范围。 |
+| 12-15 20:19 | EP-09 | reviewer | 3 | 打回 | 检查未过：typecheck；typecheck 失败（@rdw/shared 模块解析错误），D4 未满足；且 diff 包含允许范围外的 docs/runs/EP-09/r0-frontend-prompt.md，违反写入范围。 |
