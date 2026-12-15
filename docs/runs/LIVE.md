@@ -123,3 +123,6 @@
 | 12-16 00:59 | EP-16 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（把 boolean 当对象取 .value），且测试中新增用例与实现存在交互问题；DoD D2 未满足。 |
 | 12-16 01:02 | EP-16 | reviewer | 2 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，根因是 el-checkbox 的 change 事件参数类型处理错误（CheckboxValueType 被当作 boolean 使用），导致运行时异常与类型错误；需修正事件处理与测试断言。 |
 | 12-16 01:04 | EP-16 | reviewer | 3 | 通过 | EP-16 页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，测试覆盖新增交互且未删除已有用例。 |
+| 12-16 01:09 | EP-18 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；四项检查中 lint、typecheck、test 均失败，DoD D2 未满足；测试文件被修改且新增用例与实现不匹配，存在类型错误与未使用变量。 |
+| 12-16 01:13 | EP-18 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：ParamsView 模板中 el-table-column 作用域插槽的 row 类型标注与 Element Plus 的 DefaultRow 不兼容，且测试期望的校验错误未渲染。需修复类型标注 |
+| 12-16 01:16 | EP-18 | reviewer | 2 | 通过 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 |

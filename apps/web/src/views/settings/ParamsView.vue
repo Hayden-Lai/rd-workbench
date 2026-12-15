@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseToast from '../../components/base/BaseToast.vue';
-import FormTextarea from '../../components/form/FormTextarea.vue';
+import { ElMessage } from 'element-plus';
 import { usePermission } from '../../composables/usePermission';
 import { ApiError } from '../../api/client';
 import {
@@ -22,12 +17,10 @@ const data = ref<ParamsResponse | null>(null);
 const loading = ref(true);
 const error = ref('');
 const saving = ref(false);
-const edits = reactive<Record<string, string>>({});
+const edits = reactive<Record<string, number | undefined>>({});
 const originals = reactive<Record<string, number>>({});
 const reason = ref('');
 const confirmed = ref(false);
-const toastVisible = ref(false);
-const toastMessage = ref('');
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载参数失败，请稍后重试';
@@ -37,14 +30,16 @@ function isObjectParam(item: ParamItem): boolean {
   return item.editable === false;
 }
 
-function toNumber(value: string): number {
-  return Number(value);
+function precisionOf(item: ParamItem): number {
+  return item.step !== undefined && item.step < 1 ? 2 : 0;
 }
 
 function paramError(item: ParamItem): string {
   if (isObjectParam(item)) return '';
-  const value = toNumber(edits[item.key] ?? '');
-  if (!Number.isFinite(value)) return '请输入数字';
+  const value = edits[item.key];
+  if (value === undefined || value === null || !Number.isFinite(value)) {
+    return '请输入数字';
+  }
   if (item.min !== undefined && value < item.min) {
     return `不能小于 ${item.min}`;
   }
@@ -60,6 +55,10 @@ function paramError(item: ParamItem): string {
   return '';
 }
 
+function asParamItem(row: unknown): ParamItem {
+  return row as ParamItem;
+}
+
 const allParams = computed<ParamItem[]>(
   () => data.value?.groups.flatMap((group) => group.params) ?? [],
 );
@@ -69,10 +68,12 @@ const changedKeys = computed(() =>
     .filter((item) => !isObjectParam(item))
     .filter((item) => {
       const original = originals[item.key];
+      const current = edits[item.key];
       return (
         original !== undefined &&
-        Number.isFinite(toNumber(edits[item.key] ?? '')) &&
-        toNumber(edits[item.key] ?? '') !== original
+        current !== undefined &&
+        Number.isFinite(current) &&
+        current !== original
       );
     })
     .map((item) => item.key),
@@ -99,7 +100,7 @@ async function load(): Promise<void> {
     data.value = response;
     for (const item of response.groups.flatMap((group) => group.params)) {
       if (!isObjectParam(item)) {
-        edits[item.key] = String(item.value);
+        edits[item.key] = Number(item.value);
         originals[item.key] = Number(item.value);
       }
     }
@@ -121,24 +122,31 @@ async function save(): Promise<void> {
     await updateParams({
       changes: changedKeys.value.map((key) => ({
         key,
-        value: toNumber(edits[key] ?? ''),
+        value: edits[key] ?? 0,
       })),
       reason: reason.value.trim(),
       confirm: true,
     });
-    toastMessage.value = '保存成功，将于下月生效';
-    toastVisible.value = true;
+    ElMessage.success('保存成功，将于下月生效');
     reason.value = '';
     confirmed.value = false;
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    const msg = messageOf(cause);
+    error.value = msg;
+    ElMessage.error(msg);
   } finally {
     saving.value = false;
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  if (canManage.value) {
+    load();
+  } else {
+    loading.value = false;
+  }
+});
 </script>
 
 <template>
@@ -153,11 +161,27 @@ onMounted(load);
       </div>
     </header>
 
-    <BaseError v-if="!canManage" description="无权限配置规则参数（403）" />
+    <el-result
+      v-if="!canManage"
+      icon="warning"
+      title="无权限配置规则参数（403）"
+      sub-title="您没有 config.admin 权限"
+    />
 
-    <BaseLoading v-else-if="loading" size="lg" text="参数加载中..." />
-    <BaseError v-else-if="error && !data" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="!data || data.groups.length === 0" description="暂无参数配置" />
+    <el-skeleton v-else-if="loading" :rows="8" animated class="params-skeleton" />
+
+    <el-result
+      v-else-if="error && !data"
+      icon="error"
+      title="加载失败"
+      :sub-title="error"
+    >
+      <template #extra>
+        <el-button type="primary" size="small" @click="load">重试</el-button>
+      </template>
+    </el-result>
+
+    <el-empty v-else-if="!data || data.groups.length === 0" description="暂无参数配置" />
 
     <template v-else>
       <section
@@ -166,65 +190,92 @@ onMounted(load);
         class="param-group"
       >
         <h2>{{ group.label }}</h2>
-        <div class="param-list">
-          <div v-for="item in group.params" :key="item.key" class="param-item">
-            <div class="param-meta">
-              <span class="param-label">{{ item.label }}</span>
-              <span v-if="item.description" class="param-desc">
-                {{ item.description }}
+        <el-table :data="group.params" :show-header="false" size="small">
+          <el-table-column label="参数" min-width="220">
+            <template #default="{ row }">
+              <div class="param-meta">
+                <span class="param-label">{{ asParamItem(row).label }}</span>
+                <span v-if="asParamItem(row).description" class="param-desc">
+                  {{ asParamItem(row).description }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="范围" min-width="160">
+            <template #default="{ row }">
+              <span v-if="asParamItem(row).isWindow" class="param-range">
+                范围：{{ asParamItem(row).min ?? '—' }}-{{ asParamItem(row).max ?? '—' }}
+                {{ asParamItem(row).unit ?? '' }}
               </span>
-              <span v-if="item.isWindow" class="param-range">
-                范围：{{ item.min ?? '—' }}-{{ item.max ?? '—' }}
-                {{ item.unit ?? '' }}
-              </span>
-            </div>
-            <div class="param-control">
-              <input
-                v-if="!isObjectParam(item)"
-                v-model="edits[item.key]"
-                type="number"
-                :min="item.min"
-                :max="item.max"
-                :step="item.step"
-                :aria-label="item.label"
-              />
-              <span v-else class="param-static">{{ item.value }}</span>
-              <span v-if="item.unit" class="param-unit">{{ item.unit }}</span>
-            </div>
-            <p v-if="paramError(item)" class="param-error">
-              {{ paramError(item) }}
-            </p>
-          </div>
-        </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="值" width="240">
+            <template #default="{ row }">
+              <div
+                v-if="!isObjectParam(asParamItem(row))"
+                class="param-control"
+                :data-testid="`param-${asParamItem(row).key}`"
+              >
+                <!-- 不绑定 min/max：Element Plus 会提前截断越界值，导致 paramError 无法展示 -->
+                <el-input-number
+                  v-model="edits[asParamItem(row).key]"
+                  :step="asParamItem(row).step"
+                  :precision="precisionOf(asParamItem(row))"
+                  size="small"
+                  :aria-label="asParamItem(row).label"
+                />
+                <span v-if="asParamItem(row).unit" class="param-unit">{{ asParamItem(row).unit }}</span>
+              </div>
+              <el-tag v-else size="small" type="info" class="param-static">
+                {{ asParamItem(row).value }}
+              </el-tag>
+              <div v-if="paramError(asParamItem(row))" class="param-error">
+                {{ paramError(asParamItem(row)) }}
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
 
-      <p v-if="error" class="params-error" role="alert">{{ error }}</p>
+      <el-alert
+        v-if="error"
+        type="error"
+        :title="error"
+        show-icon
+        class="params-error"
+      />
 
       <section v-if="changedKeys.length > 0" class="params-confirm">
-        <FormTextarea v-model="reason" label="修改原因" :rows="3" />
-        <p v-if="reason.trim().length > 0 && reason.trim().length < 10" class="param-error">
+        <label class="params-reason-label" for="params-reason">修改原因</label>
+        <el-input
+          id="params-reason"
+          v-model="reason"
+          type="textarea"
+          :rows="3"
+          placeholder="请输入修改原因（至少 10 个字）"
+        />
+        <div
+          v-if="reason.trim().length > 0 && reason.trim().length < 10"
+          class="param-error"
+        >
           修改原因至少 10 个字
-        </p>
-        <label class="confirm-check">
-          <input v-model="confirmed" type="checkbox" />
-          <span>我确认修改规则参数，将于下月生效</span>
-        </label>
+        </div>
+        <el-checkbox v-model="confirmed">
+          我确认修改规则参数，将于下月生效
+        </el-checkbox>
         <div class="params-actions">
-          <BaseButton
-            type="button"
-            variant="primary"
-            size="sm"
+          <el-button
+            type="primary"
+            size="small"
             :disabled="!canSave"
             :loading="saving"
             @click="save"
           >
             保存修改
-          </BaseButton>
+          </el-button>
         </div>
       </section>
     </template>
-
-    <BaseToast v-model:visible="toastVisible" :message="toastMessage" />
   </section>
 </template>
 
@@ -238,12 +289,17 @@ onMounted(load);
 .params-head h1 {
   font-size: 20px;
   font-weight: 600;
+  color: var(--fg);
 }
 
 .params-subtitle {
   margin-top: 3px;
   font-size: 11.5px;
   color: var(--muted);
+}
+
+.params-skeleton {
+  padding: var(--space-3);
 }
 
 .param-group {
@@ -255,27 +311,7 @@ onMounted(load);
 .param-group h2 {
   font-size: 12px;
   font-weight: 600;
-}
-
-.param-list {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
-.param-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 11px;
-  border-bottom: 1px solid var(--border);
-}
-
-.param-item:last-child {
-  border-bottom: 0;
+  color: var(--fg);
 }
 
 .param-meta {
@@ -290,7 +326,11 @@ onMounted(load);
   color: var(--fg);
 }
 
-.param-desc,
+.param-desc {
+  font-size: 10px;
+  color: var(--muted);
+}
+
 .param-range {
   font-size: 10px;
   color: var(--muted);
@@ -302,18 +342,14 @@ onMounted(load);
   gap: 6px;
 }
 
-.param-control input {
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
+.param-unit {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .param-static {
+  max-width: 100%;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -322,25 +358,14 @@ onMounted(load);
   white-space: nowrap;
 }
 
-.param-unit {
-  font-size: 10px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
 .param-error,
 .params-error {
-  grid-column: 1 / -1;
   font-size: 10px;
   color: var(--state-danger);
 }
 
 .params-error {
-  padding: 7px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--danger-soft);
-  font-size: 11px;
+  margin-top: 8px;
 }
 
 .params-confirm {
@@ -353,12 +378,9 @@ onMounted(load);
   background: var(--surface);
 }
 
-.confirm-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--fg-2);
+.params-reason-label {
+  font-size: 11px;
+  color: var(--fg);
 }
 
 .params-actions {

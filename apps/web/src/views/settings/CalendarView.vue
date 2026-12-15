@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseModal from '../../components/base/BaseModal.vue';
-import BaseTag from '../../components/base/BaseTag.vue';
-import BaseToast from '../../components/base/BaseToast.vue';
-import FormTextarea from '../../components/form/FormTextarea.vue';
+import { ElMessage } from 'element-plus';
 import { ApiError } from '../../api/client';
 import {
   getCalendarMonth,
@@ -24,40 +17,19 @@ const KIND_LABEL: Record<CalendarKind, string> = {
   adjust_work: '调休',
 };
 
-const KIND_COLOR: Record<CalendarKind, 'success' | 'default' | 'warning'> = {
-  work: 'success',
-  rest: 'default',
-  adjust_work: 'warning',
-};
-
 const now = new Date();
 const month = ref(now.toISOString().slice(0, 7));
 const days = ref<CalendarDay[]>([]);
 const loading = ref(true);
 const error = ref('');
 const saving = ref(false);
-const toastVisible = ref(false);
-const toastMessage = ref('');
 const importResult = ref<CalendarCsvImportResult | null>(null);
 const importError = ref('');
 const editVisible = ref(false);
 const editingDay = ref<string | null>(null);
 const editKind = ref<CalendarKind>('work');
 const editNote = ref('');
-
-const monthOptions = computed(() => {
-  const [year, monthPart] = month.value.split('-').map(Number);
-  const baseYear = Number.isFinite(year)
-    ? (year as number)
-    : now.getUTCFullYear();
-  const baseMonth = Number.isFinite(monthPart) ? (monthPart as number) : 1;
-  const options: string[] = [];
-  for (let offset = -12; offset <= 12; offset += 1) {
-    const date = new Date(Date.UTC(baseYear, baseMonth - 1 + offset, 1));
-    options.push(date.toISOString().slice(0, 7));
-  }
-  return options;
-});
+const fileInput = ref<HTMLInputElement | null>(null);
 
 function monthCells(): Array<{ day: string; kind: CalendarKind; note: string | null }> {
   const [year, monthPart] = month.value.split('-').map(Number);
@@ -127,11 +99,12 @@ async function saveDay(): Promise<void> {
       editNote.value.trim() || undefined,
     );
     editVisible.value = false;
-    toastMessage.value = '保存成功';
-    toastVisible.value = true;
+    ElMessage.success('保存成功');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    const msg = messageOf(cause);
+    error.value = msg;
+    ElMessage.error(msg);
   } finally {
     saving.value = false;
   }
@@ -145,15 +118,19 @@ async function handleFile(event: Event): Promise<void> {
   importError.value = '';
   try {
     importResult.value = await importCalendarCsv(file);
-    toastMessage.value = `导入 ${importResult.value.imported} 条`;
-    toastVisible.value = true;
+    ElMessage.success(`导入 ${importResult.value.imported} 条`);
     await load();
   } catch (cause) {
     importError.value = messageOf(cause);
+    ElMessage.error(importError.value);
   } finally {
     saving.value = false;
     input.value = '';
   }
+}
+
+function triggerFileSelect(): void {
+  fileInput.value?.click();
 }
 
 onMounted(load);
@@ -166,42 +143,68 @@ onMounted(load);
         <h1>工作日历</h1>
         <p class="calendar-subtitle">维护每日工作日、休息日与调休</p>
       </div>
-      <label class="calendar-month">
-        <span>月份</span>
-        <select v-model="month" @change="load">
-          <option v-for="option in monthOptions" :key="option" :value="option">
-            {{ option }}
-          </option>
-        </select>
-      </label>
-    </header>
-
-    <div class="calendar-import">
-      <label class="import-button">
-        <span>{{ saving ? '处理中...' : '导入 CSV' }}</span>
+      <div class="calendar-toolbar">
+        <el-date-picker
+          v-model="month"
+          type="month"
+          value-format="YYYY-MM"
+          :clearable="false"
+          size="small"
+          @change="load"
+        />
         <input
+          ref="fileInput"
           type="file"
           accept=".csv"
-          :disabled="saving"
+          style="display: none"
           @change="handleFile"
-        />
-      </label>
-      <div v-if="importResult" class="import-result">
-        <p>导入 {{ importResult.imported }} 条</p>
-        <ul v-if="importResult.errors.length > 0" class="import-errors">
-          <li v-for="item in importResult.errors" :key="item.line">
-            第 {{ item.line }} 行：{{ item.message }}
-          </li>
-        </ul>
+        >
+        <el-button size="small" :loading="saving" @click="triggerFileSelect">
+          导入 CSV
+        </el-button>
       </div>
-      <p v-if="importError" class="calendar-error" role="alert">
-        {{ importError }}
-      </p>
+    </header>
+
+    <div v-if="importResult" class="import-result">
+      <el-alert
+        v-if="importResult.errors.length > 0"
+        type="warning"
+        :closable="false"
+        show-icon
+      >
+        <template #title>
+          <ul class="import-errors">
+            <li v-for="item in importResult.errors" :key="item.line">
+              第 {{ item.line }} 行：{{ item.message }}
+            </li>
+          </ul>
+        </template>
+      </el-alert>
+      <p v-else class="import-summary">导入 {{ importResult.imported }} 条</p>
     </div>
 
-    <BaseLoading v-if="loading" size="lg" text="工作日历加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="!hasData" description="暂无日历数据" />
+    <el-alert
+      v-if="importError"
+      type="error"
+      :title="importError"
+      show-icon
+      class="calendar-error"
+    />
+
+    <el-skeleton v-if="loading" :rows="8" animated class="calendar-skeleton" />
+
+    <el-result
+      v-else-if="error"
+      icon="error"
+      title="加载失败"
+      :sub-title="error"
+    >
+      <template #extra>
+        <el-button type="primary" size="small" @click="load">重试</el-button>
+      </template>
+    </el-result>
+
+    <el-empty v-else-if="!hasData" description="暂无日历数据" />
 
     <template v-else>
       <div class="calendar-weekdays">
@@ -210,10 +213,9 @@ onMounted(load);
         </span>
       </div>
       <div class="calendar-grid">
-        <button
+        <div
           v-for="(cell, index) in cells"
           :key="cell.day || `blank-${index}`"
-          type="button"
           class="calendar-cell"
           :class="{
             'calendar-cell--blank': !cell.day,
@@ -221,67 +223,60 @@ onMounted(load);
             'calendar-cell--adjust': cell.kind === 'adjust_work',
           }"
           :data-day="cell.day || undefined"
-          :disabled="!cell.day"
+          role="button"
+          :tabindex="cell.day ? 0 : -1"
           @click="openEdit(cell.day)"
+          @keydown.enter="openEdit(cell.day)"
         >
           <template v-if="cell.day">
             <span class="calendar-day-number">
               {{ Number(cell.day.slice(8, 10)) }}
             </span>
-            <BaseTag :color="KIND_COLOR[cell.kind]" size="sm">
+            <el-tag
+              :type="cell.kind === 'work' ? 'success' : cell.kind === 'rest' ? 'info' : 'warning'"
+              size="small"
+              disable-transitions
+            >
               {{ KIND_LABEL[cell.kind] }}
-            </BaseTag>
+            </el-tag>
             <span v-if="cell.note" class="calendar-note">{{ cell.note }}</span>
           </template>
-        </button>
+        </div>
       </div>
     </template>
 
-    <BaseModal
-      :visible="editVisible"
+    <el-dialog
+      v-model="editVisible"
       title="编辑日期"
-      :footer="false"
-      @update:visible="!$event && (editVisible = false)"
+      width="360px"
+      append-to-body
     >
       <div class="day-form">
         <p class="day-form-date">{{ editingDay }}</p>
-        <label class="kind-option">
-          <input v-model="editKind" type="radio" value="work" />
-          <span>工作日</span>
-        </label>
-        <label class="kind-option">
-          <input v-model="editKind" type="radio" value="rest" />
-          <span>休息日</span>
-        </label>
-        <label class="kind-option">
-          <input v-model="editKind" type="radio" value="adjust_work" />
-          <span>调休</span>
-        </label>
-        <FormTextarea v-model="editNote" label="备注" :rows="2" />
+        <el-radio-group v-model="editKind">
+          <el-radio value="work">工作日</el-radio>
+          <el-radio value="rest">休息日</el-radio>
+          <el-radio value="adjust_work">调休</el-radio>
+        </el-radio-group>
+        <el-input
+          v-model="editNote"
+          type="textarea"
+          :rows="2"
+          placeholder="备注（可选）"
+        />
         <div class="day-form-actions">
-          <BaseButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            @click="editVisible = false"
-          >
-            取消
-          </BaseButton>
-          <BaseButton
-            type="button"
-            variant="primary"
-            size="sm"
-            :disabled="saving"
+          <el-button size="small" @click="editVisible = false">取消</el-button>
+          <el-button
+            type="primary"
+            size="small"
             :loading="saving"
             @click="saveDay"
           >
             保存
-          </BaseButton>
+          </el-button>
         </div>
       </div>
-    </BaseModal>
-
-    <BaseToast v-model:visible="toastVisible" :message="toastMessage" />
+    </el-dialog>
   </section>
 </template>
 
@@ -297,11 +292,13 @@ onMounted(load);
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .calendar-head h1 {
   font-size: 20px;
   font-weight: 600;
+  color: var(--fg);
 }
 
 .calendar-subtitle {
@@ -310,63 +307,34 @@ onMounted(load);
   color: var(--muted);
 }
 
-.calendar-month {
+.calendar-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.calendar-month select {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
-}
-
-.calendar-import {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.import-button {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg-2);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.import-button input {
-  display: none;
+  gap: 8px;
 }
 
 .import-result {
   font-size: 11px;
-  color: var(--fg-2);
 }
 
 .import-errors {
-  margin: 3px 0 0;
+  margin: 0;
   padding-left: 16px;
-  color: var(--state-danger);
+  color: var(--state-warn);
   font-size: 10.5px;
+  list-style: disc;
+}
+
+.import-summary {
+  color: var(--fg-2);
 }
 
 .calendar-error {
-  font-size: 11px;
-  color: var(--state-danger);
+  margin-top: 4px;
+}
+
+.calendar-skeleton {
+  padding: var(--space-3);
 }
 
 .calendar-weekdays,
@@ -394,15 +362,23 @@ onMounted(load);
   background: var(--surface);
   color: var(--fg-2);
   text-align: left;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease);
 }
 
-.calendar-cell:hover:not(:disabled) {
+.calendar-cell:hover:not(.calendar-cell--blank) {
   border-color: var(--accent-border);
+}
+
+.calendar-cell:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 
 .calendar-cell--blank {
   border-color: transparent;
   background: transparent;
+  cursor: default;
 }
 
 .calendar-cell--rest {
@@ -438,14 +414,6 @@ onMounted(load);
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--muted);
-}
-
-.kind-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--fg-2);
 }
 
 .day-form-actions {
