@@ -618,3 +618,18 @@
 - 四项检查（t9-rebased，eebf50c）：lint 0 错误（13 警告），typecheck 通过，build 通过；apps/web test 62 文件 390 用例通过；packages/shared 13 文件 165 用例通过。apps/api test 有 15 个用例失败（10 个文件），在 main（b0bc914，rd-workbench）上单独跑结果相同、失败用例完全一致，apps/api 与 main 无差异，属 main 后端既有问题（T-10 范围），非本次迁移引入。另注意：apps/api 的 vitest 有失败时退出码仍为 0，pnpm run test 退出码不能作为依据，需看汇总行。
 - 5 角色浏览器核对（5192，t9-rebased）：页面错误 0。张三 20 个路由全部可进；许国栋 设置 8 页 → 403，其余可进；林建华 结算、设置 → 403；郑雅琴 团队计划、新建任务、验收、结算、设置 → 403；何晓琳 我的计划与任务、团队计划、新建任务、验收、结算、我的积分与结算、设置 → 403。截图 /workspace/projects/rd-ui/shots-ep/b8-final/。
 - 剩余问题：规则参数页 A/B/C 类目标分显示 JSON 字符串（旧版遗留）；销售首页「内容需求」列表状态显示英文 CLAIMED、EXECUTING（首页未做状态中文映射）；负责人不是当前用户且当前用户无权读 owner-options 时仍显示「用户 <id>」（需后端在任务详情返回负责人姓名）；WorkTypesView.spec.ts 偶发失败；apps/api 15 个既有失败。
+
+
+## T-10 前端（模板版）开始 12-16 02:12
+
+- 02:12 确认 rd-workbench main = github/main = 6e1d819（T-9 pure-admin-thin 模板已合入）。
+- product 角色按模板布局重写前端规格 05B、05C、05D、06A、06B、07，另写 FIX-UI-04（销售首页内容需求状态中文）。旧规格存 docs/specs/legacy-pre-template/。
+- 规格审核（第 1 版 → 打回 product 修改 → 第 2 版通过）：
+  - 05B：漏掉 rdw.spec.ts「菜单项不比旧 menu.ts 多」断言 18→19，会让测试失败（规格缺失）。
+  - 05C：引用不存在的 menu.ts/AppShell；status-logs 写「可选」不明确（规格歧义）。
+  - 05D：05D2 漏写复用 updateProject（规格缺失）。
+  - 06A：popup 拼接任务标题未转义（安全）；today 用 UTC 日期（正确性）。
+  - 06B：前置入口写「任务行更多菜单」但页面无任务行（规格不可实现）；原因最少 20 字未写；权限判断写法与现有 usePermission 不一致。
+  - 07：允许改已有 makeTask 默认值（可能破坏已有用例）。
+- 附件 R-PRJ-08：后端目前没有任何项目附件接口（projects.controller 无 attachment 路由），放在最后，需先补后端。
+- 流水线配置：m5.json 加入 PRJ-05B、PRJ-05C、FIX-UI-04。
