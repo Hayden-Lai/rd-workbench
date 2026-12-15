@@ -16,7 +16,10 @@
     "e2e": "node tests/e2e/run.mjs",
     "e2e:headed": "node tests/e2e/run.mjs --headed",
     "format": "prettier --write .",
-    "check:contract": "node scripts/openapi-merge.mjs --check && redocly lint docs/api/openapi.yaml && node scripts/check-openapi-routes.mjs"
+    "check:contract": "node scripts/openapi-merge.mjs --check && redocly lint docs/api/openapi.yaml && node scripts/check-openapi-routes.mjs",
+    "seed-init": "pnpm --filter @rdw/api seed-init",
+    "create-boss": "pnpm --filter @rdw/api create-boss",
+    "seed-demo": "pnpm --filter @rdw/api seed-demo"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

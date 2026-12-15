@@ -18,7 +18,7 @@ import {
 
 const DEMO_PASSWORD = 'Demo@123';
 const INIT_HINT =
-  '请在服务器上执行 pnpm --filter @rdw/api exec tsx scripts/seed-init.ts 和 scripts/create-boss.ts 完成初始化';
+  '请在服务器上执行 pnpm seed-init 和 pnpm create-boss 完成初始化；需要演示数据时执行 pnpm seed-demo';
 
 interface DemoUserSpec {
   username: string;

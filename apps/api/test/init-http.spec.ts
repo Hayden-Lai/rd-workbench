@@ -143,7 +143,7 @@ describe('init http hardening', () => {
       baseline?: { version: string; appliedAt: string };
     }>();
     expect(uninitializedBody.initialized).toBe(false);
-    expect(uninitializedBody.hint).toContain('scripts/seed-init.ts');
+    expect(uninitializedBody.hint).toContain('pnpm seed-init');
     expect(Object.keys(uninitializedBody).sort()).toEqual(['hint', 'initialized']);
 
     await initService.seedInit();

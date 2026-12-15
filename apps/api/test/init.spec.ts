@@ -172,7 +172,7 @@ describe('init gate', () => {
     expect(status.statusCode).toBe(200);
     expect(status.json()).toMatchObject({
       initialized: false,
-      hint: expect.stringContaining('scripts/seed-init.ts'),
+      hint: expect.stringContaining('pnpm seed-init'),
     });
 
     const business = await app.inject({
