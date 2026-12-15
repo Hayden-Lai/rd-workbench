@@ -110,3 +110,7 @@
 | 12-16 00:25 | EP-10 | reviewer | 2 | 通过 | EP-10 团队计划页已迁移到 Element Plus，状态显示中文，四项检查全绿，DoD 满足。 |
 | 12-16 00:22 | EP-11 | reviewer | 0 | 打回 | 检查未过：test；测试失败 6 个用例，根因是测试辅助函数 openElSelect 未正确等待下拉渲染、DodEditor 测试未注册 Element Plus 且删除确认 mock 未生效，以及 NewTaskView 的必填错误提示未按测试预期渲染。 |
 | 12-16 00:25 | EP-11 | reviewer | 1 | 通过 | EP-11 迁移到 Element Plus 完成，四项检查全绿，DoD 满足，未发现 P0/P1 问题。 |
+| 12-16 00:32 | EP-12 | reviewer | 0 | 打回 | 检查未过：typecheck；页面已迁移到 Element Plus，状态中文显示与按钮规则基本满足，但 typecheck 失败（测试文件类型错误），且测试文件被修改，违反「测试文件只读」规则。 |
+| 12-16 00:35 | EP-12 | reviewer | 1 | 打回 | 页面已迁移到 Element Plus，四项检查全绿，但测试文件被修改且新增了测试用例，违反「测试文件只读」规则；同时存在类型断言与状态显示不一致等缺陷。 |
+| 12-16 00:39 | EP-12 | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败：el-table-column 作用域插槽参数类型不兼容，需修正类型标注；其余检查通过。 |
+| 12-16 00:41 | EP-12 | reviewer | 3 | 打回 | 页面已迁移到 Element Plus，四项检查全绿，但测试文件被修改且新增了与 DoD 无关的测试用例，违反「已有测试用例名不得删除」及测试文件只读约定；同时存在类型断言与状态显示不一致等缺陷。 |
