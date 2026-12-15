@@ -949,5 +949,122 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "TPL-02a": {
+    "title": "TPL-02a 修复 LoginView.spec.ts 的导入与选择器",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": false,
+    "sensitive": "认证/会话衔接",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/LoginView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/layout/**",
+      "apps/web/src/views/login-template/**",
+      "apps/web/src/main.ts",
+      "apps/web/src/store/modules/user.ts",
+      "apps/web/src/views/LoginView.vue",
+      "apps/web/src/router/**"
+    ],
+    "context": [
+      "docs/specs/TPL-02a.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/LoginView.vue",
+      "apps/web/src/views/LoginView.spec.ts"
+    ],
+    "instructions": "严格按 docs/specs/TPL-02a.md 做最小修改，只输出 allowed 里的这一个文件；不改 mock 结构、不增删用例、不削弱断言。若规格与实际代码不一致，以实际代码为准并在 concerns 里说明。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "只做规格列出的修改，其余内容与原文件一致",
+        "verify": "审阅 diff"
+      },
+      {
+        "id": "D2",
+        "text": "目标 spec 文件全部用例通过，vue-tsc、lint、build 通过",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "test(web): TPL-02a 修复 LoginView.spec.ts 的导入与选择器",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "check_overrides": {
+      "test": "pnpm --filter @rdw/web exec vitest run src/views/LoginView.spec.ts"
+    }
+  },
+  "TPL-02b": {
+    "title": "TPL-02b 修复 user.spec.ts 登出断言",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": false,
+    "sensitive": "认证/会话衔接",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/store/modules/user.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/layout/**",
+      "apps/web/src/views/login-template/**",
+      "apps/web/src/main.ts",
+      "apps/web/src/store/modules/user.ts",
+      "apps/web/src/views/LoginView.vue",
+      "apps/web/src/router/**"
+    ],
+    "context": [
+      "docs/specs/TPL-02b.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/LoginView.vue",
+      "apps/web/src/store/modules/user.spec.ts",
+      "apps/web/src/store/modules/user.ts",
+      "apps/web/src/utils/auth.ts"
+    ],
+    "instructions": "严格按 docs/specs/TPL-02b.md 做最小修改，只输出 allowed 里的这一个文件；不改 mock 结构、不增删用例、不削弱断言。若规格与实际代码不一致，以实际代码为准并在 concerns 里说明。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "只做规格列出的修改，其余内容与原文件一致",
+        "verify": "审阅 diff"
+      },
+      {
+        "id": "D2",
+        "text": "目标 spec 文件全部用例通过，vue-tsc、lint、build 通过",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "test(web): TPL-02b 修复 user.spec.ts 登出断言",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }

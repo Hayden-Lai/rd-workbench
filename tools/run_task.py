@@ -222,6 +222,7 @@ def run_checks(spec):
     res = []
     if Path("package.json").exists() and spec.get("checks", True):
         for name, cmd in CHECKS:
+            cmd = spec.get("check_overrides", {}).get(name, cmd)  # 拆小任务时可把某项检查限定到本任务相关范围
             code, out = sh(cmd, 1200)
             res.append({"name": name, "ok": code == 0, "out": digest(out)})
     else:
