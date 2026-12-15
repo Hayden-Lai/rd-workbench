@@ -547,3 +547,5 @@
 - EP-02 任务列表页签：blocked（返工 3 轮），WIP 提交 0b39811，浏览器渲染正常，MyWorkView.spec 7 个失败。EP-04 支持中心列表与新建：blocked（返工 3 轮），失败原因是任务详情遗留的 2 个失败用例拖累全量 test；WIP 提交 026b668（在 t9-ep-b），支持相关 23 个测试全过。两者已合入 t9-ep（合并提交 0dddd93、caa6a6b）。
 - 根因定位（总管在临时副本验证）：这些 spec 的 mount 配置里 stubs: { Teleport: true }，Element Plus 的 el-select/el-dropdown 依赖真 Teleport，打桩后在 jsdom 里递归更新。删掉该行后只剩 1 个失败（取消草稿断言多写了 undefined）。属于测试写法/测试环境问题，规格里建议了 teleport 打桩的写法。已开 TEST-ENV-01 交 DeepSeek 只改这 4 个测试文件。
 - 遗留：新建支持单页一打开就显示各字段「该字段为必填项」（校验错误在提交前就显示）；任务详情负责人显示「用户 15」而不是姓名；结算中心、我的积分默认月份是 12 月且无数据；设置页仍有 3 处 window.confirm。
+- TEST-ENV-01（DeepSeek，只改 4 个测试文件：删 Teleport 打桩、修正取消草稿断言）：0 轮返工通过，提交 ed925b6。验收：apps/web 全量 test 60 个文件 326 个用例全部通过，typecheck 0 错，lint 0 错误，build 通过。因此 EP-02 任务列表、EP-04 支持中心列表与新建、EP-03 任务详情的 WIP 版本测试全部通过，视为验收通过（详情仍有下面的显示问题）。
+- 截图：批次 1（工作台、我的计划）/workspace/projects/rd-ui/shots-ep/b1/；批次 2（任务页签、任务详情、支持中心、新建支持单）/workspace/projects/rd-ui/shots-ep/b2/，任务页签截图为 *_tasks_tab.png。
