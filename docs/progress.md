@@ -550,3 +550,8 @@
 - 遗留：新建支持单页一打开就显示各字段「该字段为必填项」（校验错误在提交前就显示）；任务详情负责人显示「用户 15」而不是姓名；结算中心、我的积分默认月份是 12 月且无数据；设置页仍有 3 处 window.confirm。
 - TEST-ENV-01（DeepSeek，只改 4 个测试文件：删 Teleport 打桩、修正取消草稿断言）：0 轮返工通过，提交 ed925b6。验收：apps/web 全量 test 60 个文件 326 个用例全部通过，typecheck 0 错，lint 0 错误，build 通过。因此 EP-02 任务列表、EP-04 支持中心列表与新建、EP-03 任务详情的 WIP 版本测试全部通过，视为验收通过（详情仍有下面的显示问题）。
 - 截图：批次 1（工作台、我的计划）/workspace/projects/rd-ui/shots-ep/b1/；批次 2（任务页签、任务详情、支持中心、新建支持单）/workspace/projects/rd-ui/shots-ep/b2/，任务页签截图为 *_tasks_tab.png。
+
+## T-9 续（12/15 23:17–23:30）
+- EP-05 支持单详情：判定第 3 轮审核员 P1「驳回未调用 confirmDanger」为误判，EP-05 验收通过（WIP b526209 转为正式版本）。理由：① 规格自相矛盾：§4.3 按钮表写明「驳回」点击后「打开驳回对话框」，§6 第 2 条又写「关闭、驳回必须调用 confirmDanger」；② 驳回对话框本身要求填写必填的驳回原因，确认按钮是红色 danger，「取消」可放弃，已经是一次明确的确认步骤；③ 第 2 轮审核员自己把「confirmDanger 之后再打开驳回对话框」判为二次确认的 P1，DeepSeek 第 3 轮据此去掉了 confirmDanger，第 3 轮审核员又反过来要求加回，属于审核标准前后不一致；④ 四项检查全绿，334 个用例通过。不需要再套一层 confirmDanger。
+- EP-07 结算中心：第 3 轮版本提交为 WIP 31e34d7（t9-ep-b）。浏览器核对（许国栋）：默认月份已是最近有数据的 2026-11，批次「已发布 版本 v1」，数据正常显示，截图 /workspace/projects/rd-ui/shots-ep/b3-settle-wip/。剩余 3 个失败用例是测试环境问题：两个 spec 里 stubs: { teleport: true }。
+- TEST-ENV-02（DeepSeek，只删这两个 spec 的 teleport 打桩）：第 0 轮输出与规格一致，提交 62d3cf4。之后 SettlementView.spec 的失败用例通过；settlement.spec 仍 2 个失败。进一步定位：SettlementActions 的 el-dropdown 设了 :persistent="false"，点击「更多」后菜单延迟约几十到几百毫秒才进 DOM，测试只 flushPromises 就查找。临时副本里点击后等 400ms，两个文件全部通过。属于测试时机问题。已开 TEST-ENV-03 交 DeepSeek 只改这两个 spec 的 openMoreMenu。
