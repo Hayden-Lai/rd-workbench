@@ -1230,5 +1230,73 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "EP-01a2": {
+    "title": "EP-01a2 工作台首页（非销售）收尾修复",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/DashboardView.vue",
+      "apps/web/src/views/DashboardView.spec.ts",
+      "apps/web/src/components/dashboard/**"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/EP-01a2.md",
+      "docs/design/ep-migration.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/DashboardView.vue",
+      "apps/web/src/views/DashboardView.spec.ts",
+      "apps/web/src/components/dashboard/RoleMetrics.vue",
+      "apps/web/src/components/dashboard/TodoCard.vue",
+      "apps/web/src/components/dashboard/TaskListCard.vue",
+      "apps/web/src/components/dashboard/TeamProgressCard.vue",
+      "apps/web/src/components/dashboard/QuickActionsCard.vue",
+      "apps/web/src/api/dashboard.ts",
+      "apps/web/src/composables/usePermission.ts",
+      "apps/web/src/stores/session.ts"
+    ],
+    "instructions": "严格按 docs/specs/EP-01a2.md 逐条修改，在现有文件基础上小改，不重写；其余内容保持不变。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。不要新建 clock.ts，前端取当前时间可直接 new Date()。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "EP-01a2.md 的 7 条修改均已完成，各有代码或测试对应",
+        "verify": "审阅/测试"
+      },
+      {
+        "id": "D2",
+        "text": "lint/typecheck/test/build 全绿，已有用例不删",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 工作台首页收尾（权限显示、问候语、可访问性、路由跳转）（EP-01a2）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
