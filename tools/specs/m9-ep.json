@@ -1941,5 +1941,62 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "EP-06b": {
+    "title": "EP-06b 验收队列表格修复 el-table 插槽 row 类型错误",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "验收",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/components/acceptance/AcceptanceQueueTable.vue"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/EP-06b.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/components/acceptance/AcceptanceQueueTable.vue",
+      "apps/web/src/components/acceptance/acceptanceApi.ts"
+    ],
+    "instructions": "严格按 docs/specs/EP-06b.md 做最小修改，只改 AcceptanceQueueTable.vue。不要在模板标签名上写泛型。不要输出思考过程，只输出文件块。docs/runs/** 是流水线写的，不算越界。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "typecheck 0 错误",
+        "verify": "检查"
+      },
+      {
+        "id": "D2",
+        "text": "lint/test/build 通过，页面行为不变",
+        "verify": "检查"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 验收队列表格修复 el-table 插槽 row 类型错误（EP-06b）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
