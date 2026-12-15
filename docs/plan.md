@@ -1383,3 +1383,9 @@ Cookie 会话（§7.6）；写操作要求 `X-Requested-With: rdw`；状态变�
 - 按钮规则：一个区域一个主按钮；次要操作放「更多」菜单；危险操作红色 + 确认；无权限按钮隐藏；禁用 window.prompt/confirm。草稿、未开始任务可编辑；取消草稿/未开始只需确认，已开始取消原因可选填。看板拖拽改状态不做。
 - 顺带修遗留：列表「更新进度/阻塞」改对话框（EP-02）；结算和积分默认最近有数据的月份（批次 3）；销售首页补内容（EP-01）；负责人、工作类型可编辑与任务描述字段需要后端改动，另拆后端任务（backend 角色）。
 - 验收：每批用 5 个角色在本机服务截图，存 /workspace/projects/rd-ui/shots-ep/<批次>/；四项检查全绿；不同步到用户电脑。
+
+## 19. 前端改用成熟开源模板 pure-admin-thin 当底子（12/15 17:47 用户决定）
+- 用户决定（17:47）：先直接抄一套成熟的开源前端当底子，不再一页一页从头设计、从头写；任务列表和详情不再单独出设计稿，直接用模板样式。此前已确认的设计稿 P-02 工作台、P-03 我的计划仍作为风格参照（靛蓝主色、中性灰）。
+- 选型：pure-admin-thin（github.com/pure-admin/pure-admin-thin，vue-pure-admin 的精简版，Vue3 + Vite + Element Plus + TS + Pinia + Tailwind，约 3000 星，2025-10-30 最后更新，提交 f0ff132）。许可证 MIT（GitHub API 与仓库 LICENSE 均核实，Copyright (c) 2020-present, pure-admin）。LICENSE 原文保留在 apps/web/LICENSE-pure-admin-thin，署名与来源写在 docs/third-party/pure-admin-thin.md。Vben Admin（同为 MIT，Element Plus 版在 v5 monorepo 的 web-ele）结构是大型 monorepo，接入成本更高，未选。
+- 引入方式：机械拷贝模板的 layout、store、style、plugins、directives、components/Re*、utils、router 工具、登录页参考、构建配置到 apps/web（不算手写业务代码）；模板代码目录在 eslint 中忽略，tsconfig 对 apps/web 放宽 strict（模板代码不满足本项目的严格选项）。接线（路由、登录、会话、权限）由 DeepSeek frontend 角色按规格 docs/specs/TPL-01.md 写，总管审核。
+- 之后：现有页面按优先级（工作台、我的计划、任务列表与详情、支持中心、结算与积分，其余后放）逐页改成模板风格，业务改造仍交 DeepSeek。EP-01～EP-09 规格作废或改写（它们假设旧外框）。
