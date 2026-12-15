@@ -62,6 +62,15 @@ type DodItem = {
   evidence: string;
 };
 
+type ProjectLinkCheckMode = 'full' | 'status-only';
+
+interface ProjectLinkCheckInput {
+  projectId: number;
+  ownerId: number;
+  category: string;
+  mode: ProjectLinkCheckMode;
+}
+
 @Injectable()
 export class TasksCrudService {
   constructor(
@@ -133,6 +142,15 @@ export class TasksCrudService {
         plan_days: item.plan_days,
         prepaid_points: prepay.months[index] ?? 0,
       }));
+    }
+
+    if (dto.project_id !== undefined && dto.project_id !== null) {
+      await this.assertProjectLinkValid(this.db, actor, {
+        projectId: dto.project_id,
+        ownerId: dto.owner_id,
+        category: dto.category,
+        mode: 'full',
+      });
     }
 
     const input: TaskCreateInput = {
@@ -289,6 +307,26 @@ export class TasksCrudService {
           plan_days: item.plan_days,
           prepaid_points: prepay.months[index] ?? 0,
         }));
+      }
+
+      if (dto.project_id !== undefined && dto.project_id !== null) {
+        const mode: ProjectLinkCheckMode =
+          existing.project_id !== null && dto.project_id === existing.project_id
+            ? 'status-only'
+            : 'full';
+        await this.assertProjectLinkValid(q, actor, {
+          projectId: dto.project_id,
+          ownerId: existing.owner_id,
+          category: existing.category,
+          mode,
+        });
+      } else if (existing.project_id !== null && dto.project_id === undefined) {
+        await this.assertProjectLinkValid(q, actor, {
+          projectId: existing.project_id,
+          ownerId: existing.owner_id,
+          category: existing.category,
+          mode: 'status-only',
+        });
       }
 
       const updated = await this.repository.updateTask(
@@ -504,6 +542,78 @@ export class TasksCrudService {
       throw new AppError('RULE_DOD_REQUIRED', '缺少完成定义（DoD）');
     }
     return template;
+  }
+
+  private async actorPermissions(actorId: number): Promise<string[]> {
+    const context = await this.permissionService.getCurrentUserContext(actorId);
+    return context.permissions;
+  }
+
+  private async assertProjectLinkValid(
+    q: Queryable,
+    actor: Actor,
+    input: ProjectLinkCheckInput,
+  ): Promise<void> {
+    const project = await this.repository.findProjectLinkRow(
+      q,
+      input.projectId,
+      input.ownerId,
+    );
+
+    if (!project || project.deleted_at !== null) {
+      throw new AppError('VALIDATION_FAILED', '所属项目不存在');
+    }
+
+    if (input.mode === 'status-only') {
+      if (project.status === 'paused') {
+        throw new AppError('RULE_TASK_STATE_INVALID', '项目已暂停，项目任务只读');
+      }
+
+      if (project.status !== 'active') {
+        throw new AppError(
+          'RULE_TASK_STATE_INVALID',
+          '项目不是进行中，不能新增或修改项目任务',
+        );
+      }
+
+      return;
+    }
+
+    if (project.status !== 'active') {
+      throw new AppError(
+        'RULE_TASK_STATE_INVALID',
+        '项目不是进行中，不能新增或修改项目任务',
+      );
+    }
+
+    if (input.category !== 'A') {
+      throw new AppError('VALIDATION_FAILED', '只有 A 类任务可以归属项目');
+    }
+
+    const ownerIsMember =
+      project.pm_id === input.ownerId || project.member_role === 'member';
+    if (!ownerIsMember) {
+      throw new AppError('VALIDATION_FAILED', '负责人必须是项目成员');
+    }
+
+    if (actor.id !== input.ownerId) {
+      const permissions = await this.actorPermissions(actor.id);
+      const canManage =
+        project.pm_id === actor.id ||
+        permissions.includes('*') ||
+        permissions.includes('project.edit');
+      if (!canManage) {
+        throw new AppError('PERM_FORBIDDEN', '没有权限给这个项目建任务');
+      }
+    }
+
+    const count = await this.repository.countProjectNonCancelledTasks(
+      q,
+      input.projectId,
+    );
+    if (count >= 50) {
+      throw new AppError('RULE_TASK_STATE_INVALID', '项目任务已达 50 个上限');
+    }
   }
 
   private assertLockedFields(existing: TaskRecord, dto: UpdateTaskDto): void {

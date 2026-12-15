@@ -107,6 +107,14 @@ export interface OwnerOptionRow {
   roles: string[];
 }
 
+export interface ProjectLinkRow {
+  id: number;
+  status: string;
+  pm_id: number;
+  deleted_at: Date | null;
+  member_role: 'member' | 'observer' | null;
+}
+
 const TASK_COLUMNS = `
   id,
   task_no,
@@ -303,6 +311,27 @@ const INSERT_MONTH_ALLOCS_SQL = `
          false
     FROM unnest($2::text[], $3::numeric[], $4::numeric[])
       AS input(month, plan_days, prepaid_points)
+`;
+
+const SELECT_PROJECT_LINK_ROW_SQL = `
+  SELECT p.id,
+         p.status,
+         p.pm_id,
+         p.deleted_at,
+         pm.member_role
+    FROM project p
+    LEFT JOIN project_member pm
+      ON pm.project_id = p.id
+     AND pm.user_id = $2
+   WHERE p.id = $1
+   LIMIT 1
+`;
+
+const COUNT_PROJECT_NON_CANCELLED_TASKS_SQL = `
+  SELECT count(*)::int AS count
+    FROM task
+   WHERE project_id = $1
+     AND status <> 'cancelled'
 `;
 
 function taskSelectSql(
@@ -540,5 +569,28 @@ export class TasksCrudRepository {
   async findActiveOwnerOptions(q: Queryable): Promise<OwnerOptionRow[]> {
     const result = await q.query<OwnerOptionRow>(SELECT_ACTIVE_OWNER_OPTIONS_SQL);
     return result.rows;
+  }
+
+  async findProjectLinkRow(
+    q: Queryable,
+    projectId: number,
+    ownerId: number,
+  ): Promise<ProjectLinkRow | null> {
+    const result = await q.query<ProjectLinkRow>(SELECT_PROJECT_LINK_ROW_SQL, [
+      projectId,
+      ownerId,
+    ]);
+    return result.rows[0] ?? null;
+  }
+
+  async countProjectNonCancelledTasks(
+    q: Queryable,
+    projectId: number,
+  ): Promise<number> {
+    const result = await q.query<{ count: number }>(
+      COUNT_PROJECT_NON_CANCELLED_TASKS_SQL,
+      [projectId],
+    );
+    return result.rows[0]?.count ?? 0;
   }
 }

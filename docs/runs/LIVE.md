@@ -29,3 +29,6 @@
 | 12-15 18:56 | PRJ-03B | reviewer | 0 | 打回 | 检查未过：lint、typecheck、build；实现基本符合规格，但 lint/typecheck/build 三项检查失败（prefer-const 与 month 可能为 undefined），必须修复后才能合入。 |
 | 12-15 19:01 | PRJ-03B | reviewer | 1 | 打回 | 实现基本符合规格，但存在一个 P0 级契约不一致：pause/resume/cancel 的 reason 在契约中为必填，而 DTO 与 service 将其定义为可选，导致无 reason 时返回 422 而非契约要求的 400。 |
 | 12-15 19:07 | PRJ-03B | reviewer | 2 | 通过 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |
+| 12-15 19:15 | PRJ-04A | backend | 0 | 打回 | 写手输出没有文件块 |
+| 12-15 19:21 | PRJ-04A | reviewer | 1 | 打回 | 检查未过：tasks-project-link；实现基本符合规格，但专项测试「普通成员给自己建 → 201」失败（实际 403），根因是权限判定把普通成员给自己建任务误判为无权限，必须修复。 |
+| 12-15 19:25 | PRJ-04A | reviewer | 2 | 通过 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 |
