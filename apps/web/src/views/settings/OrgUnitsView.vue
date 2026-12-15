@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseModal from '../../components/base/BaseModal.vue';
-import FormInput from '../../components/form/FormInput.vue';
+import { ElMessage } from 'element-plus';
 import { ApiError } from '../../api/client';
 import {
   assignUserToOrgUnit,
@@ -43,6 +39,8 @@ const selectedUserId = ref('');
 interface OrgUnitRow extends OrgUnit {
   depth: number;
 }
+
+type DropdownCommand = string;
 
 function messageOf(cause: unknown, fallback: string): string {
   if (cause instanceof ApiError) {
@@ -144,8 +142,15 @@ function memberCount(unitId: number): number {
 }
 
 function memberNames(unitId: number): string {
-  const members = membersByOrg.value.get(unitId) ?? [];
-  return members.map((member) => member.displayName).join('、');
+  return (membersByOrg.value.get(unitId) ?? [])
+    .map((member) => member.displayName)
+    .join('、');
+}
+
+function userLabel(user: User): string {
+  return `${user.displayName}（${user.username}）${
+    user.orgUnitName ? `，当前：${user.orgUnitName}` : ''
+  }`;
 }
 
 function openCreateTeam(): void {
@@ -193,7 +198,6 @@ const formTitle = computed(() => {
 async function submitForm(): Promise<void> {
   if (!formValid.value || submitting.value) return;
   submitting.value = true;
-  error.value = '';
   try {
     if (formMode.value === 'create') {
       const payload: CreateOrgUnitInput = {
@@ -208,9 +212,10 @@ async function submitForm(): Promise<void> {
       await updateOrgUnit(editingUnit.value.id, { name: form.name.trim() });
     }
     showOrgForm.value = false;
+    ElMessage.success('保存成功');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause, '保存组织单元失败，请稍后重试');
+    ElMessage.error(messageOf(cause, '保存组织单元失败，请稍后重试'));
   } finally {
     submitting.value = false;
   }
@@ -230,19 +235,37 @@ const assignValid = computed(
 async function submitAssign(): Promise<void> {
   if (!assignValid.value || !assignTarget.value || submitting.value) return;
   submitting.value = true;
-  error.value = '';
   try {
     await assignUserToOrgUnit(
       assignTarget.value.id,
       Number(selectedUserId.value),
     );
     showAssign.value = false;
+    ElMessage.success('分配成功');
     await loadActiveUsers();
   } catch (cause) {
-    error.value = messageOf(cause, '分配成员失败，请稍后重试');
+    ElMessage.error(messageOf(cause, '分配成员失败，请稍后重试'));
   } finally {
     submitting.value = false;
   }
+}
+
+function handleHeaderCommand(command: DropdownCommand): void {
+  if (command === 'create-group') {
+    openCreateGroup();
+  }
+}
+
+function handleRowCommand(command: DropdownCommand, row: OrgUnitRow): void {
+  if (command === 'assign') {
+    openAssign(row);
+  } else if (command === 'rename') {
+    openRename(row);
+  }
+}
+
+function rowClassName({ row }: { row: OrgUnitRow }): string {
+  return row.depth > 0 ? 'org-row--child' : 'org-row--root';
 }
 
 onMounted(() => {
@@ -259,192 +282,192 @@ onMounted(() => {
         <p class="org-subtitle">创建团队/小组并分配成员</p>
       </div>
       <div class="org-head-actions">
-        <BaseButton
+        <el-button
           v-if="canManage"
-          type="button"
-          variant="primary"
-          size="sm"
+          type="primary"
+          size="small"
           @click="openCreateTeam"
         >
           新建团队
-        </BaseButton>
-        <BaseButton
+        </el-button>
+        <el-dropdown
           v-if="canManage"
-          type="button"
-          variant="secondary"
-          size="sm"
-          @click="openCreateGroup"
+          trigger="click"
+          @command="handleHeaderCommand"
         >
-          新建小组
-        </BaseButton>
+          <el-button size="small">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="create-group">
+                新建小组
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </header>
 
-    <p v-if="error" class="org-error" role="alert">{{ error }}</p>
-    <p v-if="activeUsersError" class="org-error" role="alert">
-      {{ activeUsersError }}
-    </p>
+    <el-alert
+      v-if="error"
+      type="error"
+      :title="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="activeUsersError"
+      type="warning"
+      :title="activeUsersError"
+      :closable="false"
+      show-icon
+    />
 
-    <BaseLoading v-if="loading" size="lg" text="组织单元加载中..." />
-    <BaseEmpty v-else-if="rows.length === 0" description="暂无组织单元" />
-
-    <div v-else class="org-table-wrap">
-      <table class="org-table">
-        <thead>
-          <tr>
-            <th>组织单元</th>
-            <th>类型</th>
-            <th>成员</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rows"
-            :key="row.id"
-            :class="row.depth > 0 ? 'org-row--child' : 'org-row--root'"
-          >
-            <td :style="{ paddingLeft: `${8 + row.depth * 18}px` }">
-              {{ row.name }}
-            </td>
-            <td>
-              <span
-                class="type-pill"
-                :class="
-                  row.type === 'team' ? 'type-pill--team' : 'type-pill--group'
-                "
-              >
-                {{ row.type === 'team' ? '团队' : '小组' }}
-              </span>
-            </td>
-            <td>
-              <span v-if="memberCount(row.id) > 0">
-                {{ memberCount(row.id) }} 人：{{ memberNames(row.id) }}
-              </span>
-              <span v-else>暂无成员</span>
-            </td>
-            <td v-if="canManage" class="row-actions">
-              <BaseButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                @click="openAssign(row)"
-              >
-                分配成员
-              </BaseButton>
-              <BaseButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                @click="openRename(row)"
-              >
-                改名
-              </BaseButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <BaseModal
-      :visible="showOrgForm"
-      :title="formTitle"
-      :footer="false"
-      @update:visible="showOrgForm = $event"
+    <el-skeleton v-if="loading" :rows="5" animated />
+    <el-empty
+      v-else-if="rows.length === 0 && !error"
+      description="暂无组织单元"
+    />
+    <el-table
+      v-else-if="!error"
+      :data="rows"
+      row-key="id"
+      :row-class-name="rowClassName"
+      class="org-table"
     >
-      <form class="org-form" @submit.prevent="submitForm">
-        <FormInput v-model="form.name" label="名称" required />
+      <el-table-column label="组织单元" min-width="200">
+        <template #default="{ row }">
+          <span
+            :class="row.depth > 0 ? 'org-child-name' : 'org-root-name'"
+            :style="{ paddingLeft: `${row.depth * 18}px` }"
+          >
+            {{ row.name }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="类型" width="80">
+        <template #default="{ row }">
+          <el-tag
+            size="small"
+            effect="plain"
+            :type="row.type === 'team' ? 'primary' : 'info'"
+          >
+            {{ row.type === 'team' ? '团队' : '小组' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="成员" min-width="260">
+        <template #default="{ row }">
+          <span v-if="memberCount(row.id) > 0">
+            {{ memberCount(row.id) }} 人：{{ memberNames(row.id) }}
+          </span>
+          <span v-else class="org-muted">暂无成员</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="canManage" label="操作" width="130">
+        <template #default="{ row }">
+          <el-dropdown
+            trigger="click"
+            @command="handleRowCommand($event, row)"
+          >
+            <el-button text size="small" type="primary">更多</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="assign">分配成员</el-dropdown-item>
+                <el-dropdown-item command="rename">改名</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </template>
+      </el-table-column>
+    </el-table>
 
-        <label
+    <el-dialog
+      v-model="showOrgForm"
+      :title="formTitle"
+      width="420px"
+      destroy-on-close
+    >
+      <el-form label-position="top">
+        <el-form-item label="名称" required>
+          <el-input
+            v-model="form.name"
+            class="org-name-input"
+            placeholder="请输入名称"
+          />
+        </el-form-item>
+        <el-form-item
           v-if="formMode === 'create' && form.type === 'group'"
-          class="org-field"
+          label="所属团队"
+          required
         >
-          <span>所属团队</span>
-          <select v-model="form.parentId">
-            <option value="" disabled>请选择团队</option>
-            <option
+          <el-select
+            v-model="form.parentId"
+            class="org-parent-select"
+            placeholder="请选择团队"
+          >
+            <el-option
               v-for="team in teamOptions"
               :key="team.id"
+              :label="team.name"
               :value="String(team.id)"
-            >
-              {{ team.name }}
-            </option>
-          </select>
-        </label>
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showOrgForm = false">取消</el-button>
+        <el-button
+          type="primary"
+          :disabled="!formValid || submitting"
+          :loading="submitting"
+          @click="submitForm"
+        >
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
 
-        <div class="org-form-actions">
-          <button
-            type="button"
-            class="org-btn org-btn--secondary"
-            @click="showOrgForm = false"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            class="org-btn org-btn--primary"
-            :disabled="!formValid || submitting"
-            @click="submitForm"
-          >
-            <span v-if="submitting">保存中...</span>
-            <span v-else>保存</span>
-          </button>
-        </div>
-      </form>
-    </BaseModal>
-
-    <BaseModal
-      :visible="showAssign"
+    <el-dialog
+      v-model="showAssign"
       title="分配成员"
-      :footer="false"
-      @update:visible="showAssign = $event"
+      width="480px"
+      destroy-on-close
     >
-      <form class="assign-form" @submit.prevent="submitAssign">
-        <p class="assign-hint">
-          将启用用户归入「{{ assignTarget?.name ?? '' }}」。
-        </p>
-
-        <label class="org-field">
-          <span>选择用户</span>
-          <select v-model="selectedUserId" :disabled="activeUsers.length === 0">
-            <option value="" disabled>请选择用户</option>
-            <option
+      <p class="assign-hint">
+        将启用用户归入「{{ assignTarget?.name ?? '' }}」。
+      </p>
+      <el-form label-position="top">
+        <el-form-item label="选择用户">
+          <el-select
+            v-model="selectedUserId"
+            class="org-user-select"
+            placeholder="请选择用户"
+            :disabled="activeUsers.length === 0"
+          >
+            <el-option
               v-for="user in activeUsers"
               :key="user.id"
+              :label="userLabel(user)"
               :value="String(user.id)"
-            >
-              {{ user.displayName }}（{{ user.username }}）
-              <template v-if="user.orgUnitName">
-                ，当前：{{ user.orgUnitName }}
-              </template>
-            </option>
-          </select>
-        </label>
-
-        <p v-if="activeUsers.length === 0" class="field-hint">
-          暂无可分配的启用用户
-        </p>
-
-        <div class="org-form-actions">
-          <button
-            type="button"
-            class="org-btn org-btn--secondary"
-            @click="showAssign = false"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            class="org-btn org-btn--primary"
-            :disabled="!assignValid || submitting"
-            @click="submitAssign"
-          >
-            <span v-if="submitting">分配中...</span>
-            <span v-else>确定分配</span>
-          </button>
-        </div>
-      </form>
-    </BaseModal>
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <p v-if="activeUsers.length === 0" class="field-hint">
+        暂无可分配的启用用户
+      </p>
+      <template #footer>
+        <el-button @click="showAssign = false">取消</el-button>
+        <el-button
+          type="primary"
+          :disabled="!assignValid || submitting"
+          :loading="submitting"
+          @click="submitAssign"
+        >
+          确定分配
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -452,7 +475,8 @@ onMounted(() => {
 .org-view {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
+  --el-color-primary: var(--accent);
 }
 
 .org-head {
@@ -475,161 +499,50 @@ onMounted(() => {
 
 .org-head-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
-}
-
-.org-error {
-  padding: 7px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--danger-soft);
-  color: var(--state-danger);
-  font-size: 11px;
-}
-
-.org-table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
 }
 
 .org-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
 }
 
-.org-table th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 10.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.org-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.org-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.org-row--child td:first-child {
-  color: var(--fg-2);
-}
-
-.type-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.type-pill--team {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.type-pill--group {
-  background: var(--surface-2);
+.org-child-name {
   color: var(--muted);
 }
 
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+.org-root-name {
+  font-weight: 600;
 }
 
-.org-form,
-.assign-form {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  min-width: 320px;
-}
-
-.org-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 10.5px;
+.org-muted {
   color: var(--muted);
 }
 
-.org-field select {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
-}
-
-.org-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 4px;
+.org-parent-select,
+.org-user-select {
+  width: 100%;
 }
 
 .assign-hint {
+  margin-top: 0;
   font-size: 11px;
   color: var(--muted);
 }
 
 .field-hint {
+  margin-top: 0;
   font-size: 10px;
   color: var(--muted);
 }
 
-.org-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  font-size: 11px;
-  line-height: 1.4;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s, opacity 0.2s;
-}
-
-.org-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.org-btn--primary {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent);
-}
-
-.org-btn--primary:hover:not(:disabled) {
-  background: var(--accent-strong, var(--accent));
-}
-
-.org-btn--secondary {
-  background: var(--surface);
-  color: var(--fg-2);
-  border-color: var(--border);
-}
-
-.org-btn--secondary:hover:not(:disabled) {
+.org-view :deep(.el-table th.el-table__cell) {
   background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.org-view :deep(.el-table td.el-table__cell) {
+  color: var(--fg-2);
 }
 </style>
