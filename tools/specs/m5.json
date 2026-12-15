@@ -1,1559 +1,1637 @@
 {
- "PRJ-01": {
-  "title": "PRJ-01 迁移 0021：项目、成员、状态日志、任务所属项目外键与 FS 前置",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "数据结构",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/test/schema-project.spec.ts",
-   "docs/architecture/data-model.md"
-  ],
-  "deny": [
-   "apps/api/src/**",
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/00[01]*.sql",
-   "apps/api/migrations/0020*.sql"
-  ],
-  "context": [
-   "apps/api/AGENTS.md",
-   "docs/plan.md",
-   "apps/api/migrations/0005_plan_task.sql",
-   "apps/api/migrations/0020_appeal_columns.sql",
-   "apps/api/test/schema-plan.spec.ts",
-   "docs/architecture/data-model.md"
-  ],
-  "instructions": "新增迁移文件 apps/api/migrations/0021_project.sql（纯 SQL，风格同 0005：小写关键字，中文注释写在文件头），内容严格如下，不要增减表或列：\n\n1. 表 project：\n   id bigint generated always as identity primary key；\n   code varchar(32) not null unique；\n   name text not null，check (char_length(btrim(name)) between 1 and 100)；\n   description text not null default ''；\n   difficulty text not null default 'M' check (difficulty in ('S','M','L','XL'))；\n   priority text not null default 'P2' check (priority in ('P0','P1','P2','P3'))；\n   status text not null default 'active' check (status in ('active','paused','completed','cancelled'))；\n   pm_id bigint not null references app_user(id) on delete restrict；\n   deliverables jsonb not null default '[]'::jsonb，check (jsonb_typeof(deliverables) = 'array')  —— 交付 DoD，元素形如 {\"text\": \"…\", \"done\": false}；\n   paused_at timestamptz（暂停开始时间，可空）；\n   created_by bigint not null references app_user(id) on delete restrict；\n   created_at timestamptz not null default now()；updated_at timestamptz not null default now()；\n   deleted_at timestamptz（软删，可空）。\n2. 表 project_member：project_id bigint not null references project(id) on delete restrict；user_id bigint not null references app_user(id) on delete restrict；member_role text not null default 'member' check (member_role in ('member','observer'))；joined_at timestamptz not null default now()；primary key (project_id, user_id)。索引 project_member_user_idx (user_id)。\n3. 表 project_status_log：id bigint identity pk；project_id bigint not null references project(id) on delete restrict；from_status text not null；to_status text not null；reason text not null；actor_id bigint not null references app_user(id) on delete restrict；created_at timestamptz not null default now()。索引 project_status_log_project_idx (project_id)。\n4. 任务表：\n   - 先 update task set project_id = null where project_id is not null;（此前没有 project 表，旧值都是无效引用）\n   - alter table task add constraint task_project_fk foreign key (project_id) references project(id) on delete restrict;\n   - alter table task add column predecessor_task_id bigint references task(id) on delete restrict;\n   - alter table task add column predecessor_lag_days integer not null default 0 check (predecessor_lag_days between 0 and 5);\n   - alter table task add constraint task_predecessor_not_self check (predecessor_task_id is null or predecessor_task_id <> id);\n   - 索引 task_project_idx (project_id)、task_predecessor_idx (predecessor_task_id)。\n5. data-model.md：把「project、project_member、milestone…」那一行中 project / project_member 的说明补成实际字段，新增 project_status_log，task 行补 predecessor_task_id、predecessor_lag_days（迁移 0021）。只改相关行。\n\n测试 apps/api/test/schema-project.spec.ts：完全仿照 schema-plan.spec.ts 的写法（独立 schema、runMigrations、无数据库时明确跳过的逻辑保持一致），describe 名为 'schema project'，用例至少：\n- 迁移后 project、project_member、project_status_log 三张表存在，task 有 predecessor_task_id、predecessor_lag_days 列；\n- project.difficulty 插入 'XXL' 被拒、status 插入 'archived' 被拒、deliverables 插入 '{}'::jsonb（对象）被拒；\n- project_member.member_role 插入 'owner' 被拒；同一 (project_id,user_id) 重复插入被拒；\n- task.predecessor_lag_days = 6 被拒、= -1 被拒；predecessor_task_id 等于自身 id 被拒；\n- task.project_id 指向不存在的项目被拒（外键）。\n构造 app_user / period / task 行时只填 0002、0005 中的 not null 列，看清列名再写。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "迁移 0021 按规格建表建列，空库可执行",
-    "verify": "schema project 测试"
-   },
-   {
-    "id": "D2",
-    "text": "约束测试全部通过且未跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/schema-project.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "data-model.md 同步",
-    "verify": "审阅"
-   },
-   {
-    "id": "D4",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "schema project",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/schema-project.spec.ts"
-   ]
-  ],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 迁移 0021 项目、成员、状态日志与任务 FS 前置（PRJ-01）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-02A": {
-  "title": "PRJ-02A 项目模块骨架、访问权限判定与只读接口（列表、详情）",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/projects/**",
-   "apps/api/src/app.module.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/test/projects-read.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**",
-   "apps/api/test/helpers/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-02A.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/app.module.ts",
-   "apps/api/src/modules/work-types/work-types.module.ts",
-   "apps/api/src/modules/work-types/work-types.controller.ts",
-   "apps/api/src/modules/work-types/work-types.dto.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/modules/rbac/rbac.module.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/src/db/types.ts",
-   "apps/api/test/support-handler-only.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/work-types.yaml"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-02A.md 实现（该规格由 product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高）。只写允许范围内的文件。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "6 个模块文件 + app.module 注册；控制器级 @RequirePerm('project.view')",
-    "verify": "审阅"
-   },
-   {
-    "id": "D2",
-    "text": "可见性与 can_manage/show_points 按规格 6.2 与第 10 节；列表过滤在 SQL 中完成",
-    "verify": "projects read 测试"
-   },
-   {
-    "id": "D3",
-    "text": "进度两个算例 83/71 通过",
-    "verify": "projects read 测试"
-   },
-   {
-    "id": "D4",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   },
-   {
-    "id": "D5",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不归本任务，不要去改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D6",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 项目模块骨架与只读接口（列表、详情、访问权限判定）（PRJ-02A）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-02B": {
-  "title": "PRJ-02B 项目新建、编辑、删除接口",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/test/projects-write.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/src/modules/projects/project-access.ts"
-  ],
-  "context": [
-   "docs/specs/PRJ-02B.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/modules/audit/audit.module.ts",
-   "apps/api/src/common/clock/clock.ts",
-   "apps/api/src/common/clock/index.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/projects.yaml"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-02B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高）。规格编写时 PRJ-02A 代码尚未合入：若规格对 PRJ-02A 现有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，并在实际代码基础上追加，不改 PRJ-02A 已有行为。测试里 SQL 参数遇到同一个 $n 既当 text 又当 bigint 用时显式 ::bigint / ::text 转换，避免 inconsistent types deduced。只写允许范围内的文件。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "POST/PATCH/DELETE 三个路由与方法级权限按规格第 9 节 1–2",
-    "verify": "审阅"
-   },
-   {
-    "id": "D2",
-    "text": "新建事务、编号生成、成员校验、交付物、PM 转交、结束态 422、删除前置 422、审计四种 action 按规格第 9 节 4–11",
-    "verify": "projects write 测试"
-   },
-   {
-    "id": "D3",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
-   },
-   {
-    "id": "D4",
-    "text": "PRJ-02A 已有测试 projects-read.spec.ts 仍全部通过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   },
-   {
-    "id": "D5",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不归本任务，不要去改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D6",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects write",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
-   ],
-   [
-    "projects read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 项目新建、编辑、删除接口（PRJ-02B）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-02C": {
-  "title": "PRJ-02C 项目成员管理、下拉选项与项目任务列表接口",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/test/projects-members.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/projects-write.spec.ts",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-02C.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/common/clock/clock.ts",
-   "apps/api/src/common/clock/index.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/projects.yaml"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-02C.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "已有项目测试仍全部通过",
-    "verify": "已有测试检查"
-   },
-   {
-    "id": "D4",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D5",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects-members",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
-   ],
-   [
-    "projects-read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ],
-   [
-    "projects-write",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 项目成员管理、下拉选项与项目任务列表接口（PRJ-02C）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-03A": {
-  "title": "PRJ-03A 项目完成、重新打开与状态日志接口",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/test/projects-status-a.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/projects-write.spec.ts",
-   "apps/api/test/projects-members.spec.ts",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-03A.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/common/clock/clock.ts",
-   "apps/api/src/common/clock/index.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/projects.yaml"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-03A.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-a.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "已有项目测试仍全部通过",
-    "verify": "已有测试检查"
-   },
-   {
-    "id": "D4",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D5",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects-status-a",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-a.spec.ts"
-   ],
-   [
-    "projects-read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ],
-   [
-    "projects-write",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
-   ],
-   [
-    "projects-members",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 项目完成、重新打开与状态日志（PRJ-03A）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-03B": {
-  "title": "PRJ-03B 项目暂停、恢复（工作日平移）与取消接口",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/src/modules/projects/project-workdays.ts",
-   "apps/api/test/projects-status-b.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/projects-write.spec.ts",
-   "apps/api/test/projects-status-a.spec.ts",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-03B.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/common/clock/clock.ts",
-   "apps/api/src/common/clock/index.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/projects.yaml"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-03B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'（例如 '#/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema' 或 '#/paths/.../parameters'），openapi-typescript 会生成 paths[...][\"schema\"] 导致 api-types.gen.ts 类型错误（PRJ-02B/03A 已踩过）；需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-b.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "已有项目测试仍全部通过",
-    "verify": "已有测试检查"
-   },
-   {
-    "id": "D4",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D5",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects-status-b",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-b.spec.ts"
-   ],
-   [
-    "projects-read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ],
-   [
-    "projects-write",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
-   ],
-   [
-    "projects-status-a",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-a.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 项目暂停、恢复与取消（PRJ-03B）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-04A": {
-  "title": "PRJ-04A 任务挂项目校验（tasks 模块）",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
-   "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
-   "apps/api/src/modules/tasks/crud/tasks-crud.module.ts",
-   "apps/api/test/tasks-project-link.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/src/modules/projects/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-04A.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/common/clock/clock.ts",
-   "apps/api/src/common/clock/index.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
-   "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
-   "apps/api/src/modules/tasks/crud/tasks-crud.dto.ts",
-   "apps/api/src/modules/tasks/crud/tasks-crud.module.ts"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-04A.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/tasks-project-link.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "已有项目测试仍全部通过",
-    "verify": "已有测试检查"
-   },
-   {
-    "id": "D4",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D5",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "tasks-project-link",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/tasks-project-link.spec.ts"
-   ],
-   [
-    "projects-read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ]
-  ],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 任务挂项目校验（PRJ-04A）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-04B": {
-  "title": "PRJ-04B 前置任务设置与甘特数据接口",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/test/projects-gantt.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/projects-members.spec.ts",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-04B.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/common/clock/clock.ts",
-   "apps/api/src/common/clock/index.ts",
-   "apps/api/src/modules/rbac/permission.service.ts",
-   "apps/api/src/common/errors/app-error.ts",
-   "apps/api/src/db/db.service.ts",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "apps/api/test/helpers/test-db.ts",
-   "docs/api/paths/projects.yaml"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-04B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'（例如 '#/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema' 或 '#/paths/.../parameters'），openapi-typescript 会生成 paths[...][\"schema\"] 导致 api-types.gen.ts 类型错误（PRJ-02B/03A 已踩过）；需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-gantt.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "已有项目测试仍全部通过",
-    "verify": "已有测试检查"
-   },
-   {
-    "id": "D4",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D5",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects-gantt",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-gantt.spec.ts"
-   ],
-   [
-    "projects-read",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
-   ],
-   [
-    "projects-members",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 前置任务设置与甘特数据接口（PRJ-04B）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- },
- "PRJ-05B": {
-  "title": "PRJ-05B（模板版）项目 API 客户端、项目列表页、路由",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/views/projects/ProjectListView.vue",
-   "apps/web/src/views/projects/ProjectListView.spec.ts",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/router/modules/rdw.ts",
-   "apps/web/src/router/modules/rdw.spec.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-05B.md",
-   "apps/web/src/router/modules/rdw.ts",
-   "apps/web/src/router/modules/rdw.spec.ts",
-   "apps/web/src/views/TeamPlanView.vue",
-   "apps/web/src/views/TeamPlanView.spec.ts",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/views/support/SupportDetailView.vue",
-   "apps/web/src/views/TaskDetailView.vue",
-   "apps/web/src/composables/usePermission.ts"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-05B.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已在 main.ts 全量注册，直接使用组件，不要单独引入样式文件。页面风格与模板现有页面（SupportDetailView.vue、TaskDetailView.vue、TeamPlanView.vue）一致：一个区域一个主按钮，次要操作放「更多」下拉，详情页右侧属性面板。禁止 window.prompt/window.confirm/window.alert。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 项目列表页与项目路由（PRJ-05B）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "PRJ-05C": {
-  "title": "PRJ-05C（模板版）项目详情页（只读）",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
-   "apps/web/src/api/projects.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-05C.md",
-   "apps/web/src/views/projects/ProjectListView.vue",
-   "apps/web/src/api/projects.ts",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/views/support/SupportDetailView.vue",
-   "apps/web/src/views/TaskDetailView.vue",
-   "apps/web/src/composables/usePermission.ts"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-05C.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已在 main.ts 全量注册，直接使用组件，不要单独引入样式文件。页面风格与模板现有页面（SupportDetailView.vue、TaskDetailView.vue、TeamPlanView.vue）一致：一个区域一个主按钮，次要操作放「更多」下拉，详情页右侧属性面板。禁止 window.prompt/window.confirm/window.alert。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 项目详情页（PRJ-05C）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "FIX-UI-04": {
-  "title": "FIX-UI-04 销售首页内容需求列表状态显示中文",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/components/dashboard/SalesHomeCard.vue",
-   "apps/web/src/components/dashboard/SalesHomeCard.spec.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**"
-  ],
-  "context": [
-   "docs/specs/FIX-UI-04.md",
-   "apps/web/src/components/dashboard/SalesHomeCard.vue",
-   "apps/web/src/components/dashboard/SalesHomeCard.spec.ts",
-   "apps/web/src/views/ContentDemandView.vue",
-   "apps/web/src/api/content.ts",
-   "apps/web/AGENTS.md"
-  ],
-  "instructions": "严格按 docs/specs/FIX-UI-04.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已在 main.ts 全量注册，直接使用组件，不要单独引入样式文件。页面风格与模板现有页面（SupportDetailView.vue、TaskDetailView.vue、TeamPlanView.vue）一致：一个区域一个主按钮，次要操作放「更多」下拉，详情页右侧属性面板。禁止 window.prompt/window.confirm/window.alert。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "fix(web): 销售首页内容需求状态显示中文（FIX-UI-04）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": ""
- },
- "PRJ-05D1": {
-  "title": "PRJ-05D1 项目新建/编辑弹窗与列表页新建按钮",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/views/projects/ProjectFormDialog.vue",
-   "apps/web/src/views/projects/ProjectFormDialog.spec.ts",
-   "apps/web/src/views/projects/ProjectListView.vue",
-   "apps/web/src/views/projects/ProjectListView.spec.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-05D.md",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/utils/confirm.ts",
-   "apps/web/src/composables/usePermission.ts",
-   "apps/web/src/views/support/SupportDetailView.vue",
-   "apps/web/src/views/projects/ProjectListView.vue",
-   "apps/web/src/views/projects/ProjectListView.spec.ts"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-05D.md 中 05D1 的部分实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）；只做 05D1，不做另一个子任务的内容。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准（apps/web/src/views/projects/ 下的测试引用 api 用 '../../api/...'）。一个区域一个主按钮，次要操作放「更多」下拉，确认用 utils/confirm.ts，禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 项目新建/编辑弹窗与列表页新建按钮（PRJ-05D1）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "PRJ-05D2": {
-  "title": "PRJ-05D2 项目详情页操作、状态弹窗、成员管理与交付物勾选",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/views/projects/ProjectStatusDialog.vue",
-   "apps/web/src/views/projects/ProjectStatusDialog.spec.ts",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
-   "apps/web/src/views/projects/ProjectFormDialog.vue"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-05D.md",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/utils/confirm.ts",
-   "apps/web/src/composables/usePermission.ts",
-   "apps/web/src/views/support/SupportDetailView.vue",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
-   "apps/web/src/views/projects/ProjectFormDialog.vue",
-   "apps/web/src/views/TaskDetailView.vue"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-05D.md 中 05D2 的部分实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）；只做 05D2，不做另一个子任务的内容。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准（apps/web/src/views/projects/ 下的测试引用 api 用 '../../api/...'）。一个区域一个主按钮，次要操作放「更多」下拉，确认用 utils/confirm.ts，禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 项目详情页操作、状态弹窗与成员管理（PRJ-05D2）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "PRJ-06A": {
-  "title": "PRJ-06A 甘特图页签（只读，frappe-gantt 1.4.0）",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/package.json",
-   "pnpm-lock.yaml",
-   "apps/web/src/views/projects/ProjectGantt.vue",
-   "apps/web/src/views/projects/ProjectGantt.spec.ts",
-   "apps/web/src/views/projects/gantt-mapping.ts",
-   "apps/web/src/views/projects/gantt-mapping.spec.ts",
-   "apps/web/src/types/frappe-gantt.d.ts",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
-   "apps/web/src/api/projects.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-06A.md",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/composables/usePermission.ts",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
-   "apps/web/package.json",
-   "apps/web/vite.config.ts"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-06A.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 项目甘特图页签（PRJ-06A）",
-  "install": true,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "PRJ-06B": {
-  "title": "PRJ-06B 甘特图 FS 前置设置与手动拖动调整周期",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/views/projects/ProjectGantt.vue",
-   "apps/web/src/views/projects/ProjectGantt.spec.ts",
-   "apps/web/src/views/projects/GanttAdjustDialog.vue",
-   "apps/web/src/views/projects/GanttAdjustDialog.spec.ts",
-   "apps/web/src/views/projects/GanttPredecessorDialog.vue",
-   "apps/web/src/views/projects/GanttPredecessorDialog.spec.ts",
-   "apps/web/src/views/projects/gantt-mapping.ts",
-   "apps/web/src/views/projects/gantt-mapping.spec.ts",
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/cycle-change.ts",
-   "apps/web/src/api/tasks.ts",
-   "apps/web/src/types/frappe-gantt.d.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectListView.vue",
-   "apps/web/src/router/**",
-   "apps/web/src/utils/confirm.ts",
-   "apps/web/package.json",
-   "pnpm-lock.yaml"
-  ],
-  "context": [
-   "docs/specs/PRJ-06B.md",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/views/projects/ProjectGantt.vue",
-   "apps/web/src/views/projects/ProjectGantt.spec.ts",
-   "apps/web/src/views/projects/gantt-mapping.ts",
-   "apps/web/src/views/projects/gantt-mapping.spec.ts",
-   "apps/web/src/types/frappe-gantt.d.ts",
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/cycle-change.ts",
-   "apps/web/src/api/tasks.ts",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/composables/usePermission.ts",
-   "apps/web/src/utils/confirm.ts",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/views/projects/ProjectStatusDialog.vue"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-06B.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。 注意：frappe-gantt 1.4.0 的样式必须继续用相对路径 import '../../../node_modules/frappe-gantt/dist/frappe-gantt.css'（包的 exports 没有导出 dist 路径），不要改回 'frappe-gantt/dist/frappe-gantt.css'。渲染甘特图前必须先把 loading 置 false 并 await nextTick，保证容器已渲染。apps/api 的既有失败和 apps/web 的 WorkTypesView 既有失败与本任务无关。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 甘特图前置设置与拖动调整周期（PRJ-06B）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "PRJ-07": {
-  "title": "PRJ-07 新建任务选择所属项目、任务详情显示所属项目",
-  "role": "frontend",
-  "model": "pro",
-  "thinking": true,
-  "agents": [
-   "apps/web/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/tasks.ts",
-   "apps/web/src/views/NewTaskView.vue",
-   "apps/web/src/views/NewTaskView.spec.ts",
-   "apps/web/src/views/TaskDetailView.vue",
-   "apps/web/src/views/TaskDetailView.spec.ts"
-  ],
-  "deny": [
-   "apps/api/**",
-   "packages/**",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/layout/**",
-   "apps/web/src/stores/**",
-   "apps/web/src/store/**",
-   "apps/web/vite.config.ts",
-   "apps/web/src/styles/**",
-   "apps/web/src/views/projects/**",
-   "apps/web/src/router/**",
-   "apps/web/package.json",
-   "pnpm-lock.yaml"
-  ],
-  "context": [
-   "docs/specs/PRJ-07.md",
-   "apps/web/AGENTS.md",
-   "docs/design/ep-migration.md",
-   "apps/web/src/api/projects.ts",
-   "apps/web/src/api/tasks.ts",
-   "apps/web/src/api/client.ts",
-   "apps/web/src/composables/usePermission.ts",
-   "apps/web/src/views/NewTaskView.vue",
-   "apps/web/src/views/NewTaskView.spec.ts",
-   "apps/web/src/views/TaskDetailView.vue",
-   "apps/web/src/views/TaskDetailView.spec.ts",
-   "apps/web/src/views/projects/ProjectDetailView.vue",
-   "apps/web/src/router/modules/rdw.ts"
-  ],
-  "instructions": "严格按 docs/specs/PRJ-07.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。 apps/api 的既有失败与本任务无关。后端响应是 snake_case；注意 tasks.ts 中 Task 接口已有字段的命名风格，以实际代码为准。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节用例全部存在并通过",
-    "verify": "组件测试检查"
-   },
-   {
-    "id": "D3",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [],
-  "post_cmds": [],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(web): 新建任务选择所属项目、任务详情显示所属项目（PRJ-07）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3,
-  "sensitive": "权限/数据范围"
- },
- "PRJ-09A": {
-  "title": "PRJ-09A 项目附件后端接口（R-PRJ-08）",
-  "role": "backend",
-  "model": "pro",
-  "thinking": true,
-  "sensitive": "权限/数据范围",
-  "agents": [
-   "apps/api/AGENTS.md"
-  ],
-  "allowed": [
-   "apps/api/src/modules/files/file-validation.ts",
-   "apps/api/src/modules/files/files.service.ts",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "docs/api/paths/projects.yaml",
-   "apps/api/test/projects-attachments.spec.ts"
-  ],
-  "deny": [
-   "apps/web/**",
-   "packages/**",
-   "apps/api/migrations/**",
-   "apps/api/test/helpers/**",
-   "apps/api/test/projects-read.spec.ts",
-   "apps/api/test/projects-members.spec.ts",
-   "apps/api/src/modules/tasks/**",
-   "apps/api/src/modules/rbac/**"
-  ],
-  "context": [
-   "docs/specs/PRJ-09.md",
-   "apps/api/AGENTS.md",
-   "apps/api/migrations/0005_plan_task.sql",
-   "apps/api/migrations/0021_project.sql",
-   "apps/api/src/modules/files/files.controller.ts",
-   "apps/api/src/modules/files/files.service.ts",
-   "apps/api/src/modules/files/files.repository.ts",
-   "apps/api/src/modules/files/files.dto.ts",
-   "apps/api/src/modules/files/files.module.ts",
-   "apps/api/src/modules/projects/projects.controller.ts",
-   "apps/api/src/modules/projects/projects.service.ts",
-   "apps/api/src/modules/projects/projects.repository.ts",
-   "apps/api/src/modules/projects/projects.dto.ts",
-   "apps/api/src/modules/projects/projects.module.ts",
-   "apps/api/src/modules/projects/project-access.ts",
-   "apps/api/src/modules/audit/audit.service.ts",
-   "apps/api/src/config/env.ts",
-   "apps/api/test/files.spec.ts",
-   "apps/api/test/projects-members.spec.ts",
-   "apps/api/test/helpers/test-app.ts",
-   "docs/api/paths/projects.yaml"
-  ],
-  "instructions": "只实现 docs/specs/PRJ-09.md 中的 PRJ-09A 后端部分（product 角色编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。类型白名单、大小限制（普通 20MB、视频 100MB）、魔数校验必须与 files.service.ts 现有规则完全一致，不得另定数值。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。上传测试用内存构造的 multipart 请求。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'，需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
-  "dod": [
-   {
-    "id": "D1",
-    "text": "规格第 9 节 PRJ-09A 后端 DoD 全部满足",
-    "verify": "审阅 + 测试"
-   },
-   {
-    "id": "D2",
-    "text": "规格第 7 节 PRJ-09A 用例全部存在并通过、无跳过",
-    "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-attachments.spec.ts"
-   },
-   {
-    "id": "D3",
-    "text": "已有 files 与项目测试仍全部通过",
-    "verify": "已有测试检查"
-   },
-   {
-    "id": "D4",
-    "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
-    "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   },
-   {
-    "id": "D5",
-    "text": "lint/typecheck/test/build 通过",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
-   }
-  ],
-  "extra_checks": [
-   [
-    "projects-attachments",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-attachments.spec.ts"
-   ],
-   [
-    "files",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/files.spec.ts"
-   ],
-   [
-    "projects-members",
-    "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
-   ],
-   [
-    "openapi projects",
-    "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
-   ]
-  ],
-  "post_cmds": [
-   "node scripts/openapi-merge.mjs",
-   "pnpm --filter @rdw/shared run gen:api"
-  ],
-  "generated": [
-   "docs/cost-ledger/**",
-   "docs/reviews/**",
-   "docs/progress.md",
-   "docs/tasks.json",
-   "docs/api/openapi.yaml",
-   "packages/shared/src/api-types.gen.ts"
-  ],
-  "commit": "feat(api): 项目附件列表/上传/下载/删除接口（PRJ-09A）",
-  "install": false,
-  "checks": true,
-  "max_rework": 3
- }
+  "PRJ-01": {
+    "title": "PRJ-01 迁移 0021：项目、成员、状态日志、任务所属项目外键与 FS 前置",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "数据结构",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/test/schema-project.spec.ts",
+      "docs/architecture/data-model.md"
+    ],
+    "deny": [
+      "apps/api/src/**",
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/00[01]*.sql",
+      "apps/api/migrations/0020*.sql"
+    ],
+    "context": [
+      "apps/api/AGENTS.md",
+      "docs/plan.md",
+      "apps/api/migrations/0005_plan_task.sql",
+      "apps/api/migrations/0020_appeal_columns.sql",
+      "apps/api/test/schema-plan.spec.ts",
+      "docs/architecture/data-model.md"
+    ],
+    "instructions": "新增迁移文件 apps/api/migrations/0021_project.sql（纯 SQL，风格同 0005：小写关键字，中文注释写在文件头），内容严格如下，不要增减表或列：\n\n1. 表 project：\n   id bigint generated always as identity primary key；\n   code varchar(32) not null unique；\n   name text not null，check (char_length(btrim(name)) between 1 and 100)；\n   description text not null default ''；\n   difficulty text not null default 'M' check (difficulty in ('S','M','L','XL'))；\n   priority text not null default 'P2' check (priority in ('P0','P1','P2','P3'))；\n   status text not null default 'active' check (status in ('active','paused','completed','cancelled'))；\n   pm_id bigint not null references app_user(id) on delete restrict；\n   deliverables jsonb not null default '[]'::jsonb，check (jsonb_typeof(deliverables) = 'array')  —— 交付 DoD，元素形如 {\"text\": \"…\", \"done\": false}；\n   paused_at timestamptz（暂停开始时间，可空）；\n   created_by bigint not null references app_user(id) on delete restrict；\n   created_at timestamptz not null default now()；updated_at timestamptz not null default now()；\n   deleted_at timestamptz（软删，可空）。\n2. 表 project_member：project_id bigint not null references project(id) on delete restrict；user_id bigint not null references app_user(id) on delete restrict；member_role text not null default 'member' check (member_role in ('member','observer'))；joined_at timestamptz not null default now()；primary key (project_id, user_id)。索引 project_member_user_idx (user_id)。\n3. 表 project_status_log：id bigint identity pk；project_id bigint not null references project(id) on delete restrict；from_status text not null；to_status text not null；reason text not null；actor_id bigint not null references app_user(id) on delete restrict；created_at timestamptz not null default now()。索引 project_status_log_project_idx (project_id)。\n4. 任务表：\n   - 先 update task set project_id = null where project_id is not null;（此前没有 project 表，旧值都是无效引用）\n   - alter table task add constraint task_project_fk foreign key (project_id) references project(id) on delete restrict;\n   - alter table task add column predecessor_task_id bigint references task(id) on delete restrict;\n   - alter table task add column predecessor_lag_days integer not null default 0 check (predecessor_lag_days between 0 and 5);\n   - alter table task add constraint task_predecessor_not_self check (predecessor_task_id is null or predecessor_task_id <> id);\n   - 索引 task_project_idx (project_id)、task_predecessor_idx (predecessor_task_id)。\n5. data-model.md：把「project、project_member、milestone…」那一行中 project / project_member 的说明补成实际字段，新增 project_status_log，task 行补 predecessor_task_id、predecessor_lag_days（迁移 0021）。只改相关行。\n\n测试 apps/api/test/schema-project.spec.ts：完全仿照 schema-plan.spec.ts 的写法（独立 schema、runMigrations、无数据库时明确跳过的逻辑保持一致），describe 名为 'schema project'，用例至少：\n- 迁移后 project、project_member、project_status_log 三张表存在，task 有 predecessor_task_id、predecessor_lag_days 列；\n- project.difficulty 插入 'XXL' 被拒、status 插入 'archived' 被拒、deliverables 插入 '{}'::jsonb（对象）被拒；\n- project_member.member_role 插入 'owner' 被拒；同一 (project_id,user_id) 重复插入被拒；\n- task.predecessor_lag_days = 6 被拒、= -1 被拒；predecessor_task_id 等于自身 id 被拒；\n- task.project_id 指向不存在的项目被拒（外键）。\n构造 app_user / period / task 行时只填 0002、0005 中的 not null 列，看清列名再写。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "迁移 0021 按规格建表建列，空库可执行",
+        "verify": "schema project 测试"
+      },
+      {
+        "id": "D2",
+        "text": "约束测试全部通过且未跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/schema-project.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "data-model.md 同步",
+        "verify": "审阅"
+      },
+      {
+        "id": "D4",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "schema project",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/schema-project.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 迁移 0021 项目、成员、状态日志与任务 FS 前置（PRJ-01）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-02A": {
+    "title": "PRJ-02A 项目模块骨架、访问权限判定与只读接口（列表、详情）",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/projects/**",
+      "apps/api/src/app.module.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/test/projects-read.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**",
+      "apps/api/test/helpers/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-02A.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/app.module.ts",
+      "apps/api/src/modules/work-types/work-types.module.ts",
+      "apps/api/src/modules/work-types/work-types.controller.ts",
+      "apps/api/src/modules/work-types/work-types.dto.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/modules/rbac/rbac.module.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/src/db/types.ts",
+      "apps/api/test/support-handler-only.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/work-types.yaml"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-02A.md 实现（该规格由 product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高）。只写允许范围内的文件。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "6 个模块文件 + app.module 注册；控制器级 @RequirePerm('project.view')",
+        "verify": "审阅"
+      },
+      {
+        "id": "D2",
+        "text": "可见性与 can_manage/show_points 按规格 6.2 与第 10 节；列表过滤在 SQL 中完成",
+        "verify": "projects read 测试"
+      },
+      {
+        "id": "D3",
+        "text": "进度两个算例 83/71 通过",
+        "verify": "projects read 测试"
+      },
+      {
+        "id": "D4",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      },
+      {
+        "id": "D5",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不归本任务，不要去改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D6",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 项目模块骨架与只读接口（列表、详情、访问权限判定）（PRJ-02A）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-02B": {
+    "title": "PRJ-02B 项目新建、编辑、删除接口",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/test/projects-write.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/src/modules/projects/project-access.ts"
+    ],
+    "context": [
+      "docs/specs/PRJ-02B.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/modules/audit/audit.module.ts",
+      "apps/api/src/common/clock/clock.ts",
+      "apps/api/src/common/clock/index.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/projects.yaml"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-02B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高）。规格编写时 PRJ-02A 代码尚未合入：若规格对 PRJ-02A 现有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，并在实际代码基础上追加，不改 PRJ-02A 已有行为。测试里 SQL 参数遇到同一个 $n 既当 text 又当 bigint 用时显式 ::bigint / ::text 转换，避免 inconsistent types deduced。只写允许范围内的文件。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "POST/PATCH/DELETE 三个路由与方法级权限按规格第 9 节 1–2",
+        "verify": "审阅"
+      },
+      {
+        "id": "D2",
+        "text": "新建事务、编号生成、成员校验、交付物、PM 转交、结束态 422、删除前置 422、审计四种 action 按规格第 9 节 4–11",
+        "verify": "projects write 测试"
+      },
+      {
+        "id": "D3",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+      },
+      {
+        "id": "D4",
+        "text": "PRJ-02A 已有测试 projects-read.spec.ts 仍全部通过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      },
+      {
+        "id": "D5",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不归本任务，不要去改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D6",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects write",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+      ],
+      [
+        "projects read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 项目新建、编辑、删除接口（PRJ-02B）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-02C": {
+    "title": "PRJ-02C 项目成员管理、下拉选项与项目任务列表接口",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/test/projects-members.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/projects-write.spec.ts",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-02C.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/common/clock/clock.ts",
+      "apps/api/src/common/clock/index.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/projects.yaml"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-02C.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "已有项目测试仍全部通过",
+        "verify": "已有测试检查"
+      },
+      {
+        "id": "D4",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D5",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects-members",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
+      ],
+      [
+        "projects-read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ],
+      [
+        "projects-write",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 项目成员管理、下拉选项与项目任务列表接口（PRJ-02C）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-03A": {
+    "title": "PRJ-03A 项目完成、重新打开与状态日志接口",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/test/projects-status-a.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/projects-write.spec.ts",
+      "apps/api/test/projects-members.spec.ts",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-03A.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/common/clock/clock.ts",
+      "apps/api/src/common/clock/index.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/projects.yaml"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-03A.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-a.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "已有项目测试仍全部通过",
+        "verify": "已有测试检查"
+      },
+      {
+        "id": "D4",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D5",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects-status-a",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-a.spec.ts"
+      ],
+      [
+        "projects-read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ],
+      [
+        "projects-write",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+      ],
+      [
+        "projects-members",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 项目完成、重新打开与状态日志（PRJ-03A）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-03B": {
+    "title": "PRJ-03B 项目暂停、恢复（工作日平移）与取消接口",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/src/modules/projects/project-workdays.ts",
+      "apps/api/test/projects-status-b.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/projects-write.spec.ts",
+      "apps/api/test/projects-status-a.spec.ts",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-03B.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/common/clock/clock.ts",
+      "apps/api/src/common/clock/index.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/projects.yaml"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-03B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'（例如 '#/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema' 或 '#/paths/.../parameters'），openapi-typescript 会生成 paths[...][\"schema\"] 导致 api-types.gen.ts 类型错误（PRJ-02B/03A 已踩过）；需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-b.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "已有项目测试仍全部通过",
+        "verify": "已有测试检查"
+      },
+      {
+        "id": "D4",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D5",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects-status-b",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-b.spec.ts"
+      ],
+      [
+        "projects-read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ],
+      [
+        "projects-write",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-write.spec.ts"
+      ],
+      [
+        "projects-status-a",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-status-a.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 项目暂停、恢复与取消（PRJ-03B）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-04A": {
+    "title": "PRJ-04A 任务挂项目校验（tasks 模块）",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
+      "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
+      "apps/api/src/modules/tasks/crud/tasks-crud.module.ts",
+      "apps/api/test/tasks-project-link.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/src/modules/projects/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-04A.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/common/clock/clock.ts",
+      "apps/api/src/common/clock/index.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/src/modules/tasks/crud/tasks-crud.service.ts",
+      "apps/api/src/modules/tasks/crud/tasks-crud.repository.ts",
+      "apps/api/src/modules/tasks/crud/tasks-crud.dto.ts",
+      "apps/api/src/modules/tasks/crud/tasks-crud.module.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-04A.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/tasks-project-link.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "已有项目测试仍全部通过",
+        "verify": "已有测试检查"
+      },
+      {
+        "id": "D4",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D5",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "tasks-project-link",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/tasks-project-link.spec.ts"
+      ],
+      [
+        "projects-read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 任务挂项目校验（PRJ-04A）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-04B": {
+    "title": "PRJ-04B 前置任务设置与甘特数据接口",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/test/projects-gantt.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/projects-members.spec.ts",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-04B.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/common/clock/clock.ts",
+      "apps/api/src/common/clock/index.ts",
+      "apps/api/src/modules/rbac/permission.service.ts",
+      "apps/api/src/common/errors/app-error.ts",
+      "apps/api/src/db/db.service.ts",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "docs/api/paths/projects.yaml"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-04B.md 实现（product 角色编写、总管审核；第 10 节「总管审核修正」优先级最高，如有）。规格编写时前序任务代码尚未合入：若规格对已有代码（方法名、类型、文件结构）的描述与上下文中的实际代码不一致，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'（例如 '#/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema' 或 '#/paths/.../parameters'），openapi-typescript 会生成 paths[...][\"schema\"] 导致 api-types.gen.ts 类型错误（PRJ-02B/03A 已踩过）；需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例（按第 10 节修正）全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-gantt.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "已有项目测试仍全部通过",
+        "verify": "已有测试检查"
+      },
+      {
+        "id": "D4",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D5",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects-gantt",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-gantt.spec.ts"
+      ],
+      [
+        "projects-read",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-read.spec.ts"
+      ],
+      [
+        "projects-members",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 前置任务设置与甘特数据接口（PRJ-04B）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-05B": {
+    "title": "PRJ-05B（模板版）项目 API 客户端、项目列表页、路由",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/views/projects/ProjectListView.vue",
+      "apps/web/src/views/projects/ProjectListView.spec.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/router/modules/rdw.ts",
+      "apps/web/src/router/modules/rdw.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-05B.md",
+      "apps/web/src/router/modules/rdw.ts",
+      "apps/web/src/router/modules/rdw.spec.ts",
+      "apps/web/src/views/TeamPlanView.vue",
+      "apps/web/src/views/TeamPlanView.spec.ts",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/composables/usePermission.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-05B.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已在 main.ts 全量注册，直接使用组件，不要单独引入样式文件。页面风格与模板现有页面（SupportDetailView.vue、TaskDetailView.vue、TeamPlanView.vue）一致：一个区域一个主按钮，次要操作放「更多」下拉，详情页右侧属性面板。禁止 window.prompt/window.confirm/window.alert。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 项目列表页与项目路由（PRJ-05B）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "PRJ-05C": {
+    "title": "PRJ-05C（模板版）项目详情页（只读）",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+      "apps/web/src/api/projects.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-05C.md",
+      "apps/web/src/views/projects/ProjectListView.vue",
+      "apps/web/src/api/projects.ts",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/composables/usePermission.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-05C.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已在 main.ts 全量注册，直接使用组件，不要单独引入样式文件。页面风格与模板现有页面（SupportDetailView.vue、TaskDetailView.vue、TeamPlanView.vue）一致：一个区域一个主按钮，次要操作放「更多」下拉，详情页右侧属性面板。禁止 window.prompt/window.confirm/window.alert。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 项目详情页（PRJ-05C）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "FIX-UI-04": {
+    "title": "FIX-UI-04 销售首页内容需求列表状态显示中文",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/components/dashboard/SalesHomeCard.vue",
+      "apps/web/src/components/dashboard/SalesHomeCard.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**"
+    ],
+    "context": [
+      "docs/specs/FIX-UI-04.md",
+      "apps/web/src/components/dashboard/SalesHomeCard.vue",
+      "apps/web/src/components/dashboard/SalesHomeCard.spec.ts",
+      "apps/web/src/views/ContentDemandView.vue",
+      "apps/web/src/api/content.ts",
+      "apps/web/AGENTS.md"
+    ],
+    "instructions": "严格按 docs/specs/FIX-UI-04.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已在 main.ts 全量注册，直接使用组件，不要单独引入样式文件。页面风格与模板现有页面（SupportDetailView.vue、TaskDetailView.vue、TeamPlanView.vue）一致：一个区域一个主按钮，次要操作放「更多」下拉，详情页右侧属性面板。禁止 window.prompt/window.confirm/window.alert。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 销售首页内容需求状态显示中文（FIX-UI-04）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": ""
+  },
+  "PRJ-05D1": {
+    "title": "PRJ-05D1 项目新建/编辑弹窗与列表页新建按钮",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/views/projects/ProjectFormDialog.vue",
+      "apps/web/src/views/projects/ProjectFormDialog.spec.ts",
+      "apps/web/src/views/projects/ProjectListView.vue",
+      "apps/web/src/views/projects/ProjectListView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-05D.md",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/utils/confirm.ts",
+      "apps/web/src/composables/usePermission.ts",
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/projects/ProjectListView.vue",
+      "apps/web/src/views/projects/ProjectListView.spec.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-05D.md 中 05D1 的部分实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）；只做 05D1，不做另一个子任务的内容。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准（apps/web/src/views/projects/ 下的测试引用 api 用 '../../api/...'）。一个区域一个主按钮，次要操作放「更多」下拉，确认用 utils/confirm.ts，禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 项目新建/编辑弹窗与列表页新建按钮（PRJ-05D1）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "PRJ-05D2": {
+    "title": "PRJ-05D2 项目详情页操作、状态弹窗、成员管理与交付物勾选",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/views/projects/ProjectStatusDialog.vue",
+      "apps/web/src/views/projects/ProjectStatusDialog.spec.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+      "apps/web/src/views/projects/ProjectFormDialog.vue"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-05D.md",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/utils/confirm.ts",
+      "apps/web/src/composables/usePermission.ts",
+      "apps/web/src/views/support/SupportDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+      "apps/web/src/views/projects/ProjectFormDialog.vue",
+      "apps/web/src/views/TaskDetailView.vue"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-05D.md 中 05D2 的部分实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）；只做 05D2，不做另一个子任务的内容。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准（apps/web/src/views/projects/ 下的测试引用 api 用 '../../api/...'）。一个区域一个主按钮，次要操作放「更多」下拉，确认用 utils/confirm.ts，禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 项目详情页操作、状态弹窗与成员管理（PRJ-05D2）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "PRJ-06A": {
+    "title": "PRJ-06A 甘特图页签（只读，frappe-gantt 1.4.0）",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/views/projects/ProjectGantt.vue",
+      "apps/web/src/views/projects/ProjectGantt.spec.ts",
+      "apps/web/src/views/projects/gantt-mapping.ts",
+      "apps/web/src/views/projects/gantt-mapping.spec.ts",
+      "apps/web/src/types/frappe-gantt.d.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+      "apps/web/src/api/projects.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-06A.md",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/composables/usePermission.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+      "apps/web/package.json",
+      "apps/web/vite.config.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-06A.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 项目甘特图页签（PRJ-06A）",
+    "install": true,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "PRJ-06B": {
+    "title": "PRJ-06B 甘特图 FS 前置设置与手动拖动调整周期",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/projects/ProjectGantt.vue",
+      "apps/web/src/views/projects/ProjectGantt.spec.ts",
+      "apps/web/src/views/projects/GanttAdjustDialog.vue",
+      "apps/web/src/views/projects/GanttAdjustDialog.spec.ts",
+      "apps/web/src/views/projects/GanttPredecessorDialog.vue",
+      "apps/web/src/views/projects/GanttPredecessorDialog.spec.ts",
+      "apps/web/src/views/projects/gantt-mapping.ts",
+      "apps/web/src/views/projects/gantt-mapping.spec.ts",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/cycle-change.ts",
+      "apps/web/src/api/tasks.ts",
+      "apps/web/src/types/frappe-gantt.d.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectListView.vue",
+      "apps/web/src/router/**",
+      "apps/web/src/utils/confirm.ts",
+      "apps/web/package.json",
+      "pnpm-lock.yaml"
+    ],
+    "context": [
+      "docs/specs/PRJ-06B.md",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/views/projects/ProjectGantt.vue",
+      "apps/web/src/views/projects/ProjectGantt.spec.ts",
+      "apps/web/src/views/projects/gantt-mapping.ts",
+      "apps/web/src/views/projects/gantt-mapping.spec.ts",
+      "apps/web/src/types/frappe-gantt.d.ts",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/cycle-change.ts",
+      "apps/web/src/api/tasks.ts",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/composables/usePermission.ts",
+      "apps/web/src/utils/confirm.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectStatusDialog.vue"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-06B.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。 注意：frappe-gantt 1.4.0 的样式必须继续用相对路径 import '../../../node_modules/frappe-gantt/dist/frappe-gantt.css'（包的 exports 没有导出 dist 路径），不要改回 'frappe-gantt/dist/frappe-gantt.css'。渲染甘特图前必须先把 loading 置 false 并 await nextTick，保证容器已渲染。apps/api 的既有失败和 apps/web 的 WorkTypesView 既有失败与本任务无关。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 甘特图前置设置与拖动调整周期（PRJ-06B）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "PRJ-07": {
+    "title": "PRJ-07 新建任务选择所属项目、任务详情显示所属项目",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/tasks.ts",
+      "apps/web/src/views/NewTaskView.vue",
+      "apps/web/src/views/NewTaskView.spec.ts",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/views/TaskDetailView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**",
+      "apps/web/src/views/projects/**",
+      "apps/web/src/router/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml"
+    ],
+    "context": [
+      "docs/specs/PRJ-07.md",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/tasks.ts",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/composables/usePermission.ts",
+      "apps/web/src/views/NewTaskView.vue",
+      "apps/web/src/views/NewTaskView.spec.ts",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/views/TaskDetailView.spec.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/router/modules/rdw.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-07.md 实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。script setup 组件经测试 wrapper.vm 调用 defineExpose 暴露的方法时，暴露对象会被自动解包，组件内部代码不受影响，但测试不要依赖暴露的模板 ref。禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。 apps/api 的既有失败与本任务无关。后端响应是 snake_case；注意 tasks.ts 中 Task 接口已有字段的命名风格，以实际代码为准。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 新建任务选择所属项目、任务详情显示所属项目（PRJ-07）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  },
+  "PRJ-09A": {
+    "title": "PRJ-09A 项目附件后端接口（R-PRJ-08）",
+    "role": "backend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "权限/数据范围",
+    "agents": [
+      "apps/api/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/api/src/modules/files/file-validation.ts",
+      "apps/api/src/modules/files/files.service.ts",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "docs/api/paths/projects.yaml",
+      "apps/api/test/projects-attachments.spec.ts"
+    ],
+    "deny": [
+      "apps/web/**",
+      "packages/**",
+      "apps/api/migrations/**",
+      "apps/api/test/helpers/**",
+      "apps/api/test/projects-read.spec.ts",
+      "apps/api/test/projects-members.spec.ts",
+      "apps/api/src/modules/tasks/**",
+      "apps/api/src/modules/rbac/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-09.md",
+      "apps/api/AGENTS.md",
+      "apps/api/migrations/0005_plan_task.sql",
+      "apps/api/migrations/0021_project.sql",
+      "apps/api/src/modules/files/files.controller.ts",
+      "apps/api/src/modules/files/files.service.ts",
+      "apps/api/src/modules/files/files.repository.ts",
+      "apps/api/src/modules/files/files.dto.ts",
+      "apps/api/src/modules/files/files.module.ts",
+      "apps/api/src/modules/projects/projects.controller.ts",
+      "apps/api/src/modules/projects/projects.service.ts",
+      "apps/api/src/modules/projects/projects.repository.ts",
+      "apps/api/src/modules/projects/projects.dto.ts",
+      "apps/api/src/modules/projects/projects.module.ts",
+      "apps/api/src/modules/projects/project-access.ts",
+      "apps/api/src/modules/audit/audit.service.ts",
+      "apps/api/src/config/env.ts",
+      "apps/api/test/files.spec.ts",
+      "apps/api/test/projects-members.spec.ts",
+      "apps/api/test/helpers/test-app.ts",
+      "docs/api/paths/projects.yaml"
+    ],
+    "instructions": "只实现 docs/specs/PRJ-09.md 中的 PRJ-09A 后端部分（product 角色编写、总管已审核）。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有接口行为和已有测试。类型白名单、大小限制（普通 20MB、视频 100MB）、魔数校验必须与 files.service.ts 现有规则完全一致，不得另定数值。测试 SQL 同一个 $n 不要用在不同类型位置，必要时显式 ::bigint / ::text。上传测试用内存构造的 multipart 请求。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。契约硬性要求：docs/api/paths/projects.yaml 里禁止用 $ref 指向 '#/paths/...'，需要复用的结构直接内联写出，路径参数在每个 operation 里内联写 parameters。只允许 $ref 到 '#/components/...'。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 PRJ-09A 后端 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节 PRJ-09A 用例全部存在并通过、无跳过",
+        "verify": "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-attachments.spec.ts"
+      },
+      {
+        "id": "D3",
+        "text": "已有 files 与项目测试仍全部通过",
+        "verify": "已有测试检查"
+      },
+      {
+        "id": "D4",
+        "text": "projects 路由与契约一致（AI 模块 3 个路由缺失是既有问题，不要改）",
+        "verify": "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      },
+      {
+        "id": "D5",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [
+      [
+        "projects-attachments",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-attachments.spec.ts"
+      ],
+      [
+        "files",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/files.spec.ts"
+      ],
+      [
+        "projects-members",
+        "bash /workspace/projects/rd-diag/prj/apitest.sh test/projects-members.spec.ts"
+      ],
+      [
+        "openapi projects",
+        "bash /workspace/projects/rd-diag/prj/openapi_proj_check.sh"
+      ]
+    ],
+    "post_cmds": [
+      "node scripts/openapi-merge.mjs",
+      "pnpm --filter @rdw/shared run gen:api"
+    ],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(api): 项目附件列表/上传/下载/删除接口（PRJ-09A）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
+  },
+  "PRJ-09B": {
+    "title": "PRJ-09B 项目详情附件页签（R-PRJ-08）",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/views/projects/ProjectAttachments.vue",
+      "apps/web/src/views/projects/ProjectAttachments.spec.ts",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/layout/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/store/**",
+      "apps/web/vite.config.ts",
+      "apps/web/src/styles/**",
+      "apps/web/src/router/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/views/projects/ProjectGantt.vue",
+      "apps/web/src/views/projects/GanttAdjustDialog.vue",
+      "apps/web/src/views/projects/GanttPredecessorDialog.vue",
+      "apps/web/src/components/**",
+      "apps/web/src/utils/**"
+    ],
+    "context": [
+      "docs/specs/PRJ-09.md",
+      "apps/web/AGENTS.md",
+      "docs/design/ep-migration.md",
+      "apps/web/src/api/projects.ts",
+      "apps/web/src/api/client.ts",
+      "apps/web/src/utils/confirm.ts",
+      "apps/web/src/components/tasks/FileUploader.vue",
+      "apps/web/src/views/projects/ProjectDetailView.vue",
+      "apps/web/src/views/projects/ProjectDetailView.spec.ts"
+    ],
+    "instructions": "严格按 docs/specs/PRJ-09.md 中的 PRJ-09B 前端部分实现（product 角色编写、总管已审核）。后端接口已合入：GET /api/projects/:id/attachments 返回 { items, can_upload }，items 字段为 id、original_name、mime、size、uploaded_by、uploaded_by_name、created_at；POST multipart 字段 file，返回 201 附件对象；GET .../download 返回文件流；DELETE 返回 { id, deleted: true }。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准。禁止 window.prompt/window.confirm/window.alert。不要改甘特图组件里重复的标题和属性面板。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "规格第 9 节 PRJ-09B 前端 DoD 全部满足",
+        "verify": "审阅 + 测试"
+      },
+      {
+        "id": "D2",
+        "text": "规格第 7 节 PRJ-09B 用例全部存在并通过",
+        "verify": "组件测试检查"
+      },
+      {
+        "id": "D3",
+        "text": "lint/typecheck/test/build 通过",
+        "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "feat(web): 项目详情附件页签（PRJ-09B）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": "权限/数据范围"
+  }
 }
