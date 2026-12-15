@@ -578,3 +578,7 @@
 - EP-06b（DeepSeek，只修 AcceptanceQueueTable.vue 类型）：0 轮返工通过，提交 ed28146，费用 $0.064。EP-06 据此验收通过。浏览器截图 /workspace/projects/rd-ui/shots-ep/b4-accept-wip/。
 - FIX-UI-01（DeepSeek：新建支持单页提交前不显示必填错误；设置页 3 处 window.confirm 改为 confirmDanger）：0 轮返工通过，提交 7e7be88，费用 $0.1059。总管复核：apps/web 全量 test 62 文件 354 用例通过，typecheck 0 错，lint 0 错误，build 通过；apps/web/src 已无 window.confirm/window.prompt；浏览器打开 /support/new 无红色必填提示（截图 /workspace/projects/rd-ui/shots-ep/b4-fixui/）。
 - 剩余页面盘点（截图 /workspace/projects/rd-ui/shots-ep/b4-before/，5 角色 × 14 页）：团队计划、新建任务、内容需求、工作建议、消息中心、个人中心、设置 8 页仍是旧的手写基础组件样式。内容需求列表状态显示英文（EXECUTING、CLAIMED）。
+- 剩余页面规格 EP-10～EP-19 由 product 角色生成，总管审核（补充了不 stub Teleport、不在模板标签写泛型、状态显示中文等约定），提交 8db5307。
+- EP-10 团队计划：2 轮返工通过，提交 0d8953f，费用 $0.2601。返工原因：DeepSeek 实现问题（TeamLoadList 的 cell class 传了函数；负荷率红色样式受 Element Plus 表格样式作用域影响，测试断言不匹配）。
+- EP-11 新建任务：1 轮返工通过（在 t9-ep-b），提交 51b9750，费用 $0.2211。返工原因：DeepSeek 测试问题（下拉等待、DodEditor 测试未注册 ElementPlus、确认 mock 未生效）及必填提示渲染。合并到 t9-ep：5874e46。
+- 合并后复核：全量 test 62 文件 357 用例通过，typecheck 0 错，lint 0 错误，build 通过；页面已不再引用手写 base/form 组件。浏览器截图（5 角色）/workspace/projects/rd-ui/shots-ep/b4-team-new/，显示正常。
