@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseError from '../base/BaseError.vue';
-import BaseLoading from '../base/BaseLoading.vue';
-import BaseTag from '../base/BaseTag.vue';
 import type { TeamPlanTask } from '../../api/plans';
 
 withDefaults(
@@ -14,96 +10,77 @@ withDefaults(
   { loading: false, error: '' },
 );
 
-const STATUS_COLOR: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
-  draft: 'default',
-  todo: 'info',
-  active: 'success',
-  blocked: 'danger',
-  pending: 'warning',
-  accepted: 'success',
-  rejected: 'danger',
-  cancelled: 'default',
-};
+function statusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    draft: '草稿',
+    todo: '待开始',
+    active: '进行中',
+    blocked: '阻塞',
+    pending: '待验收',
+    accepted: '已验收',
+    rejected: '已驳回',
+    cancelled: '已取消',
+  };
+  return labels[status] ?? status;
+}
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
-  todo: '待开始',
-  active: '进行中',
-  blocked: '阻塞',
-  pending: '待验收',
-  accepted: '已验收',
-  rejected: '已驳回',
-  cancelled: '已取消',
-};
+function statusTagType(
+  status: string,
+): 'primary' | 'success' | 'warning' | 'danger' | 'info' {
+  const types: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
+    draft: 'info',
+    todo: 'info',
+    active: 'success',
+    blocked: 'danger',
+    pending: 'warning',
+    accepted: 'success',
+    rejected: 'danger',
+    cancelled: 'info',
+  };
+  return types[status] ?? 'info';
+}
 </script>
 
 <template>
   <div class="plan-task-list">
-    <BaseLoading v-if="loading" text="任务加载中..." />
-    <BaseError v-else-if="error" :description="error" />
-    <BaseEmpty v-else-if="items.length === 0" description="暂无计划任务" />
+    <el-skeleton v-if="loading" :rows="4" animated />
+    <el-alert
+      v-else-if="error"
+      type="error"
+      :title="error"
+      :closable="false"
+      show-icon
+    />
+    <el-empty v-else-if="items.length === 0" description="暂无计划任务" />
     <div v-else class="plan-table-wrap">
-      <table class="plan-table">
-        <thead>
-          <tr>
-            <th>任务编号</th>
-            <th>标题</th>
-            <th>负责人</th>
-            <th>状态</th>
-            <th>计划人天</th>
-            <th>截止日期</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in items" :key="item.id">
-            <td class="task-no">{{ item.taskNo }}</td>
-            <td>{{ item.title }}</td>
-            <td>{{ item.ownerName }}</td>
-            <td>
-              <BaseTag :color="STATUS_COLOR[item.status] ?? 'default'" size="sm">
-                {{ STATUS_LABEL[item.status] ?? item.status }}
-              </BaseTag>
-            </td>
-            <td>{{ item.planDays }}</td>
-            <td>{{ item.dueDate }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <el-table :data="items" size="small" border>
+        <el-table-column prop="taskNo" label="任务编号" width="140">
+          <template #default="{ row }">
+            <span class="task-no">{{ row.taskNo }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="180" />
+        <el-table-column prop="ownerName" label="负责人" width="120" />
+        <el-table-column prop="status" label="状态" width="120">
+          <template #default="{ row }">
+            <el-tag :type="statusTagType(row.status)" size="small">
+              {{ statusLabel(row.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="planDays" label="计划人天" width="100" />
+        <el-table-column prop="dueDate" label="截止日期" width="120" />
+      </el-table>
     </div>
   </div>
 </template>
 
 <style scoped>
 .plan-table-wrap {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
-}
-
-.plan-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.plan-table th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 10.5px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-}
-
-.plan-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.plan-table tr:last-child td {
-  border-bottom: 0;
 }
 
 .task-no {

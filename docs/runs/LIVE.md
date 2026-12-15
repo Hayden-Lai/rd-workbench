@@ -105,3 +105,6 @@
 | 12-16 00:02 | EP-06 | reviewer | 3 | 打回 | 检查未过：lint、typecheck、test、build；AcceptanceQueueTable.vue 存在模板标签未闭合（el-table 泛型写法错误），导致 lint/test/build 全部失败；同时 el-table 作用域插槽 row 类型推断为 DefaultRow，传给强类型 |
 | 12-16 00:06 | EP-06b | reviewer | 0 | 通过 | 修改仅针对 AcceptanceQueueTable.vue，将 isOverdue 与 handleCommand 入参改为 unknown 并在内部收窄，消除 4 处 TS2345；四项检查全绿，行为不变。 |
 | 12-16 00:12 | FIX-UI-01 | reviewer | 0 | 通过 | D1/D2 均按规格实现，四项检查全绿，改动限于允许范围，无安全或正确性问题。 |
+| 12-16 00:19 | EP-10 | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：TeamLoadList 的 class-name 传了函数而非字符串，且测试断言与 Element Plus 实际渲染类名不匹配；需修复后重跑检查。 |
+| 12-16 00:23 | EP-10 | reviewer | 1 | 打回 | 检查未过：test；迁移基本完成，但 TeamLoadList 的负荷率红色样式因 Element Plus 表格 cell-class-name 作用域问题导致测试失败，需修复。 |
+| 12-16 00:25 | EP-10 | reviewer | 2 | 通过 | EP-10 团队计划页已迁移到 Element Plus，状态显示中文，四项检查全绿，DoD 满足。 |

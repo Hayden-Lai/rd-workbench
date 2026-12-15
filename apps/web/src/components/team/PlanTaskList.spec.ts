@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 import PlanTaskList from './PlanTaskList.vue';
 
 describe('plan task list', () => {
-  it('状态列渲染标签颜色，空数据显示空态', () => {
+  it('状态列渲染标签颜色，空数据显示空态', async () => {
     const wrapper = mount(PlanTaskList, {
       props: {
         items: [
@@ -27,12 +28,18 @@ describe('plan task list', () => {
           },
         ],
       },
+      global: { plugins: [ElementPlus] },
     });
-    const tags = wrapper.findAll('.tag');
-    expect(tags[0]?.classes()).toContain('tag-success');
-    expect(tags[1]?.classes()).toContain('tag-warning');
+    await flushPromises();
+    const tags = wrapper.findAll('.el-tag');
+    expect(tags[0]?.classes()).toContain('el-tag--success');
+    expect(tags[1]?.classes()).toContain('el-tag--warning');
 
-    const empty = mount(PlanTaskList, { props: { items: [] } });
+    const empty = mount(PlanTaskList, {
+      props: { items: [] },
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
     expect(empty.text()).toContain('暂无计划任务');
   });
 });

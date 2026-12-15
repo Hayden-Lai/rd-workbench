@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import BaseButton from '../base/BaseButton.vue';
-
 withDefaults(
   defineProps<{
     disabled?: boolean;
@@ -18,16 +16,15 @@ const emit = defineEmits<{
 
 <template>
   <div class="lock-plan">
-    <BaseButton
-      type="button"
-      variant="primary"
-      size="sm"
+    <el-button
+      type="primary"
+      size="small"
       :disabled="disabled"
       :loading="loading"
       @click="emit('lock')"
     >
       {{ memberName ? `锁定计划（${memberName}）` : '锁定计划' }}
-    </BaseButton>
+    </el-button>
 
     <ul v-if="disabled && blockingReasons.length > 0" class="lock-reasons">
       <li v-for="(reason, index) in blockingReasons" :key="index">{{ reason }}</li>
