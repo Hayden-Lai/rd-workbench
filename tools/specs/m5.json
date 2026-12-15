@@ -1049,5 +1049,150 @@
   "checks": true,
   "max_rework": 3,
   "sensitive": ""
+ },
+ "PRJ-05D1": {
+  "title": "PRJ-05D1 项目新建/编辑弹窗与列表页新建按钮",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/api/projects.ts",
+   "apps/web/src/views/projects/ProjectFormDialog.vue",
+   "apps/web/src/views/projects/ProjectFormDialog.spec.ts",
+   "apps/web/src/views/projects/ProjectListView.vue",
+   "apps/web/src/views/projects/ProjectListView.spec.ts"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/layout/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/store/**",
+   "apps/web/vite.config.ts",
+   "apps/web/src/styles/**"
+  ],
+  "context": [
+   "docs/specs/PRJ-05D.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/api/projects.ts",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/utils/confirm.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/views/projects/ProjectListView.vue",
+   "apps/web/src/views/projects/ProjectListView.spec.ts"
+  ],
+  "instructions": "严格按 docs/specs/PRJ-05D.md 中 05D1 的部分实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）；只做 05D1，不做另一个子任务的内容。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准（apps/web/src/views/projects/ 下的测试引用 api 用 '../../api/...'）。一个区域一个主按钮，次要操作放「更多」下拉，确认用 utils/confirm.ts，禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "规格第 9 节 DoD 全部满足",
+    "verify": "审阅 + 测试"
+   },
+   {
+    "id": "D2",
+    "text": "规格第 7 节用例全部存在并通过",
+    "verify": "组件测试检查"
+   },
+   {
+    "id": "D3",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 项目新建/编辑弹窗与列表页新建按钮（PRJ-05D1）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "权限/数据范围"
+ },
+ "PRJ-05D2": {
+  "title": "PRJ-05D2 项目详情页操作、状态弹窗、成员管理与交付物勾选",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/api/projects.ts",
+   "apps/web/src/views/projects/ProjectStatusDialog.vue",
+   "apps/web/src/views/projects/ProjectStatusDialog.spec.ts",
+   "apps/web/src/views/projects/ProjectDetailView.vue",
+   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+   "apps/web/src/views/projects/ProjectFormDialog.vue"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/layout/**",
+   "apps/web/src/stores/**",
+   "apps/web/src/store/**",
+   "apps/web/vite.config.ts",
+   "apps/web/src/styles/**"
+  ],
+  "context": [
+   "docs/specs/PRJ-05D.md",
+   "apps/web/AGENTS.md",
+   "docs/design/ep-migration.md",
+   "apps/web/src/api/projects.ts",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/utils/confirm.ts",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/views/support/SupportDetailView.vue",
+   "apps/web/src/views/projects/ProjectDetailView.vue",
+   "apps/web/src/views/projects/ProjectDetailView.spec.ts",
+   "apps/web/src/views/projects/ProjectFormDialog.vue",
+   "apps/web/src/views/TaskDetailView.vue"
+  ],
+  "instructions": "严格按 docs/specs/PRJ-05D.md 中 05D2 的部分实现（product 角色按 pure-admin-thin 模板布局编写、总管已审核）；只做 05D2，不做另一个子任务的内容。规格对已有代码的描述与上下文实际代码不一致时，以实际代码为准，在其基础上追加，不改已有行为与已有测试用例。Element Plus 已全量注册。测试里 vi.mock 的相对路径以测试文件所在目录为基准（apps/web/src/views/projects/ 下的测试引用 api 用 '../../api/...'）。一个区域一个主按钮，次要操作放「更多」下拉，确认用 utils/confirm.ts，禁止 window.prompt/window.confirm/window.alert。docs/runs/** 是流水线自己写的记录，不算超范围。只写允许范围内的文件。不要输出思考过程，只输出文件块。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "规格第 9 节 DoD 全部满足",
+    "verify": "审阅 + 测试"
+   },
+   {
+    "id": "D2",
+    "text": "规格第 7 节用例全部存在并通过",
+    "verify": "组件测试检查"
+   },
+   {
+    "id": "D3",
+    "text": "lint/typecheck/test/build 通过",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 项目详情页操作、状态弹窗与成员管理（PRJ-05D2）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3,
+  "sensitive": "权限/数据范围"
  }
 }
