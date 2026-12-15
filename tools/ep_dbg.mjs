@@ -1,0 +1,13 @@
+import { createRequire } from 'node:module';
+const req = createRequire('/workspace/projects/rd-ep/package.json');
+const { chromium } = req('playwright-core');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+p.on('pageerror', e => console.log('PAGEERR', e.message.slice(0,300)));
+p.on('console', m => { if (['error','warning'].includes(m.type())) console.log('CONSOLE', m.type(), m.text().slice(0,300)); });
+p.on('requestfailed', r => console.log('REQFAIL', r.url().slice(0,150)));
+await p.goto(process.argv[2] || 'http://127.0.0.1:5191/login'); await p.waitForTimeout(4000);
+console.log('URL', p.url());
+await p.screenshot({ path: '/tmp/dbg.png' });
+console.log((await p.locator('body').innerText()).slice(0,300));
+await b.close();

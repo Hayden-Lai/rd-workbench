@@ -16,9 +16,9 @@ for (const u of users) {
   page.on('pageerror', e => errs.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 120)); });
   page.on('dialog', d => { errs.push('NATIVE ' + d.type()); d.dismiss(); });
-  await page.goto(BASE + '/login'); await page.waitForSelector('input[data-testid="username"]');
-  await page.fill('input[data-testid="username"]', u); await page.fill('input[data-testid="password"]', 'Demo@123');
-  await page.locator('form').evaluate(f => f.requestSubmit());
+  await page.goto(BASE + '/login'); await page.waitForSelector('[data-testid="username"]'); if (process.env.SHOT_LOGIN) await page.screenshot({ path: OUT + '/login.png' });
+  await page.locator('[data-testid="username"] input, input[data-testid="username"]').first().fill(u); await page.locator('[data-testid="password"] input, input[data-testid="password"]').first().fill('Demo@123');
+  await page.locator('[data-testid="submit"]').first().click();
   for (let i = 0; i < 60 && page.url().includes('/login'); i++) await page.waitForTimeout(250);
   for (const p of paths) {
     await page.goto(BASE + p); await page.waitForTimeout(1800);

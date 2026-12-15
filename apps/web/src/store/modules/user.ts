@@ -12,6 +12,20 @@ import { type UserResult, type RefreshTokenResult } from "@/api/user";
 import { useMultiTagsStoreHook } from "./multiTags";
 import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
 import { useSessionStore } from "@/stores/session";
+import rdwRoutes from "@/router/modules/rdw";
+import type { RouteRecordRaw } from "vue-router";
+
+/** 通配权限（'*'，如老板）展开为全部路由权限码，使模板 meta.roles 校验放行。 */
+function expandWildcard(perms: string[]): string[] {
+  if (!perms.includes("*")) return [...perms];
+  const codes = new Set<string>(perms);
+  const walk = (r: RouteRecordRaw) => {
+    (r.meta?.roles as string[] | undefined)?.forEach(c => codes.add(c));
+    r.children?.forEach(walk);
+  };
+  walk(rdwRoutes);
+  return [...codes];
+}
 
 const SESSION_TOKEN = "session-cookie";
 const SESSION_EXPIRES_MS = 7 * 24 * 60 * 60 * 1000;
@@ -77,7 +91,7 @@ export const useUserStore = defineStore("pure-user", {
         throw new Error("登录后未获取到用户信息");
       }
 
-      const roles = [...sessionStore.permissions];
+      const roles = expandWildcard(sessionStore.permissions);
       const expires = sessionExpires();
 
       setToken({
