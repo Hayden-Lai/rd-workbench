@@ -1,0 +1,21 @@
+{
+ "title": "EP-02 我的计划与任务（MyWorkView/任务列表）迁移到 Element Plus，更新进度与阻塞改对话框",
+ "outline": "页面：apps/web/src/views/MyWorkView.vue 与其使用的 components/tasks/TaskList.vue、PlanActions.vue、WipHint.vue、LoadBar.vue（以 context 里的实际 import 为准，规格里列出实际文件清单）。\n要做：\n1. 列表改 el-table（紧凑行，状态「小圆点+文字」，优先级用 el-tag，截止日期逾期标红），快捷标签（全部/进行中/待验收/已逾期/草稿，带数量）改 el-tabs 或 el-radio-group 的 button 样式；筛选条用 el-input（搜索）、el-select、el-date-picker；分页 el-pagination。\n2. 遗留问题：列表行里「更新进度」「阻塞」目前使用浏览器自带 prompt/confirm 输入——改为 el-dialog：\n   - 更新进度对话框：el-slider 或 el-input-number（0–100，步长 5）+ 备注 el-input textarea（选填，≤200 字）；提交调用现有 api/tasks.ts 对应函数（规格必须原样贴出函数签名，参数与现有一致）；成功 ElMessage.success 并刷新该行。\n   - 阻塞对话框：阻塞原因 el-input textarea（必填，≥5 字，显示字数），提交调用现有阻塞接口；成功提示并刷新。\n   - 「取消任务」：草稿/未开始用 confirmDanger（不填原因）；已开始用对话框，原因选填。\n3. 行内按钮：每行一个主操作（按任务状态：草稿「提交计划/开始」之一、进行中「更新进度」、待验收无主操作），其余放「更多」el-dropdown（阻塞、取消、查看详情），危险项红色；无权限或状态不允许的项 v-if 隐藏。具体状态→操作矩阵以现有 StatusActions.vue/PlanActions.vue 的规则为准，规格里必须把矩阵写成表格并贴现有规则原文。\n4. 测试：更新 MyWorkView.spec.ts、TaskList.spec.ts、PlanActions.spec.ts 中受影响的用例（保留用例名）；新增：更新进度对话框提交调用接口一次且参数正确；阻塞原因少于 5 字提交按钮禁用；取消草稿任务确认后才调用接口、取消确认不调用；页面不再调用 window.prompt/confirm（spy 断言 0 次）。\n不准动：api 目录、router、stores、TaskDetailView、其他 views。\n\n【T-9 公共约定（所有 EP 任务共用，口径不得改）】\n背景：用户 12/15 16:21 抱怨现有页面不好看、按钮不人性化；14:28 已拍板用 Element Plus（不用 Naive UI，不保留手写组件）。本任务把指定页面迁移到 Element Plus，并按 Plane 的观感与交互重做（只模仿观感，不抄 Plane 源码）。后端接口、请求参数、返回字段一律不变；所有 HTTP 仍只走 apps/web/src/api/*.ts，页面里不得直接 fetch。\n1. 组件：Element Plus 已在 main.ts 全量注册（EP-00 完成，含中文 locale），页面里直接写 <el-button> <el-table> <el-dialog> <el-form> <el-select> <el-date-picker> <el-tabs> <el-tag> <el-dropdown> <el-empty> <el-skeleton> <el-pagination> 等；提示用 ElMessage（从 'element-plus' 导入）；图标从 '@element-plus/icons-vue' 按需导入。不要再 import components/base 与 components/form 里的手写 BaseButton/BaseModal/FormInput/FormSelect/DataTable/Pagination/Tabs 等（本页迁移后不再引用它们；文件本身不删，别的页面还在用）。\n2. 风格（Plane 观感）：中性灰底（--bg）、白卡片 + 1px 细边框（--border）、圆角 8–12px、无阴影；主色 indigo（--accent，已映射到 Element Plus 主色变量）；列表行紧凑（行高约 40px）、状态用「小圆点 + 文字」；详情页左正文右属性栏；属性可点选行内编辑。颜色只用 CSS 变量，不写硬编码色值。\n3. 按钮规则：一个区域只有一个主按钮（type=\"primary\"）；次要操作放 <el-dropdown> 的「更多」菜单；危险操作（取消、删除、驳回、作废）用红色（type=\"danger\" 或 danger 文字）并且必须二次确认；当前角色/状态无权限的按钮用 v-if 隐藏，不显示灰色也不点了才报错。\n4. 弹窗：全部用 Element Plus 对话框（<el-dialog>）或 ElMessageBox；禁止 window.prompt / window.confirm / window.alert。确认类弹窗统一调用 apps/web/src/utils/confirm.ts（EP-00 新增）里的两个函数，签名原文如下：\n   export async function confirmDanger(message: string, options?: { title?: string; confirmText?: string; cancelText?: string }): Promise<boolean>   // 红色确认按钮，点确认返回 true，取消/关闭返回 false，不抛异常\n   export async function confirmAction(message: string, options?: { title?: string; confirmText?: string; cancelText?: string }): Promise<boolean>   // 主色确认按钮，其余同上\n   单测里这两个函数用 vi.mock('@/utils/confirm') 或 vi.mock 相对路径替换；需要填写内容的弹窗（原因、进度、阻塞说明）用 <el-dialog> + <el-form> 自己写在页面或本页组件里。\n5. 取消规则：草稿、未开始的任务取消只需确认，不填原因；已开始（进行中等）的任务取消，原因可选填。\n6. 不做：看板拖拽改状态；不改路由、不改 stores、不改 AppShell、不改 apps/api、不改 packages/shared；不改其他页面。\n7. 测试：保留已有 spec 的全部用例名与断言意图；Element Plus 组件在 jsdom 里需要 mount 时 global.plugins 加 ElementPlus（import ElementPlus from 'element-plus'）；el-dialog/el-message-box 会 teleport 到 body，测试用 attachTo: document.body 并从 document.body 查元素，或 global.stubs 给 teleport 打桩；不得用 skip/only/todo。\n8. 视觉验收由总管在浏览器里 5 个角色截图完成（张三 demo_boss、许国栋 hw_manager、林建华 hw_leader1、郑雅琴 hw_eng5、何晓琳 hw_sales）。",
+ "context": [
+  "docs/design/ui-guidelines.md",
+  "docs/design/reference-products.md",
+  "apps/web/src/styles/tokens.css",
+  "apps/web/src/views/MyWorkView.vue",
+  "apps/web/src/views/MyWorkView.spec.ts",
+  "apps/web/src/components/tasks/TaskList.vue",
+  "apps/web/src/components/tasks/TaskList.spec.ts",
+  "apps/web/src/components/tasks/PlanActions.vue",
+  "apps/web/src/components/tasks/PlanActions.spec.ts",
+  "apps/web/src/components/tasks/StatusActions.vue",
+  "apps/web/src/components/tasks/WipHint.vue",
+  "apps/web/src/components/tasks/LoadBar.vue",
+  "apps/web/src/api/tasks.ts",
+  "apps/web/src/api/plans.ts",
+  "apps/web/src/composables/usePermission.ts"
+ ]
+}

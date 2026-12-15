@@ -458,6 +458,8 @@ def live_line(tid, role, rnd, result, reason, checks=None, violations=None):
 
 
 def push_github():
+    if os.environ.get('RUN_NO_PUSH'):
+        return  # T-9：在独立 worktree 里跑，推送由总管 rebase 后手动做
     # 推送只用 fast-forward；令牌从环境变量拼请求头，不进命令行文本、不进日志
     sh('B=$(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0); git -c http.extraHeader="Authorization: Basic $B" push -q github main 2>&1 | sed -E "s/[A-Za-z0-9+\\/=]{40,}/[REDACTED]/g" | tail -3', 300)
 
