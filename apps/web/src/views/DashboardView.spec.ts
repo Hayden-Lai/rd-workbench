@@ -10,6 +10,9 @@ vi.mock('../api/dashboard', () => ({
 vi.mock('../api/points', () => ({
   getMyPoints: vi.fn(),
 }));
+vi.mock('../components/acceptance/acceptanceApi', () => ({
+  getQueue: vi.fn(),
+}));
 vi.mock('echarts/core', () => ({
   init: vi.fn(() => ({
     setOption: vi.fn(),
@@ -33,10 +36,12 @@ import DashboardView from './DashboardView.vue';
 import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
 import { getDashboard } from '../api/dashboard';
 import { getMyPoints } from '../api/points';
+import { getQueue } from '../components/acceptance/acceptanceApi';
 import { useSessionStore } from '../stores/session';
 
 const mockedDashboard = vi.mocked(getDashboard);
 const mockedPoints = vi.mocked(getMyPoints);
+const mockedQueue = vi.mocked(getQueue);
 
 const DASHBOARD_DATA = {
   metrics: [
@@ -77,6 +82,30 @@ const SALES_DATA = {
   tasks: [],
 };
 
+const QUEUE_DATA = {
+  items: [
+    {
+      taskId: '12',
+      taskNo: 'T-12',
+      title: '待验收任务',
+      ownerId: '2',
+      ownerName: '李四',
+      category: 'A',
+      workTypeCode: 'A_L',
+      submittedAt: '2026-12-12T10:00:00.000Z',
+      evidenceText: '证据说明',
+      evidenceVersion: 1,
+      attachments: [],
+      isSelfReview: false,
+      sampled: false,
+      dueAt: '2026-12-20',
+    },
+  ],
+  page: 1,
+  pageSize: 10,
+  total: 1,
+};
+
 function mountAs(roles: RoleCode[], permissions: string[]) {
   const pinia: Pinia = createPinia();
   setActivePinia(pinia);
@@ -96,6 +125,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedDashboard.mockResolvedValue(DASHBOARD_DATA);
   mockedPoints.mockResolvedValue(POINTS_DATA);
+  mockedQueue.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
 });
 
 describe('dashboard roles', () => {
@@ -129,5 +159,49 @@ describe('realtime card', () => {
     expect(text).toContain('最多可再得');
     expect(text).toContain('预计上限');
     expect(text).toContain('过程参考，以结算为准');
+  });
+});
+
+describe('todo card', () => {
+  it('有验收权限的角色渲染我待处理卡片并调用待验收队列', async () => {
+    mockedQueue.mockResolvedValue(QUEUE_DATA);
+
+    const wrapper = mountAs(['boss'], ['workbench.view', 'acceptance.review']);
+    await settle();
+
+    expect(mockedQueue).toHaveBeenCalledWith({ status: 'pending', pageSize: 10 });
+    const todoCard = wrapper.find('[data-testid="todo-card"]');
+    expect(todoCard.exists()).toBe(true);
+    expect(todoCard.text()).toContain('T-12');
+    expect(todoCard.text()).toContain('待验收任务');
+    expect(todoCard.text()).toContain('去验收');
+  });
+
+  it('BOSS 通配符权限可触发验收队列', async () => {
+    mockedQueue.mockResolvedValue(QUEUE_DATA);
+
+    const wrapper = mountAs(['boss'], ['workbench.view', '*']);
+    await settle();
+
+    expect(mockedQueue).toHaveBeenCalledWith({ status: 'pending', pageSize: 10 });
+    expect(wrapper.find('[data-testid="todo-card"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('待验收任务');
+  });
+
+  it('工程师不调用验收队列', async () => {
+    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
+    await settle();
+
+    expect(mockedQueue).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-testid="todo-card"]').exists()).toBe(true);
+  });
+
+  it('待处理为空时显示原因说明和下一步', async () => {
+    const wrapper = mountAs(['engineer'], ['workbench.view', 'points.view']);
+    await settle();
+
+    const todoCard = wrapper.find('[data-testid="todo-card"]');
+    expect(todoCard.text()).toContain('暂无待处理任务');
+    expect(todoCard.text()).toContain('去我的计划与任务');
   });
 });

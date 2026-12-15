@@ -1,15 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import BaseCard from '../base/BaseCard.vue';
 import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseLoading from '../base/BaseLoading.vue';
+import BaseSkeleton from '../base/BaseSkeleton.vue';
 import type { TaskSummary } from '../../api/dashboard';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     tasks: TaskSummary[];
     loading?: boolean;
+    role?: string;
   }>(),
-  { loading: false },
+  { loading: false, role: 'engineer' },
+);
+
+const emptyDescription = computed(() =>
+  props.role === 'sales_ops' ? '暂无支持单或内容需求' : '暂无本月任务',
+);
+
+const emptyActionHref = computed(() =>
+  props.role === 'sales_ops' ? '/support' : '/my-work',
+);
+
+const emptyActionText = computed(() =>
+  props.role === 'sales_ops' ? '去支持中心' : '去我的计划与任务',
 );
 
 const PRIORITY_LABEL: Record<string, string> = {
@@ -32,9 +46,13 @@ const STATUS_LABEL: Record<string, string> = {
 </script>
 
 <template>
-  <BaseCard title="今日/本周任务" data-testid="task-list-card">
-    <BaseLoading v-if="loading" text="任务加载中..." />
-    <BaseEmpty v-else-if="tasks.length === 0" description="暂无待办任务" />
+  <BaseCard title="本月任务" data-testid="task-list-card">
+    <BaseSkeleton v-if="loading" :lines="3" />
+    <BaseEmpty v-else-if="tasks.length === 0" :description="emptyDescription">
+      <template #actions>
+        <a class="task-empty-action" :href="emptyActionHref">{{ emptyActionText }}</a>
+      </template>
+    </BaseEmpty>
     <ul v-else class="task-list">
       <li v-for="task in tasks" :key="task.id" class="task-item">
         <div class="task-main">
@@ -107,5 +125,22 @@ const STATUS_LABEL: Record<string, string> = {
 .tag-priority {
   color: var(--accent);
   border-color: var(--accent-border);
+}
+
+.task-empty-action {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.task-empty-action:hover {
+  text-decoration: underline;
+}
+
+.task-empty-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  text-decoration: none;
 }
 </style>

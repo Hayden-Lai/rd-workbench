@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import BaseCard from '../base/BaseCard.vue';
-import BaseLoading from '../base/BaseLoading.vue';
+import BaseSkeleton from '../base/BaseSkeleton.vue';
 import type { RealtimeScore } from '../../api/points';
 
 const props = withDefaults(
@@ -31,7 +31,7 @@ const estimatedTotal = computed(
 
 <template>
   <BaseCard title="实时积分" data-testid="realtime-score">
-    <BaseLoading v-if="loading" text="积分加载中..." />
+    <BaseSkeleton v-if="loading" :lines="4" />
     <template v-else>
       <div class="realtime-layers">
         <div v-for="layer in layers" :key="layer.key" class="realtime-layer">

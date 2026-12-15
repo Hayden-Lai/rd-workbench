@@ -2,22 +2,18 @@
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import BaseEmpty from '../components/base/BaseEmpty.vue';
 import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
+import BaseSkeleton from '../components/base/BaseSkeleton.vue';
+import PageHeader from '../components/base/PageHeader.vue';
+import RoleMetrics from '../components/dashboard/RoleMetrics.vue';
+import TodoCard from '../components/dashboard/TodoCard.vue';
+import TaskListCard from '../components/dashboard/TaskListCard.vue';
+import RealtimeScoreCard from '../components/dashboard/RealtimeScoreCard.vue';
 import type { DashboardData } from '../api/dashboard';
 import type { MyPoints } from '../api/points';
 import { ApiError } from '../api/client';
 import { usePermission } from '../composables/usePermission';
 import { useSessionStore } from '../stores/session';
 
-const RoleMetrics = defineAsyncComponent(
-  () => import('../components/dashboard/RoleMetrics.vue'),
-);
-const TaskListCard = defineAsyncComponent(
-  () => import('../components/dashboard/TaskListCard.vue'),
-);
-const RealtimeScoreCard = defineAsyncComponent(
-  () => import('../components/dashboard/RealtimeScoreCard.vue'),
-);
 const StructureChart = defineAsyncComponent(
   () => import('../components/charts/StructureChart.vue'),
 );
@@ -40,6 +36,10 @@ const role = computed(() => {
 });
 const canViewPoints = computed(() => hasPermission('points.view'));
 const showRealtime = computed(() => role.value !== 'sales_ops');
+const canReviewAcceptance = computed(
+  () => role.value !== 'sales_ops' && hasPermission('acceptance.review'),
+);
+
 const structureData = computed(() => {
   const current = points.value;
   if (!current) return [];
@@ -50,6 +50,10 @@ const structureData = computed(() => {
     { category: 'D' as const, actual: current.d, planned: current.planCaps?.d ?? 0 },
   ];
 });
+
+const hasStructureData = computed(() =>
+  structureData.value.some((item) => item.actual > 0 || item.planned > 0),
+);
 
 function errorMessage(cause: unknown): string {
   if (cause instanceof ApiError) {
@@ -98,17 +102,13 @@ onMounted(load);
 
 <template>
   <section class="dashboard">
-    <header class="dashboard-header">
-      <h1>工作台</h1>
-      <p class="dashboard-subtitle">本月概览与待办任务</p>
-    </header>
+    <PageHeader title="工作台" description="本月概览与待办" />
 
-    <BaseLoading v-if="loading" size="lg" text="工作台加载中..." />
+    <div v-if="loading" class="dashboard-skeleton" aria-busy="true">
+      <BaseSkeleton :lines="8" />
+    </div>
 
-    <BaseEmpty
-      v-else-if="forbidden"
-      description="没有查看工作台的权限"
-    />
+    <BaseEmpty v-else-if="forbidden" description="没有查看工作台的权限" />
 
     <BaseError
       v-else-if="error"
@@ -121,17 +121,33 @@ onMounted(load);
       <RoleMetrics :metrics="data.metrics" :role="role" />
 
       <div class="dashboard-grid">
-        <TaskListCard :tasks="data.tasks" />
-        <RealtimeScoreCard
-          v-if="showRealtime"
-          :realtime="points?.realtime ?? null"
-        />
-      </div>
+        <div class="dashboard-left">
+          <TodoCard
+            :tasks="data.tasks"
+            :role="role"
+            :acceptance-review="canReviewAcceptance"
+            :loading="loading"
+          />
+          <TaskListCard :tasks="data.tasks" :role="role" />
+        </div>
 
-      <section v-if="showRealtime && points" class="dashboard-chart">
-        <h2>积分结构（A/B/C/D 实得 vs 计划）</h2>
-        <StructureChart :data="structureData" />
-      </section>
+        <div class="dashboard-right">
+          <RealtimeScoreCard
+            v-if="showRealtime"
+            :realtime="points?.realtime ?? null"
+          />
+
+          <section v-if="showRealtime && points" class="dashboard-chart">
+            <h2>积分结构（A/B/C/D 实得 vs 计划）</h2>
+            <StructureChart v-if="hasStructureData" :data="structureData" />
+            <BaseEmpty
+              v-else
+              class="dashboard-chart-empty"
+              description="暂无积分数据"
+            />
+          </section>
+        </div>
+      </div>
     </template>
   </section>
 </template>
@@ -143,15 +159,8 @@ onMounted(load);
   gap: 14px;
 }
 
-.dashboard-header h1 {
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.dashboard-subtitle {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--muted);
+.dashboard-skeleton {
+  padding: 4px 0;
 }
 
 .dashboard-grid {
@@ -159,6 +168,14 @@ onMounted(load);
   grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
   gap: 12px;
   align-items: start;
+}
+
+.dashboard-left,
+.dashboard-right {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .dashboard-chart {
@@ -172,5 +189,16 @@ onMounted(load);
   font-size: 12px;
   font-weight: 600;
   margin-bottom: 6px;
+}
+
+.dashboard-chart-empty {
+  min-height: 150px;
+  padding: 12px 0;
+}
+
+@media (max-width: 900px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
