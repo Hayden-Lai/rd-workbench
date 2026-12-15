@@ -510,3 +510,6 @@
 - 总管机械修复（提交 97008ac）：① 路由模块 glob 把 rdw.spec.ts 当路由加载导致页面报错；② 未登录访问 /login 时启动恢复会话调 /api/auth/me 得 401，401 处理又整页跳 /login，形成无限刷新循环；改为在 /login 页跳过恢复。③ 张三（老板，权限为通配 '*'）因模板按 meta.roles 精确比较权限码，所有页面显示 403，改为把 '*' 展开为全部路由权限码；④ 侧栏隐藏模板自带的「异常页面」菜单。
 - 实际运行：5 个演示账号均能登录，5 角色截图在 /workspace/projects/rd-ui/shots-ep/base/。新前端只在 t9-ep 分支，未推送、未合并 main，未同步到用户电脑。
 - TPL-02：交 DeepSeek 只修上述两个测试文件。
+- TPL-02 结果：DeepSeek 修两个测试文件，首轮 + 返工 3 轮后仍 blocked（lint/typecheck/build 通过，LoginView.spec.ts 仍有 5 个用例失败：mock 包装没有把登录参数转交给 session store 的 login，新增的“刷新恢复”用例断言的是 mock 固定值）。原因：DeepSeek 写的测试有误，规格本身没问题。返工次数已用完，按规则停下，未合入任何 TPL-02 改动（失败版本只存在 docs/reviews/TPL-02.blocked.patch）。当前分支上 typecheck 仍报 LoginView.spec.ts 的 defineComponent 导入错误，test 仍有 1 个用例失败（user.spec 登出断言 toBeUndefined 实际为 null）；lint 0 错误、build 通过。这两个都是测试文件问题，不影响运行。
+- 页面冒烟（5 个账号 × 12 个页面，无 JS 报错）：403 的页面与后端返回的权限码完全一致（许国栋无用户管理；林建华无结算与用户管理；郑雅琴无团队计划、验收、结算、用户管理；何晓琳无我的计划、团队计划、验收、结算、积分、用户管理），属于正确的权限拦截。
+- 已删除模板登录页参考目录 views/login-template。
