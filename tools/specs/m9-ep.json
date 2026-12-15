@@ -781,5 +781,103 @@
   "install": false,
   "checks": true,
   "max_rework": 3
+ },
+ "TPL-01": {
+  "title": "TPL-01 引入 pure-admin-thin 外框并挂入现有页面（路由、登录、会话衔接）",
+  "role": "frontend",
+  "model": "pro",
+  "thinking": true,
+  "sensitive": "认证/会话衔接",
+  "agents": [
+   "apps/web/AGENTS.md"
+  ],
+  "allowed": [
+   "apps/web/src/router/modules/rdw.ts",
+   "apps/web/src/router/modules/rdw.spec.ts",
+   "apps/web/src/views/LoginView.vue",
+   "apps/web/src/views/LoginView.spec.ts",
+   "apps/web/src/store/modules/user.ts",
+   "apps/web/src/store/modules/user.spec.ts",
+   "apps/web/src/api/user.ts",
+   "apps/web/src/api/routes.ts",
+   "apps/web/src/main.ts",
+   "apps/web/src/styles/legacy-base.css"
+  ],
+  "deny": [
+   "apps/api/**",
+   "packages/**",
+   "apps/web/src/api/client.ts",
+   "apps/web/src/api/auth.ts",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/router/utils.ts",
+   "apps/web/src/layout/**",
+   "apps/web/src/views/login-template/**"
+  ],
+  "context": [
+   "docs/specs/TPL-01.md",
+   "apps/web/AGENTS.md",
+   "docs/design/_legacy-router-index.ts.txt",
+   "docs/design/_template-ref/home.ts.txt",
+   "docs/design/_template-ref/login-index.vue.txt",
+   "docs/design/_template-ref/remaining.ts.txt",
+   "apps/web/src/config/menu.ts",
+   "apps/web/src/stores/session.ts",
+   "apps/web/src/api/auth.ts",
+   "apps/web/src/router/index.ts",
+   "apps/web/src/router/utils.ts",
+   "apps/web/src/store/modules/user.ts",
+   "apps/web/src/store/modules/permission.ts",
+   "apps/web/src/utils/auth.ts",
+   "apps/web/src/api/user.ts",
+   "apps/web/src/api/routes.ts",
+   "apps/web/src/main.ts",
+   "apps/web/src/views/LoginView.vue",
+   "apps/web/src/views/LoginView.spec.ts",
+   "apps/web/src/styles/base.css",
+   "apps/web/src/styles/tokens.css",
+   "apps/web/src/composables/usePermission.ts",
+   "apps/web/src/layout/hooks/useNav.ts",
+   "apps/web/src/views/login-template/index.vue",
+   "apps/web/src/views/login-template/utils/rule.ts",
+   "apps/web/src/views/login-template/utils/static.ts"
+  ],
+  "instructions": "严格按 docs/specs/TPL-01.md 实现（product 角色编写、总管审核）。模板（pure-admin-thin，MIT）文件已由总管原样拷入 apps/web，规格里写了不准动的部分。若规格与上下文中的实际代码不一致，以实际代码为准并在 concerns 里说明。只写允许范围内的文件，已有 LoginView.spec.ts 用例名不得删除，不用 any/@ts-ignore/v-html，不把令牌写进代码。",
+  "dod": [
+   {
+    "id": "D1",
+    "text": "rdw.ts 含旧路由表全部页面，roles 与旧 permission 一致，菜单与旧 menu.ts 对应",
+    "verify": "rdw.spec"
+   },
+   {
+    "id": "D2",
+    "text": "登录走现有 session store，写入模板登录态，不放真实令牌",
+    "verify": "审阅/测试"
+   },
+   {
+    "id": "D3",
+    "text": "退出同时清服务端会话与模板登录态；刷新页面可恢复会话",
+    "verify": "测试"
+   },
+   {
+    "id": "D4",
+    "text": "web 的 typecheck/test/build 全绿，lint 全绿",
+    "verify": "检查"
+   }
+  ],
+  "extra_checks": [],
+  "post_cmds": [],
+  "generated": [
+   "docs/cost-ledger/**",
+   "docs/reviews/**",
+   "docs/progress.md",
+   "docs/tasks.json",
+   "docs/api/openapi.yaml",
+   "packages/shared/src/api-types.gen.ts"
+  ],
+  "commit": "feat(web): 引入 pure-admin-thin 外框，现有页面挂入模板路由、登录与会话衔接（TPL-01）",
+  "install": false,
+  "checks": true,
+  "max_rework": 3
  }
 }
