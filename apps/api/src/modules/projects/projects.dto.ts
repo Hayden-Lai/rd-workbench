@@ -91,3 +91,19 @@ export const ProjectStatusReasonSchema = z.object({
 export type ProjectStatusReasonBody = z.infer<
   typeof ProjectStatusReasonSchema
 >;
+
+export const SetPredecessorBodySchema = z.object({
+  predecessor_task_id: z.union([z.number().int().positive(), z.null()]),
+  lag_days: z.number().int().min(0).max(5).optional().default(0),
+});
+
+export type SetPredecessorBody = z.infer<typeof SetPredecessorBodySchema>;
+
+export const PredecessorPathParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  taskId: z.coerce.number().int().positive(),
+});
+
+export type PredecessorPathParams = z.infer<
+  typeof PredecessorPathParamsSchema
+>;

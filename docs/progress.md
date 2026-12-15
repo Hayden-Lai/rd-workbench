@@ -10,7 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
-| PRJ-04B | blocked | DeepSeek 自审 | 3 | projects-gantt 测试 9 个失败，根因是权限装饰器缺失导致所有请求返回 403；实现代码基本符合规格，但必须修复权限与测试失败。 | $0.4778 | FIND_PREDECESSOR_CYCLE_SQL 中递归 CTE 的深度限制为 60，可能不足以覆盖大型项目。 |
+| PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
 | PRJ-03A | done | DeepSeek 自审 | 3 | PRJ-03A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5651 | complete 方法中 countNonCancelledTasks 与 countUnacceptedTasks 两；normalizeCompleteReason 与 normalizeReopenReason 存在重复代码，可提取公共 |

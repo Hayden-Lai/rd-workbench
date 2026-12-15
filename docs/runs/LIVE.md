@@ -40,3 +40,5 @@
 | 12-15 20:08 | PRJ-04B | reviewer | 1 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因测试数据插入 permission 表时使用了不存在的 name 列而全部跳过，D2 未满足；实现代码本身基本符合规格，但测试失败根因必须修复。 |
 | 12-15 20:12 | PRJ-04B | reviewer | 2 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因 period 表 status 非空约束失败（11 个用例全部跳过），D2 未满足；实现代码本身基本符合规格，但测试数据插入必须修复。 |
 | 12-15 20:14 | PRJ-04B | reviewer | 3 | 打回 | 检查未过：projects-gantt；projects-gantt 测试 9 个失败，根因是权限装饰器缺失导致所有请求返回 403；实现代码基本符合规格，但必须修复权限与测试失败。 |
+| 12-15 20:25 | PRJ-04B | reviewer | 0 | 打回 | 检查未过：projects-gantt；projects-gantt 测试因 period 表 CHECK 约束失败（测试数据插入 status='open' 不合法），导致 11 个用例全部跳过，D2 未满足；需修正测试数据或确认 period 合法状态。 |
+| 12-15 20:29 | PRJ-04B | reviewer | 1 | 通过 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 |

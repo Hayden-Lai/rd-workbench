@@ -18,6 +18,7 @@ import type {
   ProjectCreate,
   ProjectListQuery,
   ProjectUpdate,
+  SetPredecessorBody,
 } from './projects.dto';
 import { ProjectsRepository } from './projects.repository';
 
@@ -314,6 +315,139 @@ export class ProjectsService {
     );
 
     return { items };
+  }
+
+  async setTaskPredecessor(
+    actor: Actor,
+    projectId: number,
+    taskId: number,
+    body: SetPredecessorBody,
+  ) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+    if (!access.can_manage) {
+      throw new AppError('PERM_FORBIDDEN', '没有执行该操作的权限');
+    }
+
+    return this.db.tx(async (q) => {
+      const project = await this.repository.findProjectForWrite(q, projectId);
+      if (!project) {
+        throw new AppError('NOT_FOUND', '项目不存在');
+      }
+
+      if (project.status !== 'active') {
+        throw new AppError('RULE_TASK_STATE_INVALID', '项目不是进行中');
+      }
+
+      const current = await this.repository.findTaskForPredecessor(
+        q,
+        projectId,
+        taskId,
+      );
+      if (!current) {
+        throw new AppError('NOT_FOUND', '任务不存在');
+      }
+
+      let predecessorTaskId: number | null;
+      let lagDays: number;
+
+      if (body.predecessor_task_id === null) {
+        predecessorTaskId = null;
+        lagDays = 0;
+      } else {
+        if (body.predecessor_task_id === taskId) {
+          throw new AppError('VALIDATION_FAILED', '不能把自己设为前置');
+        }
+
+        const predecessor = await this.repository.findTaskForPredecessor(
+          q,
+          projectId,
+          body.predecessor_task_id,
+        );
+        if (!predecessor || predecessor.status === 'cancelled') {
+          throw new AppError(
+            'VALIDATION_FAILED',
+            '前置任务必须是本项目未取消的任务',
+          );
+        }
+
+        const hasCycle = await this.repository.findPredecessorChain(
+          q,
+          body.predecessor_task_id,
+          taskId,
+        );
+        if (hasCycle) {
+          throw new AppError('VALIDATION_FAILED', '前置关系不能成环');
+        }
+
+        predecessorTaskId = body.predecessor_task_id;
+        lagDays = body.lag_days;
+      }
+
+      const now = this.clock.now();
+      await this.repository.updateTaskPredecessor(
+        q,
+        taskId,
+        predecessorTaskId,
+        lagDays,
+        now,
+      );
+
+      await this.auditService.write(
+        {
+          actorId: actor.id,
+          action: 'project.task_predecessor',
+          targetType: 'task',
+          targetId: String(taskId),
+          before: {
+            predecessor_task_id: current.predecessor_task_id,
+            predecessor_lag_days: current.predecessor_lag_days,
+          },
+          after: {
+            predecessor_task_id: predecessorTaskId,
+            predecessor_lag_days: lagDays,
+          },
+        },
+        q,
+      );
+
+      return {
+        task_id: taskId,
+        predecessor_task_id: predecessorTaskId,
+        predecessor_lag_days: lagDays,
+      };
+    });
+  }
+
+  async getGantt(actor: Actor, projectId: number) {
+    const access = await this.getAccess(actor.id, projectId);
+    if (!access.visible) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+
+    const base = await this.repository.findDetailBase(
+      this.db,
+      projectId,
+      actor.id,
+    );
+    if (!base) {
+      throw new AppError('NOT_FOUND', '项目不存在');
+    }
+
+    const tasks = await this.repository.listGanttTasks(this.db, projectId);
+
+    return {
+      project: {
+        id: base.id,
+        code: base.code,
+        name: base.name,
+        status: base.status,
+      },
+      can_manage: access.can_manage,
+      tasks,
+    };
   }
 
   async complete(actor: Actor, projectId: number, reason?: string) {

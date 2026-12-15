@@ -271,6 +271,69 @@ const COUNT_ACTIVE_TASKS_FOR_MEMBER_SQL = `
      AND status NOT IN ('cancelled', 'accepted', 'closed')
 `;
 
+const FIND_TASK_FOR_PREDECESSOR_SQL = `
+  SELECT id,
+         task_no,
+         project_id,
+         status,
+         predecessor_task_id,
+         predecessor_lag_days
+    FROM task
+   WHERE id = $1::bigint
+     AND project_id = $2::bigint
+   FOR UPDATE
+`;
+
+const FIND_PREDECESSOR_CHAIN_SQL = `
+  WITH RECURSIVE chain AS (
+    SELECT t.id,
+           t.predecessor_task_id,
+           1 AS depth
+      FROM task t
+     WHERE t.id = $1::bigint
+    UNION ALL
+    SELECT t.id,
+           t.predecessor_task_id,
+           c.depth + 1
+      FROM task t
+      JOIN chain c ON t.id = c.predecessor_task_id
+     WHERE c.predecessor_task_id IS NOT NULL
+       AND c.depth < 60
+  )
+  SELECT EXISTS (
+    SELECT 1
+      FROM chain
+     WHERE chain.predecessor_task_id = $2::bigint
+  ) AS cycle
+`;
+
+const UPDATE_TASK_PREDECESSOR_SQL = `
+  UPDATE task
+     SET predecessor_task_id = $2,
+         predecessor_lag_days = $3,
+         updated_at = $4
+   WHERE id = $1
+`;
+
+const LIST_GANTT_TASKS_SQL = `
+  SELECT t.id,
+         t.task_no,
+         t.title,
+         t.owner_id,
+         u.display_name AS owner_name,
+         t.status,
+         t.progress,
+         t.start_date,
+         t.due_date,
+         t.predecessor_task_id,
+         t.predecessor_lag_days
+    FROM task t
+    JOIN app_user u ON u.id = t.owner_id
+   WHERE t.project_id = $1
+     AND t.status <> 'cancelled'
+   ORDER BY t.start_date ASC, t.id ASC
+`;
+
 const LIST_PROJECT_TASKS_SQL = `
   SELECT t.id,
          t.task_no,
@@ -485,6 +548,29 @@ export interface ProjectTaskRow {
   due_date: string;
   plan_days: number;
   fixed_points: number | null;
+  predecessor_task_id: number | null;
+  predecessor_lag_days: number;
+}
+
+export interface PredecessorTaskRow {
+  id: number;
+  task_no: string;
+  project_id: number;
+  status: string;
+  predecessor_task_id: number | null;
+  predecessor_lag_days: number;
+}
+
+export interface GanttTaskRow {
+  id: number;
+  task_no: string;
+  title: string;
+  owner_id: number;
+  owner_name: string;
+  status: string;
+  progress: number;
+  start_date: string;
+  due_date: string;
   predecessor_task_id: number | null;
   predecessor_lag_days: number;
 }
@@ -862,6 +948,67 @@ export class ProjectsRepository {
       [projectId, userId],
     );
     return result.rows[0]?.count ?? 0;
+  }
+
+  async findTaskForPredecessor(
+    q: Queryable,
+    projectId: number,
+    taskId: number,
+  ): Promise<PredecessorTaskRow | null> {
+    const result = await q.query<PredecessorTaskRow>(
+      FIND_TASK_FOR_PREDECESSOR_SQL,
+      [taskId, projectId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async findPredecessorChain(
+    q: Queryable,
+    startTaskId: number,
+    taskId: number,
+  ): Promise<boolean> {
+    const result = await q.query<{ cycle: boolean }>(
+      FIND_PREDECESSOR_CHAIN_SQL,
+      [startTaskId, taskId],
+    );
+    return result.rows[0]?.cycle ?? false;
+  }
+
+  async updateTaskPredecessor(
+    q: Queryable,
+    taskId: number,
+    predecessorTaskId: number | null,
+    lagDays: number,
+    now: Date,
+  ): Promise<void> {
+    await q.query(UPDATE_TASK_PREDECESSOR_SQL, [
+      taskId,
+      predecessorTaskId,
+      lagDays,
+      now,
+    ]);
+  }
+
+  async listGanttTasks(
+    q: Queryable,
+    projectId: number,
+  ): Promise<GanttTaskRow[]> {
+    const result = await q.query<GanttTaskRow>(LIST_GANTT_TASKS_SQL, [projectId]);
+
+    return result.rows.map((row) => ({
+      id: Number(row.id),
+      task_no: row.task_no,
+      title: row.title,
+      owner_id: Number(row.owner_id),
+      owner_name: row.owner_name,
+      status: row.status,
+      progress: Number(row.progress),
+      start_date: this.formatDate(row.start_date),
+      due_date: this.formatDate(row.due_date),
+      predecessor_task_id:
+        row.predecessor_task_id === null ? null : Number(row.predecessor_task_id),
+      predecessor_lag_days: Number(row.predecessor_lag_days),
+    }));
   }
 
   async listProjectTasks(

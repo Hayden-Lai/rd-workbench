@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import {
   AddProjectMemberBodySchema,
+  PredecessorPathParamsSchema,
   ProjectCompleteBodySchema,
   ProjectCreateSchema,
   ProjectIdParamSchema,
@@ -24,7 +26,9 @@ import {
   ProjectReopenBodySchema,
   ProjectStatusReasonSchema,
   ProjectUpdateSchema,
+  SetPredecessorBodySchema,
   type AddProjectMemberBody,
+  type PredecessorPathParams,
   type ProjectCompleteBody,
   type ProjectCreate,
   type ProjectListQuery,
@@ -32,6 +36,7 @@ import {
   type ProjectReopenBody,
   type ProjectStatusReasonBody,
   type ProjectUpdate,
+  type SetPredecessorBody,
 } from './projects.dto';
 import { ProjectsService } from './projects.service';
 
@@ -61,6 +66,30 @@ export class ProjectsController {
   @RequirePerm('project.view')
   async options(@Req() request: AuthedRequest) {
     return this.projectsService.listProjectOptions(request.user);
+  }
+
+  @Get(':id/gantt')
+  async gantt(
+    @Param('id', new ZodValidationPipe(ProjectIdParamSchema)) id: number,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.getGantt(request.user, id);
+  }
+
+  @Put(':id/tasks/:taskId/predecessor')
+  async setTaskPredecessor(
+    @Param(new ZodValidationPipe(PredecessorPathParamsSchema))
+    params: PredecessorPathParams,
+    @Body(new ZodValidationPipe(SetPredecessorBodySchema))
+    body: SetPredecessorBody,
+    @Req() request: AuthedRequest,
+  ) {
+    return this.projectsService.setTaskPredecessor(
+      request.user,
+      params.id,
+      params.taskId,
+      body,
+    );
   }
 
   @Get(':id/status-logs')

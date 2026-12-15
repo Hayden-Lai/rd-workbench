@@ -3858,6 +3858,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{id}/tasks/{taskId}/predecessor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置或清除项目任务前置任务 */
+        put: operations["setProjectTaskPredecessor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/gantt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取项目甘特图数据 */
+        get: operations["getProjectGantt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{id}/complete": {
         parameters: {
             query?: never;
@@ -7719,6 +7753,119 @@ export interface operations {
                             due_date: string;
                             plan_days: number;
                             fixed_points: number | null;
+                            /** Format: int64 */
+                            predecessor_task_id: number | null;
+                            predecessor_lag_days: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setProjectTaskPredecessor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+                /** @description 任务 ID。 */
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    predecessor_task_id: number | null;
+                    /** @default 0 */
+                    lag_days?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        task_id: number;
+                        /** Format: int64 */
+                        predecessor_task_id: number | null;
+                        predecessor_lag_days: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description 业务规则不允许设置前置 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                        details?: Record<string, never> | null;
+                        requestId?: string;
+                    };
+                };
+            };
+        };
+    };
+    getProjectGantt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 项目 ID。 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        project: {
+                            /** Format: int64 */
+                            id: number;
+                            code: string;
+                            name: string;
+                            /** @enum {string} */
+                            status: "active" | "paused" | "completed" | "cancelled";
+                        };
+                        can_manage: boolean;
+                        tasks: {
+                            /** Format: int64 */
+                            id: number;
+                            task_no: string;
+                            title: string;
+                            /** Format: int64 */
+                            owner_id: number;
+                            owner_name: string;
+                            status: string;
+                            progress: number;
+                            /** Format: date */
+                            start_date: string;
+                            /** Format: date */
+                            due_date: string;
                             /** Format: int64 */
                             predecessor_task_id: number | null;
                             predecessor_lag_days: number;
