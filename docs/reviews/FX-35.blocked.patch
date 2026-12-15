@@ -1,0 +1,415 @@
+diff --git a/apps/web/src/components/form/DateRangePicker.spec.ts b/apps/web/src/components/form/DateRangePicker.spec.ts
+index 8aa28e7..95c6979 100644
+--- a/apps/web/src/components/form/DateRangePicker.spec.ts
++++ b/apps/web/src/components/form/DateRangePicker.spec.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, it } from 'vitest';
+ import { mount } from '@vue/test-utils';
++import { nextTick } from 'vue';
+ import DateRangePicker from './DateRangePicker.vue';
+ 
+ function currentMonthDates(): { start: string; end: string; before: string } {
+@@ -13,6 +14,12 @@ function currentMonthDates(): { start: string; end: string; before: string } {
+   };
+ }
+ 
++function addDaysForTest(dateStr: string, delta: number): string {
++  const date = new Date(`${dateStr}T00:00:00Z`);
++  date.setUTCDate(date.getUTCDate() + delta);
++  return date.toISOString().slice(0, 10);
++}
++
+ describe('date range picker', () => {
+   it('打开面板后第一次点击发出 update:start', async () => {
+     const { start } = currentMonthDates();
+@@ -74,4 +81,50 @@ describe('date range picker', () => {
+     const empty = mount(DateRangePicker, { props: { start: '', end: '' } });
+     expect(empty.find('.date-range-trigger').text()).toContain('请选择开始和结束日期');
+   });
++
++  it('点击外部关闭面板', async () => {
++    const wrapper = mount(DateRangePicker, { props: { start: '', end: '' } });
++    await wrapper.find('.date-range-trigger').trigger('click');
++    await nextTick();
++    expect(wrapper.find('.date-range-panel').exists()).toBe(true);
++
++    document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
++    await nextTick();
++
++    expect(wrapper.find('.date-range-panel').exists()).toBe(false);
++  });
++
++  it('方向键移动后按 Enter 选中目标日期', async () => {
++    const { start } = currentMonthDates();
++    const wrapper = mount(DateRangePicker, { props: { start, end: '' } });
++    await wrapper.find('.date-range-trigger').trigger('click');
++    await nextTick();
++
++    const startButton = wrapper.find(`button[aria-label="${start}"]`);
++    expect(startButton.exists()).toBe(true);
++    await startButton.trigger('focus');
++    await startButton.trigger('keydown', { key: 'ArrowRight' });
++    await nextTick();
++
++    const target = addDaysForTest(start, 1);
++    const targetButton = wrapper.find(`button[aria-label="${target}"]`);
++    expect(targetButton.exists()).toBe(true);
++    await targetButton.trigger('keydown', { key: 'Enter' });
++
++    expect(wrapper.emitted('update:end')?.at(-1)).toEqual([target]);
++  });
++
++  it('日期按钮聚焦后按 Enter 选择当前日期', async () => {
++    const { start } = currentMonthDates();
++    const wrapper = mount(DateRangePicker, { props: { start: '', end: '' } });
++    await wrapper.find('.date-range-trigger').trigger('click');
++    await nextTick();
++
++    const dayButton = wrapper.find(`button[aria-label="${start}"]`);
++    expect(dayButton.exists()).toBe(true);
++    await dayButton.trigger('keydown', { key: 'Enter' });
++
++    expect(wrapper.emitted('update:start')?.at(-1)).toEqual([start]);
++    expect(wrapper.emitted('update:end')?.at(-1)).toEqual(['']);
++  });
+ });
+diff --git a/apps/web/src/components/form/DateRangePicker.vue b/apps/web/src/components/form/DateRangePicker.vue
+index 81915c0..a0b8954 100644
+--- a/apps/web/src/components/form/DateRangePicker.vue
++++ b/apps/web/src/components/form/DateRangePicker.vue
+@@ -1,5 +1,5 @@
+ <script setup lang="ts">
+-import { computed, nextTick, ref, useId, watch } from 'vue';
++import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+ 
+ const props = withDefaults(
+   defineProps<{
+@@ -26,9 +26,15 @@ const emit = defineEmits<{
+ const internalStart = ref(props.start);
+ const internalEnd = ref(props.end);
+ const open = ref(false);
++const triggerRef = ref<HTMLElement | null>(null);
+ const panelRef = ref<HTMLElement | null>(null);
++const panelStyle = ref<{ left?: string; top?: string; maxWidth?: string }>({});
++const focusedDate = ref(props.start || getToday());
+ const triggerId = useId();
+ 
++const NATURAL_PANEL_WIDTH = 280;
++const VIEWPORT_MARGIN = 8;
++
+ function pad(value: number): string {
+   return String(value).padStart(2, '0');
+ }
+@@ -37,6 +43,90 @@ function formatDate(year: number, month: number, day: number): string {
+   return `${year}-${pad(month)}-${pad(day)}`;
+ }
+ 
++function parseDate(value: string): { year: number; month: number; day: number } {
++  const parts = value.split('-');
++  return {
++    year: Number(parts[0] ?? ''),
++    month: Number(parts[1] ?? ''),
++    day: Number(parts[2] ?? ''),
++  };
++}
++
++function isLeapYear(year: number): boolean {
++  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
++}
++
++function daysInMonth(year: number, month: number): number {
++  if (month === 2) {
++    return isLeapYear(year) ? 29 : 28;
++  }
++  return [4, 6, 9, 11].includes(month) ? 30 : 31;
++}
++
++function dayOfWeek(year: number, month: number, day: number): number {
++  const m = month < 3 ? month + 12 : month;
++  const y = month < 3 ? year - 1 : year;
++  const century = Math.floor(y / 100);
++  const yearOfCentury = y % 100;
++  const raw = (day + Math.floor((13 * (m + 1)) / 5) + yearOfCentury + Math.floor(yearOfCentury / 4) + Math.floor(century / 4) - 2 * century) % 7;
++  const normalized = ((raw % 7) + 7) % 7;
++  return (normalized + 6) % 7; // 0 表示周日
++}
++
++function addDays(dateStr: string, delta: number): string {
++  const { year, month, day } = parseDate(dateStr);
++  let targetYear = year;
++  let targetMonth = month;
++  let targetDay = day + delta;
++
++  if (targetDay < 1) {
++    while (targetDay < 1) {
++      targetMonth -= 1;
++      if (targetMonth < 1) {
++        targetMonth = 12;
++        targetYear -= 1;
++      }
++      targetDay += daysInMonth(targetYear, targetMonth);
++    }
++  } else {
++    while (targetDay > daysInMonth(targetYear, targetMonth)) {
++      targetDay -= daysInMonth(targetYear, targetMonth);
++      targetMonth += 1;
++      if (targetMonth > 12) {
++        targetMonth = 1;
++        targetYear += 1;
++      }
++    }
++  }
++
++  return formatDate(targetYear, targetMonth, targetDay);
++}
++
++function startOfWeek(dateStr: string): string {
++  const { year, month, day } = parseDate(dateStr);
++  return addDays(dateStr, -dayOfWeek(year, month, day));
++}
++
++function endOfWeek(dateStr: string): string {
++  const { year, month, day } = parseDate(dateStr);
++  return addDays(dateStr, 6 - dayOfWeek(year, month, day));
++}
++
++function getTodayParts(): { year: number; month: number; day: number } {
++  const iso = new Date().toISOString().slice(0, 10);
++  const parts = iso.split('-');
++  return {
++    year: Number(parts[0] ?? ''),
++    month: Number(parts[1] ?? ''),
++    day: Number(parts[2] ?? ''),
++  };
++}
++
++function getToday(): string {
++  const { year, month, day } = getTodayParts();
++  return formatDate(year, month, day);
++}
++
+ function parseInitialView(): { year: number; month: number } {
+   const first = props.start || props.end;
+   if (first) {
+@@ -49,8 +139,8 @@ function parseInitialView(): { year: number; month: number } {
+       }
+     }
+   }
+-  const now = new Date();
+-  return { year: now.getFullYear(), month: now.getMonth() + 1 };
++  const { year, month } = getTodayParts();
++  return { year, month };
+ }
+ 
+ const initialView = parseInitialView();
+@@ -100,13 +190,13 @@ const currentMonthText = computed(() => `${viewYear.value}-${pad(viewMonth.value
+ const calendarCells = computed(() => {
+   const year = viewYear.value;
+   const month = viewMonth.value;
+-  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
++  const firstWeekday = dayOfWeek(year, month, 1);
++  const totalDays = daysInMonth(year, month);
+   const cells: Array<string | null> = [];
+   for (let i = 0; i < firstWeekday; i += 1) {
+     cells.push(null);
+   }
+-  for (let day = 1; day <= daysInMonth; day += 1) {
++  for (let day = 1; day <= totalDays; day += 1) {
+     cells.push(formatDate(year, month, day));
+   }
+   return cells;
+@@ -128,13 +218,73 @@ function isInRange(dateStr: string): boolean {
+   return dateStr === start;
+ }
+ 
++function isFocusedDate(dateStr: string): boolean {
++  return dateStr === focusedDate.value;
++}
++
++function computePanelPosition(): void {
++  if (!open.value) {
++    return;
++  }
++  const trigger = triggerRef.value;
++  const panel = panelRef.value;
++  if (!trigger || !panel) {
++    return;
++  }
++
++  const gap = 4;
++  const triggerRect = trigger.getBoundingClientRect();
++  const viewportWidth = window.innerWidth;
++  const viewportHeight = window.innerHeight;
++  const maxWidth = Math.max(0, viewportWidth - VIEWPORT_MARGIN * 2);
++  const measuredPanelWidth = panel.offsetWidth || NATURAL_PANEL_WIDTH;
++  const panelWidth = Math.min(measuredPanelWidth, maxWidth);
++  const panelHeight = panel.offsetHeight || 320;
++
++  let left = triggerRect.left;
++  if (left + panelWidth > viewportWidth - VIEWPORT_MARGIN) {
++    left = triggerRect.right - panelWidth;
++  }
++  if (left < VIEWPORT_MARGIN) {
++    left = VIEWPORT_MARGIN;
++  }
++
++  let top = triggerRect.bottom + gap;
++  if (top + panelHeight > viewportHeight - VIEWPORT_MARGIN && triggerRect.top - gap >= panelHeight) {
++    top = triggerRect.top - gap - panelHeight;
++  }
++  if (top < VIEWPORT_MARGIN) {
++    top = VIEWPORT_MARGIN;
++  }
++
++  panelStyle.value = {
++    left: `${left}px`,
++    top: `${top}px`,
++    maxWidth: `${maxWidth}px`,
++  };
++}
++
++function focusDateButton(dateStr: string): void {
++  const button = panelRef.value?.querySelector<HTMLButtonElement>(`button[data-date="${dateStr}"]`);
++  button?.focus();
++}
++
+ function openPanel(): void {
+   if (props.disabled) {
+     return;
+   }
+   open.value = true;
++  focusedDate.value = props.start || getToday();
+   void nextTick(() => {
+-    panelRef.value?.focus();
++    computePanelPosition();
++    focusDateButton(focusedDate.value);
++
++    // 双保险：等待下一帧再次测量，避免首次打开时面板尺寸尚未就绪导致定位偏差
++    if (typeof window.requestAnimationFrame === 'function') {
++      window.requestAnimationFrame(() => computePanelPosition());
++    } else {
++      window.setTimeout(() => computePanelPosition(), 0);
++    }
+   });
+ }
+ 
+@@ -191,6 +341,86 @@ function nextMonth(): void {
+ function displayDay(dateStr: string): number {
+   return Number(dateStr.slice(8, 10));
+ }
++
++function handlePanelKeydown(event: KeyboardEvent): void {
++  if (event.key === 'Escape') {
++    event.preventDefault();
++    closePanel();
++    return;
++  }
++
++  const navigationKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
++  if (navigationKeys.includes(event.key)) {
++    event.preventDefault();
++    let target = focusedDate.value || getToday();
++    if (event.key === 'ArrowLeft') {
++      target = addDays(target, -1);
++    } else if (event.key === 'ArrowRight') {
++      target = addDays(target, 1);
++    } else if (event.key === 'ArrowUp') {
++      target = addDays(target, -7);
++    } else if (event.key === 'ArrowDown') {
++      target = addDays(target, 7);
++    } else if (event.key === 'Home') {
++      target = startOfWeek(target);
++    } else if (event.key === 'End') {
++      target = endOfWeek(target);
++    }
++
++    const { year, month } = parseDate(target);
++    if (year !== viewYear.value || month !== viewMonth.value) {
++      viewYear.value = year;
++      viewMonth.value = month;
++    }
++    focusedDate.value = target;
++    void nextTick(() => {
++      focusDateButton(target);
++    });
++    return;
++  }
++
++  if (event.key === 'Enter' || event.key === ' ') {
++    event.preventDefault();
++    if (focusedDate.value) {
++      selectDate(focusedDate.value);
++    }
++  }
++}
++
++function onDocumentPointerDown(event: PointerEvent): void {
++  if (!open.value) {
++    return;
++  }
++  const target = event.target as Node | null;
++  if (!target) {
++    return;
++  }
++  if (!panelRef.value?.contains(target) && !triggerRef.value?.contains(target)) {
++    closePanel();
++  }
++}
++
++function onWindowResize(): void {
++  if (open.value) {
++    computePanelPosition();
++  }
++}
++
++watch(open, (isOpen) => {
++  if (isOpen) {
++    document.addEventListener('pointerdown', onDocumentPointerDown);
++    window.addEventListener('resize', onWindowResize);
++  } else {
++    document.removeEventListener('pointerdown', onDocumentPointerDown);
++    window.removeEventListener('resize', onWindowResize);
++  }
++});
++
++onBeforeUnmount(() => {
++  // 防御性清理：若组件卸载时面板仍打开，确保移除监听器
++  document.removeEventListener('pointerdown', onDocumentPointerDown);
++  window.removeEventListener('resize', onWindowResize);
++});
+ </script>
+ 
+ <template>
+@@ -200,6 +430,7 @@ function displayDay(dateStr: string): number {
+       <span v-if="required" class="date-range-required" aria-hidden="true">*</span>
+     </label>
+     <button
++      ref="triggerRef"
+       :id="triggerId"
+       type="button"
+       class="date-range-trigger"
+@@ -223,7 +454,8 @@ function displayDay(dateStr: string): number {
+       ref="panelRef"
+       class="date-range-panel"
+       tabindex="-1"
+-      @keydown.esc="closePanel"
++      :style="panelStyle"
++      @keydown="handlePanelKeydown"
+     >
+       <div class="date-range-panel-head">
+         <button
+@@ -267,8 +499,12 @@ function displayDay(dateStr: string): number {
+               'date-range-day--in-range': isInRange(cell),
+             }"
+             :aria-label="cell"
++            :data-date="cell"
++            :tabindex="isFocusedDate(cell) ? 0 : -1"
+             @click="selectDate(cell)"
+-            @keydown.enter.prevent="selectDate(cell)"
++            @focus="focusedDate = cell"
++            @keydown.enter.stop.prevent="selectDate(cell)"
++            @keydown.space.stop.prevent="selectDate(cell)"
+           >
+             {{ displayDay(cell) }}
+           </button>

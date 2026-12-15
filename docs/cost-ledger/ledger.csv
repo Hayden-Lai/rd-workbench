@@ -947,3 +947,11 @@ ts_utc,task,round,role,model,finish,hit,miss,out,secs,peak,cost_usd
 2026-12-15T02:27:11+00:00,FX-34,2,reviewer,deepseek-v4-pro,stop,8064,1646,290,3.7,True,0.003676
 2026-12-15T02:29:10+00:00,FX-34,3,writer,deepseek-v4-pro,stop,70400,741,9838,119.3,True,0.043034
 2026-12-15T02:29:59+00:00,FX-34,3,reviewer,deepseek-v4-pro,stop,9600,110,282,4.3,True,0.001684
+2026-12-15T02:36:09+00:00,FX-35,0,writer,deepseek-v4-pro,stop,6528,20422,33974,362.5,True,0.161781
+2026-12-15T02:37:19+00:00,FX-35,0,reviewer,deepseek-v4-pro,stop,7680,4185,1187,15.5,True,0.010563
+2026-12-15T02:38:56+00:00,FX-35,1,writer,deepseek-v4-pro,stop,13824,21746,9954,96.7,True,0.068731
+2026-12-15T02:40:00+00:00,FX-35,1,reviewer,deepseek-v4-pro,stop,7680,4382,687,11.1,True,0.008843
+2026-12-15T02:41:38+00:00,FX-35,2,writer,deepseek-v4-pro,stop,21888,13834,10128,97.6,True,0.059331
+2026-12-15T02:42:43+00:00,FX-35,2,reviewer,deepseek-v4-pro,stop,8192,4083,957,13.3,True,0.00954
+2026-12-15T02:44:18+00:00,FX-35,3,writer,deepseek-v4-pro,stop,21888,14395,10325,94.6,True,0.060851
+2026-12-15T02:45:16+00:00,FX-35,3,reviewer,deepseek-v4-pro,stop,8192,4143,502,6.0,True,0.007817

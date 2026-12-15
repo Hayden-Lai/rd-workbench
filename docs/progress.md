@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| FX-35 | blocked | DeepSeek 自审 | 3 | 三项交互修复基本实现，但存在一个 P0（测试断言与 DoD 矛盾）和一个 P1（面板定位逻辑缺陷），需修复后重新审查。 | $0.3875 | getTodayParts 使用 `new Date().toISOString()` 获取 UTC 日期，在非 UTC |
 | FX-34 | blocked | DeepSeek 自审 | 3 | INIT_HINT 与根脚本已按要求修改，但 package.json 中大量无关脚本与依赖版本被改动，超出任务卡允许范围，违反 AGENTS.md 硬规则。 | $0.4303 | — |
 | FX-33 | done | DeepSeek 自审 | 0 | FX-33 实现符合 DoD：审核员（非 self 范围且有 content.request.review）列表与详情可见范围外 SUBMITTED 需求，self 范围或无权限用户不可见，删除仍 404；测试覆盖 5 个场景且全部通过。 | $0.1822 | resolveContentAccess 中 canReviewAllSubmitted 的判断依赖 scope !== |
 | FX-32 | done | DeepSeek 自审 | 1 | FX-32 实现符合 DoD：通用 DateRangePicker 组件与新建任务页替换完成，测试覆盖要求场景，四项检查与专项测试均通过，未发现 P0/P1 问题。 | $0.2994 | 日历面板使用 position: absolute 定位，未处理视口边缘溢出（如靠近页面右侧时面板可能超出可视区域）。；面板打开后未实现点击外部关闭（仅 Esc 关闭），可能影响交互体验。；日历面板中日期按钮的键盘导航仅支持 Enter 选择，未实现方向键在日期间移动。 |
