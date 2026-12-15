@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { createPinia, setActivePinia } from 'pinia';
-import { defineComponent, h } from 'vue';
 import type { RoleCode } from '@rdw/shared';
 
 vi.mock('../../api/init', () => ({
@@ -10,21 +11,22 @@ vi.mock('../../api/init', () => ({
   resetBaseline: vi.fn(),
 }));
 
+vi.mock('../../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
+
 import InitView from './InitView.vue';
 import { getInitStatus, resetBaseline, runInit } from '../../api/init';
 import { ApiError } from '../../api/client';
 import { useSessionStore } from '../../stores/session';
+import { confirmDanger } from '../../utils/confirm';
 
 const mockedStatus = vi.mocked(getInitStatus);
 const mockedRun = vi.mocked(runInit);
 const mockedReset = vi.mocked(resetBaseline);
 
-const TeleportStub = defineComponent({
-  name: 'TeleportStub',
-  setup(_, { slots }) {
-    return () => h('div', { class: 'teleport-stub' }, slots.default?.());
-  },
-});
+enableAutoUnmount(afterEach);
 
 function mountView(roles: RoleCode[] = ['boss']) {
   const pinia = createPinia();
@@ -40,7 +42,8 @@ function mountView(roles: RoleCode[] = ['boss']) {
     permissions: ['settings.view', 'config.admin'],
   });
   return mount(InitView, {
-    global: { plugins: [pinia], stubs: { Teleport: TeleportStub } },
+    attachTo: document.body,
+    global: { plugins: [pinia, ElementPlus] },
   });
 }
 
@@ -50,9 +53,11 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ElMessage.closeAll();
   mockedStatus.mockResolvedValue({ initialized: false });
   mockedRun.mockResolvedValue({ initialized: true });
   mockedReset.mockResolvedValue({ initialized: true, baselineVersion: 'v2' });
+  vi.mocked(confirmDanger).mockResolvedValue(true);
 });
 
 describe('init wizard', () => {
@@ -93,7 +98,7 @@ describe('init idempotent ui', () => {
 
     await buttonByText(wrapper, '开始初始化')?.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('初始化已完成');
+    expect(document.body.textContent).toContain('初始化已完成');
 
     mockedRun.mockRejectedValue(
       new ApiError({
@@ -104,7 +109,7 @@ describe('init idempotent ui', () => {
     );
     await buttonByText(wrapper, '开始初始化')?.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('初始化已执行，无需重复操作');
+    expect(document.body.textContent).toContain('初始化已执行，无需重复操作');
   });
 
   it('恢复默认幂等', async () => {
@@ -120,6 +125,6 @@ describe('init idempotent ui', () => {
     await buttonByText(wrapper, '恢复默认（生成新版本）')?.trigger('click');
     await flushPromises();
     expect(mockedReset).toHaveBeenCalled();
-    expect(wrapper.text()).toContain('已恢复默认');
+    expect(document.body.textContent).toContain('已恢复默认');
   });
 });

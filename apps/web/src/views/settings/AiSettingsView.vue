@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import BaseModal from '../../components/base/BaseModal.vue';
-import BaseTag from '../../components/base/BaseTag.vue';
-import BaseToast from '../../components/base/BaseToast.vue';
-import FormInput from '../../components/form/FormInput.vue';
+import { ElMessage } from 'element-plus';
 import { ApiError } from '../../api/client';
 import {
   createProvider,
@@ -19,6 +12,7 @@ import {
   updateRoute,
   type AiModel,
   type AiProvider,
+  type AiProviderInput,
 } from '../../api/ai';
 
 const providers = ref<AiProvider[]>([]);
@@ -28,8 +22,6 @@ const error = ref('');
 const forbidden = ref(false);
 const masterEnabled = ref(false);
 const saving = ref(false);
-const toastVisible = ref(false);
-const toastMessage = ref('');
 const formVisible = ref(false);
 const editing = ref<AiProvider | null>(null);
 const testing = reactive<Record<string, boolean>>({});
@@ -47,6 +39,73 @@ const form = reactive({
 const configured = computed(
   () => providers.value.filter((provider) => provider.apiKey !== '****'),
 );
+
+const providersWithoutKey = computed(() =>
+  providers.value.filter((provider) => provider.apiKey === '****'),
+);
+
+const providersWithResults = computed(() =>
+  providers.value.filter((provider) => Boolean(testResults[provider.id])),
+);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isAiProviderValue(value: unknown): value is AiProvider {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.protocol === 'string' &&
+    typeof value.baseUrl === 'string' &&
+    typeof value.apiKey === 'string' &&
+    typeof value.timeoutMs === 'number' &&
+    typeof value.retries === 'number' &&
+    typeof value.enabled === 'boolean'
+  );
+}
+
+function isAiModelValue(value: unknown): value is AiModel {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.providerId === 'string' &&
+    typeof value.modelId === 'string' &&
+    typeof value.capability === 'string' &&
+    typeof value.contextWindow === 'number' &&
+    typeof value.isDefault === 'boolean'
+  );
+}
+
+function providerId(row: unknown): string {
+  return isAiProviderValue(row) ? row.id : '';
+}
+
+function providerEnabled(row: unknown): boolean {
+  return isAiProviderValue(row) && row.enabled;
+}
+
+function providerApiKey(row: unknown): string {
+  return isAiProviderValue(row) ? row.apiKey : '';
+}
+
+function providerTimeout(row: unknown): number {
+  return isAiProviderValue(row) ? row.timeoutMs : 0;
+}
+
+function protocolLabel(row: unknown): string {
+  if (!isAiProviderValue(row)) return '';
+  return row.protocol === 'openai' ? 'openai-compatible' : row.protocol;
+}
+
+function formatContext(value: number): string {
+  return value >= 1000000 ? `${value / 1000000}M` : `${value}`;
+}
+
+function modelContextText(row: unknown): string {
+  return isAiModelValue(row) ? formatContext(row.contextWindow) : '';
+}
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载 AI 设置失败，请稍后重试';
@@ -82,18 +141,12 @@ async function load(): Promise<void> {
   loading.value = false;
 }
 
-function notify(message: string): void {
-  toastMessage.value = message;
-  toastVisible.value = true;
-}
-
-async function toggleMaster(event: Event): Promise<void> {
-  const next = (event.target as HTMLInputElement).checked;
+async function toggleMaster(next: boolean): Promise<void> {
   const previous = masterEnabled.value;
   masterEnabled.value = next;
   try {
     await updateRoute('suggestions', next);
-    notify(next ? 'AI 总开关已开启' : 'AI 总开关已关闭');
+    ElMessage.success(next ? 'AI 总开关已开启' : 'AI 总开关已关闭');
   } catch (cause) {
     masterEnabled.value = previous;
     error.value = messageOf(cause);
@@ -111,7 +164,9 @@ function openCreate(): void {
   formVisible.value = true;
 }
 
-function openEdit(provider: AiProvider): void {
+function openEdit(row: unknown): void {
+  if (!isAiProviderValue(row)) return;
+  const provider = row;
   editing.value = provider;
   form.name = provider.name;
   form.protocol = provider.protocol;
@@ -126,33 +181,36 @@ async function submitForm(): Promise<void> {
   if (!form.name.trim() || !form.baseUrl.trim() || saving.value) return;
   if (!editing.value && !form.apiKey.trim()) return;
   saving.value = true;
-  error.value = '';
   try {
-    const payload = {
+    const payload: AiProviderInput = {
       name: form.name.trim(),
       protocol: form.protocol,
       baseUrl: form.baseUrl.trim(),
       timeoutMs: Number(form.timeoutMs),
       retries: Number(form.retries),
-      ...(!editing.value && form.apiKey ? { apiKey: form.apiKey } : {}),
-      ...(editing.value && form.apiKey ? { apiKey: form.apiKey } : {}),
     };
+    const apiKey = form.apiKey.trim();
+    if (apiKey) {
+      payload.apiKey = apiKey;
+    }
     if (editing.value) {
       await updateProvider(editing.value.id, payload);
     } else {
       await createProvider(payload);
     }
     formVisible.value = false;
-    notify('已保存');
+    ElMessage.success('已保存');
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause));
   } finally {
     saving.value = false;
   }
 }
 
-async function toggleProvider(provider: AiProvider): Promise<void> {
+async function toggleProvider(row: unknown): Promise<void> {
+  if (!isAiProviderValue(row)) return;
+  const provider = row;
   if (provider.apiKey === '****') return;
   try {
     await updateProvider(provider.id, {
@@ -165,11 +223,13 @@ async function toggleProvider(provider: AiProvider): Promise<void> {
     });
     await load();
   } catch (cause) {
-    error.value = messageOf(cause);
+    ElMessage.error(messageOf(cause));
   }
 }
 
-async function runTest(provider: AiProvider): Promise<void> {
+async function runTest(row: unknown): Promise<void> {
+  if (!isAiProviderValue(row)) return;
+  const provider = row;
   if (testing[provider.id]) return;
   testing[provider.id] = true;
   testResults[provider.id] = '';
@@ -185,10 +245,6 @@ async function runTest(provider: AiProvider): Promise<void> {
   }
 }
 
-function formatContext(value: number): string {
-  return value >= 1000000 ? `${value / 1000000}M` : `${value}`;
-}
-
 onMounted(load);
 </script>
 
@@ -199,88 +255,136 @@ onMounted(load);
         <h1>AI 设置</h1>
         <p class="ai-subtitle">服务商、模型与功能开关</p>
       </div>
-      <BaseButton variant="primary" size="sm" @click="openCreate">
+      <el-button type="primary" @click="openCreate">
         新增服务商
-      </BaseButton>
+      </el-button>
     </header>
 
-    <BaseError v-if="forbidden" description="无权限访问 AI 设置（403）" />
-    <BaseLoading v-else-if="loading" size="lg" text="AI 设置加载中..." />
-    <BaseError v-else-if="error && providers.length === 0" retryable :description="error" @retry="load" />
+    <el-alert
+      v-if="forbidden"
+      type="error"
+      :closable="false"
+      title="无权限访问 AI 设置（403）"
+    />
+
+    <el-skeleton v-else-if="loading" :rows="5" animated />
+
+    <el-alert
+      v-else-if="error && providers.length === 0"
+      type="error"
+      :closable="false"
+      :title="error"
+    >
+      <el-button size="small" @click="load">重试</el-button>
+    </el-alert>
+
+    <el-empty
+      v-else-if="providers.length === 0"
+      description="未配置服务商，请先添加"
+    />
 
     <template v-else>
-      <section class="ai-master">
-        <label class="ai-switch">
-          <input
-            type="checkbox"
-            :checked="masterEnabled"
-            @change="toggleMaster"
-          />
+      <section class="ai-panel">
+        <div class="ai-master-row">
+          <el-switch v-model="masterEnabled" @change="toggleMaster" />
           <span>AI 功能总开关（默认关闭）</span>
-        </label>
+        </div>
+        <el-alert
+          v-if="error"
+          type="error"
+          :closable="false"
+          :title="error"
+          class="ai-inline-error"
+        />
       </section>
 
-      <p v-if="error" class="ai-error" role="alert">{{ error }}</p>
+      <section class="ai-panel ai-providers">
+        <el-table :data="providers" size="small" class="provider-table">
+          <el-table-column prop="name" label="名称" min-width="120" />
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-tag
+                :type="providerEnabled(row) ? 'success' : 'info'"
+                size="small"
+              >
+                {{ providerEnabled(row) ? '已启用' : '未启用' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="协议" width="160">
+            <template #default="{ row }">
+              {{ protocolLabel(row) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="baseUrl"
+            label="Base URL"
+            min-width="180"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="apiKey"
+            label="Key"
+            width="120"
+            show-overflow-tooltip
+          />
+          <el-table-column label="超时" width="100">
+            <template #default="{ row }">
+              {{ providerTimeout(row) }}ms
+            </template>
+          </el-table-column>
+          <el-table-column prop="retries" label="重试" width="80" />
+          <el-table-column label="操作" width="250">
+            <template #default="{ row }">
+              <el-button
+                size="small"
+                :disabled="providerApiKey(row) === '****'"
+                @click="toggleProvider(row)"
+              >
+                {{ providerEnabled(row) ? '停用' : '启用' }}
+              </el-button>
+              <el-button size="small" @click="openEdit(row)">
+                编辑
+              </el-button>
+              <el-button
+                size="small"
+                type="primary"
+                :loading="testing[providerId(row)] ?? false"
+                :disabled="testing[providerId(row)] ?? false"
+                @click="runTest(row)"
+              >
+                测试连接
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
 
-      <BaseEmpty v-if="providers.length === 0" description="未配置服务商，请先添加" />
-
-      <section v-else class="ai-providers">
-        <article
-          v-for="provider in providers"
-          :key="provider.id"
-          class="provider-card"
+        <p
+          v-for="provider in providersWithoutKey"
+          :key="`hint-${provider.id}`"
+          class="provider-hint"
         >
-          <div class="provider-head">
-            <strong>{{ provider.name }}</strong>
-            <BaseTag :color="provider.enabled ? 'success' : 'default'" size="sm">
-              {{ provider.enabled ? '已启用' : '未启用' }}
-            </BaseTag>
-          </div>
-          <p class="provider-meta">
-            协议 {{ provider.protocol }} · {{ provider.baseUrl }}
-          </p>
-          <p class="provider-meta">
-            Key {{ provider.apiKey }} · 超时 {{ provider.timeoutMs }}ms · 重试
-            {{ provider.retries }}
-          </p>
-          <p v-if="provider.apiKey === '****'" class="provider-hint">
-            未配置 Key，不可启用
-          </p>
-          <div class="provider-actions">
-            <BaseButton
-              variant="secondary"
-              size="sm"
-              :disabled="provider.apiKey === '****'"
-              @click="toggleProvider(provider)"
-            >
-              {{ provider.enabled ? '停用' : '启用' }}
-            </BaseButton>
-            <BaseButton variant="secondary" size="sm" @click="openEdit(provider)">
-              编辑
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              size="sm"
-              :loading="testing[provider.id] ?? false"
-              :disabled="testing[provider.id] ?? false"
-              @click="runTest(provider)"
-            >
-              测试连接
-            </BaseButton>
-          </div>
-          <p v-if="testResults[provider.id]" class="provider-test">
-            {{ testResults[provider.id] }}
-          </p>
-        </article>
+          未配置 Key，不可启用
+        </p>
+        <p
+          v-for="provider in providersWithResults"
+          :key="`test-${provider.id}`"
+          class="provider-test"
+        >
+          {{ provider.name }} · {{ testResults[provider.id] }}
+        </p>
       </section>
 
-      <section v-if="models.length > 0" class="ai-models">
+      <section v-if="models.length > 0" class="ai-panel">
         <h2>模型</h2>
-        <ul>
-          <li v-for="model in models" :key="model.id">
-            {{ model.modelId }} · {{ formatContext(model.contextWindow) }} 上下文
-          </li>
-        </ul>
+        <el-table :data="models" size="small" class="model-table">
+          <el-table-column prop="modelId" label="模型 ID" />
+          <el-table-column label="上下文">
+            <template #default="{ row }">
+              {{ modelContextText(row) }}
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
 
       <p class="ai-note">
@@ -288,48 +392,67 @@ onMounted(load);
       </p>
     </template>
 
-    <BaseModal
-      v-model:visible="formVisible"
+    <el-dialog
+      v-model="formVisible"
       :title="editing ? '编辑服务商' : '新增服务商'"
-      :footer="false"
+      width="480px"
     >
-      <form class="ai-form" @submit.prevent="submitForm">
-        <FormInput v-model="form.name" label="名称" required />
-        <label class="native-label">
-          <span>协议</span>
-          <select v-model="form.protocol">
-            <option value="openai">openai-compatible</option>
-            <option value="anthropic">anthropic</option>
-          </select>
-        </label>
-        <FormInput v-model="form.baseUrl" label="Base URL" required />
-        <FormInput
-          v-model="form.apiKey"
-          label="API Key"
-          type="password"
-          :placeholder="editing?.apiKey ?? ''"
-          :required="editing === null"
-        />
-        <FormInput v-model="form.timeoutMs" label="超时（ms）" type="number" />
-        <FormInput v-model="form.retries" label="重试次数" type="number" />
-        <div class="ai-form-actions">
-          <BaseButton variant="secondary" size="sm" @click="formVisible = false">
-            取消
-          </BaseButton>
-          <BaseButton
-            type="submit"
-            variant="primary"
-            size="sm"
+      <el-form label-width="90px" @submit.prevent="submitForm">
+        <el-form-item label="名称" required>
+          <el-input
+            v-model="form.name"
+            placeholder="请输入名称"
+          />
+        </el-form-item>
+        <el-form-item label="协议" required>
+          <el-select v-model="form.protocol" placeholder="请选择协议">
+            <el-option label="openai-compatible" value="openai" />
+            <el-option label="anthropic" value="anthropic" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="Base URL" required>
+          <el-input
+            v-model="form.baseUrl"
+            placeholder="请输入 Base URL"
+          />
+        </el-form-item>
+        <el-form-item label="API Key" :required="editing === null">
+          <el-input
+            v-model="form.apiKey"
+            type="password"
+            show-password
+            :placeholder="editing ? editing.apiKey : '请输入 API Key'"
+          />
+        </el-form-item>
+        <el-form-item label="超时（ms）">
+          <el-input
+            v-model="form.timeoutMs"
+            type="number"
+            placeholder="超时（ms）"
+          />
+        </el-form-item>
+        <el-form-item label="重试次数">
+          <el-input
+            v-model="form.retries"
+            type="number"
+            placeholder="重试次数"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="ai-dialog-actions">
+          <el-button @click="formVisible = false">取消</el-button>
+          <el-button
+            type="primary"
             :loading="saving"
             :disabled="saving"
+            @click="submitForm"
           >
             保存
-          </BaseButton>
+          </el-button>
         </div>
-      </form>
-    </BaseModal>
-
-    <BaseToast v-model:visible="toastVisible" :message="toastMessage" />
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -337,7 +460,7 @@ onMounted(load);
 .ai-settings {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
 }
 
 .ai-head {
@@ -358,104 +481,61 @@ onMounted(load);
   color: var(--muted);
 }
 
-.ai-master,
-.provider-card,
-.ai-models {
-  padding: 11px 13px;
+.ai-panel {
+  padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
 }
 
-.ai-switch {
-  display: inline-flex;
+.ai-providers {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ai-master-row {
+  display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 12px;
   color: var(--fg);
 }
 
-.ai-providers {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+.ai-inline-error {
+  margin-top: 10px;
 }
 
-.provider-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.provider-table,
+.model-table {
+  width: 100%;
 }
 
-.provider-meta,
-.provider-hint,
-.provider-test,
-.ai-note {
-  margin-top: 3px;
+.provider-hint {
+  margin: 8px 0 0 16px;
+  font-size: 10.5px;
+  color: var(--state-warning);
+}
+
+.provider-test {
+  margin: 4px 0 12px 16px;
   font-size: 10.5px;
   color: var(--muted);
 }
 
-.provider-hint {
-  color: var(--state-warning);
-}
-
-.provider-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 7px;
-  flex-wrap: wrap;
-}
-
 .ai-models h2 {
+  margin-bottom: 8px;
   font-size: 12px;
   font-weight: 600;
 }
 
-.ai-models ul {
-  margin: 5px 0 0;
-  padding-left: 16px;
-  font-size: 11px;
-  color: var(--fg-2);
-}
-
-.ai-error {
-  padding: 7px 10px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--r-md);
-  background: var(--danger-soft);
-  color: var(--state-danger);
-  font-size: 11px;
-}
-
-.ai-form {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.native-label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+.ai-note {
   font-size: 10.5px;
   color: var(--muted);
 }
 
-.native-label select {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
-}
-
-.ai-form-actions {
+.ai-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 </style>
