@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
+import dayjs from 'dayjs';
 import { MoreFilled } from '@element-plus/icons-vue';
 import { ApiError } from '../../api/client';
 import {
@@ -21,6 +22,7 @@ import {
 import { confirmDanger } from '../../utils/confirm';
 import ProjectFormDialog from './ProjectFormDialog.vue';
 import ProjectStatusDialog from './ProjectStatusDialog.vue';
+import ProjectGantt from './ProjectGantt.vue';
 
 type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
 type ProjectStatusAction = 'pause' | 'resume' | 'complete' | 'reopen' | 'cancel';
@@ -53,7 +55,7 @@ const notFound = ref(false);
 const project = ref<ProjectDetail | null>(null);
 const tasks = ref<ProjectTask[]>([]);
 const statusLogs = ref<ProjectStatusLog[]>([]);
-const activeTab = ref<'overview' | 'tasks' | 'members'>('overview');
+const activeTab = ref<'overview' | 'tasks' | 'members' | 'gantt'>('overview');
 
 const showEditDialog = ref(false);
 const statusDialogVisible = ref(false);
@@ -74,6 +76,7 @@ const addMemberForm = reactive<{
 });
 
 const projectId = computed(() => String(route.params.id ?? ''));
+const todayForGantt = dayjs().format('YYYY-MM-DD');
 
 const canManage = computed(() => project.value?.can_manage ?? false);
 
@@ -169,7 +172,7 @@ const planPeriodText = computed(() => {
 
 function initTabFromQuery(): void {
   const tab = route.query.tab;
-  if (tab === 'tasks' || tab === 'members') {
+  if (tab === 'tasks' || tab === 'members' || tab === 'gantt') {
     activeTab.value = tab;
   } else {
     activeTab.value = 'overview';
@@ -178,7 +181,12 @@ function initTabFromQuery(): void {
 
 function handleTabChange(name: string | number): void {
   const value = String(name);
-  if (value !== 'overview' && value !== 'tasks' && value !== 'members') {
+  if (
+    value !== 'overview' &&
+    value !== 'tasks' &&
+    value !== 'members' &&
+    value !== 'gantt'
+  ) {
     return;
   }
   activeTab.value = value;
@@ -796,6 +804,17 @@ onMounted(() => {
                 </section>
               </div>
             </el-tab-pane>
+
+            <el-tab-pane label="甘特" name="gantt">
+              <div v-if="activeTab === 'gantt'" class="project-tab-panel">
+                <ProjectGantt
+                  :project-id="projectId"
+                  :can-manage="project?.can_manage ?? false"
+                  :status="project?.status ?? ''"
+                  :today="todayForGantt"
+                />
+              </div>
+            </el-tab-pane>
           </el-tabs>
         </div>
 
@@ -1216,3 +1235,4 @@ onMounted(() => {
   }
 }
 </style>
+

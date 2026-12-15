@@ -426,3 +426,36 @@ export async function cancelProject(
   );
   return normalizeProjectStatusResult(asRecord(row));
 }
+
+export interface ProjectGanttTask {
+  id: number;
+  task_no: string;
+  title: string;
+  owner_id: number;
+  owner_name: string;
+  status: string;
+  progress: number;
+  start_date: string;
+  due_date: string;
+  predecessor_task_id: number | null;
+  predecessor_lag_days: number;
+}
+
+export interface ProjectGanttResponse {
+  project: {
+    id: number;
+    code: string;
+    name: string;
+    status: string;
+  };
+  can_manage: boolean;
+  tasks: ProjectGanttTask[];
+}
+
+export function getProjectGantt(
+  projectId: string | number,
+): Promise<ProjectGanttResponse> {
+  return get<ProjectGanttResponse>(
+    `/projects/${encodeURIComponent(String(projectId))}/gantt`,
+  );
+}
