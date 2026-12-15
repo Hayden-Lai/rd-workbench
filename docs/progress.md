@@ -452,3 +452,9 @@
   - 总管复核：escapeLike 实际代码第一步就是 replace(/\\/g,'\\\\')，参数化 + ESCAPE '\' 正确，P0 为审核员误判（审核员读转义后的 diff 看错）；分页字段不在规格内（规格 §9-7 列表只要 { items }，项目数量少），属超规格建议。原因分类：审核员误判。
   - 处置：在第 2 轮写手调用期间停止流水线（工作树为第 1 轮已过检查的版本），总管本人重跑 lint/typecheck/build、apitest projects-read（18/18 通过）、openapi_proj_check（通过）、全量 api 测试（14 失败 = 既有基线 14，无新增），逐文件审阅 project-access/service/controller/repository 后合入。代码全部由 DeepSeek backend 角色编写，总管未改一行。
   - PRJ-02A 累计费用见 ledger（三次尝试合计约 $1.6）。
+
+- PRJ-02B 第一次尝试（16:12–16:39）：blocked，返工 3 轮，$1.0654。原因分类：
+  - 第 0 轮：规格缺陷（总管 §10 第 3 条写错——误称 project.* 权限码已由迁移种子提供，测试库实际不跑 seeds，grant 插不进去导致 13 例 403）+ DeepSeek 失误（契约 yaml 写法导致 api-types 生成物类型错误、未使用变量）。
+  - 第 1、3 轮：DeepSeek 失误（projects.service.ts number|undefined 严格类型错误，其余检查通过）。
+  - 第 2 轮：审核员误判引发回退（审核员要求 PATCH 加 project.edit，与规格矛盾，写手照改后测试再次 403）。
+  - 处理：规格 §10 第 3 条更正（测试先插权限码再 grant；PATCH 不加 project.edit）；review-checklist 增「审核意见不得与规格矛盾」「严格类型判空」；第二次尝试。

@@ -740,5 +740,5 @@ async getAccess(
 ## 10 总管审核修正（优先级高于上文）
 1. 用例 16：项目 C 在用例 5 中因 409 未创建，改为在用例内新建一个空项目 F（manager POST，无任务），再 DELETE 项目 F → 204，之后 GET → 404。
 2. 用例 17：eA 在用例 13 之后已不是项目 A 的 PM，改为对项目 E（用例 7 创建，PM=eA）执行 DELETE → 403（方法级 @RequirePerm('project.delete') 拦截）。
-3. permission 表的权限码由迁移种子已存在，测试只需 grant，除 boss 的 '*' 外不要往 permission 表插新行（'*' 照 projects-read.spec.ts 的现有写法）。
+3. （更正）测试库只跑迁移、不跑 seeds，permission 表里没有 project.* 权限码。测试必须照 projects-read.spec.ts 第 128 行的写法，先 `INSERT INTO permission (code) VALUES ($1) ON CONFLICT (code) DO NOTHING` 插入用到的每个权限码（含 '*'、project.view/create/edit/delete），再 grant；否则 role_permission 插不进去，所有写接口都会 403。PATCH 路由不加 project.edit（PM 是工程师时没有 project.edit，靠 service 内 can_manage 判定），审核意见若与此矛盾以规格为准。
 4. 各用例对同一项目的依赖顺序要写清，或每个用例自建所需项目，避免顺序耦合。
