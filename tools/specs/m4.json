@@ -2648,5 +2648,95 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "FX-36": {
+    "title": "FX-36 BOSS 读取任务证据返回 403",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/api/src/modules/evidence/**",
+      "apps/api/test/evidence*.spec.ts"
+    ],
+    "deny": [
+      "apps/api/src/modules/rbac/**",
+      "apps/web/**"
+    ],
+    "context": [
+      "apps/api/src/modules/evidence/evidence.service.ts",
+      "apps/api/src/common/guards/auth.guard.ts",
+      "apps/api/test/helpers/test-db.ts",
+      "apps/api/test/helpers/test-app.ts"
+    ],
+    "instructions": "问题：BOSS（demo_boss）在验收中心点「查看证据」时 GET /api/tasks/:taskId/evidence 返回 403「没有执行该操作的权限」。原因：BOSS 的有效权限是通配符 ['*']（见 common/guards/auth.guard.ts 对 '*' 的处理），而 evidence.service.ts 的 requireReadAccess 用 context.permissions.includes('task.evidence') / includes('acceptance.review') 判断，'*' 不匹配任何具体权限码，于是 BOSS 被当成没有任何权限。\n修复：在 evidence 模块内判断权限时，permissions 含 '*' 视为拥有该权限（task.evidence 与 acceptance.review 都算有）。BOSS 数据范围为 all，后续范围判断不变。不要改 rbac。其他角色行为不变：非负责人且无验收权限仍 404，两种权限都没有仍 403。\n测试：在现有 evidence 测试文件中新增 describe('boss evidence read')：BOSS（角色 boss）读取他人待验收任务的证据列表和指定版本均 200；工程师读取他人任务证据仍 404 或 403（与现有规则一致）。测试辅助只用 createTestDatabase/resetDb/createTestApp，参照现有 evidence 测试写法。现有测试用例标题全部保留。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "BOSS 可读任意任务证据",
+        "verify": "pnpm --filter @rdw/api test -t \"boss evidence read\""
+      }
+    ],
+    "extra_checks": [
+      [
+        "boss evidence read",
+        "pnpm --filter @rdw/api test -t \"boss evidence read\""
+      ]
+    ],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(evidence): BOSS 通配权限 '*' 可读取任务证据（FX-36）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "sensitive": true
+  },
+  "FX-37": {
+    "title": "FX-37 BOSS 的「我的计划与任务」显示全部任务",
+    "model": "pro",
+    "thinking": true,
+    "agents": [],
+    "allowed": [
+      "apps/web/src/views/MyWorkView.vue",
+      "apps/web/src/views/MyWorkView.spec.ts",
+      "apps/web/src/api/tasks.ts"
+    ],
+    "deny": [
+      "apps/api/**"
+    ],
+    "context": [
+      "apps/web/src/views/MyWorkView.vue",
+      "apps/web/src/views/MyWorkView.spec.ts",
+      "apps/web/src/api/tasks.ts",
+      "apps/web/src/stores/auth.ts"
+    ],
+    "instructions": "问题：BOSS 打开「我的计划与任务」（/my-work）显示「暂无任务」。原因：该页固定调用 GET /tasks?owner=me，而 BOSS 本人没有负责任务。BOSS 是全部数据范围，应能在这里看到全部任务。\n修复：当前用户角色含 boss 时，任务列表/看板改为请求 GET /tasks（不带 owner=me），其余参数 month/page/pageSize/sort 不变；页面标题或列表上方加一行说明「BOSS 视图：显示全部任务」。其他角色保持 owner=me 不变。不改后端。\n测试：在 MyWorkView.spec.ts 中新增用例：boss 角色时请求不带 owner=me；engineer 角色时仍带 owner=me。已有用例标题全部保留。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "BOSS 我的计划与任务显示全部任务",
+        "verify": "pnpm --filter @rdw/web test"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): BOSS 的我的计划与任务显示全部任务（FX-37）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3
   }
 }
