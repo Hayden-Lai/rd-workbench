@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-06 | blocked | DeepSeek 自审 | 3 | AcceptanceQueueTable.vue 存在模板标签未闭合（el-table 泛型写法错误），导致 lint/test/build 全部失败；同时 el-table 作用域插槽 row 类型推断为 DefaultRow，传给强类型 | $0.3583 | `handleCommand` 中两个独立 if 判断可改为 else-if，避免未来扩展时误触发多个分支。；`canReviewEvidence` 依赖 `items.value.some(...)` 判断证据详情是否可操作，但 |
 | EP-08c | done | DeepSeek 自审 | 0 | hasPointsData 已移除 estimatedMax 判断，新增测试覆盖仅 estimatedMax 非零时回溯上月，四项检查全绿，改动在允许范围内。 | $0.0692 | — |
 | EP-08b | done | DeepSeek 自审 | 0 | 实现符合 EP-08b 规格：按积分内容判断有无数据，成功但全 0 时继续回溯，全部无数据保持当月；四项检查全绿，已有用例未删。 | $0.0793 | hasPointsData 未检查 realtime.estimatedTotal，但规格只要求 settled/con |
 | EP-08 | done | DeepSeek 自审 | 1 | EP-08 迁移到 Element Plus 并实现默认最近有数据月份，DoD 全部满足，四项检查通过，无 P0/P1 问题。 | $0.2165 | findLatestMonthWithData 固定最多回溯 12 个月，若用户超过一年无数据则显示当月空状态而非更早月；handleMonthChange 中清空月份后调用 restoreDefault 会重新触发默认搜索，但 el-dat |

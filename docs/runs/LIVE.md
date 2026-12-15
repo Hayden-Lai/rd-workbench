@@ -99,3 +99,7 @@
 | 12-15 23:37 | EP-08 | reviewer | 1 | 通过 | EP-08 迁移到 Element Plus 并实现默认最近有数据月份，DoD 全部满足，四项检查通过，无 P0/P1 问题。 |
 | 12-15 23:42 | EP-08b | reviewer | 0 | 通过 | 实现符合 EP-08b 规格：按积分内容判断有无数据，成功但全 0 时继续回溯，全部无数据保持当月；四项检查全绿，已有用例未删。 |
 | 12-15 23:45 | EP-08c | reviewer | 0 | 通过 | hasPointsData 已移除 estimatedMax 判断，新增测试覆盖仅 estimatedMax 非零时回溯上月，四项检查全绿，改动在允许范围内。 |
+| 12-15 23:52 | EP-06 | reviewer | 0 | 打回 | 范围违规 1 个；检查未过：lint、typecheck、test；四项检查中 lint、typecheck、test 均失败，DoD D4 未满足；需修复未使用变量、el-table 行类型断言、以及 RejectDialog 错误提示未渲染的问题。 |
+| 12-15 23:55 | EP-06 | reviewer | 1 | 打回 | EP-06 迁移基本完成，但存在测试与实现不一致、分页与搜索交互缺陷、以及测试文件改动超出必要范围等问题，需修复后合入。 |
+| 12-15 23:58 | EP-06 | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败：AcceptanceQueueTable.vue 中 el-table 插槽的 row 被推断为 DefaultRow，传给需要 AcceptanceQueueItem 的函数导致 4 处 TS2345。需修复类型 |
+| 12-16 00:02 | EP-06 | reviewer | 3 | 打回 | 检查未过：lint、typecheck、test、build；AcceptanceQueueTable.vue 存在模板标签未闭合（el-table 泛型写法错误），导致 lint/test/build 全部失败；同时 el-table 作用域插槽 row 类型推断为 DefaultRow，传给强类型 |
