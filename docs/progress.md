@@ -496,3 +496,5 @@
 
 | EP-09b | done | DeepSeek 自审 | 0 | EP-09b 三项功能修正均已实现并有对应测试覆盖，四项检查全绿，未发现 P0/P1 问题。 | $0.0944 | statusDotColor 和 statusText 中仍保留 draft 状态映射，但 PlanTask.statu |
 | EP-09 | blocked | DeepSeek 自审 | 3 | 测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 | $0.4234 | — |
+
+| EP-04 | blocked | DeepSeek 自审 | 3 | EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败 + 12 个未处理错误），不满足 D4「test 全绿」，需修复。 | $0.3825 | legacyClass 计算属性生成 tag-* 类名，但模板中同时使用 el-tag 的 type 和自定义类，可能产；el-pagination 使用 v-model:current-page 绑定 page，但 handlePageCh |

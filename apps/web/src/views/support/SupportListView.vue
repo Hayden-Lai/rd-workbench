@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import BaseButton from '../../components/base/BaseButton.vue';
-import BaseEmpty from '../../components/base/BaseEmpty.vue';
-import BaseError from '../../components/base/BaseError.vue';
-import BaseLoading from '../../components/base/BaseLoading.vue';
-import Pagination from '../../components/table/Pagination.vue';
 import SupportStatusTag from '../../components/support/SupportStatusTag.vue';
 import SupportPriorityTag from '../../components/support/SupportPriorityTag.vue';
 import SupportTierTag from '../../components/support/SupportTierTag.vue';
@@ -36,6 +31,23 @@ const keyword = ref('');
 const loading = ref(true);
 const error = ref('');
 
+const STATUS_OPTIONS = [
+  { label: '待评估', value: 'pending_evaluation' },
+  { label: '已领取', value: 'claimed' },
+  { label: '处理中', value: 'processing' },
+  { label: '待研发验收', value: 'pending_rd_acceptance' },
+  { label: '待审核', value: 'pending_review' },
+  { label: '已关闭', value: 'closed' },
+  { label: '已作废', value: 'cancelled' },
+];
+
+const PRIORITY_OPTIONS = [
+  { label: 'P0', value: 'P0' },
+  { label: 'P1', value: 'P1' },
+  { label: 'P2', value: 'P2' },
+  { label: 'P3', value: 'P3' },
+];
+
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载支持单失败，请稍后重试';
 }
@@ -63,9 +75,8 @@ async function load(): Promise<void> {
   }
 }
 
-async function switchTab(tab: 'mine' | 'all'): Promise<void> {
-  if (activeTab.value === tab) return;
-  activeTab.value = tab;
+async function switchTab(name: string | number): Promise<void> {
+  if (name !== 'mine' && name !== 'all') return;
   page.value = 1;
   await load();
 }
@@ -89,121 +100,158 @@ onMounted(load);
         <h1>支持中心</h1>
         <p class="support-subtitle">客户支持单提交、处理与验收</p>
       </div>
-      <BaseButton
+      <el-button
         v-if="canCreate"
-        type="button"
-        variant="primary"
-        size="sm"
+        type="primary"
         @click="router.push('/support/new')"
       >
-        新建支持单
-      </BaseButton>
+        提交支持单
+      </el-button>
     </header>
 
-    <BaseError
+    <el-alert
       v-if="!canView"
-      description="无权限访问支持中心（403）"
+      type="error"
+      :closable="false"
+      title="无权限访问支持中心（403）"
     />
 
     <template v-else>
-      <div class="support-tabs">
-        <button
-          type="button"
-          class="support-tab"
-          :class="{ 'support-tab--active': activeTab === 'mine' }"
-          @click="switchTab('mine')"
-        >
-          我提交的支持单
-        </button>
-        <button
+      <el-tabs v-model="activeTab" @tab-change="switchTab">
+        <el-tab-pane label="我提交的支持单" name="mine" />
+        <el-tab-pane
           v-if="!isSales"
-          type="button"
-          class="support-tab"
-          :class="{ 'support-tab--active': activeTab === 'all' }"
-          @click="switchTab('all')"
-        >
-          内部支持
-        </button>
-      </div>
+          label="内部支持"
+          name="all"
+        />
+      </el-tabs>
 
       <div class="support-filters">
-        <select v-model="statusFilter" aria-label="状态筛选" @change="load">
-          <option value="">全部状态</option>
-          <option value="pending_evaluation">待评估</option>
-          <option value="claimed">已领取</option>
-          <option value="processing">处理中</option>
-          <option value="pending_rd_acceptance">待研发验收</option>
-          <option value="pending_review">待审核</option>
-          <option value="closed">已关闭</option>
-          <option value="cancelled">已作废</option>
-        </select>
-        <select v-model="priorityFilter" aria-label="优先级筛选" @change="load">
-          <option value="">全部优先级</option>
-          <option value="P0">P0</option>
-          <option value="P1">P1</option>
-          <option value="P2">P2</option>
-          <option value="P3">P3</option>
-        </select>
-        <input
+        <el-input
           v-model="keyword"
-          type="search"
+          class="filter-keyword"
           placeholder="搜索单号/客户/型号"
+          clearable
           @keyup.enter="load"
+          @clear="load"
         />
+        <el-select
+          v-model="statusFilter"
+          class="filter-select"
+          placeholder="全部状态"
+          clearable
+          @change="load"
+        >
+          <el-option
+            v-for="option in STATUS_OPTIONS"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+        <el-select
+          v-model="priorityFilter"
+          class="filter-select"
+          placeholder="全部优先级"
+          clearable
+          @change="load"
+        >
+          <el-option
+            v-for="option in PRIORITY_OPTIONS"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
       </div>
 
-      <BaseLoading v-if="loading" size="lg" text="支持单加载中..." />
-      <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-      <BaseEmpty v-else-if="items.length === 0" description="暂无支持单" />
+      <el-skeleton v-if="loading" :rows="6" animated />
+
+      <template v-else-if="error">
+        <el-alert
+          type="error"
+          :closable="false"
+          :title="error"
+        />
+        <el-button size="small" @click="load">重试</el-button>
+      </template>
+
+      <div v-else-if="items.length === 0" class="support-empty">
+        <el-empty description="暂无支持单" />
+        <p>提交支持单后会显示在这里</p>
+        <el-button
+          v-if="canCreate"
+          type="primary"
+          @click="router.push('/support/new')"
+        >
+          提交支持单
+        </el-button>
+      </div>
 
       <template v-else>
-        <div class="support-table-wrap">
-          <table class="support-table">
-            <thead>
-              <tr>
-                <th>单号</th>
-                <th>客户</th>
-                <th>型号</th>
-                <th>问题摘要</th>
-                <th>档位</th>
-                <th>优先级</th>
-                <th>状态</th>
-                <th>期望时间</th>
-                <th>提交人</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in items" :key="item.id">
-                <td class="ticket-no">{{ item.ticketNo }}</td>
-                <td>{{ item.customer }}</td>
-                <td>{{ item.model ?? '—' }}</td>
-                <td class="issue-cell">{{ item.issue }}</td>
-                <td><SupportTierTag :tier="item.tier" /></td>
-                <td><SupportPriorityTag :priority="item.priority" /></td>
-                <td><SupportStatusTag :status="item.status" /></td>
-                <td>{{ item.expectedAt ?? '—' }}</td>
-                <td>{{ item.submitterName || '—' }}</td>
-                <td>
-                  <BaseButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    @click="openDetail(item.id)"
-                  >
-                    查看详情
-                  </BaseButton>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <el-table :data="items" size="small">
+          <el-table-column label="单号" width="150">
+            <template #default="{ row }">
+              <span class="ticket-no">{{ row.ticketNo }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="customer" label="客户" min-width="120" />
+          <el-table-column label="型号" min-width="110">
+            <template #default="{ row }">
+              {{ row.model ?? '—' }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="issue"
+            label="问题摘要"
+            min-width="240"
+            :show-overflow-tooltip="true"
+          />
+          <el-table-column label="档位" width="90">
+            <template #default="{ row }">
+              <SupportTierTag :tier="row.tier" />
+            </template>
+          </el-table-column>
+          <el-table-column label="优先级" width="90">
+            <template #default="{ row }">
+              <SupportPriorityTag :priority="row.priority" />
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="130">
+            <template #default="{ row }">
+              <SupportStatusTag :status="row.status" />
+            </template>
+          </el-table-column>
+          <el-table-column label="期望时间" width="120">
+            <template #default="{ row }">
+              {{ row.expectedAt ?? '—' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="提交人" min-width="100">
+            <template #default="{ row }">
+              {{ row.submitterName || '—' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="openDetail(row.id)"
+              >
+                查看详情
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
 
-        <Pagination
-          :page="page"
+        <el-pagination
+          v-model:current-page="page"
           :page-size="pageSize"
           :total="total"
-          @update:page="handlePageChange"
+          layout="prev, pager, next, total"
+          @current-change="handlePageChange"
         />
       </template>
     </template>
@@ -214,111 +262,53 @@ onMounted(load);
 .support-list {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: var(--space-3);
 }
 
 .support-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .support-head h1 {
-  font-size: 20px;
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 
 .support-subtitle {
-  margin-top: 3px;
-  font-size: 11.5px;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
   color: var(--muted);
-}
-
-.support-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.support-tab {
-  padding: 7px 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.support-tab--active {
-  border-bottom-color: var(--accent);
-  color: var(--accent);
 }
 
 .support-filters {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
-.support-filters select,
-.support-filters input {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 11.5px;
+.filter-keyword {
+  width: 260px;
 }
 
-.support-filters input {
-  min-width: 210px;
+.filter-select {
+  width: 160px;
 }
 
-.support-table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
-.support-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.support-table th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 10.5px;
+.support-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
   color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.support-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.support-table tr:last-child td {
-  border-bottom: 0;
 }
 
 .ticket-no {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--muted);
-}
-
-.issue-cell {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 </style>
