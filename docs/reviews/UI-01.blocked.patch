@@ -1,0 +1,1707 @@
+diff --git a/apps/web/src/components/base/BaseButton.vue b/apps/web/src/components/base/BaseButton.vue
+index 81748b3..4f50466 100644
+--- a/apps/web/src/components/base/BaseButton.vue
++++ b/apps/web/src/components/base/BaseButton.vue
+@@ -72,7 +72,7 @@ function handleClick(event: MouseEvent) {
+   padding: 0 13px;
+   border: 1px solid transparent;
+   border-radius: var(--r-md);
+-  font-size: 12.75px;
++  font-size: 13px;
+   font-weight: 550;
+   line-height: 1;
+   white-space: nowrap;
+@@ -116,14 +116,14 @@ function handleClick(event: MouseEvent) {
+ }
+ 
+ .btn-danger {
+-  background: var(--surface);
+-  border-color: var(--danger-border);
+-  color: var(--state-danger);
++  background: var(--danger);
++  border-color: var(--danger);
++  color: var(--accent-on);
+ }
+ 
+ .btn-danger:hover:not(:disabled) {
+-  background: var(--danger-soft);
+-  border-color: var(--state-danger);
++  background: color-mix(in oklab, var(--danger), black 12%);
++  border-color: color-mix(in oklab, var(--danger), black 12%);
+ }
+ 
+ .btn-ghost {
+@@ -159,7 +159,7 @@ function handleClick(event: MouseEvent) {
+   height: 32px;
+   padding: 0 10px;
+   font-size: 12px;
+-  border-radius: 7px;
++  border-radius: var(--r-sm);
+ }
+ 
+ .btn-md {
+diff --git a/apps/web/src/components/base/BaseSkeleton.vue b/apps/web/src/components/base/BaseSkeleton.vue
+new file mode 100644
+index 0000000..26151f9
+--- /dev/null
++++ b/apps/web/src/components/base/BaseSkeleton.vue
+@@ -0,0 +1,47 @@
++<script setup lang="ts">
++import { computed } from 'vue';
++
++const props = withDefaults(
++  defineProps<{
++    lines?: number;
++  }>(),
++  {
++    lines: 1,
++  },
++);
++
++const rows = computed(() => Array.from({ length: Math.max(1, props.lines) }, (_, index) => index));
++</script>
++
++<template>
++  <div class="base-skeleton" role="status" aria-label="加载中">
++    <span v-for="row in rows" :key="row" class="base-skeleton__line"></span>
++  </div>
++</template>
++
++<style scoped>
++.base-skeleton {
++  display: flex;
++  width: 100%;
++  flex-direction: column;
++  gap: 8px;
++}
++
++.base-skeleton__line {
++  display: block;
++  height: 14px;
++  border-radius: 6px;
++  background: var(--surface-3);
++  animation: base-skeleton-pulse 1.4s ease-in-out infinite;
++}
++
++@keyframes base-skeleton-pulse {
++  0%,
++  100% {
++    opacity: 1;
++  }
++  50% {
++    opacity: 0.45;
++  }
++}
++</style>
+diff --git a/apps/web/src/components/base/BaseTag.vue b/apps/web/src/components/base/BaseTag.vue
+index ae21da6..488453d 100644
+--- a/apps/web/src/components/base/BaseTag.vue
++++ b/apps/web/src/components/base/BaseTag.vue
+@@ -53,12 +53,12 @@ const emit = defineEmits<{
+   display: inline-flex;
+   align-items: center;
+   gap: 5px;
+-  height: 23px;
+-  padding: 0 8px;
+-  border-radius: 5px;
++  height: 24px;
++  padding: 0 10px;
++  border-radius: var(--radius-pill);
+   border: 1px solid var(--border);
+   background: var(--surface);
+-  font-size: 11px;
++  font-size: 12px;
+   font-weight: 500;
+   color: var(--fg-2);
+   white-space: nowrap;
+@@ -95,13 +95,13 @@ const emit = defineEmits<{
+ }
+ 
+ .tag-sm {
+-  height: 19px;
+-  padding: 0 6px;
+-  font-size: 10px;
++  height: 20px;
++  padding: 0 8px;
++  font-size: 11px;
+ }
+ 
+ .tag-md {
+-  height: 23px;
++  height: 24px;
+ }
+ 
+ .tag-round {
+@@ -114,7 +114,7 @@ const emit = defineEmits<{
+   justify-content: center;
+   width: 14px;
+   height: 14px;
+-  margin-right: -2px;
++  margin-right: -4px;
+   border-radius: 3px;
+   color: currentColor;
+   opacity: 0.7;
+diff --git a/apps/web/src/components/base/BaseToast.vue b/apps/web/src/components/base/BaseToast.vue
+index 0d6d10e..4197dab 100644
+--- a/apps/web/src/components/base/BaseToast.vue
++++ b/apps/web/src/components/base/BaseToast.vue
+@@ -84,8 +84,7 @@ onBeforeUnmount(() => {
+ .toast {
+   position: fixed;
+   top: 24px;
+-  left: 50%;
+-  transform: translateX(-50%);
++  right: 24px;
+   z-index: 1100;
+   display: inline-flex;
+   align-items: center;
+@@ -96,7 +95,7 @@ onBeforeUnmount(() => {
+   border-radius: var(--r-md);
+   background: var(--surface);
+   box-shadow: var(--shadow-pop);
+-  font-size: 12.5px;
++  font-size: 12.75px;
+   line-height: 1.5;
+ }
+ 
+diff --git a/apps/web/src/components/base/PageHeader.vue b/apps/web/src/components/base/PageHeader.vue
+new file mode 100644
+index 0000000..5570571
+--- /dev/null
++++ b/apps/web/src/components/base/PageHeader.vue
+@@ -0,0 +1,60 @@
++<script setup lang="ts">
++withDefaults(
++  defineProps<{
++    title: string;
++    description?: string;
++  }>(),
++  {
++    description: '',
++  },
++);
++</script>
++
++<template>
++  <header class="page-header">
++    <div class="page-header__heading">
++      <h1 class="page-header__title">{{ title }}</h1>
++      <p v-if="description || $slots.description" class="page-header__description">
++        <slot name="description">{{ description }}</slot>
++      </p>
++    </div>
++    <div v-if="$slots.actions" class="page-header__actions">
++      <slot name="actions" />
++    </div>
++  </header>
++</template>
++
++<style scoped>
++.page-header {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 16px;
++  margin-bottom: 20px;
++}
++
++.page-header__heading {
++  min-width: 0;
++}
++
++.page-header__title {
++  font-size: 20px;
++  line-height: 1.3;
++  font-weight: 650;
++  letter-spacing: -0.015em;
++}
++
++.page-header__description {
++  margin-top: 4px;
++  color: var(--muted);
++  font-size: 13px;
++  line-height: 1.6;
++}
++
++.page-header__actions {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  flex: none;
++}
++</style>
+diff --git a/apps/web/src/components/base/ThemeSwitcher.vue b/apps/web/src/components/base/ThemeSwitcher.vue
+index 2193688..c148e82 100644
+--- a/apps/web/src/components/base/ThemeSwitcher.vue
++++ b/apps/web/src/components/base/ThemeSwitcher.vue
+@@ -1,65 +1,70 @@
+ <script setup lang="ts">
+-import { useThemeStore, THEME_OPTIONS } from '../../stores/theme';
++import { computed } from 'vue';
++import { useThemeStore } from '../../stores/theme';
+ 
+ const themeStore = useThemeStore();
+ 
+-function selectTheme(theme: string) {
+-  themeStore.setTheme(theme);
++const isDark = computed(() => themeStore.theme === 'dark');
++const toggleLabel = computed(() => (isDark.value ? '切换到浅色' : '切换到深色'));
++
++function toggleTheme() {
++  themeStore.setTheme(isDark.value ? 'light' : 'dark');
+ }
+ </script>
+ 
+ <template>
+-  <div class="theme-switcher" role="group" aria-label="选择色调模板">
+-    <button
+-      v-for="option in THEME_OPTIONS"
+-      :key="option.value"
+-      type="button"
+-      class="theme-switcher__option"
+-      :class="{ 'theme-switcher__option--active': themeStore.theme === option.value }"
+-      :aria-pressed="themeStore.theme === option.value"
+-      :data-theme-option="option.value"
+-      @click="selectTheme(option.value)"
++  <button
++    type="button"
++    class="theme-switcher"
++    :aria-label="toggleLabel"
++    :title="toggleLabel"
++    @click="toggleTheme"
++  >
++    <svg
++      v-if="isDark"
++      class="theme-switcher__icon"
++      viewBox="0 0 24 24"
++      aria-hidden="true"
+     >
+-      {{ option.label }}
+-    </button>
+-  </div>
++      <path d="M20 12.5A8.5 8.5 0 1 1 11.5 4a7 7 0 0 0 8.5 8.5z" />
++      <path d="M17 3l.9 2.1L20 6l-2.1.9L17 9l-.9-2.1L14 6l2.1-.9z" />
++    </svg>
++    <svg v-else class="theme-switcher__icon" viewBox="0 0 24 24" aria-hidden="true">
++      <circle cx="12" cy="12" r="4" />
++      <path
++        d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
++      />
++    </svg>
++  </button>
+ </template>
+ 
+ <style scoped>
+ .theme-switcher {
+   display: inline-flex;
+   align-items: center;
+-  gap: 2px;
+-  padding: 2px;
+-  background: var(--surface);
+-  border: 1px solid var(--border);
+-  border-radius: var(--radius-pill);
+-  box-shadow: var(--shadow-card);
+-}
+-
+-.theme-switcher__option {
+-  height: 26px;
+-  display: inline-flex;
+-  align-items: center;
+-  gap: 5px;
+-  padding: 0 8px;
+-  border-radius: var(--radius-pill);
+-  font-size: 10.5px;
+-  color: var(--muted);
+-  white-space: nowrap;
++  justify-content: center;
++  width: 32px;
++  height: 32px;
++  border-radius: var(--r-md);
++  background: transparent;
++  color: var(--fg-2);
+   transition:
+     background var(--motion) var(--ease),
+     color var(--motion) var(--ease);
+ }
+ 
+-.theme-switcher__option:hover {
++.theme-switcher:hover {
+   background: var(--surface-2);
+   color: var(--fg);
+ }
+ 
+-.theme-switcher__option--active {
+-  background: var(--accent-soft);
+-  color: var(--accent);
+-  font-weight: 600;
++.theme-switcher__icon {
++  width: 18px;
++  height: 18px;
++  fill: none;
++  stroke: currentColor;
++  stroke-width: 1.6;
++  stroke-linecap: round;
++  stroke-linejoin: round;
+ }
+ </style>
+diff --git a/apps/web/src/components/base/base-components.spec.ts b/apps/web/src/components/base/base-components.spec.ts
+index 2226de5..d19c3ff 100644
+--- a/apps/web/src/components/base/base-components.spec.ts
++++ b/apps/web/src/components/base/base-components.spec.ts
+@@ -10,6 +10,8 @@ import BaseLoading from './BaseLoading.vue';
+ import BaseError from './BaseError.vue';
+ import BaseModal from './BaseModal.vue';
+ import BaseToast from './BaseToast.vue';
++import BaseSkeleton from './BaseSkeleton.vue';
++import PageHeader from './PageHeader.vue';
+ 
+ const TeleportStub = defineComponent({
+   name: 'TeleportStub',
+@@ -318,4 +320,31 @@ describe('base components A', () => {
+       expect(wrapper.emitted('update:visible')?.[0]).toEqual([false]);
+     });
+   });
++
++  describe('BaseSkeleton', () => {
++    it('渲染指定行数', () => {
++      const wrapper = mount(BaseSkeleton, {
++        props: { lines: 3 },
++      });
++      expect(wrapper.findAll('.base-skeleton__line')).toHaveLength(3);
++    });
++  });
++
++  describe('PageHeader', () => {
++    it('渲染标题', () => {
++      const wrapper = mount(PageHeader, {
++        props: { title: '页面标题' },
++      });
++      expect(wrapper.find('.page-header__title').text()).toBe('页面标题');
++    });
++
++    it('渲染说明与右侧操作插槽', () => {
++      const wrapper = mount(PageHeader, {
++        props: { title: '页面标题', description: '说明文字' },
++        slots: { actions: '<button>新建任务</button>' },
++      });
++      expect(wrapper.find('.page-header__description').text()).toBe('说明文字');
++      expect(wrapper.find('.page-header__actions').text()).toContain('新建任务');
++    });
++  });
+ });
+diff --git a/apps/web/src/components/base/index.ts b/apps/web/src/components/base/index.ts
+index 1979dd4..f369e96 100644
+--- a/apps/web/src/components/base/index.ts
++++ b/apps/web/src/components/base/index.ts
+@@ -7,3 +7,5 @@ export { default as BaseLoading } from './BaseLoading.vue';
+ export { default as BaseError } from './BaseError.vue';
+ export { default as BaseModal } from './BaseModal.vue';
+ export { default as BaseToast } from './BaseToast.vue';
++export { default as BaseSkeleton } from './BaseSkeleton.vue';
++export { default as PageHeader } from './PageHeader.vue';
+diff --git a/apps/web/src/components/table/DataTable.vue b/apps/web/src/components/table/DataTable.vue
+index 2db768c..218b294 100644
+--- a/apps/web/src/components/table/DataTable.vue
++++ b/apps/web/src/components/table/DataTable.vue
+@@ -172,12 +172,16 @@ function getSortIndicator(column: DataTableColumn): string {
+ 
+ .data-table-table {
+   width: 100%;
+-  border-collapse: collapse;
++  border-collapse: separate;
++  border-spacing: 0;
+   font-size: 12.75px;
+   line-height: 1.6;
+ }
+ 
+ .data-table-th {
++  position: sticky;
++  top: 0;
++  z-index: 1;
+   padding: 10px 12px;
+   border-bottom: 1px solid var(--border);
+   background: var(--surface-2);
+@@ -225,7 +229,6 @@ function getSortIndicator(column: DataTableColumn): string {
+ }
+ 
+ .data-table-tr {
+-  border-bottom: 1px solid var(--border-soft);
+   transition: background var(--motion) var(--ease);
+   cursor: pointer;
+ }
+@@ -236,10 +239,15 @@ function getSortIndicator(column: DataTableColumn): string {
+ 
+ .data-table-td {
+   padding: 10px 12px;
++  border-bottom: 1px solid var(--border-soft);
+   color: var(--fg);
+   text-align: left;
+ }
+ 
++.data-table-tr:last-child .data-table-td {
++  border-bottom: 0;
++}
++
+ .data-table-td--center {
+   text-align: center;
+ }
+diff --git a/apps/web/src/layouts/AppShell.spec.ts b/apps/web/src/layouts/AppShell.spec.ts
+index 5a882ea..802c22d 100644
+--- a/apps/web/src/layouts/AppShell.spec.ts
++++ b/apps/web/src/layouts/AppShell.spec.ts
+@@ -6,6 +6,7 @@ import type { Router } from 'vue-router';
+ import AppShell from './AppShell.vue';
+ import { createAppRouter } from '../router';
+ import { useSessionStore } from '../stores/session';
++import { THEME_STORAGE_KEY, useThemeStore } from '../stores/theme';
+ 
+ vi.mock('../api/notifications', () => ({
+   getUnreadCount: vi.fn(),
+@@ -16,6 +17,8 @@ import { getUnreadCount } from '../api/notifications';
+ const mockedUnread = vi.mocked(getUnreadCount);
+ 
+ beforeEach(() => {
++  localStorage.clear();
++  document.documentElement.removeAttribute('data-theme');
+   mockedUnread.mockResolvedValue({ count: 3 });
+ });
+ 
+@@ -130,3 +133,51 @@ describe('topbar notification badge', () => {
+     expect(many.wrapper.find('.app-shell__badge').text()).toBe('99+');
+   });
+ });
++
++describe('theme switching', () => {
++  it('主题切换在 light/dark 间切换并写入 data-theme', async () => {
++    localStorage.setItem(THEME_STORAGE_KEY, 'light');
++    const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
++    const themeStore = useThemeStore();
++    themeStore.initTheme();
++
++    const switcher = wrapper.get('.theme-switcher');
++    expect(themeStore.theme).toBe('light');
++    expect(switcher.attributes('aria-label')).toBe('切换到深色');
++
++    await switcher.trigger('click');
++    expect(themeStore.theme).toBe('dark');
++    expect(document.documentElement.dataset.theme).toBe('dark');
++    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
++
++    await switcher.trigger('click');
++    expect(themeStore.theme).toBe('light');
++    expect(document.documentElement.dataset.theme).toBe('light');
++    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
++  });
++
++  it('旧值 night 映射为 dark', async () => {
++    localStorage.setItem(THEME_STORAGE_KEY, 'night');
++    const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
++    const themeStore = useThemeStore();
++    themeStore.initTheme();
++
++    expect(themeStore.theme).toBe('dark');
++    expect(document.documentElement.dataset.theme).toBe('dark');
++    expect(wrapper.find('.theme-switcher').attributes('aria-label')).toBe('切换到浅色');
++  });
++});
++
++describe('sidebar collapse', () => {
++  it('侧栏折叠按钮切换折叠类并写入 localStorage', async () => {
++    localStorage.setItem('rdw-sidebar-collapsed', 'false');
++    const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
++
++    expect(wrapper.find('.app-shell').classes()).not.toContain('app-shell--collapsed');
++
++    await wrapper.get('.app-shell__collapse-btn').trigger('click');
++
++    expect(wrapper.find('.app-shell').classes()).toContain('app-shell--collapsed');
++    expect(localStorage.getItem('rdw-sidebar-collapsed')).toBe('true');
++  });
++});
+diff --git a/apps/web/src/layouts/AppShell.vue b/apps/web/src/layouts/AppShell.vue
+index cc3c211..4bf55bf 100644
+--- a/apps/web/src/layouts/AppShell.vue
++++ b/apps/web/src/layouts/AppShell.vue
+@@ -7,6 +7,8 @@ import { usePermission } from '../composables/usePermission';
+ import { useSessionStore } from '../stores/session';
+ import { getUnreadCount } from '../api/notifications';
+ 
++const SIDEBAR_COLLAPSED_KEY = 'rdw-sidebar-collapsed';
++
+ const route = useRoute();
+ const router = useRouter();
+ const sessionStore = useSessionStore();
+@@ -73,6 +75,137 @@ function filterMenu(items: MenuItem[]): MenuItem[] {
+ 
+ const visibleMenuItems = computed(() => filterMenu(menuItems));
+ 
++const MENU_GROUP_TITLES: Record<string, string> = {
++  dashboard: '工作',
++  'my-work': '工作',
++  'team-plan': '工作',
++  'task-create': '工作',
++  acceptance: '审批与结算',
++  settlement: '审批与结算',
++  'my-points': '审批与结算',
++  notifications: '协作',
++  'suggestions/view': '协作',
++  'support/view': '协作',
++  'content-demand': '协作',
++  settings: '设置',
++};
++
++interface NavSection {
++  id: string;
++  title: string;
++  items: MenuItem[];
++}
++
++const navSections = computed<NavSection[]>(() => {
++  const sections: NavSection[] = [];
++  const insertedGroups = new Set<string>();
++  let currentTitle = '';
++  let currentId = '';
++  let currentItems: MenuItem[] = [];
++
++  const flush = () => {
++    if (currentItems.length === 0) {
++      return;
++    }
++    sections.push({
++      id: currentId || `section:${sections.length}`,
++      title: currentTitle,
++      items: currentItems,
++    });
++    currentItems = [];
++  };
++
++  for (const item of visibleMenuItems.value) {
++    const groupTitle = MENU_GROUP_TITLES[item.key] ?? '';
++
++    if (groupTitle) {
++      if (!insertedGroups.has(groupTitle)) {
++        flush();
++        insertedGroups.add(groupTitle);
++        currentTitle = groupTitle;
++        currentId = `group:${groupTitle}`;
++        currentItems = [item];
++      } else if (currentTitle === groupTitle) {
++        currentItems.push(item);
++      } else {
++        flush();
++        currentTitle = groupTitle;
++        currentId = `group:${groupTitle}`;
++        currentItems = [item];
++      }
++      continue;
++    }
++
++    if (currentTitle !== '') {
++      flush();
++      currentTitle = '';
++      currentId = `section:${sections.length}:${item.key}`;
++      currentItems = [item];
++    } else {
++      if (currentItems.length === 0) {
++        currentId = `section:${sections.length}:${item.key}`;
++      }
++      currentItems.push(item);
++    }
++  }
++
++  flush();
++  return sections;
++});
++
++const menuIconPaths: Record<string, string> = {
++  dashboard: 'M3 10.75 12 3l9 7.75M5 9.5V21h14V9.5M9 21v-5h6v5',
++  'my-work': 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h4',
++  'team-plan': 'M17 20h4v-2a3 3 0 0 0-5.4-1.9M17 20h-4m4 0v-2m-4 2v-2M9 20H4v-2a3 3 0 0 1 5.4-1.9M9 20v-2M7 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
++  'task-create': 'M12 5v14M5 12h14',
++  acceptance: 'M5 12.5l4.5 4.5L19 7.5',
++  settlement: 'M3 12h4l2-7 4 14 2-7h6',
++  'my-points': 'M4 19V5m0 14h16M7 15l4-5 3 3 5-7',
++  notifications: 'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 21a2 2 0 0 1-3.4 0',
++  'suggestions/view': 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.3V16h6v-.2c0-.9.4-1.7 1-2.3A6 6 0 0 0 12 3z',
++  'support/view': 'M5 12a7 7 0 0 1 14 0v2.5M5 12v3H3v-3M19 12v3h2v-3M7 17h2m4 0h2',
++  'content-demand': 'M6 2h9l5 5v15H6V2zM14 3v5h5M8 12h8M8 16h5',
++  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
++  'settings-users': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
++  'settings-roles': 'M12 3.5l7.5 4.5v8L12 20.5l-7.5-4.5v-8L12 3.5zM9 12l3 3 5-5',
++  'settings-work-types': 'M4 6h16M6 10h4v8H6zM12 10h6v8h-6z',
++  'settings-params': 'M4 8h16M4 16h16M7 8V4M17 8V4M7 16v4m10-4v4',
++  'settings-calendar': 'M7 3v4M17 3v4M3 9h18M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
++  'settings-init': 'M12 3v18M16 7l4 2-4 8-4-8 4-2z',
++  'settings-ai': 'M12 3a7 7 0 0 1 6 10H6a7 7 0 0 1 6-10zM9 16h6M10 20h4',
++  profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
++  'task-detail': 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM14 2v6h6M16 13H8M16 17H8',
++  'support/new': 'M12 5v14M5 12h14',
++};
++
++function getMenuIconPath(key: string): string {
++  return menuIconPaths[key] ?? '';
++}
++
++function hasMenuIcon(key: string): boolean {
++  return Boolean(menuIconPaths[key]);
++}
++
++function readSidebarCollapsed(): boolean {
++  try {
++    const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
++    return stored === 'true' || stored === '1';
++  } catch {
++    return false;
++  }
++}
++
++const collapsed = ref(readSidebarCollapsed());
++
++function toggleSidebar(): void {
++  collapsed.value = !collapsed.value;
++  try {
++    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(collapsed.value));
++  } catch {
++    // localStorage 不可用时仅应用内存状态
++  }
++}
++
+ function toggleUserMenu(): void {
+   userMenuOpen.value = !userMenuOpen.value;
+ }
+@@ -89,39 +222,93 @@ async function handleLogout(): Promise<void> {
+ </script>
+ 
+ <template>
+-  <div class="app-shell">
+-    <aside class="app-shell__sidebar">
+-      <div class="app-shell__brand">研发工作台</div>
++  <div class="app-shell" :class="{ 'app-shell--collapsed': collapsed }">
++    <aside
++      class="app-shell__sidebar"
++      :class="{ 'app-shell__sidebar--collapsed': collapsed }"
++    >
++      <div class="app-shell__brand">
++        <span class="app-shell__brand-mark" aria-hidden="true">研</span>
++        <span class="app-shell__brand-text">研发工作台</span>
++      </div>
++
+       <nav class="app-shell__nav" aria-label="主导航">
+-        <template v-for="item in visibleMenuItems" :key="item.key">
+-          <RouterLink
+-            v-if="!item.children || item.children.length === 0"
+-            :to="item.path"
+-            class="app-shell__nav-item"
+-          >
+-            {{ item.label }}
+-          </RouterLink>
+-          <div v-else class="app-shell__nav-group">
+-            <div class="app-shell__nav-group-title">{{ item.label }}</div>
++        <template v-for="section in navSections" :key="section.id">
++          <div v-if="section.title" class="app-shell__nav-group-title">{{ section.title }}</div>
++          <template v-for="item in section.items" :key="item.key">
++            <template v-if="item.children && item.children.length > 0">
++              <RouterLink
++                v-for="child in item.children"
++                :key="child.key"
++                :to="child.path"
++                class="app-shell__nav-item app-shell__nav-item--child"
++                :title="collapsed ? child.label : undefined"
++              >
++                <svg
++                  v-if="hasMenuIcon(child.key)"
++                  class="app-shell__nav-icon"
++                  viewBox="0 0 24 24"
++                  aria-hidden="true"
++                >
++                  <path :d="getMenuIconPath(child.key)" />
++                </svg>
++                <svg v-else class="app-shell__nav-icon" viewBox="0 0 24 24" aria-hidden="true">
++                  <circle cx="12" cy="12" r="3" />
++                </svg>
++                <span class="app-shell__nav-label">{{ child.label }}</span>
++              </RouterLink>
++            </template>
+             <RouterLink
+-              v-for="child in item.children"
+-              :key="child.key"
+-              :to="child.path"
+-              class="app-shell__nav-item app-shell__nav-item--child"
++              v-else
++              :to="item.path"
++              class="app-shell__nav-item"
++              :title="collapsed ? item.label : undefined"
+             >
+-              {{ child.label }}
++              <svg
++                v-if="hasMenuIcon(item.key)"
++                class="app-shell__nav-icon"
++                viewBox="0 0 24 24"
++                aria-hidden="true"
++              >
++                <path :d="getMenuIconPath(item.key)" />
++              </svg>
++              <svg v-else class="app-shell__nav-icon" viewBox="0 0 24 24" aria-hidden="true">
++                <circle cx="12" cy="12" r="3" />
++              </svg>
++              <span class="app-shell__nav-label">{{ item.label }}</span>
+             </RouterLink>
+-          </div>
++          </template>
+         </template>
+       </nav>
+     </aside>
+ 
+     <div class="app-shell__body">
+       <header class="app-shell__topbar">
+-        <div class="app-shell__page-title">{{ pageTitle }}</div>
++        <div class="app-shell__topbar-left">
++          <button
++            type="button"
++            class="app-shell__collapse-btn"
++            :aria-label="collapsed ? '展开侧边栏' : '折叠侧边栏'"
++            @click="toggleSidebar"
++          >
++            <svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true">
++              <path d="M4 6h16M4 12h10M4 18h16" />
++            </svg>
++          </button>
++          <nav class="app-shell__breadcrumb" aria-label="面包屑">
++            <span class="app-shell__breadcrumb-item">研发工作台</span>
++            <span class="app-shell__breadcrumb-sep">/</span>
++            <span class="app-shell__breadcrumb-item app-shell__breadcrumb-item--current app-shell__page-title">
++              {{ pageTitle }}
++            </span>
++          </nav>
++        </div>
++
+         <div class="app-shell__actions">
+           <RouterLink to="/notifications" class="app-shell__icon-btn" aria-label="消息中心">
+-            <span class="app-shell__icon-dot" aria-hidden="true"></span>
++            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
++              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 21a2 2 0 0 1-3.4 0" />
++            </svg>
+             <span v-if="unreadCount > 0" class="app-shell__badge">{{ badgeText }}</span>
+           </RouterLink>
+           <ThemeSwitcher />
+@@ -132,7 +319,10 @@ async function handleLogout(): Promise<void> {
+               :aria-expanded="userMenuOpen"
+               @click="toggleUserMenu"
+             >
+-              {{ sessionStore.user?.displayName ?? sessionStore.user?.username ?? '未登录' }}
++              <span class="app-shell__user-name">
++                {{ sessionStore.user?.displayName ?? sessionStore.user?.username ?? '未登录' }}
++              </span>
++              <span class="app-shell__user-role">{{ sessionStore.roles?.[0] ?? '用户' }}</span>
+             </button>
+             <div v-if="userMenuOpen" class="app-shell__user-dropdown">
+               <RouterLink
+@@ -173,48 +363,104 @@ async function handleLogout(): Promise<void> {
+   display: flex;
+   flex: none;
+   flex-direction: column;
+-  gap: 16px;
+-  width: 220px;
+-  padding: 14px;
+-  background: var(--surface);
++  gap: 20px;
++  width: 240px;
++  padding: 16px 12px;
++  background: var(--sidebar);
+   border-right: 1px solid var(--border);
++  overflow-y: auto;
++  transition: width var(--motion) var(--ease);
++}
++
++.app-shell--collapsed .app-shell__sidebar {
++  width: 64px;
++  padding-right: 10px;
++  padding-left: 10px;
+ }
+ 
+ .app-shell__brand {
+-  font-family: var(--font-display);
+-  font-size: 17px;
+-  font-weight: 600;
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  height: 32px;
++  padding: 0 8px;
++}
++
++.app-shell__brand-mark {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 32px;
++  height: 32px;
++  flex: none;
++  border-radius: var(--r-sm);
++  background: var(--accent);
++  color: var(--accent-on);
++  font-size: 14px;
++  font-weight: 650;
++}
++
++.app-shell__brand-text {
++  font-size: 16px;
++  font-weight: 650;
+   letter-spacing: -0.01em;
++  white-space: nowrap;
+ }
+ 
+-.app-shell__nav {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 4px;
++.app-shell--collapsed .app-shell__brand {
++  justify-content: center;
++  padding: 0;
+ }
+ 
+-.app-shell__nav-group {
++.app-shell--collapsed .app-shell__brand-text {
++  display: none;
++}
++
++.app-shell__nav {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+-  margin-top: 6px;
+ }
+ 
+ .app-shell__nav-group-title {
+-  padding: 4px 8px;
+-  font-size: 11px;
++  margin-top: 12px;
++  padding: 0 10px 4px;
+   color: var(--muted);
++  font-size: 11px;
++  font-weight: 500;
++  letter-spacing: 0.04em;
++  white-space: nowrap;
++}
++
++.app-shell__nav-group-title:first-child {
++  margin-top: 0;
++}
++
++.app-shell--collapsed .app-shell__nav-group-title {
++  height: 1px;
++  padding: 0;
++  margin: 6px 8px;
++  overflow: hidden;
++  background: var(--border);
++  color: transparent;
++  font-size: 0;
++}
++
++.app-shell--collapsed .app-shell__nav-group-title:first-child {
++  display: none;
+ }
+ 
+ .app-shell__nav-item {
+   display: flex;
+   align-items: center;
+-  height: 34px;
+-  padding: 0 8px;
++  gap: 10px;
++  height: 38px;
++  padding: 0 10px;
+   border-radius: var(--r-md);
+   color: var(--fg-2);
+-  font-size: 12.5px;
++  font-size: 13.5px;
+   text-decoration: none;
++  white-space: nowrap;
+   transition:
+     background var(--motion) var(--ease),
+     color var(--motion) var(--ease);
+@@ -223,12 +469,48 @@ async function handleLogout(): Promise<void> {
+ .app-shell__nav-item:hover {
+   background: var(--surface-2);
+   color: var(--fg);
++  text-decoration: none;
++}
++
++.app-shell__nav-item.router-link-active {
++  background: var(--accent-soft);
++  color: var(--accent);
++  font-weight: 500;
+ }
+ 
+ .app-shell__nav-item--child {
+-  height: 30px;
+-  padding-left: 18px;
+-  font-size: 12px;
++  height: 34px;
++  padding-left: 16px;
++  font-size: 13px;
++}
++
++.app-shell__nav-icon {
++  width: 18px;
++  height: 18px;
++  flex: none;
++  fill: none;
++  stroke: currentColor;
++  stroke-width: 1.6;
++  stroke-linecap: round;
++  stroke-linejoin: round;
++}
++
++.app-shell__nav-label {
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.app-shell--collapsed .app-shell__nav-item {
++  justify-content: center;
++  padding: 0;
++}
++
++.app-shell--collapsed .app-shell__nav-item--child {
++  padding: 0;
++}
++
++.app-shell--collapsed .app-shell__nav-label {
++  display: none;
+ }
+ 
+ .app-shell__body {
+@@ -244,21 +526,63 @@ async function handleLogout(): Promise<void> {
+   justify-content: space-between;
+   gap: 16px;
+   height: 56px;
+-  padding: 0 16px;
++  padding: 0 24px;
+   background: var(--surface);
+   border-bottom: 1px solid var(--border);
+ }
+ 
+-.app-shell__page-title {
+-  font-size: 14px;
+-  font-weight: 600;
+-  letter-spacing: -0.005em;
++.app-shell__topbar-left {
++  display: flex;
++  min-width: 0;
++  align-items: center;
++  gap: 12px;
++}
++
++.app-shell__collapse-btn {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 32px;
++  height: 32px;
++  flex: none;
++  border-radius: var(--r-md);
++  color: var(--fg-2);
++  transition:
++    background var(--motion) var(--ease),
++    color var(--motion) var(--ease);
++}
++
++.app-shell__collapse-btn:hover {
++  background: var(--surface-2);
++  color: var(--fg);
++}
++
++.app-shell__breadcrumb {
++  display: flex;
++  min-width: 0;
++  align-items: center;
++  gap: 8px;
++  color: var(--muted);
++  font-size: 13px;
++  white-space: nowrap;
++}
++
++.app-shell__breadcrumb-sep {
++  color: var(--border-strong);
++}
++
++.app-shell__breadcrumb-item--current {
++  color: var(--fg);
++  font-weight: 500;
++  overflow: hidden;
++  text-overflow: ellipsis;
+ }
+ 
+ .app-shell__actions {
+   display: flex;
++  flex: none;
+   align-items: center;
+-  gap: 10px;
++  gap: 8px;
+ }
+ 
+ .app-shell__icon-btn {
+@@ -278,25 +602,22 @@ async function handleLogout(): Promise<void> {
+ .app-shell__icon-btn:hover {
+   background: var(--surface-2);
+   color: var(--fg);
+-}
+-
+-.app-shell__icon-dot {
+-  width: 6px;
+-  height: 6px;
+-  border-radius: 50%;
+-  background: currentColor;
++  text-decoration: none;
+ }
+ 
+ .app-shell__badge {
+-  min-width: 15px;
+-  height: 15px;
++  position: absolute;
++  top: 1px;
++  right: 0;
++  min-width: 16px;
++  height: 16px;
+   padding: 0 4px;
+   border-radius: var(--radius-pill);
+   background: var(--state-danger);
+   color: var(--accent-on);
+   font-size: 10px;
+   font-weight: 600;
+-  line-height: 15px;
++  line-height: 16px;
+   text-align: center;
+ }
+ 
+@@ -305,12 +626,14 @@ async function handleLogout(): Promise<void> {
+ }
+ 
+ .app-shell__user-menu-trigger {
+-  height: 32px;
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  height: 40px;
+   padding: 0 10px;
+   border-radius: var(--r-md);
+   background: transparent;
+   color: var(--fg);
+-  font-size: 12.5px;
+   transition: background var(--motion) var(--ease);
+ }
+ 
+@@ -318,13 +641,26 @@ async function handleLogout(): Promise<void> {
+   background: var(--surface-2);
+ }
+ 
++.app-shell__user-name {
++  font-size: 12.5px;
++  font-weight: 550;
++}
++
++.app-shell__user-role {
++  padding: 2px 6px;
++  border-radius: var(--radius-pill);
++  background: var(--surface-2);
++  color: var(--muted);
++  font-size: 10.5px;
++}
++
+ .app-shell__user-dropdown {
+   position: absolute;
+   top: calc(100% + 6px);
+   right: 0;
+   z-index: 20;
+   display: flex;
+-  min-width: 130px;
++  min-width: 140px;
+   flex-direction: column;
+   gap: 2px;
+   padding: 6px;
+@@ -351,6 +687,7 @@ async function handleLogout(): Promise<void> {
+ .app-shell__user-dropdown-item:hover {
+   background: var(--surface-2);
+   color: var(--fg);
++  text-decoration: none;
+ }
+ 
+ .app-shell__user-dropdown-item--danger {
+@@ -358,8 +695,9 @@ async function handleLogout(): Promise<void> {
+ }
+ 
+ .app-shell__main {
++  min-width: 0;
+   flex: 1;
+-  padding: 18px;
++  padding: 24px;
+   overflow-y: auto;
+ }
+ </style>
+diff --git a/apps/web/src/stores/theme.ts b/apps/web/src/stores/theme.ts
+index 9f9a4b3..25fb533 100644
+--- a/apps/web/src/stores/theme.ts
++++ b/apps/web/src/stores/theme.ts
+@@ -1,30 +1,44 @@
+ import { defineStore } from 'pinia';
+ 
+ export const THEME_STORAGE_KEY = 'rdw-theme';
+-export const DEFAULT_THEME = 'default';
++export const DEFAULT_THEME = 'light';
+ 
+ export const THEME_OPTIONS = [
+-  { value: 'default', label: '雾青' },
+-  { value: 'indigo', label: '靛蓝' },
+-  { value: 'sand', label: '暖砂' },
+-  { value: 'night', label: '夜墨' },
++  { value: 'light', label: '浅色' },
++  { value: 'dark', label: '深色' },
+ ] as const;
+ 
+ export type ThemeValue = (typeof THEME_OPTIONS)[number]['value'];
+ 
+-function readStoredTheme(): string {
++const LEGACY_THEME_MAP: Record<string, ThemeValue | undefined> = {
++  default: 'light',
++  indigo: 'light',
++  sand: 'light',
++  night: 'dark',
++};
++
++function isThemeValue(value: string): value is ThemeValue {
++  return value === 'light' || value === 'dark';
++}
++
++function normalizeStoredTheme(value: string | null | undefined): ThemeValue {
++  if (isThemeValue(value ?? '')) {
++    return value as ThemeValue;
++  }
++  return LEGACY_THEME_MAP[value ?? ''] ?? DEFAULT_THEME;
++}
++
++function readStoredTheme(): ThemeValue {
+   try {
+     const stored = localStorage.getItem(THEME_STORAGE_KEY);
+-    if (stored && THEME_OPTIONS.some((option) => option.value === stored)) {
+-      return stored;
+-    }
++    return normalizeStoredTheme(stored);
+   } catch {
+-    // localStorage 不可用时回退到默认主题
++    // localStorage 不可用时回退到浅色主题
++    return DEFAULT_THEME;
+   }
+-  return DEFAULT_THEME;
+ }
+ 
+-function applyTheme(theme: string): void {
++function applyTheme(theme: ThemeValue): void {
+   document.documentElement.dataset.theme = theme;
+ }
+ 
+@@ -34,16 +48,19 @@ export const useThemeStore = defineStore('theme', {
+   }),
+   actions: {
+     setTheme(theme: string) {
+-      if (!THEME_OPTIONS.some((option) => option.value === theme)) {
++      const normalized: ThemeValue | undefined = isThemeValue(theme)
++        ? theme
++        : LEGACY_THEME_MAP[theme];
++      if (!normalized) {
+         return;
+       }
+-      this.theme = theme;
++      this.theme = normalized;
+       try {
+-        localStorage.setItem(THEME_STORAGE_KEY, theme);
++        localStorage.setItem(THEME_STORAGE_KEY, normalized);
+       } catch {
+         // localStorage 不可用时仅应用内存状态
+       }
+-      applyTheme(theme);
++      applyTheme(normalized);
+     },
+     initTheme() {
+       const stored = readStoredTheme();
+diff --git a/apps/web/src/styles/base.css b/apps/web/src/styles/base.css
+index cdf00a2..3520704 100644
+--- a/apps/web/src/styles/base.css
++++ b/apps/web/src/styles/base.css
+@@ -1,4 +1,4 @@
+-/* base.css —— 基础样式（元素重置与默认样式，来自 docs/design/proto/components.css） */
++/* base.css —— 基础样式（元素重置与默认样式，来自 docs/design/proto/components.css，UI-01 调整字号） */
+ 
+ * {
+   box-sizing: border-box;
+@@ -14,8 +14,8 @@ body {
+   background: var(--bg);
+   color: var(--fg);
+   font-family: var(--font-sans);
+-  font-size: 13.5px;
+-  line-height: 1.62;
++  font-size: 14px;
++  line-height: 1.6;
+   -webkit-font-smoothing: antialiased;
+   text-rendering: optimizeLegibility;
+ }
+@@ -82,7 +82,7 @@ svg {
+   background: var(--surface);
+   border: 1px solid var(--border);
+   padding: 8px 12px;
+-  border-radius: 6px;
++  border-radius: 8px;
+ }
+ 
+ .skip:focus {
+@@ -134,7 +134,7 @@ svg {
+ }
+ 
+ .serif {
+-  font-family: var(--font-display);
++  font-family: var(--font-serif);
+   font-variant-numeric: tabular-nums;
+ }
+ 
+@@ -164,7 +164,7 @@ p {
+ }
+ 
+ h1 {
+-  font-size: 26px;
++  font-size: 24px;
+   line-height: 1.28;
+   font-weight: 650;
+   letter-spacing: -0.015em;
+@@ -186,6 +186,6 @@ h3 {
+ .page-sub {
+   margin-top: 6px;
+   color: var(--muted);
+-  font-size: 12.75px;
++  font-size: 13px;
+   line-height: 1.65;
+ }
+diff --git a/apps/web/src/styles/themes.css b/apps/web/src/styles/themes.css
+index 1c5c1ba..00444a1 100644
+--- a/apps/web/src/styles/themes.css
++++ b/apps/web/src/styles/themes.css
+@@ -1,110 +1,76 @@
+-/* themes.css —— 四套主题（来自 docs/design/proto/themes.css） */
++/* themes.css —— 明暗主题（UI-01：light/dark，并兼容旧的四套 data-theme 值） */
+ 
+-html[data-theme="default"] {
+-  --bg: #f6f7f2;
+-  --surface: #ffffff;
+-  --surface-warm: #edf2ec;
+-  --fg: #1c2420;
+-  --fg-2: #3b4741;
+-  --muted: #626e67;
+-  --meta: #2d6b5a;
+-  --border: #dfe5de;
+-  --border-soft: #eef1ea;
+-  --accent: #2d6b5a;
++html[data-theme="dark"],
++html[data-theme="night"] {
++  color-scheme: dark;
++
++  --bg: #09090b;
++  --surface: #18181b;
++  --surface-warm: #1f1f23;
++  --fg: #fafafa;
++  --fg-2: #d4d4d8;
++  --muted: #a1a1aa;
++  --meta: #93c5fd;
++
++  --border: #27272a;
++  --border-soft: #1f1f23;
++  --accent: #3b82f6;
+   --accent-on: #ffffff;
+-  --focus-ring: 0 0 0 4px rgba(45, 107, 90, 0.20);
+-  --elev-raised: 0 18px 48px rgba(28, 36, 32, 0.10);
+-  --chart-a: #2d6b5a;
+-  --chart-b: #5f7f96;
+-  --chart-c: #9a854a;
+-  --chart-d: #b27a54;
+-  --login-bg: #e8f0e9;
+-  --login-bg-2: #f6f2e8;
+-  --login-ink: #1c2420;
+-  --login-muted: #5e6b64;
+-}
++  --accent-hover: #60a5fa;
++  --accent-active: #2563eb;
+ 
+-html[data-theme="indigo"] {
+-  --bg: #f5f6fa;
+-  --surface: #ffffff;
+-  --surface-warm: #e9edf7;
+-  --fg: #1d2230;
+-  --fg-2: #3e465a;
+-  --muted: #626c81;
+-  --meta: #4d5f9e;
+-  --border: #dfe3ee;
+-  --border-soft: #eef0f6;
+-  --accent: #4d5f9e;
+-  --focus-ring: 0 0 0 4px rgba(77, 95, 158, 0.20);
+-  --elev-raised: 0 18px 48px rgba(29, 34, 48, 0.10);
+-  --chart-a: #4d5f9e;
+-  --chart-b: #4f859c;
+-  --chart-c: #91864a;
+-  --chart-d: #ad7554;
+-  --login-bg: #e8edf8;
+-  --login-bg-2: #f8f4eb;
+-  --login-ink: #1d2230;
+-  --login-muted: #5b6578;
+-}
++  --success: #22c55e;
++  --warn: #f59e0b;
++  --danger: #ef4444;
+ 
+-html[data-theme="sand"] {
+-  --bg: #f7f3ec;
+-  --surface: #fffdfa;
+-  --surface-warm: #efe6d8;
+-  --fg: #241f1a;
+-  --fg-2: #4b4239;
+-  --muted: #6f6357;
+-  --meta: #6b4f3a;
+-  --border: #e6ddd1;
+-  --border-soft: #f2ece3;
+-  --accent: #6b4f3a;
+-  --focus-ring: 0 0 0 4px rgba(107, 79, 58, 0.20);
+-  --elev-raised: 0 18px 48px rgba(36, 31, 26, 0.10);
+-  --chart-a: #6b4f3a;
+-  --chart-b: #5d7e8b;
+-  --chart-c: #927b42;
+-  --chart-d: #aa6446;
+-  --login-bg: #efe5d5;
+-  --login-bg-2: #f8f3e9;
+-  --login-ink: #241f1a;
+-  --login-muted: #63584c;
+-}
++  --focus-ring: 0 0 0 3px rgba(59, 130, 246, 0.35);
++  --elev-raised: 0 12px 32px rgba(0, 0, 0, 0.5);
++  --shadow-card: 0 0 0 0 transparent;
++  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
++  --scrim: rgba(0, 0, 0, 0.65);
++
++  --chart-a: #3b82f6;
++  --chart-b: #22d3ee;
++  --chart-c: #fbbf24;
++  --chart-d: #f87171;
++
++  --login-bg: #0b1120;
++  --login-bg-2: #09090b;
++  --login-ink: #f8fafc;
++  --login-muted: #94a3b8;
++  --qr-paper: #18181b;
++  --qr-ink: #e4e4e7;
++
++  --sw-light: #3b82f6;
++  --sw-light-bg: #172554;
++  --sw-dark: #0f172a;
++  --sw-dark-bg: #020617;
++
++  --surface-2: #27272a;
++  --surface-3: #2f2f33;
++  --faint: #71717a;
++  --border-strong: #3f3f46;
++
++  --accent-soft: rgba(59, 130, 246, 0.15);
++  --accent-border: rgba(59, 130, 246, 0.45);
++  --accent-border-strong: rgba(59, 130, 246, 0.68);
++  --accent-on-dark: #ffffff;
++
++  --sidebar: #0f0f12;
++  --sidebar-raised: rgba(59, 130, 246, 0.15);
++  --sidebar-fg: #fafafa;
++  --sidebar-muted: #a1a1aa;
++
++  --state-success: #4ade80;
++  --state-warn: #fbbf24;
++  --state-danger: #f87171;
++
++  --success-soft: rgba(34, 197, 94, 0.12);
++  --success-border: rgba(34, 197, 94, 0.38);
++  --warn-soft: rgba(245, 158, 11, 0.14);
++  --warn-border: rgba(245, 158, 11, 0.42);
++  --danger-soft: rgba(239, 68, 68, 0.12);
++  --danger-border: rgba(239, 68, 68, 0.42);
+ 
+-html[data-theme="night"] {
+-  color-scheme: dark;
+-  --bg: #0c1117;
+-  --surface: #151c25;
+-  --surface-warm: #0f161f;
+-  --fg: #e9eff4;
+-  --fg-2: #c2ccd5;
+-  --muted: #8b98a4;
+-  --meta: #7cc7e8;
+-  --border: #2a3540;
+-  --border-soft: #202a34;
+-  --accent: #7cc7e8;
+-  --accent-on: #08141b;
+-  --focus-ring: 0 0 0 4px rgba(124, 199, 232, 0.32);
+-  --elev-raised: 0 24px 60px rgba(0, 0, 0, 0.50);
+-  --chart-a: #7cc7e8;
+-  --chart-b: #8fd9b4;
+-  --chart-c: #e9c46a;
+-  --chart-d: #e79a83;
+-  --login-bg: #0a171e;
+-  --login-bg-2: #0f141b;
+-  --login-ink: #eef5f8;
+-  --login-muted: #9fb0ba;
+-  --success: #58c98a;
+-  --warn: #d7a64a;
+-  --danger: #e0716a;
+-  --state-success: #8fe3b0;
+-  --state-warn: #f1c66f;
+-  --state-danger: #ff9d94;
+-  --success-soft: #162a21;
+-  --success-border: #2b4a39;
+-  --warn-soft: #2b2518;
+-  --warn-border: #4a3c22;
+-  --danger-soft: #2e1d1d;
+-  --danger-border: #4b2c2b;
+   --shadow-ink: #000000;
+-  --scrim: rgba(0, 0, 0, 0.66);
+ }
+diff --git a/apps/web/src/styles/tokens.css b/apps/web/src/styles/tokens.css
+index 3ccda9a..db28105 100644
+--- a/apps/web/src/styles/tokens.css
++++ b/apps/web/src/styles/tokens.css
+@@ -1,36 +1,49 @@
+-/* tokens.css —— 设计令牌（来自 docs/design/proto/tokens.css） */
++/* tokens.css —— 设计令牌（UI-01：现代 SaaS 中性灰 + 单一主色） */
+ 
+ :root {
+-  --bg: #f6f7f2;
++  color-scheme: light;
++
++  /* 基础表面与文字 */
++  --bg: #f8fafc;
+   --surface: #ffffff;
+-  --surface-warm: #edf2ec;
+-  --fg: #1c2420;
+-  --fg-2: #3b4741;
+-  --muted: #626e67;
+-  --meta: #2d6b5a;
+-  --border: #dfe5de;
+-  --border-soft: #eef1ea;
+-  --accent: #2d6b5a;
++  --surface-warm: #f1f5f9;
++  --fg: #18181b;
++  --fg-2: #3f3f46;
++  --muted: #71717a;
++  --meta: #2563eb;
++
++  /* 边框与主色 */
++  --border: #e4e4e7;
++  --border-soft: #f4f4f5;
++  --accent: #2563eb;
+   --accent-on: #ffffff;
+-  --accent-hover: color-mix(in oklab, var(--accent), black 10%);
+-  --accent-active: color-mix(in oklab, var(--accent), black 16%);
+-  --success: #3d8a5c;
+-  --warn: #c98a2b;
+-  --danger: #bf4341;
+-  --font-display: "Ant Sans", "Alibaba PuHuiTi", "PingFang SC", Inter, system-ui, sans-serif;
+-  --font-body: "Ant Sans", "Alibaba PuHuiTi", Inter, system-ui, sans-serif;
+-  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
++  --accent-hover: #1d4ed8;
++  --accent-active: #1e40af;
++
++  /* 状态色 */
++  --success: #16a34a;
++  --warn: #d97706;
++  --danger: #dc2626;
++
++  /* 字体 */
++  --font-display: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
++  --font-body: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
++  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
++
++  /* 字号与行高 */
+   --text-xs: 12px;
+   --text-sm: 14px;
+   --text-base: 16px;
+   --text-lg: 18px;
+-  --text-xl: 22px;
+-  --text-2xl: 32px;
+-  --text-3xl: 48px;
+-  --text-4xl: 64px;
+-  --leading-body: 1.52;
+-  --leading-tight: 1.08;
+-  --tracking-display: -0.02em;
++  --text-xl: 20px;
++  --text-2xl: 24px;
++  --text-3xl: 28px;
++  --text-4xl: 36px;
++  --leading-body: 1.6;
++  --leading-tight: 1.25;
++  --tracking-display: -0.01em;
++
++  /* 间距 */
+   --space-1: 4px;
+   --space-2: 8px;
+   --space-3: 12px;
+@@ -39,88 +52,102 @@
+   --space-6: 24px;
+   --space-8: 32px;
+   --space-12: 48px;
+-  --section-y-desktop: 96px;
+-  --section-y-tablet: 68px;
+-  --section-y-phone: 48px;
++  --section-y-desktop: 24px;
++  --section-y-tablet: 24px;
++  --section-y-phone: 20px;
++
++  /* 圆角 */
+   --radius-sm: 8px;
+-  --radius-md: 10px;
+-  --radius-lg: 16px;
++  --radius-md: 8px;
++  --radius-lg: 12px;
+   --radius-pill: 9999px;
+-  --elev-flat: none;
++
++  /* 阴影与焦点 */
++  --elev-flat: 0 0 0 0 transparent;
+   --elev-ring: 0 0 0 1px var(--border);
+-  --elev-raised: 0 18px 48px rgba(28, 36, 32, 0.10);
+-  --focus-ring: 0 0 0 4px rgba(45, 107, 90, 0.20);
++  --elev-raised: 0 12px 32px rgba(15, 23, 42, 0.14);
++  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.25);
++
++  /* 动效 */
+   --motion-fast: 140ms;
+-  --motion-base: 220ms;
++  --motion-base: 200ms;
+   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+-  --container-max: 1200px;
+-  --container-gutter-desktop: 36px;
++
++  /* 容器 */
++  --container-max: 1440px;
++  --container-gutter-desktop: 24px;
+   --container-gutter-tablet: 24px;
+-  --container-gutter-phone: 16px;
++  --container-gutter-phone: 20px;
+ 
+-  /* 图表分类色：雾青 / 灰蓝 / 麦金 / 陶土 */
+-  --chart-a: #2d6b5a;
+-  --chart-b: #5f7f96;
+-  --chart-c: #9a854a;
+-  --chart-d: #b27a54;
++  /* 图表分类色 */
++  --chart-a: #2563eb;
++  --chart-b: #0891b2;
++  --chart-c: #f59e0b;
++  --chart-d: #ef4444;
+ 
+   /* 登录页主视觉与扫码纸面 */
+-  --login-bg: #e8f0e9;
+-  --login-bg-2: #f6f2e8;
+-  --login-ink: #1c2420;
+-  --login-muted: #5e6b64;
++  --login-bg: #eef2f7;
++  --login-bg-2: #f8fafc;
++  --login-ink: #18181b;
++  --login-muted: #64748b;
+   --qr-paper: #ffffff;
+-  --qr-ink: #1c2420;
+-
+-  /* 色调模板色板：用于切换器里的双色小样 */
+-  --sw-mist: #2d6b5a;
+-  --sw-mist-bg: #e8f0e9;
+-  --sw-sand: #6b4f3a;
+-  --sw-sand-bg: #efe5d5;
+-  --sw-indigo: #4d5f9e;
+-  --sw-indigo-bg: #e8edf8;
+-  --sw-night: #7cc7e8;
+-  --sw-night-bg: #0f161f;
++  --qr-ink: #18181b;
++
++  /* 旧的色彩切换器已合并为明暗两套，保留变量避免残留样式丢失 */
++  --sw-light: #2563eb;
++  --sw-light-bg: #eff6ff;
++  --sw-dark: #0f172a;
++  --sw-dark-bg: #0b1120;
+ }
+ 
+ :root {
+-  --surface-2: color-mix(in oklab, var(--surface), var(--surface-warm) 60%);
+-  --surface-3: color-mix(in oklab, var(--surface-warm), var(--border-soft) 45%);
+-  --faint: var(--muted);
+-  --border-strong: color-mix(in oklab, var(--border), var(--fg) 15%);
+-  --accent-soft: color-mix(in oklab, var(--accent), var(--surface) 93%);
+-  --accent-border: color-mix(in oklab, var(--accent), var(--surface) 68%);
+-  --accent-border-strong: color-mix(in oklab, var(--accent), var(--surface) 50%);
+-  --accent-on-dark: var(--accent);
+-  --sidebar: color-mix(in oklab, var(--surface), var(--surface-warm) 92%);
++  --surface-2: #f4f4f5;
++  --surface-3: #e4e4e7;
++  --faint: #a1a1aa;
++  --border-strong: #d4d4d8;
++
++  --accent-soft: #eff6ff;
++  --accent-border: #bfdbfe;
++  --accent-border-strong: #93c5fd;
++  --accent-on-dark: #ffffff;
++
++  --sidebar: var(--surface);
+   --sidebar-raised: var(--accent-soft);
+   --sidebar-fg: var(--fg);
+-  --sidebar-muted: color-mix(in oklab, var(--muted), var(--fg) 20%);
+-  --state-success: #1f6b43;
+-  --state-warn: #8a5a12;
+-  --state-danger: #9c3a38;
+-  --success-soft: color-mix(in oklab, var(--success), var(--surface) 88%);
+-  --success-border: color-mix(in oklab, var(--success), var(--surface) 68%);
+-  --warn-soft: color-mix(in oklab, var(--warn), var(--surface) 88%);
+-  --warn-border: color-mix(in oklab, var(--warn), var(--surface) 64%);
+-  --danger-soft: color-mix(in oklab, var(--danger), var(--surface) 90%);
+-  --danger-border: color-mix(in oklab, var(--danger), var(--surface) 72%);
++  --sidebar-muted: var(--muted);
++
++  --state-success: #15803d;
++  --state-warn: #b45309;
++  --state-danger: #b91c1c;
++
++  --success-soft: #f0fdf4;
++  --success-border: #bbf7d0;
++  --warn-soft: #fffbeb;
++  --warn-border: #fde68a;
++  --danger-soft: #fef2f2;
++  --danger-border: #fecaca;
++
+   --cat-a: var(--chart-a);
+   --cat-b: var(--chart-b);
+   --cat-c: var(--chart-c);
+   --cat-d: var(--chart-d);
+-  --font-sans: "PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",var(--font-body);
+-  --font-serif: var(--font-display);
+-  --r-sm: 8px;
+-  --r-md: 10px;
+-  --r-lg: 16px;
+-  --r-xl: 24px;
++
++  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
++  --font-serif: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
++
++  --r-sm: var(--radius-sm);
++  --r-md: var(--radius-md);
++  --r-lg: var(--radius-lg);
++  --r-xl: 16px;
++
+   --focus: var(--focus-ring);
+   --focus-dark: var(--focus-ring);
+   --ease: var(--ease-standard);
+   --motion: var(--motion-base);
+   --shadow-ink: var(--fg);
+-  --shadow-card: 0 1px 2px color-mix(in oklab, var(--shadow-ink), transparent 95%);
+-  --shadow-pop: 0 16px 40px color-mix(in oklab, var(--shadow-ink), transparent 86%);
+-  --scrim: color-mix(in oklab, var(--shadow-ink), transparent 60%);
++
++  /* 卡片无阴影，仅保留弹层阴影 */
++  --shadow-card: 0 0 0 0 transparent;
++  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14);
++  --scrim: rgba(15, 23, 42, 0.45);
+ }

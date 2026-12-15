@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| UI-01 | blocked | DeepSeek 自审 | 3 | UI-01 大部分 DoD 已实现且四项检查通过，但存在一个 P0（菜单分组逻辑导致权限过滤后菜单项丢失/分组错乱）和一个 P1（BaseButton danger 样式破坏语义变量约定），需修复后合入。 | $0.3582 | BaseSkeleton 的 lines prop 使用 Math.max(1, props.lines) 强制至少 1；menuIconPaths 中部分 key（如 'settings-users'、'settings-roles' 等） |
 | FX-37 | done | DeepSeek 自审 | 1 | FX-37 实现符合 DoD：BOSS 角色请求不带 owner=me 并显示提示，其他角色保持 owner=me；测试覆盖两种角色，四项检查全绿。 | $0.0928 | currentMonth() 使用 new Date().toISOString() 取月份，存在时区偏移风险（UTC  |
 | FX-36 | done | DeepSeek 自审 | 2 | 修复正确：BOSS 通配符 '*' 在 evidence 模块内视为拥有 task.evidence 与 acceptance.review 权限，其他角色行为不变，测试覆盖到位且四项检查通过。 | $0.1284 | beforeAll 中先执行 await insertRole('boss', '老板', 'all', ['*'])  |
 | FX-35 | blocked | DeepSeek 自审 | 3 | 三项交互修复基本实现，但存在一个 P0（测试断言与 DoD 矛盾）和一个 P1（面板定位逻辑缺陷），需修复后重新审查。 | $0.3875 | getTodayParts 使用 `new Date().toISOString()` 获取 UTC 日期，在非 UTC |
