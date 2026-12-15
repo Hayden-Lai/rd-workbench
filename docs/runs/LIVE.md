@@ -85,7 +85,16 @@
 | 12-15 22:25 | EP-03d | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：TaskDetailView 行内编辑用例失败，MyWorkView 7 个用例因 ElSelect 递归更新失败；当前 nextTick 包装未解决根因，且引入了 627 个未处理错误。 |
 | 12-15 22:32 | EP-03d | reviewer | 3 | 打回 | 检查未过：test；测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 |
 | 12-15 22:40 | TEST-ENV-01 | reviewer | 0 | 通过 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 |
+<<<<<<< ours
 | 12-15 22:53 | EP-05 | reviewer | 0 | 打回 | 检查未过：lint、test；四项检查中 lint 与 test 失败：SupportDetailView.vue 存在未使用函数 handleTransition 导致 lint 报错；SupportDetailView.spec.ts 中评估档位测试因 ElSele |
 | 12-15 22:59 | EP-05 | reviewer | 1 | 打回 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作在确认后打开对话框，但对话框确认时未传递驳回原因，导致 approveTier 的 reason 参数丢失；另有若干 P2 建议。 |
 | 12-15 23:03 | EP-05 | reviewer | 2 | 打回 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作在 confirmDanger 确认后仍会打开驳回原因对话框，导致用户需二次确认，与 D2「危险操作确认」的交互预期不符；其余 DoD 均有测试证据。 |
 | 12-15 23:07 | EP-05 | reviewer | 3 | 打回 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作未调用 confirmDanger，与 D2「危险操作确认」要求不符；另有测试断言与实现不一致的问题。 |
+=======
+| 12-15 22:53 | EP-07 | reviewer | 0 | 打回 | 检查未过：test；测试失败：SettlementView 默认月份回溯逻辑在全部无数据时未正确显示当月，且存在 ElDropdown 递归更新导致的未处理错误，需修复。 |
+| 12-15 22:57 | EP-07 | reviewer | 1 | 打回 | 检查未过：test；测试失败：54 个未处理错误，根因是 ElDropdown 递归更新（测试中触发 dropdown 的方式与组件实现冲突），四项检查未全绿，DoD D3 未满足。 |
+| 12-15 23:02 | EP-07 | reviewer | 2 | 打回 | 检查未过：test；测试失败（3 个用例）且存在未处理的递归更新错误，DoD D3 未满足；需修复测试与组件实现。 |
+| 12-15 23:06 | EP-07 | reviewer | 3 | 打回 | 检查未过：test；测试失败 3 个，根因是 el-dropdown 在测试环境未渲染菜单项（teleport 与触发方式），以及 SettlementView 选月测试的日期选择器事件模拟不匹配；需修复测试或组件交互。 |
+| 12-15 23:22 | TEST-ENV-03 | reviewer | 0 | 打回 | 检查未过：test；两个测试文件的 openMoreMenu 已按要求添加 vi.waitFor 等待下拉项渲染，但全量 test 仍失败（3 个用例），D3 未满足，需修复等待逻辑或选择器。 |
+| 12-15 23:24 | TEST-ENV-03 | reviewer | 1 | 通过 | 两个测试文件的 openMoreMenu 均按要求在点击后等待下拉项渲染，未改实现文件，四项检查全绿，DoD 全部满足。 |
+>>>>>>> theirs

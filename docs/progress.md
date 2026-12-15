@@ -10,7 +10,12 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+<<<<<<< ours
 | EP-05 | blocked | DeepSeek 自审 | 3 | EP-05 迁移基本完成，但存在一个 P1 缺陷：SupportActions 中驳回操作未调用 confirmDanger，与 D2「危险操作确认」要求不符；另有测试断言与实现不一致的问题。 | $0.4905 | — |
+=======
+| TEST-ENV-03 | done | DeepSeek 自审 | 1 | 两个测试文件的 openMoreMenu 均按要求在点击后等待下拉项渲染，未改实现文件，四项检查全绿，DoD 全部满足。 | $0.1397 | — |
+| EP-07 | blocked | DeepSeek 自审 | 3 | 测试失败 3 个，根因是 el-dropdown 在测试环境未渲染菜单项（teleport 与触发方式），以及 SettlementView 选月测试的日期选择器事件模拟不匹配；需修复测试或组件交互。 | $0.4244 | — |
+>>>>>>> theirs
 | TEST-ENV-01 | done | DeepSeek 自审 | 0 | 4 个测试文件中的 Teleport: true 打桩已全部删除，取消草稿断言已改为两个参数，四项检查全部通过，改动严格限定在允许写入范围内。 | $0.0808 | — |
 | EP-03d | blocked | DeepSeek 自审 | 3 | 测试失败且存在 598 个 Unhandled Errors，根因是 TaskDetailProps 的 ElSelect/ElDropdown 递归更新；当前修改未解决该问题，DoD 未满足。 | $0.4460 | 将 document.body.innerHTML = '' 改为 document.body.replaceChild |
 | EP-03c | blocked | DeepSeek 自审 | 3 | D1 的 pending 断言已按要求修改，但额外在优先级用例中插入了一行 flushPromises，超出「只改那一行断言」的最小修改范围，且该用例仍失败并伴随递归更新错误。 | $0.2915 | — |
