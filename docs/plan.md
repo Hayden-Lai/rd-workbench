@@ -1356,3 +1356,22 @@ Cookie 会话（§7.6）；写操作要求 `X-Requested-With: rdw`；状态变�
 **需求变更（12/15 12:15）前端改版**：UI 不再强制对齐原型，改为现代 SaaS 后台风格（参考 Vben Admin、Soybean Admin、vue-pure-admin、Art Design Pro、shadcn-vue），规范见 docs/design/ui-guidelines.md。范围只限 apps/web，后端接口与字段不变；不引入新组件库，改造现有 components/base 与布局外壳。顺序：第一批 外壳 + 主题 + 工作台；之后按演示路线逐页打磨（任务列表与详情、新建任务、验收中心、支持中心、结算中心、内容需求、积分）。前端任务规格写 "role": "frontend"，由 DeepSeek 以「前端专家」角色编写，提示词附 ui-guidelines.md。验收：四项检查、冒烟、浏览器完整演示通过；5 角色首页和关键页面截图审核无错位、遮挡、空白。
 
 **流程补充（12/15 12:20）**：按 12/11 流程第 7 步，DeepSeek 提示词分为产品、前端、后端、审查四种角色。新增 tools/prompts/product-expert.md、frontend-expert.md、backend-expert.md；run_task.py 读取规格的 "role"（product / frontend / backend / reviewer）选择 system prompt，每次调用只套一个角色，未写时用原 system.md；审查调用仍固定使用 reviewer.md。
+
+## 17. M5 项目模块与甘特图（12/15 14:42 用户新增）
+
+> 依据：requirements §6.3 R-PRJ-01～08、R-TASK-01（所属项目）、R-CYCLE-14；手册 §3.6；pages P-07/P-08。新页面用 Element Plus（用户 12/15 14:28 拍板，按需引入，主色 indigo，风格见 docs/design/ui-guidelines.md、reference-products.md），旧页面不迁移。甘特图用 frappe-gantt。
+> 非目标：关键路径、资源自动平衡、里程碑提醒（R-PRJ-07）、项目审核状态（R-PRJ-10）、插入任务（R-PRJ-09 插入属性）、跨组指派草稿、计划锁定后的变更预览抽屉。FS 前置只做「存储 + 校验 + 甘特连线」，前置变动后后继自动顺延（R-CYCLE-14 级联）本期不做，记为风险。
+
+| 任务 | 内容 | 角色 | 验收标准 |
+|---|---|---|---|
+| PRJ-01 | 迁移 0021：project、project_member、project_status_log；task.project_id 外键；task.predecessor_task_id / predecessor_lag_days（FS，0–5 工作日） | backend | 迁移在空库可执行；约束测试（难度/状态/滞后范围/不能自前置/外键）通过；data-model.md 同步 |
+| PRJ-02 | 项目增删改查与成员 API（/projects），权限：project.view 才能看；全局管理=project.edit；本项目 PM 自动有本项目管理权；建项目需 project.create；删除需 project.delete 且无未取消任务；成员必须有 project.view（销售不能加入）；有未取消任务的成员不能移除；PM 转交；列表/详情带进度（R-PRJ-05） | backend | 5 个角色 HTTP 测试：销售 403、工程师只看到自己参与的项目且不能改、经理/BOSS 全部可管、PM（工程师）可管本项目；进度按 Σ(有效进度×分)/Σ分 |
+| PRJ-03 | 项目状态规则（R-PRJ-06）：完成（全部未取消任务已验收 + 交付 DoD 全勾）、暂停/恢复/取消/重开（必填原因，写 project_status_log 和审计）；暂停期间项目任务不能新建；取消时未验收任务置为已取消；恢复时未完成任务按暂停工作日顺延（系统级联，不走审批，写 task_change_log） | backend | 每条规则一个用例；非管理者 403 |
+| PRJ-04 | 任务挂项目：新建/编辑任务带 project_id 时校验项目存在、未删除、进行中、负责人是项目成员、操作人可管理项目或就是负责人本人、仅 A 类、单项目未取消任务 ≤50；FS 前置接口（同项目、最多 1 个、0–5 工作日、不成环）；甘特数据接口 | backend | 用例覆盖每条校验；越权 403 |
+| PRJ-05 | 前端：引入 Element Plus（按需），项目列表页 /projects、项目详情页 /projects/:id（概览、任务、成员、交付 DoD），新建/编辑项目弹窗、成员管理、状态操作弹窗；菜单加「项目」 | frontend | 四项检查；Playwright 截图逐张审核；销售看不到菜单 |
+| PRJ-06 | 前端：甘特图（frappe-gantt），按项目显示任务条、FS 连线；拖拽改日期必须走现有周期规则：草稿任务 PATCH，其他任务有 cycle.adjust 走直接调整（填原因），否则提交周期变更申请；失败回滚条形 | frontend | 截图；拖拽后请求正确、失败回滚 |
+| PRJ-07 | 前端：新建任务页可选所属项目（只列可挂的项目），任务详情显示所属项目链接 | frontend | 测试 + 截图 |
+| PRJ-08 | 演示数据：4 个前缀（RK3588 BSP升级、工控主板定制、Wiki文档重构、边缘网关驱动适配）建成项目并关联现有任务；更新 rd-diag/demo_seed.mjs | 总管 | 演示库 4 个项目进度正确 |
+| PRJ-09 | 项目附件（R-PRJ-08，复用 attachment 表 owner_type='project'）| backend+frontend | 时间不够放最后 |
+
+涉及权限与数据范围：PRJ-02、PRJ-03、PRJ-04，合入后用 5 个角色真实 HTTP 调用复核并列入抽查清单。
