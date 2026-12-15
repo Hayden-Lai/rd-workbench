@@ -17,6 +17,8 @@ os.chdir(ROOT)
 MAX_REWORK = 3
 # 注意：不能加 pnpm -s（--silent）：它会吞掉 pnpm -r 子任务的 tsc/vue-tsc 报错，导致写手与审核员看不到真实错误
 CHECKS = [("lint", "pnpm run lint"), ("typecheck", "pnpm run typecheck"), ("test", "pnpm run test"), ("build", "pnpm run build")]
+if os.environ.get("RUN_WEB_ONLY"):  # T-9：只动前端时只跑 web 的检查，避免 api 测试（嵌入式 PG）拖垮机器
+    CHECKS = [("lint", "pnpm run lint"), ("typecheck", "pnpm --filter @rdw/web run typecheck"), ("test", "pnpm --filter @rdw/web run test"), ("build", "pnpm --filter @rdw/web run build")]
 CTX_CAP = 40000
 
 
