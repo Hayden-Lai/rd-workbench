@@ -1,0 +1,1986 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的计划 · 研发工作台</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --text: #18181b;
+    --text-2: #71717a;
+    --text-3: #3f3f46;
+    --line: #e4e4e7;
+    --line-soft: #f4f4f5;
+    --head: #f1f5f9;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --accent-soft: #eef2ff;
+    --accent-on: #ffffff;
+    --danger: #dc2626;
+    --danger-hover: #b91c1c;
+    --danger-soft: #fef2f2;
+    --ok: #16a34a;
+    --ok-soft: #f0fdf4;
+    --warn: #d97706;
+    --warn-soft: #fffbeb;
+    --warn-line: #fde68a;
+    --warn-text: #92400e;
+    --info: #2563eb;
+    --draft: #71717a;
+    --idle: #64748b;
+    --radius: 8px;
+    --radius-lg: 12px;
+    --sidebar: 216px;
+    --topbar: 56px;
+    --font: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --fast: 160ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --shadow-pop: 0 8px 24px rgba(24, 24, 27, 0.08);
+    --shadow-dlg: 0 16px 40px rgba(24, 24, 27, 0.16);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { color-scheme: light; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #e4e4e7;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font-family: inherit; font-size: 14px; color: inherit; }
+  button { cursor: pointer; }
+  :focus { outline: none; }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .skip {
+    position: absolute;
+    left: 12px;
+    top: -40px;
+    z-index: 80;
+    background: #fff;
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: var(--radius);
+  }
+  .skip:focus { top: 8px; }
+
+  .ico { width: 16px; height: 16px; flex: 0 0 16px; display: block; }
+  .ico use { pointer-events: none; }
+
+  .board-kicker {
+    max-width: 1440px;
+    margin: 28px auto 8px;
+    padding: 0 16px;
+    color: #3f3f46;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .board-kicker strong { font-weight: 600; color: #18181b; }
+
+  .app {
+    display: flex;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .sidebar {
+    width: var(--sidebar);
+    flex: 0 0 var(--sidebar);
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: auto;
+    padding: 0 8px 24px;
+  }
+  .brand {
+    height: var(--topbar);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-on);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    flex: 0 0 28px;
+  }
+  .brand-text { display: flex; flex-direction: column; min-width: 0; }
+  .brand-name { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--text); }
+  .brand-sub { font-size: 12px; line-height: 1.3; color: var(--text-2); }
+  .nav-group {
+    margin: 16px 8px 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-2);
+  }
+  .nav-item {
+    width: 100%;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    margin: 2px 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-3);
+    text-align: left;
+    line-height: 1.4;
+  }
+  .nav-item:hover { background: var(--head); color: var(--text); }
+  .nav-item.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-label { min-width: 0; }
+
+  .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    height: var(--topbar);
+    flex: 0 0 var(--topbar);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px 0 8px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .crumb { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-2); font-size: 14px; }
+  .crumb-current { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-3);
+    position: relative;
+  }
+  .icon-btn:hover { background: var(--head); color: var(--text); }
+  .dot-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--danger);
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .user-chip { display: flex; align-items: center; gap: 8px; padding-left: 8px; }
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    flex: 0 0 28px;
+  }
+  .user-lines { display: flex; flex-direction: column; line-height: 1.25; }
+  .user-name { font-size: 14px; font-weight: 600; }
+  .user-role { font-size: 12px; color: var(--text-2); }
+
+  .popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 16px;
+    width: min(320px, calc(100vw - 32px));
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-pop);
+    z-index: 30;
+    padding: 8px;
+  }
+  .popover h2 { margin: 4px 8px 8px; font-size: 14px; font-weight: 600; }
+  .msg {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    border-radius: var(--radius);
+    padding: 8px;
+  }
+  .msg:hover { background: var(--head); }
+  .msg.is-read .msg-title { color: var(--text-2); font-weight: 400; }
+  .msg-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .msg-meta { font-size: 12px; color: var(--text-2); }
+
+  .content { padding: 24px; }
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .page-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .lede {
+    margin: 6px 0 0;
+    max-width: 68ch;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; position: relative; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 6px 14px;
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    background: transparent;
+    line-height: 1.3;
+    white-space: nowrap;
+    transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-default { background: #fff; color: var(--text); border-color: var(--line); }
+  .btn-default:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-text { color: var(--accent); padding-inline: 8px; }
+  .btn-text:hover { background: var(--accent-soft); }
+  .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .btn-danger:hover { background: var(--danger-hover); border-color: var(--danger-hover); }
+  .btn-danger-text { color: var(--danger); padding-inline: 8px; }
+  .btn-danger-text:hover { background: var(--danger-soft); }
+
+  .month-btn { min-width: 128px; justify-content: space-between; }
+  .menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 180px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-pop);
+    padding: 4px;
+    z-index: 40;
+  }
+  .menu.is-fixed { position: fixed; top: auto; right: auto; }
+  .menu button {
+    display: flex;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 10px;
+    min-height: 32px;
+    color: var(--text);
+  }
+  .menu button:hover { background: var(--head); }
+  .menu button.danger { color: var(--danger); }
+  .menu button.danger:hover { background: var(--danger-soft); color: var(--danger); }
+  .menu button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-top: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab {
+    appearance: none;
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    padding: 8px 12px;
+    min-height: 36px;
+    color: var(--text-2);
+    border-radius: 0;
+  }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+  .status-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .status-line p { margin: 0; color: var(--text-3); }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-height: 24px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--warn-soft);
+    color: var(--warn-text);
+    border: 1px solid var(--warn-line);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .pill.is-lock { background: var(--ok-soft); color: #166534; border-color: #bbf7d0; }
+  .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .metric {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    min-width: 0;
+  }
+  .metric-label { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 8px; }
+  .pair { display: flex; gap: 16px; }
+  .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .stat-k { font-size: 12px; color: var(--text-2); }
+  .stat-v {
+    font-size: clamp(20px, 2vw, 26px);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .unit { font-size: 12px; font-weight: 500; color: var(--text-2); letter-spacing: 0; margin-left: 2px; }
+  .metric-note { display: block; margin-top: 8px; font-size: 12px; color: var(--text-2); }
+  .bar {
+    margin-top: 10px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--head);
+    overflow: hidden;
+  }
+  .bar-fill { display: block; height: 100%; border-radius: inherit; width: 0; }
+  .bar-fill.is-ok { background: var(--ok); }
+  .bar-fill.is-warn { background: var(--warn); }
+  .bar-fill.is-over { background: var(--danger); }
+  .load-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .load-flag { font-size: 12px; font-weight: 600; }
+  .load-flag.is-ok { color: #166534; }
+  .load-flag.is-warn { color: var(--warn-text); }
+  .load-flag.is-over { color: var(--danger); }
+  .mini-rows { display: flex; flex-direction: column; gap: 6px; }
+  .mini-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .mini-row b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .flag-bad { color: var(--warn-text); font-weight: 600; font-size: 12px; }
+  .flag-ok { color: #166534; font-weight: 600; font-size: 12px; }
+
+  .alert {
+    margin-top: 12px;
+    background: var(--warn-soft);
+    border: 1px solid var(--warn-line);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    color: var(--warn-text);
+  }
+  .alert-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .alert-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+  }
+  .alert-item span { min-width: 0; }
+  .linkish {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .linkish:hover { color: var(--accent-hover); }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+    overflow: hidden;
+  }
+  .seg button {
+    appearance: none;
+    background: #fff;
+    border: 0;
+    border-right: 1px solid var(--line);
+    min-height: 32px;
+    padding: 4px 10px;
+    color: var(--text-3);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { color: var(--text); background: var(--head); }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .table-card {
+    margin-top: 8px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 880px; }
+  th, td { text-align: left; padding: 8px 12px; vertical-align: middle; }
+  th {
+    background: var(--head);
+    color: #3f3f46;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  td { border-top: 1px solid var(--line-soft); min-height: 40px; }
+  tbody tr:hover td { background: #f8fafc; }
+  tr.week th {
+    background: #f8fafc;
+    color: var(--text-3);
+    font-size: 12px;
+    border-top: 1px solid var(--line);
+    text-align: left;
+  }
+  tr.week:hover th { background: #f8fafc; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .task-name { display: block; font-weight: 600; line-height: 1.4; }
+  .task-sub { display: block; margin-top: 2px; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+  tr.is-cancelled .task-name { text-decoration: line-through; color: var(--text-2); font-weight: 500; }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: #f4f4f5;
+    color: var(--text-3);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .tag-p0 { background: #fef2f2; color: #991b1b; }
+  .tag-p1 { background: #fff7ed; color: #9a3412; }
+  .tag-p2 { background: #f4f4f5; color: #3f3f46; }
+  .tag-type { background: var(--accent-soft); color: #3730a3; }
+  .status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .status i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 8px;
+    display: block;
+  }
+  .s-draft { background: #a1a1aa; }
+  .s-idle { background: #64748b; }
+  .s-run { background: var(--info); }
+  .s-block { background: var(--danger); }
+  .s-review { background: var(--warn); }
+  .s-done { background: var(--ok); }
+  .s-cancel { background: #a1a1aa; }
+  .ops { position: relative; text-align: right; width: 72px; }
+  .table-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--line);
+    color: var(--text-2);
+    font-size: 13px;
+  }
+  .inline-empty { padding: 28px 16px; text-align: center; color: var(--text-2); }
+
+  .empty {
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 32px 16px;
+  }
+  .empty-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--head);
+    color: var(--text-2);
+    display: grid;
+    place-items: center;
+    margin-bottom: 4px;
+  }
+  .empty-icon .ico { width: 28px; height: 28px; }
+  .empty p { margin: 0; color: var(--text-2); max-width: 36ch; }
+  .empty .btn { margin-top: 8px; }
+
+  .skel { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .skel-bar, .skel-card {
+    background: linear-gradient(90deg, #eee 0%, #f8f8f8 50%, #eee 100%);
+    background-size: 200% 100%;
+    animation: sk 1.1s linear infinite;
+    border-radius: var(--radius);
+  }
+  .skel-bar { height: 16px; }
+  .skel-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .skel-card { height: 92px; border-radius: var(--radius-lg); }
+  @keyframes sk { to { background-position: -200% 0; } }
+
+  .toast {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-pop);
+  }
+
+  .placeholder {
+    margin-top: 24px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+    max-width: 640px;
+  }
+  .placeholder h2 { margin: 0 0 8px; font-size: 18px; }
+  .placeholder p { margin: 0 0 16px; color: var(--text-2); }
+
+  dialog {
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-lg);
+    background: #fff;
+    color: var(--text);
+    width: min(480px, calc(100vw - 32px));
+    box-shadow: var(--shadow-dlg);
+  }
+  dialog:not([open]) { display: none !important; }
+  dialog::backdrop { background: rgba(24, 24, 27, 0.45); }
+  .dlg-wide { width: min(560px, calc(100vw - 32px)); }
+  .dlg-hd, .dlg-ft {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .dlg-hd { border-bottom: 1px solid var(--line); }
+  .dlg-hd h2 { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600; }
+  .dlg-bd { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .dlg-bd p { margin: 0; }
+  .dlg-ft { border-top: 1px solid var(--line); justify-content: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label .req { color: var(--danger); }
+  textarea, input[type="text"], input[type="number"], input[type="date"], select {
+    width: 100%;
+    min-height: 32px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+    line-height: 1.4;
+  }
+  textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
+  textarea:hover, input:hover, select:hover { border-color: #c4c4cc; }
+  textarea:focus, input:focus, select:focus { border-color: var(--accent); outline: 2px solid transparent; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); }
+  .field-error { margin: 0; color: var(--danger); font-size: 13px; }
+  .hint { margin: 0; color: var(--text-2); font-size: 13px; }
+  pre.export {
+    margin: 0;
+    padding: 12px;
+    background: var(--head);
+    border-radius: var(--radius);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    max-height: 320px;
+    overflow: auto;
+  }
+  .log { margin: 0; padding-left: 18px; }
+  .log li { margin: 6px 0; }
+  .log small { display: block; color: var(--text-2); }
+
+  .shot {
+    max-width: 1440px;
+    margin: 0 auto;
+    background: var(--bg);
+    border: 1px solid #d4d4d8;
+    position: relative;
+    overflow: hidden;
+    height: 780px;
+  }
+  .shot.is-empty { height: auto; min-height: 760px; }
+  .shot .app { min-height: 780px; height: 100%; }
+  .shot.is-empty .app { min-height: 760px; height: auto; }
+  .shot .sidebar { position: relative; height: auto; align-self: stretch; }
+  .shot-mask {
+    position: absolute;
+    inset: 0;
+    background: rgba(24, 24, 27, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 5;
+  }
+  .fake-dlg {
+    width: min(480px, 100%);
+    background: #fff;
+    color: var(--text);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-dlg);
+  }
+
+  .design-notes {
+    max-width: 1440px;
+    margin: 8px auto 40px;
+    padding: 8px 16px 0;
+    color: #52525b;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .design-notes ol { margin: 4px 0 0; padding-left: 18px; }
+  .design-notes li { margin: 2px 0; }
+
+  .app.is-collapsed { --sidebar: 64px; }
+  .app.is-collapsed .brand-text,
+  .app.is-collapsed .nav-group,
+  .app.is-collapsed .nav-label { display: none; }
+  .app.is-collapsed .brand, .app.is-collapsed .nav-item { justify-content: center; }
+  .scrim { display: none; }
+
+  @media (max-width: 1200px) {
+    .metrics, .skel-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 1023px) {
+    .sidebar {
+      position: fixed;
+      z-index: 40;
+      transform: translateX(-105%);
+      transition: transform var(--fast) var(--ease);
+      height: 100vh;
+    }
+    .app.nav-open .sidebar { transform: none; }
+    .app.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(24, 24, 27, 0.45); z-index: 35; border: 0; }
+    .content { padding: 16px; }
+    .shot { height: auto; }
+    .shot .sidebar { display: none; }
+  }
+  @media (max-width: 720px) {
+    .metrics, .skel-grid, .field-row { grid-template-columns: 1fr; }
+    .page-head { flex-direction: column; }
+    .content { padding: 12px; }
+    .user-lines { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">跳到计划内容</a>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.2L14 21l-2-1.2L10 21l-2-1.2L6 21V3z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="i-award" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5L7 21l5-2 5 2-1.5-7.5"/></symbol>
+  <symbol id="i-life" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14v10H8l-3 3V6z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<p class="board-kicker"><strong>画板 1 · 主界面</strong>　郑雅琴 · 工程师 · 2026 年 11 月计划待确认。这一屏可以操作。</p>
+<div class="app" id="app">
+  <aside class="sidebar" aria-label="主导航">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">研</span>
+      <span class="brand-text">
+        <span class="brand-name">研发工作台</span>
+        <span class="brand-sub">月度工作与积分</span>
+      </span>
+    </div>
+    <div class="nav-group">工作</div>
+    <button class="nav-item" type="button" data-nav="工作台" title="工作台"><svg class="ico" aria-hidden="true"><use href="#i-grid"></use></svg><span class="nav-label">工作台</span></button>
+    <button class="nav-item is-active" type="button" data-nav="我的计划与任务" title="我的计划与任务"><svg class="ico" aria-hidden="true"><use href="#i-cal"></use></svg><span class="nav-label">我的计划与任务</span></button>
+    <button class="nav-item" type="button" data-nav="团队计划" title="团队计划"><svg class="ico" aria-hidden="true"><use href="#i-users"></use></svg><span class="nav-label">团队计划</span></button>
+    <button class="nav-item" type="button" data-action="create" title="新建任务"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg><span class="nav-label">新建任务</span></button>
+    <div class="nav-group">审批与结算</div>
+    <button class="nav-item" type="button" data-nav="验收中心" title="验收中心"><svg class="ico" aria-hidden="true"><use href="#i-check"></use></svg><span class="nav-label">验收中心</span></button>
+    <button class="nav-item" type="button" data-nav="结算中心" title="结算中心"><svg class="ico" aria-hidden="true"><use href="#i-receipt"></use></svg><span class="nav-label">结算中心</span></button>
+    <button class="nav-item" type="button" data-nav="我的积分与结算" title="我的积分与结算"><svg class="ico" aria-hidden="true"><use href="#i-award"></use></svg><span class="nav-label">我的积分与结算</span></button>
+    <div class="nav-group">协作</div>
+    <button class="nav-item" type="button" data-nav="支持中心" title="支持中心"><svg class="ico" aria-hidden="true"><use href="#i-life"></use></svg><span class="nav-label">支持中心</span></button>
+    <button class="nav-item" type="button" data-nav="内容需求" title="内容需求"><svg class="ico" aria-hidden="true"><use href="#i-file"></use></svg><span class="nav-label">内容需求</span></button>
+    <button class="nav-item" type="button" data-nav="工作建议" title="工作建议"><svg class="ico" aria-hidden="true"><use href="#i-msg"></use></svg><span class="nav-label">工作建议</span></button>
+    <div class="nav-group">设置</div>
+    <button class="nav-item" type="button" data-nav="消息中心" title="消息中心"><svg class="ico" aria-hidden="true"><use href="#i-bell"></use></svg><span class="nav-label">消息中心</span></button>
+  </aside>
+  <button class="scrim" type="button" data-action="close-nav" aria-label="关闭导航"></button>
+  <div class="main-col">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" type="button" id="fold-btn" aria-expanded="true" aria-controls="app" title="折叠侧栏">
+          <svg class="ico" aria-hidden="true"><use href="#i-panel"></use></svg>
+          <span class="sr-only">折叠侧栏</span>
+        </button>
+        <nav class="crumb" aria-label="面包屑">
+          <span>工作台</span>
+          <span aria-hidden="true">/</span>
+          <span>我的计划与任务</span>
+          <span aria-hidden="true">/</span>
+          <span class="crumb-current" id="crumb-current">我的计划</span>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-btn" type="button" id="bell-btn" aria-expanded="false" aria-controls="bell-panel">
+          <svg class="ico" aria-hidden="true"><use href="#i-bell"></use></svg>
+          <span class="dot-badge" id="bell-dot"></span>
+          <span class="sr-only" id="bell-label">消息，有未读</span>
+        </button>
+        <div class="user-chip">
+          <span class="avatar" aria-hidden="true">郑</span>
+          <span class="user-lines">
+            <span class="user-name">郑雅琴</span>
+            <span class="user-role">工程师</span>
+          </span>
+        </div>
+      </div>
+    </header>
+    <div class="popover" id="bell-panel" hidden>
+      <h2>消息</h2>
+      <div id="bell-list"></div>
+    </div>
+    <main class="content" id="content" tabindex="-1"></main>
+  </div>
+</div>
+
+<p class="board-kicker"><strong>画板 2 · 确认计划</strong>　对话框保持打开，不需要点击。</p>
+<section class="shot" inert aria-hidden="true">
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">研</span><span class="brand-text"><span class="brand-name">研发工作台</span><span class="brand-sub">月度工作与积分</span></span></div>
+      <div class="nav-group">工作</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-grid"></use></svg><span class="nav-label">工作台</span></div>
+      <div class="nav-item is-active"><svg class="ico"><use href="#i-cal"></use></svg><span class="nav-label">我的计划与任务</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-users"></use></svg><span class="nav-label">团队计划</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-plus"></use></svg><span class="nav-label">新建任务</span></div>
+      <div class="nav-group">审批与结算</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-check"></use></svg><span class="nav-label">验收中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-receipt"></use></svg><span class="nav-label">结算中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-award"></use></svg><span class="nav-label">我的积分与结算</span></div>
+      <div class="nav-group">协作</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-life"></use></svg><span class="nav-label">支持中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-file"></use></svg><span class="nav-label">内容需求</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-msg"></use></svg><span class="nav-label">工作建议</span></div>
+      <div class="nav-group">设置</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-bell"></use></svg><span class="nav-label">消息中心</span></div>
+    </aside>
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="icon-btn" aria-hidden="true"><svg class="ico"><use href="#i-panel"></use></svg></span>
+          <nav class="crumb"><span>工作台</span><span>/</span><span>我的计划与任务</span><span>/</span><span class="crumb-current">我的计划</span></nav>
+        </div>
+        <div class="topbar-right">
+          <span class="icon-btn" aria-hidden="true"><svg class="ico"><use href="#i-bell"></use></svg><span class="dot-badge"></span></span>
+          <span class="user-chip"><span class="avatar">郑</span><span class="user-lines"><span class="user-name">郑雅琴</span><span class="user-role">工程师</span></span></span>
+        </div>
+      </header>
+      <div class="content">
+        <div class="page-head">
+          <div>
+            <div class="page-title-row"><h1>我的计划</h1><span class="btn btn-default month-btn">2026-11 <svg class="ico"><use href="#i-chevron"></use></svg></span></div>
+            <p class="lede">核对本月容量、校验和计划分。确认后即锁定。</p>
+          </div>
+          <div class="head-actions"><span class="btn btn-default">更多</span><span class="btn btn-primary">确认计划</span></div>
+        </div>
+        <div class="status-line"><span class="pill"><i class="pill-dot"></i>待确认 · 版本 v2</span><p>相对上一版，发票回传签名算法从 2.0 人天收束为 1.0，并标为阻塞。</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="shot-mask">
+    <div class="fake-dlg" role="document">
+      <div class="dlg-hd"><h2>确认计划</h2><span class="icon-btn" aria-hidden="true"><svg class="ico"><use href="#i-x"></use></svg></span></div>
+      <div class="dlg-bd">
+        <p>确认后计划锁定，之后调整需走周期变更。</p>
+        <p>将锁定郑雅琴 2026 年 11 月计划 v2，已排 18.5 人天。当前还有 2 条校验提示（负荷偏高、技术文档少 1 项），锁定后不能在本页直接改。</p>
+      </div>
+      <div class="dlg-ft"><span class="btn btn-default">取消</span><span class="btn btn-primary">确认锁定</span></div>
+    </div>
+  </div>
+</section>
+
+<p class="board-kicker"><strong>画板 3 · 提出异议</strong>　异议内容为必填，对话框保持打开。</p>
+<section class="shot" inert aria-hidden="true">
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">研</span><span class="brand-text"><span class="brand-name">研发工作台</span><span class="brand-sub">月度工作与积分</span></span></div>
+      <div class="nav-group">工作</div>
+      <div class="nav-item is-active"><svg class="ico"><use href="#i-cal"></use></svg><span class="nav-label">我的计划与任务</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-plus"></use></svg><span class="nav-label">新建任务</span></div>
+      <div class="nav-group">审批与结算</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-check"></use></svg><span class="nav-label">验收中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-receipt"></use></svg><span class="nav-label">结算中心</span></div>
+      <div class="nav-group">协作</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-life"></use></svg><span class="nav-label">支持中心</span></div>
+      <div class="nav-group">设置</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-bell"></use></svg><span class="nav-label">消息中心</span></div>
+    </aside>
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left"><nav class="crumb"><span>工作台</span><span>/</span><span>我的计划与任务</span><span>/</span><span class="crumb-current">我的计划</span></nav></div>
+        <div class="topbar-right"><span class="user-chip"><span class="avatar">郑</span><span class="user-lines"><span class="user-name">郑雅琴</span><span class="user-role">工程师</span></span></span></div>
+      </header>
+      <div class="content">
+        <div class="page-head">
+          <div><h1>我的计划</h1><p class="lede">异议提交给组长林建华，处理前计划仍是待确认。</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="shot-mask">
+    <div class="fake-dlg" role="document">
+      <div class="dlg-hd"><h2>提出异议</h2><span class="icon-btn" aria-hidden="true"><svg class="ico"><use href="#i-x"></use></svg></span></div>
+      <div class="dlg-bd">
+        <p class="hint">异议会交给组长林建华。计划在被处理前保持待确认，不会因此锁定。</p>
+        <div class="field">
+          <label>异议内容 <span class="req">*</span></label>
+          <textarea readonly>第 2 周「订单中心幂等键补齐」和产线值班叠在一起，建议把值班挪到第 4 周，并补 1 项技术文档。</textarea>
+        </div>
+      </div>
+      <div class="dlg-ft"><span class="btn btn-default">取消</span><span class="btn btn-primary">提交</span></div>
+    </div>
+  </div>
+</section>
+
+<p class="board-kicker"><strong>画板 4 · 空状态</strong>　2026-12 还没有计划。主按钮只出现在空状态里。</p>
+<section class="shot is-empty" inert aria-hidden="true">
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">研</span><span class="brand-text"><span class="brand-name">研发工作台</span><span class="brand-sub">月度工作与积分</span></span></div>
+      <div class="nav-group">工作</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-grid"></use></svg><span class="nav-label">工作台</span></div>
+      <div class="nav-item is-active"><svg class="ico"><use href="#i-cal"></use></svg><span class="nav-label">我的计划与任务</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-users"></use></svg><span class="nav-label">团队计划</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-plus"></use></svg><span class="nav-label">新建任务</span></div>
+      <div class="nav-group">审批与结算</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-check"></use></svg><span class="nav-label">验收中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-receipt"></use></svg><span class="nav-label">结算中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-award"></use></svg><span class="nav-label">我的积分与结算</span></div>
+      <div class="nav-group">协作</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-life"></use></svg><span class="nav-label">支持中心</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-file"></use></svg><span class="nav-label">内容需求</span></div>
+      <div class="nav-item"><svg class="ico"><use href="#i-msg"></use></svg><span class="nav-label">工作建议</span></div>
+      <div class="nav-group">设置</div>
+      <div class="nav-item"><svg class="ico"><use href="#i-bell"></use></svg><span class="nav-label">消息中心</span></div>
+    </aside>
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="icon-btn" aria-hidden="true"><svg class="ico"><use href="#i-panel"></use></svg></span>
+          <nav class="crumb"><span>工作台</span><span>/</span><span>我的计划与任务</span><span>/</span><span class="crumb-current">我的计划</span></nav>
+        </div>
+        <div class="topbar-right">
+          <span class="user-chip"><span class="avatar">郑</span><span class="user-lines"><span class="user-name">郑雅琴</span><span class="user-role">工程师</span></span></span>
+        </div>
+      </header>
+      <div class="content">
+        <div class="page-head">
+          <div>
+            <div class="page-title-row"><h1>我的计划</h1><span class="btn btn-default month-btn">2026-12 <svg class="ico"><use href="#i-chevron"></use></svg></span></div>
+            <p class="lede">这个月还没有可确认的计划。</p>
+          </div>
+        </div>
+        <div class="tabs"><span class="tab" style="color:var(--accent);border-bottom:2px solid var(--accent);font-weight:600">计划</span><span class="tab">任务</span></div>
+        <div class="empty">
+          <div class="empty-icon"><svg class="ico"><use href="#i-cal"></use></svg></div>
+          <p>本月还没有计划，先新建一个任务吧</p>
+          <span class="btn btn-primary">新建任务</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="design-notes">
+  <div>设计说明（不属于产品界面）</div>
+  <ol>
+    <li>待确认时，页头只有一个主按钮「确认计划」；导出和版本差异收进「更多」，「提异议」是表格下的文字按钮。</li>
+    <li>确认锁定后，主按钮撤下，改为文字按钮「变更记录」。锁定后不能在本页改日期或取消任务。</li>
+    <li>取消计划项用红色字，并再经一次对话框确认。不使用浏览器自带的提示框。</li>
+    <li>工程师视角不放驳回、代确认。没有权限的操作直接不出现，不用灰色禁用按钮占位。</li>
+    <li>负荷按已排 ÷ 容量着色：低于 80% 为绿（正常），80%–100% 为琥珀（偏高），超过 100% 为红（超载）。11 月初始为 18.5 / 20，即 92.5%，偏高。</li>
+  </ol>
+</footer>
+
+<dialog id="dlg-confirm" aria-labelledby="dlg-confirm-title">
+  <div class="dlg-hd">
+    <h2 id="dlg-confirm-title">确认计划</h2>
+    <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-confirm" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  </div>
+  <div class="dlg-bd">
+    <p>确认后计划锁定，之后调整需走周期变更。</p>
+    <p id="dlg-confirm-body"></p>
+  </div>
+  <div class="dlg-ft">
+    <button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-confirm" data-initial-focus>取消</button>
+    <button class="btn btn-primary" type="button" id="btn-lock" data-action="lock">确认锁定</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-object" aria-labelledby="dlg-object-title">
+  <form id="form-object" novalidate>
+    <div class="dlg-hd">
+      <h2 id="dlg-object-title">提出异议</h2>
+      <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-object" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="dlg-bd">
+      <p class="hint">异议会交给组长林建华。计划在被处理前保持待确认，不会因此锁定。</p>
+      <div class="field">
+        <label for="objection-text">异议内容 <span class="req" aria-hidden="true">*</span><span class="sr-only">必填</span></label>
+        <textarea id="objection-text" aria-required="true" aria-describedby="objection-error" placeholder="例如：第 2 周订单中心幂等键与产线值班重叠，建议把值班挪到第 4 周。"></textarea>
+        <p class="field-error" id="objection-error" hidden>请填写异议内容。</p>
+      </div>
+    </div>
+    <div class="dlg-ft">
+      <button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-object">取消</button>
+      <button class="btn btn-primary" type="button" id="btn-object-submit" data-action="submit-object">提交</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-cancel" aria-labelledby="dlg-cancel-title">
+  <div class="dlg-hd">
+    <h2 id="dlg-cancel-title">取消这项计划</h2>
+    <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-cancel" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  </div>
+  <div class="dlg-bd"><p id="dlg-cancel-body"></p></div>
+  <div class="dlg-ft">
+    <button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-cancel" data-initial-focus>返回</button>
+    <button class="btn btn-danger" type="button" data-action="confirm-cancel">确认取消</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-edit" aria-labelledby="dlg-edit-title">
+  <form id="form-edit" novalidate>
+    <div class="dlg-hd">
+      <h2 id="dlg-edit-title">调整起止日期</h2>
+      <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-edit" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="dlg-bd">
+      <p class="hint" id="dlg-edit-name"></p>
+      <div class="field-row">
+        <div class="field">
+          <label for="edit-start">开始日期</label>
+          <input id="edit-start" type="date" aria-describedby="edit-error">
+        </div>
+        <div class="field">
+          <label for="edit-end">结束日期</label>
+          <input id="edit-end" type="date" aria-describedby="edit-error">
+        </div>
+      </div>
+      <p class="field-error" id="edit-error" hidden>请填写起止日期，且开始不晚于结束。</p>
+    </div>
+    <div class="dlg-ft">
+      <button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-edit">取消</button>
+      <button class="btn btn-primary" type="button" data-action="save-edit">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-create" aria-labelledby="dlg-create-title">
+  <form id="form-create" novalidate>
+    <div class="dlg-hd">
+      <h2 id="dlg-create-title">新建任务</h2>
+      <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-create" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="dlg-bd">
+      <div class="field">
+        <label for="create-name">任务名称 <span class="req" aria-hidden="true">*</span><span class="sr-only">必填</span></label>
+        <input id="create-name" type="text" aria-required="true" aria-describedby="create-error" placeholder="例如：对账接口超时日志补齐">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="create-type">类型</label>
+          <select id="create-type">
+            <option>研发交付</option>
+            <option>支持</option>
+            <option>客户支持</option>
+            <option>技术文档</option>
+            <option>社区互动</option>
+            <option>跨月</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="create-pri">优先级</label>
+          <select id="create-pri"><option>P1</option><option>P0</option><option selected>P2</option></select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="create-days">计划人天</label>
+          <input id="create-days" type="number" min="0.5" step="0.5" value="1.0">
+        </div>
+        <div class="field">
+          <label for="create-score">计划分</label>
+          <input id="create-score" type="number" min="0" step="1" value="4">
+        </div>
+      </div>
+      <p class="hint">计划分填 0 时，这项人天计入非计分占比。</p>
+      <div class="field-row">
+        <div class="field"><label for="create-start">开始日期</label><input id="create-start" type="date"></div>
+        <div class="field"><label for="create-end">结束日期</label><input id="create-end" type="date"></div>
+      </div>
+      <p class="field-error" id="create-error" hidden>请填写任务名称、大于 0 的人天，以及有效的起止日期。</p>
+    </div>
+    <div class="dlg-ft">
+      <button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-create">取消</button>
+      <button class="btn btn-primary" type="button" id="btn-create-save" data-action="save-create">创建</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-log" aria-labelledby="dlg-log-title">
+  <div class="dlg-hd">
+    <h2 id="dlg-log-title">变更记录</h2>
+    <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-log" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  </div>
+  <div class="dlg-bd"><ol class="log" id="log-list"></ol></div>
+  <div class="dlg-ft"><button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-log" data-initial-focus>关闭</button></div>
+</dialog>
+
+<dialog id="dlg-export" class="dlg-wide" aria-labelledby="dlg-export-title">
+  <div class="dlg-hd">
+    <h2 id="dlg-export-title">导出预览</h2>
+    <button class="icon-btn" type="button" data-action="close-dialog" data-dialog="dlg-export" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  </div>
+  <div class="dlg-bd"><pre class="export" id="export-pre"></pre></div>
+  <div class="dlg-ft"><button class="btn btn-default" type="button" data-action="close-dialog" data-dialog="dlg-export" data-initial-focus>关闭</button></div>
+</dialog>
+
+<script>
+(function () {
+  var CAPACITY = 20;
+  var A_TARGET = 80;
+  var DOC_MIN = 2;
+  var COMMUNITY_MIN = 1;
+  var FILTERS = ["全部", "支持", "研发交付", "客户支持", "技术文档", "社区互动", "跨月"];
+  var MONTHS = ["2026-09", "2026-10", "2026-11", "2026-12"];
+  var STATUS_CLASS = {
+    "草稿": "s-draft",
+    "未开始": "s-idle",
+    "进行中": "s-run",
+    "阻塞": "s-block",
+    "待验收": "s-review",
+    "已验收": "s-done",
+    "已取消": "s-cancel"
+  };
+
+  function seedTasks() {
+    return [
+      { id: "t1", name: "支付网关超时重试改造", sub: "", type: "研发交付", pri: "P1", days: 3, start: "2026-11-02", end: "2026-11-06", score: 12, status: "进行中" },
+      { id: "t2", name: "华北区客户对账接口联调", sub: "配合销售何晓琳", type: "客户支持", pri: "P1", days: 1.5, start: "2026-11-03", end: "2026-11-04", score: 6, status: "已验收" },
+      { id: "t11", name: "发票回传联调预备", sub: "v1 遗留，不计入已排", type: "研发交付", pri: "P2", days: 0.5, start: "2026-11-02", end: "2026-11-03", score: 2, status: "已取消" },
+      { id: "t3", name: "订单中心幂等键补齐", sub: "", type: "研发交付", pri: "P0", days: 4, start: "2026-11-09", end: "2026-11-13", score: 18, status: "未开始" },
+      { id: "t4", name: "结算模块 10 月版发布说明", sub: "本月仅此 1 项技术文档", type: "技术文档", pri: "P2", days: 1, start: "2026-11-12", end: "2026-11-12", score: 4, status: "待验收" },
+      { id: "t5", name: "幂等实践社区答疑帖维护", sub: "", type: "社区互动", pri: "P2", days: 1, start: "2026-11-16", end: "2026-11-18", score: 3, status: "未开始" },
+      { id: "t6", name: "产线告警值班（第三周）", sub: "非计分", type: "支持", pri: "P1", days: 2, start: "2026-11-16", end: "2026-11-20", score: 0, status: "未开始" },
+      { id: "t7", name: "华南经销商报价单字段确认", sub: "何晓琳发起", type: "客户支持", pri: "P2", days: 1.5, start: "2026-11-18", end: "2026-11-19", score: 5, status: "未开始" },
+      { id: "t8", name: "积分结算口径与经理对齐", sub: "与许国栋对齐", type: "研发交付", pri: "P1", days: 2, start: "2026-11-23", end: "2026-11-25", score: 8, status: "未开始" },
+      { id: "t10", name: "发票回传签名算法", sub: "范围待 BOSS 张三确认", type: "研发交付", pri: "P0", days: 1, start: "2026-11-24", end: "2026-11-27", score: 8, status: "阻塞" },
+      { id: "t9", name: "12 月容量预排", sub: "与组长林建华过会", type: "跨月", pri: "P2", days: 1.5, start: "2026-11-26", end: "2026-11-30", score: 4, status: "草稿" }
+    ];
+  }
+
+  var state = {
+    month: "2026-11",
+    nav: "我的计划与任务",
+    tab: "plan",
+    filter: "全部",
+    collapsed: false,
+    navOpen: false,
+    moreOpen: false,
+    monthOpen: false,
+    rowMenu: null,
+    bellOpen: false,
+    loading: false,
+    toast: "",
+    cancelId: null,
+    editId: null,
+    plans: {
+      "2026-11": {
+        version: 2,
+        status: "pending",
+        tasks: seedTasks(),
+        logs: [
+          { ver: "v2", when: "11-10", who: "郑雅琴", text: "把「发票回传签名算法」从 2.0 人天收束为 1.0，状态改为阻塞，待张三确认范围。旧的联调预备移出计分。" },
+          { ver: "v1", when: "11-03", who: "林建华", text: "下发 11 月月初计划，容量 20 人天。" }
+        ],
+        objections: []
+      }
+    },
+    messages: [
+      { id: "m1", title: "请在周五前确认 11 月计划", meta: "许国栋 · 经理 · 今天 09:20", read: false },
+      { id: "m2", title: "跨月预排改到 11 月 26 日 15:00", meta: "林建华 · 组长 · 昨天", read: false },
+      { id: "m3", title: "发票回传先按缩小范围排", meta: "张三 · BOSS · 11-10", read: false }
+    ]
+  };
+
+  var lastFocus = null;
+  var loadTimer = 0;
+  var toastTimer = 0;
+  var ignoreScrollUntil = 0;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function ico(id) {
+    return '<svg class="ico" aria-hidden="true"><use href="#' + id + '"></use></svg>';
+  }
+  function r1(n) { return Math.round(n * 10) / 10; }
+  function fmtDays(n) { return r1(n).toFixed(1); }
+  function fmtPct(n) { return r1(n).toFixed(1); }
+  function planOf(month) {
+    if (!state.plans[month]) {
+      state.plans[month] = { version: 1, status: "empty", tasks: [], logs: [], objections: [] };
+    }
+    return state.plans[month];
+  }
+  function activeTasks(tasks) {
+    return tasks.filter(function (t) { return t.status !== "已取消"; });
+  }
+  function sums(tasks) {
+    var list = activeTasks(tasks);
+    var days = 0, score = 0, nonScore = 0, docs = 0, community = 0;
+    list.forEach(function (t) {
+      days += t.days;
+      score += t.score;
+      if (!t.score) nonScore += t.days;
+      if (t.type === "技术文档") docs += 1;
+      if (t.type === "社区互动") community += 1;
+    });
+    days = r1(days);
+    var ratio = days ? (nonScore / days) * 100 : 0;
+    var load = CAPACITY ? (days / CAPACITY) * 100 : 0;
+    var level = load > 100 ? "over" : load >= 80 ? "warn" : "ok";
+    var levelText = level === "over" ? "超载" : level === "warn" ? "偏高" : "正常";
+    return {
+      days: days,
+      score: score,
+      buffer: r1(CAPACITY - days),
+      nonScore: r1(nonScore),
+      ratio: ratio,
+      load: load,
+      level: level,
+      levelText: levelText,
+      docs: docs,
+      community: community,
+      count: list.length
+    };
+  }
+  function alerts(m) {
+    var items = [];
+    if (m.days > CAPACITY) {
+      items.push({ key: "load", text: "已排 " + fmtDays(m.days) + " 人天，超过容量上限 " + CAPACITY });
+    } else if (m.load >= 80) {
+      items.push({ key: "load", text: "已排 " + fmtDays(m.days) + " 人天，接近容量上限 " + CAPACITY });
+    }
+    if (m.docs < DOC_MIN) {
+      items.push({ key: "doc", text: "文档任务低于最低要求 " + (DOC_MIN - m.docs) + " 项" });
+    }
+    if (m.community < COMMUNITY_MIN) {
+      items.push({ key: "community", text: "社区维护低于最低要求 " + (COMMUNITY_MIN - m.community) + " 项" });
+    }
+    return items;
+  }
+  function weekNo(dateStr) {
+    var day = Number(dateStr.slice(8, 10));
+    if (day <= 8) return 1;
+    if (day <= 15) return 2;
+    if (day <= 22) return 3;
+    return 4;
+  }
+  function weekLabel(n, month) {
+    var ranges = { 1: "02–08", 2: "09–15", 3: "16–22", 4: "23–月底" };
+    var md = month.slice(5);
+    return "第 " + n + " 周 · " + md + "/" + ranges[n];
+  }
+  function shortDate(iso) { return iso.slice(5); }
+  function visible(tasks) {
+    return tasks.filter(function (t) {
+      if (state.filter === "全部") return true;
+      return t.type === state.filter;
+    });
+  }
+  function showToast(text) {
+    state.toast = text;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      state.toast = "";
+      var node = document.getElementById("toast");
+      if (node) node.remove();
+    }, 3200);
+  }
+
+  function render(opts) {
+    opts = opts || {};
+    ignoreScrollUntil = performance.now() + 80;
+    var y = window.scrollY;
+    var content = document.getElementById("content");
+    var plan = planOf(state.month);
+    var html = "";
+    if (state.toast) html += '<div class="toast" id="toast" role="status">' + esc(state.toast) + "</div>";
+    if (state.nav !== "我的计划与任务") {
+      html += '<section class="placeholder"><h2>' + esc(state.nav) + '</h2><p>本页只展开「我的计划」。这个入口没有另外做一屏。</p><button class="btn btn-text" type="button" data-nav="我的计划与任务">返回我的计划</button></section>';
+      content.innerHTML = html;
+      syncChrome();
+      return;
+    }
+    html += pageHead(plan);
+    html += tabs();
+    if (state.loading) {
+      html += skeleton();
+      content.innerHTML = html;
+      syncChrome();
+      return;
+    }
+    if (!plan.tasks.length) {
+      html += emptyBlock();
+      content.innerHTML = html;
+      syncChrome();
+      if (!opts.keepScroll) window.scrollTo(0, y);
+      return;
+    }
+    if (state.tab === "plan") html += planBody(plan);
+    else html += taskBody(plan);
+    content.innerHTML = html;
+    syncChrome();
+    if (opts.scrollTo) {
+      var target = document.querySelector(opts.scrollTo);
+      if (target) target.scrollIntoView({ block: "start" });
+    } else if (!opts.keepScroll) {
+      window.scrollTo(0, y);
+    }
+    if (opts.focus) {
+      var f = document.querySelector(opts.focus);
+      if (f) f.focus();
+    }
+    placeRowMenu();
+  }
+
+  function pageHead(plan) {
+    var locked = plan.status === "locked";
+    var hasTasks = plan.tasks.length > 0;
+    var actions = "";
+    if (hasTasks && !locked && state.tab === "plan") {
+      actions += '<div style="position:relative">';
+      actions += '<button class="btn btn-default" type="button" id="btn-more" data-action="toggle-more" aria-expanded="' + (state.moreOpen ? "true" : "false") + '" aria-haspopup="menu">更多 ' + ico("i-chevron") + "</button>";
+      if (state.moreOpen) {
+        actions += '<div class="menu" role="menu"><button type="button" role="menuitem" data-action="open-log">查看版本差异</button><button type="button" role="menuitem" data-action="open-export">导出预览</button></div>';
+      }
+      actions += "</div>";
+      actions += '<button class="btn btn-primary" type="button" id="btn-confirm" data-action="open-confirm">确认计划</button>';
+    } else if (hasTasks && locked && state.tab === "plan") {
+      actions += '<button class="btn btn-text" type="button" id="btn-changelog" data-action="open-log">变更记录</button>';
+    }
+    var monthMenu = "";
+    if (state.monthOpen) {
+      monthMenu = '<div class="menu" role="listbox" aria-label="选择月份">';
+      MONTHS.forEach(function (m) {
+        var p = planOf(m);
+        var tail = p.tasks.length ? (p.status === "locked" ? "已锁定" : "待确认") : "无计划";
+        monthMenu += '<button type="button" role="option" data-action="pick-month" data-month="' + m + '" aria-selected="' + (m === state.month ? "true" : "false") + '">' + m + " · " + tail + "</button>";
+      });
+      monthMenu += "</div>";
+    }
+    return '<div class="page-head"><div><div class="page-title-row"><h1>我的计划</h1><div style="position:relative"><button class="btn btn-default month-btn" type="button" id="month-btn" data-action="toggle-month" aria-expanded="' + (state.monthOpen ? "true" : "false") + '" aria-haspopup="listbox">' + esc(state.month) + " " + ico("i-chevron") + "</button>" + monthMenu + '</div></div><p class="lede">' + (hasTasks ? "核对本月容量、校验和计划分。确认后即锁定，再改要走周期变更。" : "这个月还没有可确认的计划。") + "</p></div><div class=\"head-actions\">" + actions + "</div></div>";
+  }
+
+  function tabs() {
+    return '<div class="tabs" role="tablist" aria-label="计划与任务"><button class="tab" type="button" role="tab" id="tab-plan" data-action="tab" data-tab="plan" aria-selected="' + (state.tab === "plan" ? "true" : "false") + '" tabindex="' + (state.tab === "plan" ? "0" : "-1") + '">计划</button><button class="tab" type="button" role="tab" id="tab-tasks" data-action="tab" data-tab="tasks" aria-selected="' + (state.tab === "tasks" ? "true" : "false") + '" tabindex="' + (state.tab === "tasks" ? "0" : "-1") + '">任务</button></div>';
+  }
+
+  function skeleton() {
+    return '<div class="skel" aria-hidden="true"><div class="skel-bar" style="width:42%"></div><div class="skel-grid"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div><div class="skel-card" style="height:120px"></div></div>';
+  }
+
+  function emptyBlock() {
+    return '<div class="empty"><div class="empty-icon">' + ico("i-cal") + '</div><p>本月还没有计划，先新建一个任务吧</p><button class="btn btn-primary" type="button" id="btn-create-empty" data-action="create">新建任务</button></div>';
+  }
+
+  function planBody(plan) {
+    var m = sums(plan.tasks);
+    var locked = plan.status === "locked";
+    var html = "";
+    html += '<div class="status-line"><span class="pill' + (locked ? " is-lock" : "") + '"><i class="pill-dot"></i>' + (locked ? "已锁定" : "待确认") + " · 版本 v" + plan.version + "</span><p>" + (locked ? "这份计划已锁定。若要改任务、人天或日期，需要走周期变更。" : "相对上一版，发票回传签名算法从 2.0 人天收束为 1.0，并标为阻塞，待张三确认范围。确认前仍可调整。") + "</p></div>";
+    html += metricsHtml(m);
+    html += alertHtml(m);
+    html += toolbar();
+    html += tableHtml(plan, true);
+    return html;
+  }
+
+  function taskBody(plan) {
+    return '<p class="lede" style="margin-top:12px">执行清单，与上面的计划共用同一批事项。状态和人天改动会回到计划校验里。</p>' + tableHtml(plan, false);
+  }
+
+  function metricsHtml(m) {
+    var gap = A_TARGET - m.score;
+    var gapText = gap > 0 ? "还差 " + gap + " 分" : gap === 0 ? "已达到 A 目标" : "超出 " + (-gap) + " 分";
+    var bufferText = (m.buffer < 0 ? fmtDays(m.buffer) : fmtDays(m.buffer));
+    var docFlag = m.docs < DOC_MIN ? '<span class="flag-bad">未达标</span>' : '<span class="flag-ok">已达标</span>';
+    var comFlag = m.community < COMMUNITY_MIN ? '<span class="flag-bad">未达标</span>' : '<span class="flag-ok">已达标</span>';
+    var ratioText = m.days ? fmtPct(m.ratio) + "%" : "—";
+    var width = Math.min(100, Math.max(0, m.load));
+    return ''
+      + '<section class="metrics" aria-label="计划指标">'
+      + '<article class="metric"><span class="metric-label">A 目标 / A 计划分</span><div class="pair"><div class="stat"><span class="stat-k">A 目标</span><span class="stat-v">80<span class="unit">分</span></span></div><div class="stat"><span class="stat-k">A 计划分</span><span class="stat-v">' + m.score + '<span class="unit">分</span></span></div></div><span class="metric-note">' + gapText + "</span></article>"
+      + '<article class="metric"><span class="metric-label">容量 / 已排 / 缓冲余额</span><div class="pair"><div class="stat"><span class="stat-k">容量</span><span class="stat-v">20<span class="unit">人天</span></span></div><div class="stat"><span class="stat-k">已排</span><span class="stat-v">' + fmtDays(m.days) + '<span class="unit">人天</span></span></div><div class="stat"><span class="stat-k">缓冲</span><span class="stat-v">' + bufferText + '<span class="unit">人天</span></span></div></div><span class="metric-note">已取消的事项不计入已排</span></article>'
+      + '<article class="metric"><span class="metric-label">负荷</span><div class="load-row"><span class="stat-v">' + fmtPct(m.load) + '<span class="unit">%</span></span><span class="load-flag is-' + m.level + '">' + m.levelText + '</span></div><div class="bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + fmtPct(m.load) + '" aria-label="负荷 ' + fmtPct(m.load) + '%，' + m.levelText + '"><span class="bar-fill is-' + m.level + '" style="width:' + width + '%"></span></div><span class="metric-note">低于 80% 正常，80%–100% 偏高，超过 100% 超载</span></article>'
+      + '<article class="metric"><span class="metric-label">文档最低、社区维护、非计分占比</span><div class="mini-rows"><div class="mini-row"><span>技术文档</span><b>' + m.docs + " / " + DOC_MIN + " " + docFlag + '</b></div><div class="mini-row"><span>社区维护</span><b>' + m.community + " / " + COMMUNITY_MIN + " " + comFlag + '</b></div><div class="mini-row"><span>非计分占比</span><b>' + ratioText + "</b></div></div></article>"
+      + "</section>";
+  }
+
+  function alertHtml(m) {
+    var items = alerts(m);
+    if (!items.length) return "";
+    var rows = items.map(function (item) {
+      return '<div class="alert-item"><span>' + esc(item.text) + '</span><button class="linkish" type="button" data-action="jump" data-jump="' + item.key + '">去调整</button></div>';
+    }).join("");
+    return '<div class="alert" role="alert"><div class="alert-title">' + ico("i-alert") + "计划校验 " + items.length + " 条</div>" + rows + "</div>";
+  }
+
+  function toolbar() {
+    var buttons = FILTERS.map(function (name) {
+      var pressed = state.filter === name ? "true" : "false";
+      return '<button type="button" data-action="filter" data-filter="' + name + '" aria-pressed="' + pressed + '">' + name + "</button>";
+    }).join("");
+    return '<div class="toolbar"><div class="seg" role="group" aria-label="按类型筛选">' + buttons + "</div></div>";
+  }
+
+  function tableHtml(plan, grouped) {
+    var rows = visible(plan.tasks).slice().sort(function (a, b) {
+      if (a.start < b.start) return -1;
+      if (a.start > b.start) return 1;
+      return a.pri < b.pri ? -1 : 1;
+    });
+    var locked = plan.status === "locked";
+    var body = "";
+    if (!rows.length) {
+      body = '<tr><td colspan="8"><div class="inline-empty">这个分类下没有计划项。<button class="linkish" type="button" data-action="filter" data-filter="全部">查看全部</button></div></td></tr>';
+    } else if (!grouped) {
+      body = rows.map(function (t) { return rowHtml(t, locked); }).join("");
+    } else {
+      var by = { 1: [], 2: [], 3: [], 4: [] };
+      rows.forEach(function (t) { by[weekNo(t.start)].push(t); });
+      [1, 2, 3, 4].forEach(function (n) {
+        if (!by[n].length) return;
+        body += '<tr class="week"><th colspan="8" scope="colgroup">' + weekLabel(n, state.month) + "</th></tr>";
+        body += by[n].map(function (t) { return rowHtml(t, locked); }).join("");
+      });
+    }
+    var m = sums(plan.tasks);
+    var foot = '<div class="table-foot"><span>在计 ' + m.count + " 项 · 已排 " + fmtDays(m.days) + " 人天</span>";
+    if (!locked && state.tab === "plan") foot += '<button class="btn btn-text" type="button" id="btn-object" data-action="open-object">提异议</button>';
+    else foot += "<span></span>";
+    foot += "</div>";
+    var menu = "";
+    if (state.rowMenu) {
+      menu = '<div class="menu is-fixed" id="row-menu" role="menu"><button type="button" role="menuitem" data-action="open-edit" data-id="' + esc(state.rowMenu) + '">调整起止</button><button type="button" role="menuitem" class="danger" data-action="ask-cancel" data-id="' + esc(state.rowMenu) + '">取消该项</button></div>';
+    }
+    return '<div class="table-card" id="plan-table"><div class="table-wrap"><table><caption class="sr-only">' + esc(state.month) + ' 计划任务</caption><thead><tr><th scope="col">任务</th><th scope="col">类型</th><th scope="col">优先级</th><th scope="col" class="num">计划人天</th><th scope="col">起止日期</th><th scope="col" class="num">计划分</th><th scope="col">状态</th><th scope="col" class="ops">操作</th></tr></thead><tbody>' + body + "</tbody></table></div>" + foot + menu + "</div>";
+  }
+
+  function rowHtml(t, locked) {
+    var priClass = t.pri === "P0" ? "tag-p0" : t.pri === "P1" ? "tag-p1" : "tag-p2";
+    var sub = t.sub ? '<span class="task-sub">' + esc(t.sub) + "</span>" : "";
+    var ops = "";
+    if (!locked && t.status !== "已取消") {
+      var expanded = state.rowMenu === t.id ? "true" : "false";
+      ops = '<button class="btn btn-text" type="button" data-action="toggle-row" data-id="' + t.id + '" aria-expanded="' + expanded + '" aria-haspopup="menu">更多</button>';
+    } else {
+      ops = '<span class="task-sub">—</span>';
+    }
+    return '<tr class="' + (t.status === "已取消" ? "is-cancelled" : "") + '" data-task="' + t.id + '"><td><span class="task-name">' + esc(t.name) + "</span>" + sub + '</td><td><span class="tag tag-type">' + esc(t.type) + '</span></td><td><span class="tag ' + priClass + '">' + esc(t.pri) + '</span></td><td class="num">' + fmtDays(t.days) + '</td><td style="white-space:nowrap">' + shortDate(t.start) + " 至 " + shortDate(t.end) + '</td><td class="num">' + (t.status === "已取消" ? "—" : t.score) + '</td><td><span class="status"><i class="' + STATUS_CLASS[t.status] + '" aria-hidden="true"></i>' + esc(t.status) + '</span></td><td class="ops">' + ops + "</td></tr>";
+  }
+
+  function syncChrome() {
+    document.querySelectorAll("#app .nav-item[data-nav]").forEach(function (el) {
+      var on = el.getAttribute("data-nav") === state.nav;
+      el.classList.toggle("is-active", on);
+      if (on) el.setAttribute("aria-current", "page");
+      else el.removeAttribute("aria-current");
+    });
+    var crumb = document.getElementById("crumb-current");
+    if (crumb) crumb.textContent = state.nav === "我的计划与任务" ? "我的计划" : state.nav;
+    var unread = state.messages.some(function (m) { return !m.read; });
+    var dot = document.getElementById("bell-dot");
+    var label = document.getElementById("bell-label");
+    if (dot) dot.hidden = !unread;
+    if (label) label.textContent = unread ? "消息，有未读" : "消息";
+    renderBell();
+  }
+
+  function renderBell() {
+    var panel = document.getElementById("bell-panel");
+    var btn = document.getElementById("bell-btn");
+    panel.hidden = !state.bellOpen;
+    btn.setAttribute("aria-expanded", state.bellOpen ? "true" : "false");
+    document.getElementById("bell-list").innerHTML = state.messages.map(function (m) {
+      return '<button class="msg' + (m.read ? " is-read" : "") + '" type="button" data-action="read-msg" data-id="' + m.id + '"><span class="msg-title">' + esc(m.title) + '</span><span class="msg-meta">' + esc(m.meta) + (m.read ? " · 已读" : "") + "</span></button>";
+    }).join("");
+  }
+
+  function placeRowMenu() {
+    if (!state.rowMenu) return;
+    var menu = document.getElementById("row-menu");
+    var anchor = document.querySelector('[data-action="toggle-row"][data-id="' + state.rowMenu + '"]');
+    if (!menu || !anchor) return;
+    var rect = anchor.getBoundingClientRect();
+    var width = menu.offsetWidth || 160;
+    var height = menu.offsetHeight || 80;
+    var top = rect.bottom + 4;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+    var left = rect.right - width;
+    if (left < 8) left = 8;
+    menu.style.top = top + "px";
+    menu.style.left = left + "px";
+  }
+
+  function openDialog(id, opener) {
+    var dlg = document.getElementById(id);
+    lastFocus = opener || document.activeElement;
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.setAttribute("open", "");
+    var initial = dlg.querySelector("[data-initial-focus]");
+    window.setTimeout(function () {
+      if (initial) initial.focus();
+      else dlg.querySelector("button, input, textarea, select") && dlg.querySelector("button, input, textarea, select").focus();
+    }, 0);
+  }
+  function closeDialog(id) {
+    var dlg = document.getElementById(id);
+    if (dlg.open && typeof dlg.close === "function") dlg.close();
+    else dlg.removeAttribute("open");
+    if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+    else {
+      var fallback = document.getElementById("btn-confirm") || document.getElementById("btn-changelog") || document.getElementById("btn-create-empty") || document.getElementById("content");
+      if (fallback) fallback.focus();
+    }
+  }
+
+  function changeMonth(month) {
+    state.month = month;
+    state.monthOpen = false;
+    state.filter = "全部";
+    state.rowMenu = null;
+    state.tab = "plan";
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      state.loading = false;
+      render({ keepScroll: true });
+      return;
+    }
+    state.loading = true;
+    render({ keepScroll: true });
+    window.clearTimeout(loadTimer);
+    loadTimer = window.setTimeout(function () {
+      state.loading = false;
+      render({ keepScroll: true, focus: "#month-btn" });
+    }, 220);
+  }
+
+  function findTask(id) {
+    return planOf(state.month).tasks.filter(function (t) { return t.id === id; })[0] || null;
+  }
+
+  function onClick(event) {
+    var el = event.target.closest("[data-action], [data-nav]");
+    if (!el || !document.getElementById("app").contains(el) && !el.closest("dialog")) return;
+    if (el.closest && !el.closest("#app") && !el.closest("dialog")) return;
+    event.preventDefault();
+    var action = el.getAttribute("data-action");
+    var nav = el.getAttribute("data-nav");
+    if (nav) {
+      state.nav = nav;
+      state.navOpen = false;
+      state.moreOpen = false;
+      state.monthOpen = false;
+      state.rowMenu = null;
+      render({ focus: '[data-nav="' + nav + '"]' });
+      return;
+    }
+    if (action === "close-nav") {
+      state.navOpen = false;
+      document.getElementById("app").classList.remove("nav-open");
+      return;
+    }
+    if (action === "toggle-more") {
+      state.moreOpen = !state.moreOpen;
+      state.monthOpen = false;
+      state.rowMenu = null;
+      render({ keepScroll: true, focus: "#btn-more" });
+      return;
+    }
+    if (action === "toggle-month") {
+      state.monthOpen = !state.monthOpen;
+      state.moreOpen = false;
+      state.rowMenu = null;
+      render({ keepScroll: true, focus: "#month-btn" });
+      return;
+    }
+    if (action === "pick-month") {
+      changeMonth(el.getAttribute("data-month"));
+      return;
+    }
+    if (action === "tab") {
+      state.tab = el.getAttribute("data-tab");
+      state.rowMenu = null;
+      render({ keepScroll: true, focus: state.tab === "plan" ? "#tab-plan" : "#tab-tasks" });
+      return;
+    }
+    if (action === "filter") {
+      state.filter = el.getAttribute("data-filter");
+      state.rowMenu = null;
+      render({ scrollTo: "#plan-table", focus: '[data-filter="' + state.filter + '"]' });
+      return;
+    }
+    if (action === "jump") {
+      var key = el.getAttribute("data-jump");
+      state.tab = "plan";
+      if (key === "doc") state.filter = "技术文档";
+      else if (key === "community") state.filter = "社区互动";
+      else state.filter = "全部";
+      render({ scrollTo: "#plan-table", focus: '[data-filter="' + state.filter + '"]' });
+      return;
+    }
+    if (action === "toggle-row") {
+      var id = el.getAttribute("data-id");
+      state.rowMenu = state.rowMenu === id ? null : id;
+      state.moreOpen = false;
+      state.monthOpen = false;
+      render({ keepScroll: true, focus: '[data-action="toggle-row"][data-id="' + id + '"]' });
+      return;
+    }
+    if (action === "open-confirm") {
+      var m = sums(planOf(state.month).tasks);
+      var list = alerts(m);
+      var extra = list.length ? "当前还有 " + list.length + " 条校验提示，锁定后不能在本页直接改。" : "当前校验已通过。";
+      document.getElementById("dlg-confirm-body").textContent = "将锁定郑雅琴 " + state.month + " 计划 v" + planOf(state.month).version + "，已排 " + fmtDays(m.days) + " 人天。" + extra;
+      state.moreOpen = false;
+      openDialog("dlg-confirm", el);
+      return;
+    }
+    if (action === "lock") {
+      var plan = planOf(state.month);
+      plan.status = "locked";
+      plan.logs.unshift({ ver: "v" + plan.version, when: "刚刚", who: "郑雅琴", text: "确认并锁定本月计划。" });
+      closeDialog("dlg-confirm");
+      state.rowMenu = null;
+      showToast(state.month + " 计划已锁定为 v" + plan.version + "。之后调整请走周期变更。");
+      render({ keepScroll: true, focus: "#btn-changelog" });
+      return;
+    }
+    if (action === "open-object") {
+      document.getElementById("objection-text").value = "";
+      document.getElementById("objection-error").hidden = true;
+      document.getElementById("objection-text").removeAttribute("aria-invalid");
+      openDialog("dlg-object", el);
+      window.setTimeout(function () { document.getElementById("objection-text").focus(); }, 0);
+      return;
+    }
+    if (action === "submit-object") {
+      submitObject();
+      return;
+    }
+    if (action === "ask-cancel") {
+      state.cancelId = el.getAttribute("data-id");
+      state.rowMenu = null;
+      var task = findTask(state.cancelId);
+      document.getElementById("dlg-cancel-body").textContent = task
+        ? "取消「" + task.name + "」后，该项移出已排人天和计划分。确定取消？"
+        : "确定取消这项计划？";
+      render({ keepScroll: true });
+      openDialog("dlg-cancel", el);
+      return;
+    }
+    if (action === "confirm-cancel") {
+      var planCancel = planOf(state.month);
+      var taskCancel = findTask(state.cancelId);
+      var name = taskCancel ? taskCancel.name : "该任务";
+      planCancel.tasks = planCancel.tasks.filter(function (t) { return t.id !== state.cancelId; });
+      if (!planCancel.tasks.length) planCancel.status = "empty";
+      closeDialog("dlg-cancel");
+      showToast("已取消「" + name + "」，已排人天已重算。");
+      render({ keepScroll: true, focus: "#plan-table" });
+      return;
+    }
+    if (action === "open-edit") {
+      state.editId = el.getAttribute("data-id");
+      state.rowMenu = null;
+      var taskEdit = findTask(state.editId);
+      document.getElementById("edit-error").hidden = true;
+      if (taskEdit) {
+        document.getElementById("dlg-edit-name").textContent = taskEdit.name;
+        document.getElementById("edit-start").value = taskEdit.start;
+        document.getElementById("edit-end").value = taskEdit.end;
+      }
+      render({ keepScroll: true });
+      openDialog("dlg-edit", el);
+      window.setTimeout(function () { document.getElementById("edit-start").focus(); }, 0);
+      return;
+    }
+    if (action === "save-edit") {
+      saveEdit();
+      return;
+    }
+    if (action === "create") {
+      openCreate(el);
+      return;
+    }
+    if (action === "save-create") {
+      saveCreate();
+      return;
+    }
+    if (action === "open-log") {
+      state.moreOpen = false;
+      var logs = planOf(state.month).logs;
+      document.getElementById("log-list").innerHTML = logs.length
+        ? logs.map(function (item) {
+          return "<li><strong>" + esc(item.ver) + " · " + esc(item.when) + " · " + esc(item.who) + "</strong><small>" + esc(item.text) + "</small></li>";
+        }).join("")
+        : "<li>还没有变更记录。</li>";
+      render({ keepScroll: true });
+      openDialog("dlg-log", el);
+      return;
+    }
+    if (action === "open-export") {
+      state.moreOpen = false;
+      document.getElementById("export-pre").textContent = exportText();
+      render({ keepScroll: true });
+      openDialog("dlg-export", el);
+      return;
+    }
+    if (action === "close-dialog") {
+      closeDialog(el.getAttribute("data-dialog"));
+      return;
+    }
+    if (action === "read-msg") {
+      state.messages.forEach(function (m) {
+        if (m.id === el.getAttribute("data-id")) m.read = true;
+      });
+      syncChrome();
+      return;
+    }
+  }
+
+  function submitObject() {
+    var input = document.getElementById("objection-text");
+    var error = document.getElementById("objection-error");
+    var value = input.value.trim();
+    if (!value) {
+      error.hidden = false;
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      return;
+    }
+    error.hidden = true;
+    input.removeAttribute("aria-invalid");
+    planOf(state.month).objections.push(value);
+    closeDialog("dlg-object");
+    showToast("异议已提交给组长林建华。计划仍为待确认。");
+    render({ keepScroll: true, focus: "#btn-object" });
+  }
+
+  function saveEdit() {
+    var start = document.getElementById("edit-start").value;
+    var end = document.getElementById("edit-end").value;
+    var error = document.getElementById("edit-error");
+    if (!start || !end || start > end) {
+      error.hidden = false;
+      document.getElementById("edit-start").setAttribute("aria-invalid", "true");
+      document.getElementById("edit-start").focus();
+      return;
+    }
+    error.hidden = true;
+    document.getElementById("edit-start").removeAttribute("aria-invalid");
+    var task = findTask(state.editId);
+    if (task) {
+      task.start = start;
+      task.end = end;
+    }
+    closeDialog("dlg-edit");
+    showToast("已更新起止日期。");
+    render({ keepScroll: true });
+  }
+
+  function openCreate(opener) {
+    state.nav = "我的计划与任务";
+    state.navOpen = false;
+    var monthStart = state.month + "-02";
+    var monthEnd = state.month + "-06";
+    document.getElementById("create-name").value = "";
+    document.getElementById("create-type").value = "研发交付";
+    document.getElementById("create-pri").value = "P2";
+    document.getElementById("create-days").value = "1.0";
+    document.getElementById("create-score").value = "4";
+    document.getElementById("create-start").value = monthStart;
+    document.getElementById("create-end").value = monthEnd;
+    document.getElementById("create-error").hidden = true;
+    document.getElementById("create-name").removeAttribute("aria-invalid");
+    render({ keepScroll: true });
+    openDialog("dlg-create", opener);
+    window.setTimeout(function () { document.getElementById("create-name").focus(); }, 0);
+  }
+
+  function saveCreate() {
+    var name = document.getElementById("create-name").value.trim();
+    var days = Number(document.getElementById("create-days").value);
+    var score = Number(document.getElementById("create-score").value);
+    var start = document.getElementById("create-start").value;
+    var end = document.getElementById("create-end").value;
+    var error = document.getElementById("create-error");
+    if (!name || !(days > 0) || !start || !end || start > end || !(score >= 0)) {
+      error.hidden = false;
+      document.getElementById("create-name").setAttribute("aria-invalid", "true");
+      document.getElementById("create-name").focus();
+      return;
+    }
+    error.hidden = true;
+    document.getElementById("create-name").removeAttribute("aria-invalid");
+    var plan = planOf(state.month);
+    plan.tasks.push({
+      id: "t" + Date.now(),
+      name: name,
+      sub: "",
+      type: document.getElementById("create-type").value,
+      pri: document.getElementById("create-pri").value,
+      days: r1(days),
+      start: start,
+      end: end,
+      score: Math.round(score),
+      status: "未开始"
+    });
+    if (plan.status === "empty") plan.status = "pending";
+    closeDialog("dlg-create");
+    showToast("已加入 " + state.month + " 的计划，容量和校验已重算。");
+    render({ keepScroll: true, focus: "#plan-table" });
+  }
+
+  function exportText() {
+    var plan = planOf(state.month);
+    var m = sums(plan.tasks);
+    var lines = [
+      "研发工作台 · 我的计划",
+      "郑雅琴 · 工程师 · " + state.month + " · v" + plan.version + " · " + (plan.status === "locked" ? "已锁定" : plan.tasks.length ? "待确认" : "无计划"),
+      "已排 " + fmtDays(m.days) + " / 容量 " + CAPACITY + " 人天 · A 计划分 " + m.score + " / 目标 " + A_TARGET
+    ];
+    plan.tasks.forEach(function (t) {
+      lines.push(shortDate(t.start) + " " + t.name + " · " + t.type + " · " + t.pri + " · " + fmtDays(t.days) + " 人天 · " + t.status);
+    });
+    return lines.join("\n");
+  }
+
+  document.getElementById("app").addEventListener("click", onClick);
+  document.body.addEventListener("click", function (event) {
+    if (event.target.closest("dialog")) onClick(event);
+  });
+  document.getElementById("form-object").addEventListener("submit", function (event) {
+    event.preventDefault();
+    submitObject();
+  });
+  document.getElementById("form-edit").addEventListener("submit", function (event) {
+    event.preventDefault();
+    saveEdit();
+  });
+  document.getElementById("form-create").addEventListener("submit", function (event) {
+    event.preventDefault();
+    saveCreate();
+  });
+  document.getElementById("form-create").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && event.target.tagName !== "TEXTAREA") {
+      event.preventDefault();
+      saveCreate();
+    }
+  });
+  document.getElementById("form-edit").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      saveEdit();
+    }
+  });
+  document.getElementById("objection-text").addEventListener("input", function () {
+    if (this.value.trim()) {
+      document.getElementById("objection-error").hidden = true;
+      this.removeAttribute("aria-invalid");
+    }
+  });
+
+  document.getElementById("fold-btn").addEventListener("click", function () {
+    var wide = window.matchMedia("(min-width: 1024px)").matches;
+    var app = document.getElementById("app");
+    if (wide) {
+      state.collapsed = !state.collapsed;
+      app.classList.toggle("is-collapsed", state.collapsed);
+      this.setAttribute("aria-expanded", state.collapsed ? "false" : "true");
+    } else {
+      state.navOpen = !state.navOpen;
+      app.classList.toggle("nav-open", state.navOpen);
+      this.setAttribute("aria-expanded", state.navOpen ? "true" : "false");
+    }
+  });
+  document.getElementById("bell-btn").addEventListener("click", function (event) {
+    event.stopPropagation();
+    state.bellOpen = !state.bellOpen;
+    renderBell();
+  });
+  document.getElementById("bell-panel").addEventListener("click", function (event) {
+    event.stopPropagation();
+    onClick(event);
+  });
+  document.addEventListener("click", function (event) {
+    if (event.target.closest("#bell-btn") || event.target.closest("#bell-panel")) return;
+    if (!state.bellOpen && !state.moreOpen && !state.monthOpen && !state.rowMenu) return;
+    var inPopover = event.target.closest(".menu, #btn-more, #month-btn, [data-action='toggle-row']");
+    if (inPopover) return;
+    var changed = false;
+    if (state.bellOpen) { state.bellOpen = false; changed = true; renderBell(); }
+    if (state.moreOpen || state.monthOpen || state.rowMenu) {
+      state.moreOpen = false;
+      state.monthOpen = false;
+      state.rowMenu = null;
+      changed = true;
+      render({ keepScroll: true });
+    }
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    if (state.bellOpen || state.moreOpen || state.monthOpen || state.rowMenu) {
+      state.bellOpen = false;
+      state.moreOpen = false;
+      state.monthOpen = false;
+      state.rowMenu = null;
+      renderBell();
+      render({ keepScroll: true });
+    }
+  });
+  window.addEventListener("scroll", function () {
+    if (performance.now() < ignoreScrollUntil) return;
+    if (!state.rowMenu && !state.moreOpen && !state.monthOpen) return;
+    state.rowMenu = null;
+    state.moreOpen = false;
+    state.monthOpen = false;
+    render({ keepScroll: true });
+  }, true);
+  window.addEventListener("resize", placeRowMenu);
+
+  document.addEventListener("keydown", function (event) {
+    var tab = event.target.closest("[role='tab']");
+    if (!tab || (event.key !== "ArrowRight" && event.key !== "ArrowLeft")) return;
+    event.preventDefault();
+    state.tab = tab.getAttribute("data-tab") === "plan" ? "tasks" : "plan";
+    render({ keepScroll: true, focus: state.tab === "plan" ? "#tab-plan" : "#tab-tasks" });
+  });
+
+  ["dlg-confirm", "dlg-object", "dlg-cancel", "dlg-edit", "dlg-create", "dlg-log", "dlg-export"].forEach(function (id) {
+    document.getElementById(id).addEventListener("close", function () {
+      if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

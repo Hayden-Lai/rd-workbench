@@ -1,0 +1,2312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>研发工作台 · P-02 工作台</title>
+  <style>
+    /* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+       Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+       Native hidden and closed-dialog states take precedence over component display rules. */
+    @layer od-layout {
+      [hidden]:not([hidden="until-found" i]) { display: none !important; }
+      dialog:not([open]) { display: none !important; }
+
+      :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+      .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+      .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+      .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+      .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+      .od-fill    { flex: 1 1 0; min-width: 0; }
+      .od-fixed   { flex: none; }
+      .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+      .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+      :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+      .od-tile { display: grid; grid-template-rows: auto 1fr; }
+      :where(.od-tile) > :where(*) { display: block; }
+
+      .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+      .od-media-cover { object-fit: cover; }
+
+      .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+      .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+      .od-clamp-2 { -webkit-line-clamp: 2; }
+      .od-clamp-3 { -webkit-line-clamp: 3; }
+      .od-lines-2 { min-height: calc(2 * 1.4em); }
+      .od-nowrap  { white-space: nowrap; }
+      .od-keep    { word-break: keep-all; overflow-wrap: anywhere; }
+
+      .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+      .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+      .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+                 padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+      .od-rail::-webkit-scrollbar { display: none; }
+      :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+      :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+      .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+      .od-touch  { min-width: 44px; min-height: 44px; }
+    }
+    :root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+    /* /OD-LAYOUT-PRIMITIVES v1 */
+
+    :root {
+      --bg: #f8fafc;
+      --canvas: #e7e9ee;
+      --card: #ffffff;
+      --ink: #18181b;
+      --sub: #71717a;
+      --line: #e4e4e7;
+      --line-strong: #d4d4d8;
+      --head: #f1f5f9;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: #eef2ff;
+      --accent-soft-2: #e0e7ff;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --danger-soft: #fef2f2;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --warn-ink: #92400e;
+      --info: #2563eb;
+      --idle: #64748b;
+      --draft: #71717a;
+      --radius: 10px;
+      --radius-sm: 8px;
+      --radius-lg: 12px;
+      --sidebar: 216px;
+      --topbar: 56px;
+      --font: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      --text: 14px;
+      --motion: 180ms;
+      --ease: cubic-bezier(0.2, 0, 0, 1);
+      --shadow-dlg: 0 12px 32px rgba(24, 24, 27, 0.14);
+      color-scheme: light;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .icon-16 { --od-icon-size: 16px; }
+    .icon-14 { --od-icon-size: 14px; }
+
+    .canvas { padding: 20px 0 48px; }
+    .sheet { width: min(1440px, 100%); margin: 0 auto 28px; }
+    .sheet-label {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: baseline;
+      padding: 0 4px 8px;
+      color: #3f3f46;
+      font-size: 13px;
+    }
+    .sheet-label strong { font-weight: 600; color: #18181b; }
+    .frame {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    @media (min-width: 1280px) {
+      .frame-full { height: 900px; }
+      .frame-half { height: 560px; }
+      .frame-dialog { height: 680px; }
+    }
+
+    .app {
+      display: flex;
+      height: 100%;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .sidebar {
+      width: var(--sidebar);
+      flex: none;
+      background: var(--card);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .brand {
+      height: var(--topbar);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .mark {
+      width: 22px;
+      height: 22px;
+      flex: none;
+      display: block;
+    }
+    .brand-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .nav {
+      padding: 8px;
+      overflow: auto;
+    }
+    .group-title {
+      margin: 12px 8px 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--sub);
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+    }
+    .nav-btn[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .maincol { min-width: 0; min-height: 0; }
+    .topbar {
+      height: var(--topbar);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      background: var(--card);
+      border-bottom: 1px solid var(--line);
+    }
+    .crumbs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--sub);
+      font-size: 13px;
+    }
+    .crumbs [aria-current="page"] { color: var(--ink); font-weight: 600; }
+    .icon-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--ink);
+    }
+    .who { display: flex; align-items: center; gap: 8px; }
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .who .od-stat { --od-gap: 0; }
+    .who-name { font-size: 13px; font-weight: 600; line-height: 1.3; }
+    .who-role { font-size: 12px; color: var(--sub); line-height: 1.3; }
+    .badge-dot {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 0 2px #fff;
+    }
+    .content { padding: 16px 24px 20px; }
+    .page-head { align-items: flex-start; margin-bottom: 14px; }
+    h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); }
+    h1 { font-size: 20px; line-height: 1.3; }
+    h2 { font-size: 15px; line-height: 1.4; }
+    h3 { font-size: 14px; line-height: 1.4; }
+    .lede { margin: 2px 0 0; color: var(--sub); font-size: 13px; }
+    .month {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1;
+      text-decoration: none;
+      transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-ghost {
+      background: #fff;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-text {
+      background: transparent;
+      color: var(--accent);
+      border-color: transparent;
+      padding: 0 8px;
+      min-height: 28px;
+    }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .metrics { --od-cols: 4; --od-gap: 12px; margin-bottom: 14px; }
+    .metrics-3 { --od-cols: 3; }
+    .metric {
+      position: relative;
+      display: flex;
+      text-align: left;
+      padding: 12px 36px 12px 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      color: var(--ink);
+    }
+    .metric .od-stat { --od-gap: 2px; }
+    .metric-num {
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-label { font-size: 13px; color: var(--sub); }
+    .metric-icon {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      color: var(--sub);
+    }
+    .metric[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: #f5f7ff;
+    }
+    .filter-note {
+      margin: -4px 0 12px;
+      color: #3f3f46;
+      font-size: 13px;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 12px;
+    }
+    .split-even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    .panel-hd {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .count-pill {
+      min-width: 20px;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--head);
+      color: #3f3f46;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 18px;
+      text-align: center;
+    }
+    .panel-hd .spacer { flex: 1; }
+    .hint { margin: 0; color: var(--sub); font-size: 12px; }
+    .task-list, .feed { list-style: none; margin: 0; padding: 0; }
+    .task-row, .feed-row {
+      display: grid;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 4px 12px;
+      border-bottom: 1px solid #f4f4f5;
+    }
+    .task-row { grid-template-columns: 148px 76px minmax(0, 1fr) 56px 132px auto; }
+    .feed-row { grid-template-columns: 72px minmax(0, 1fr) auto auto; }
+    .tid, .meta-time { color: var(--sub); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .status-pair { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: none;
+      background: var(--draft);
+    }
+    .dot[data-tone="draft"] { background: #71717a; }
+    .dot[data-tone="idle"] { background: #64748b; }
+    .dot[data-tone="run"] { background: #2563eb; }
+    .dot[data-tone="block"] { background: #dc2626; }
+    .dot[data-tone="accept"] { background: #d97706; }
+    .dot[data-tone="done"] { background: #16a34a; }
+    .dot[data-tone="cancel"] { background: #a1a1aa; }
+    .is-late { color: #b91c1c; font-weight: 600; }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1;
+    }
+    .tag-high { background: var(--danger-soft); color: #b91c1c; }
+    .tag-mid { background: #fffbeb; color: #92400e; }
+    .tag-low { background: #f4f4f5; color: #3f3f46; }
+    .tag-type { background: var(--accent-soft); color: var(--accent-hover); }
+    .menu-wrap { position: relative; }
+    .menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      z-index: 5;
+      min-width: 148px;
+      padding: 4px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 8px 20px rgba(24, 24, 27, 0.08);
+    }
+    .menu button {
+      display: block;
+      width: 100%;
+      min-height: 32px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      text-align: left;
+    }
+    .empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--sub);
+    }
+    .empty p { margin: 0 0 8px; }
+    .side-col { display: flex; flex-direction: column; gap: 12px; }
+    .team-body { display: flex; gap: 12px; align-items: center; padding: 12px; }
+    .ring-wrap {
+      width: 84px;
+      height: 84px;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .ring-wrap > * { grid-area: 1 / 1; }
+    .ring { width: 84px; height: 84px; display: block; }
+    .ring-copy { text-align: center; }
+    .ring-num { font-size: 16px; font-weight: 600; line-height: 1.2; }
+    .ring-cap { font-size: 12px; color: var(--sub); }
+    .bars { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .bar-line { display: flex; align-items: center; gap: 8px; }
+    .bar-k { width: 36px; flex: none; font-size: 13px; color: #3f3f46; }
+    .bar {
+      display: block;
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: #e4e4e7;
+    }
+    .bar-fill {
+      display: block;
+      height: 100%;
+      width: var(--p, 0%);
+      border-radius: 999px;
+      background: var(--accent);
+    }
+    .bar-v {
+      width: 40px;
+      flex: none;
+      text-align: right;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .quick {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 12px;
+    }
+    .quick .btn { width: 100%; }
+    .panel.is-on { border-color: var(--accent); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      height: 40px;
+      padding: 0 12px;
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    th {
+      background: var(--head);
+      color: var(--sub);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    td { border-top: 1px solid #f4f4f5; font-size: 14px; }
+    .progress-cell { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+    .progress-cell .bar { width: 72px; flex: none; }
+    tbody tr { cursor: pointer; }
+
+    .dialog-stage { position: relative; min-height: 640px; height: 100%; background: var(--bg); }
+    .ghost {
+      display: flex;
+      height: 100%;
+      filter: grayscale(0.2);
+    }
+    .ghost-side { width: var(--sidebar); background: #fff; border-right: 1px solid var(--line); }
+    .ghost-main { flex: 1; }
+    .ghost-top { height: var(--topbar); background: #fff; border-bottom: 1px solid var(--line); }
+    .ghost-body { padding: 24px; display: grid; gap: 12px; }
+    .ghost-block { height: 72px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+    .mask {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(24, 24, 27, 0.45);
+    }
+    .dialog, dialog.modal {
+      width: min(480px, calc(100vw - 32px));
+      max-height: min(640px, calc(100vh - 48px));
+      overflow: auto;
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-dlg);
+    }
+    dialog.modal { padding: 0; }
+    dialog.modal::backdrop { background: rgba(24, 24, 27, 0.45); }
+    .dlg-head, .dlg-foot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 16px;
+    }
+    .dlg-head { border-bottom: 1px solid var(--line); }
+    .dlg-foot { border-top: 1px solid var(--line); justify-content: flex-end; }
+    .dlg-head h2, .dlg-head h3 { font-size: 16px; }
+    .dlg-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .dlg-body p { margin: 0; }
+    #info-lines { display: flex; flex-direction: column; gap: 8px; }
+    .fake, .input, .select, .textarea {
+      display: block;
+      width: 100%;
+      min-height: 32px;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: #fff;
+      color: var(--ink);
+    }
+    .textarea { min-height: 72px; resize: vertical; }
+    .field-error { margin: 0; color: #b91c1c; font-size: 12px; }
+    .summary {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      color: #7f1d1d;
+      font-size: 13px;
+    }
+    .summary a { color: #7f1d1d; }
+    .choice-row { display: flex; gap: 8px; }
+    .choice {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: #fff;
+    }
+    .choice:has(input:checked) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .check { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+    .app.is-collapsed .sidebar { width: 64px; }
+    .app.is-collapsed .brand-name,
+    .app.is-collapsed .group-title,
+    .app.is-collapsed .nav-label { display: none; }
+    .app.is-collapsed .nav-btn { justify-content: center; }
+    .app.is-collapsed .brand { justify-content: center; padding: 0; }
+
+    .design-note {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 0 4px 32px;
+      color: #3f3f46;
+      font-size: 13px;
+    }
+    .design-note p { margin: 0 0 4px; }
+
+    @media (hover: hover) {
+      .nav-btn:hover { background: #f4f4f5; }
+      .nav-btn[aria-current="page"]:hover { background: var(--accent-soft-2); color: var(--accent-hover); }
+      .icon-btn:hover, .menu button:hover, .btn-text:hover { background: var(--accent-soft); }
+      .btn-primary:hover { background: var(--accent-hover); color: #fff; }
+      .btn-ghost:hover { background: #f4f4f5; color: var(--ink); }
+      .btn-danger:hover { background: var(--danger-hover); color: #fff; }
+      .metric:hover { border-color: #c7d2fe; }
+      tbody tr:hover { background: #f8fafc; }
+      .task-row:hover, .feed-row:hover { background: #fafafa; }
+    }
+    @media (max-width: 1023px) {
+      .app { flex-direction: column; height: auto; }
+      .sidebar { width: 100%; border-right: 0; border-bottom: 1px solid var(--line); }
+      .app.is-collapsed .sidebar { width: 100%; }
+      .nav { display: flex; gap: 4px; overflow-x: auto; }
+      .group-title { display: none; }
+      .nav-btn { width: auto; }
+      .split, .split-even, .metrics, .metrics-3 { grid-template-columns: 1fr 1fr; }
+      .task-row, .feed-row { grid-template-columns: 1fr; justify-items: start; }
+      .content { padding: 16px 12px 20px; }
+      .quick { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .metrics, .metrics-3, .split, .split-even { grid-template-columns: 1fr; }
+      .page-head { flex-direction: column; }
+      h1 { font-size: 18px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    </symbol>
+    <symbol id="i-list" viewBox="0 0 24 24">
+      <path d="M8 7h12M8 12h12M8 17h12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <circle cx="9" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M4 18.5c.6-2.4 2.5-3.8 5-3.8s4.4 1.4 5 3.8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      <circle cx="16.5" cy="9.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M16 14.8c1.8.2 3.2 1.2 3.8 3.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M8.5 12.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-card" viewBox="0 0 24 24">
+      <rect x="3.5" y="6" width="17" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M3.5 10h17" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24">
+      <path d="M12 4.8l1.8 3.8 4.2.5-3.1 2.9.8 4.1L12 14.2 8.3 16.1l.8-4.1L6 9.1l4.2-.5L12 4.8z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-life" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12 4v5M12 15v5M4 12h5M15 12h5" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <path d="M7 3.8h7l4 4V20a1.2 1.2 0 0 1-1.2 1.2H7.2A1.2 1.2 0 0 1 6 20V5a1.2 1.2 0 0 1 1-1.2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M14 3.8V8h4.2" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    </symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24">
+      <path d="M9 17h6M9.5 20h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      <path d="M8 14.2A5.5 5.5 0 1 1 16 14c-.7.8-1.2 1.5-1.3 2.5H9.3C9.2 15.5 8.7 15 8 14.2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24">
+      <path d="M6.5 16.5h11l-1.1-2V10a4.4 4.4 0 0 0-8.8 0v4.5l-1.1 2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M10 16.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    </symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2M6.4 6.4l1.4 1.4M16.2 16.2l1.4 1.4M17.6 6.4l-1.4 1.4M7.8 16.2l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M9 5v14" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    </symbol>
+    <symbol id="i-more" viewBox="0 0 24 24">
+      <circle cx="6" cy="12" r="1.2" fill="currentColor"/>
+      <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+      <circle cx="18" cy="12" r="1.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 4.5l8 14.5H4L12 4.5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M12 10v4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      <circle cx="12" cy="16.5" r="0.8" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-send" viewBox="0 0 24 24">
+      <path d="M4.5 12L19 5.5 13 19.5l-1.8-6.2L4.5 12z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-pie" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12 12V4.2M12 12l6.2 3.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24">
+      <path d="M4 13l2.2-7h11.6L20 13v5.2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V13z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M4 13h4.2l1 2h5.6l1-2H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
+  <div class="sr-only" aria-live="polite" id="live"></div>
+
+  <main class="canvas">
+    <section class="sheet" aria-label="画板 1 经理视角">
+      <div class="sheet-label">
+        <strong>画板 1</strong>
+        <span>经理 · 许国栋</span>
+        <span>1440 × 900</span>
+      </div>
+      <div class="frame frame-full">
+        <div class="app" data-board="manager">
+          <aside class="sidebar">
+            <div class="brand">
+              <svg class="mark" viewBox="0 0 22 22" aria-hidden="true">
+                <rect width="22" height="22" rx="6" fill="#4f46e5"/>
+                <path d="M6 11.2l3 3 7-7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="brand-name">研发工作台</span>
+            </div>
+            <nav class="nav" aria-label="经理菜单">
+              <p class="group-title">工作</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="home" aria-current="page">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-grid"/></svg>
+                <span class="nav-label">工作台</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="mine">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-list"/></svg>
+                <span class="nav-label">我的计划与任务</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="team">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-users"/></svg>
+                <span class="nav-label">团队计划</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="open-create">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-plus"/></svg>
+                <span class="nav-label">新建任务</span>
+              </button>
+              <p class="group-title">审批与结算</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="accept">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-check"/></svg>
+                <span class="nav-label">验收中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="settle">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-card"/></svg>
+                <span class="nav-label">结算中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="points">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-star"/></svg>
+                <span class="nav-label">我的积分与结算</span>
+              </button>
+              <p class="group-title">协作</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="support">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-life"/></svg>
+                <span class="nav-label">支持中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="content">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-file"/></svg>
+                <span class="nav-label">内容需求</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="open-suggest">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bulb"/></svg>
+                <span class="nav-label">工作建议</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="inbox">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bell"/></svg>
+                <span class="nav-label">消息中心</span>
+              </button>
+              <p class="group-title">设置</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="settings">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-gear"/></svg>
+                <span class="nav-label">偏好设置</span>
+              </button>
+            </nav>
+          </aside>
+          <div class="maincol od-screen">
+            <header class="topbar">
+              <div class="od-row">
+                <button type="button" class="icon-btn" data-action="collapse" aria-pressed="false" aria-label="折叠侧栏">
+                  <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-panel"/></svg>
+                </button>
+                <nav class="crumbs" aria-label="面包屑">
+                  <span>研发工作台</span>
+                  <span aria-hidden="true">/</span>
+                  <span aria-current="page">工作台</span>
+                </nav>
+              </div>
+              <div class="od-row">
+                <button type="button" class="icon-btn" data-action="inbox" aria-label="消息中心，有未读">
+                  <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bell"/></svg>
+                  <span class="badge-dot" data-badge></span>
+                </button>
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">许</span>
+                  <span class="od-stat">
+                    <span class="who-name">许国栋</span>
+                    <span class="who-role">经理</span>
+                  </span>
+                </div>
+              </div>
+            </header>
+            <div class="content od-scroll">
+              <div class="page-head od-row">
+                <div class="od-fill">
+                  <div class="od-row">
+                    <h1>早上好，许国栋</h1>
+                    <span class="month">2026 年 11 月</span>
+                  </div>
+                  <p class="lede">处理待验收事项，并查看团队本月进度。</p>
+                </div>
+                <button type="button" class="btn btn-primary" data-action="open-create">
+                  <svg class="od-icon icon-14" aria-hidden="true"><use href="#i-plus"/></svg>
+                  <span>新建任务</span>
+                </button>
+              </div>
+
+              <div class="od-grid metrics">
+                <button type="button" class="metric" data-action="filter" data-key="accept" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="accept">6</span>
+                    <span class="metric-label">待验收</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="filter" data-key="risk" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-alert"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="risk">2</span>
+                    <span class="metric-label">高风险</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="filter" data-key="settle" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-send"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="settle">1</span>
+                    <span class="metric-label">待发布结算</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="filter" data-key="rate" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-pie"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="rate">78%</span>
+                    <span class="metric-label">验收完成率</span>
+                  </span>
+                </button>
+              </div>
+              <p class="filter-note" data-note hidden></p>
+
+              <div class="split">
+                <section class="panel" aria-labelledby="pending-title">
+                  <div class="panel-hd">
+                    <h2 id="pending-title">我待处理</h2>
+                    <span class="count-pill" data-count="queue">6</span>
+                    <span class="spacer"></span>
+                    <div class="menu-wrap">
+                      <button type="button" class="btn btn-text" data-action="menu" aria-expanded="false" aria-controls="more-manager">
+                        更多
+                        <svg class="od-icon icon-14" aria-hidden="true"><use href="#i-more"/></svg>
+                      </button>
+                      <div class="menu" id="more-manager" role="menu" hidden>
+                        <button type="button" role="menuitem" data-action="only-overdue">只看逾期</button>
+                        <button type="button" role="menuitem" data-action="export">导出当前列表</button>
+                      </div>
+                    </div>
+                  </div>
+                  <ul class="task-list" data-list="pending">
+                    <li class="task-row" data-queue="pending" data-id="RW-1108" data-status="待验收" data-risk="high" data-overdue="true" data-owner="郑雅琴" data-title="订单预占超时自动回滚" data-date="11月12日">
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span><span class="tag tag-high">高风险</span></span>
+                      <span class="tid">RW-1108</span>
+                      <span class="od-truncate" data-title-text>订单预占超时自动回滚</span>
+                      <span>郑雅琴</span>
+                      <span class="od-nowrap is-late" data-due>11月12日 逾期</span>
+                      <button type="button" class="btn btn-text" data-action="accept">去验收</button>
+                    </li>
+                    <li class="task-row" data-queue="pending" data-id="RW-1115" data-status="待验收" data-risk="high" data-overdue="false" data-owner="林建华" data-title="权限继承越权回归" data-date="11月18日">
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span><span class="tag tag-high">高风险</span></span>
+                      <span class="tid">RW-1115</span>
+                      <span class="od-truncate" data-title-text>权限继承越权回归</span>
+                      <span>林建华</span>
+                      <span class="od-nowrap" data-due>11月18日</span>
+                      <button type="button" class="btn btn-text" data-action="accept">去验收</button>
+                    </li>
+                    <li class="task-row" data-queue="pending" data-id="RW-1126" data-status="待验收" data-risk="no" data-overdue="false" data-owner="郑雅琴" data-title="月结报表导出耗时优化" data-date="11月20日">
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span></span>
+                      <span class="tid">RW-1126</span>
+                      <span class="od-truncate" data-title-text>月结报表导出耗时优化</span>
+                      <span>郑雅琴</span>
+                      <span class="od-nowrap" data-due>11月20日</span>
+                      <button type="button" class="btn btn-text" data-action="accept">去验收</button>
+                    </li>
+                    <li class="task-row" data-queue="pending" data-id="RW-1133" data-status="待验收" data-risk="no" data-overdue="false" data-owner="林建华" data-title="消息未读数按会话聚合" data-date="11月22日">
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span></span>
+                      <span class="tid">RW-1133</span>
+                      <span class="od-truncate" data-title-text>消息未读数按会话聚合</span>
+                      <span>林建华</span>
+                      <span class="od-nowrap" data-due>11月22日</span>
+                      <button type="button" class="btn btn-text" data-action="accept">去验收</button>
+                    </li>
+                    <li class="task-row" data-queue="pending" data-id="RW-1140" data-status="待验收" data-risk="no" data-overdue="false" data-owner="郑雅琴" data-title="支持单附件预览白屏" data-date="11月25日">
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span></span>
+                      <span class="tid">RW-1140</span>
+                      <span class="od-truncate" data-title-text>支持单附件预览白屏</span>
+                      <span>郑雅琴</span>
+                      <span class="od-nowrap" data-due>11月25日</span>
+                      <button type="button" class="btn btn-text" data-action="accept">去验收</button>
+                    </li>
+                    <li class="task-row" data-queue="pending" data-id="RW-1148" data-status="待验收" data-risk="no" data-overdue="false" data-owner="林建华" data-title="验收清单必填项补齐" data-date="11月27日">
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span></span>
+                      <span class="tid">RW-1148</span>
+                      <span class="od-truncate" data-title-text>验收清单必填项补齐</span>
+                      <span>林建华</span>
+                      <span class="od-nowrap" data-due>11月27日</span>
+                      <button type="button" class="btn btn-text" data-action="accept">去验收</button>
+                    </li>
+                  </ul>
+                  <div class="empty" data-empty hidden>
+                    <p>当前筛选下没有待处理任务。</p>
+                    <button type="button" class="btn btn-text" data-action="clear-filter">清除筛选</button>
+                  </div>
+                </section>
+                <div class="side-col">
+                  <section class="panel" data-team aria-labelledby="team-title">
+                    <div class="panel-hd">
+                      <h2 id="team-title">团队进度</h2>
+                    </div>
+                    <p class="hint" style="padding:8px 12px 0">按类型汇总完成条目，不含个人排名。A 类与上方验收完成率分开统计。</p>
+                    <div class="team-body">
+                      <div class="ring-wrap">
+                        <svg class="ring" viewBox="0 0 84 84" role="img" aria-label="A 类完成率 86%">
+                          <circle cx="42" cy="42" r="28" fill="none" stroke="#e4e4e7" stroke-width="8"/>
+                          <circle cx="42" cy="42" r="28" fill="none" stroke="#4f46e5" stroke-width="8" stroke-linecap="round" stroke-dasharray="175.93" stroke-dashoffset="24.63" transform="rotate(-90 42 42)"/>
+                        </svg>
+                        <div class="ring-copy od-stat">
+                          <span class="ring-num od-nowrap">86%</span>
+                          <span class="ring-cap">A 类</span>
+                        </div>
+                      </div>
+                      <div class="bars">
+                        <div class="bar-line">
+                          <span class="bar-k">B 类</span>
+                          <div class="bar" style="--p:64%" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64" aria-label="B 类完成率 64%"><span class="bar-fill"></span></div>
+                          <span class="bar-v od-nowrap">64%</span>
+                        </div>
+                        <div class="bar-line">
+                          <span class="bar-k">C 类</span>
+                          <div class="bar" style="--p:45%" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45" aria-label="C 类完成率 45%"><span class="bar-fill"></span></div>
+                          <span class="bar-v od-nowrap">45%</span>
+                        </div>
+                        <div class="bar-line">
+                          <span class="bar-k">D 类</span>
+                          <div class="bar" style="--p:22%" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="22" aria-label="D 类完成率 22%"><span class="bar-fill"></span></div>
+                          <span class="bar-v od-nowrap">22%</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                  <section class="panel" aria-labelledby="quick-title">
+                    <div class="panel-hd"><h2 id="quick-title">快捷操作</h2></div>
+                    <div class="quick">
+                      <button type="button" class="btn btn-ghost" data-action="open-create">新建任务</button>
+                      <button type="button" class="btn btn-ghost" data-action="open-suggest">工作建议</button>
+                      <button type="button" class="btn btn-ghost" data-action="nav" data-nav="accept">进入验收中心</button>
+                      <button type="button" class="btn btn-ghost" data-action="nav" data-nav="settle">结算中心</button>
+                    </div>
+                  </section>
+                </div>
+              </div>
+
+              <section class="panel" aria-labelledby="month-title">
+                <div class="panel-hd"><h2 id="month-title">本月任务</h2></div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>任务</th>
+                        <th>负责人</th>
+                        <th>类型</th>
+                        <th>优先级</th>
+                        <th>进度</th>
+                        <th>截止</th>
+                        <th>状态</th>
+                      </tr>
+                    </thead>
+                    <tbody data-table="month">
+                      <tr data-id="RW-1108" data-status="待验收" data-title="订单预占超时自动回滚" data-owner="郑雅琴">
+                        <td>RW-1108 订单预占超时自动回滚</td>
+                        <td>郑雅琴</td>
+                        <td><span class="tag tag-type">A</span></td>
+                        <td><span class="tag tag-high">高</span></td>
+                        <td><div class="progress-cell"><div class="bar" style="--p:100%" role="meter" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="进度 100%"><span class="bar-fill"></span></div><span class="od-nowrap">100%</span></div></td>
+                        <td class="is-late" data-due>11月12日 逾期</td>
+                        <td><span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span></span></td>
+                      </tr>
+                      <tr data-id="RW-1126" data-status="待验收" data-title="月结报表导出耗时优化" data-owner="郑雅琴">
+                        <td>RW-1126 月结报表导出耗时优化</td>
+                        <td>郑雅琴</td>
+                        <td><span class="tag tag-type">B</span></td>
+                        <td><span class="tag tag-mid">中</span></td>
+                        <td><div class="progress-cell"><div class="bar" style="--p:100%" role="meter" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="进度 100%"><span class="bar-fill"></span></div><span class="od-nowrap">100%</span></div></td>
+                        <td data-due>11月20日</td>
+                        <td><span class="status-pair"><i class="dot" data-tone="accept"></i><span data-status-text>待验收</span></span></td>
+                      </tr>
+                      <tr data-id="RW-1162" data-status="进行中" data-title="支持单状态流转梳理" data-owner="林建华">
+                        <td>RW-1162 支持单状态流转梳理</td>
+                        <td>林建华</td>
+                        <td><span class="tag tag-type">B</span></td>
+                        <td><span class="tag tag-mid">中</span></td>
+                        <td><div class="progress-cell"><div class="bar" style="--p:62%" role="meter" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="进度 62%"><span class="bar-fill"></span></div><span class="od-nowrap">62%</span></div></td>
+                        <td data-due>11月26日</td>
+                        <td><span class="status-pair"><i class="dot" data-tone="run"></i><span data-status-text>进行中</span></span></td>
+                      </tr>
+                      <tr data-id="RW-1175" data-status="未开始" data-title="内容模板字段对齐" data-owner="郑雅琴">
+                        <td>RW-1175 内容模板字段对齐</td>
+                        <td>郑雅琴</td>
+                        <td><span class="tag tag-type">C</span></td>
+                        <td><span class="tag tag-low">低</span></td>
+                        <td><div class="progress-cell"><div class="bar" style="--p:20%" role="meter" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100" aria-label="进度 20%"><span class="bar-fill"></span></div><span class="od-nowrap">20%</span></div></td>
+                        <td data-due>11月30日</td>
+                        <td><span class="status-pair"><i class="dot" data-tone="idle"></i><span data-status-text>未开始</span></span></td>
+                      </tr>
+                      <tr data-id="RW-1088" data-status="已验收" data-title="十月遗留缺陷关闭" data-owner="林建华">
+                        <td>RW-1088 十月遗留缺陷关闭</td>
+                        <td>林建华</td>
+                        <td><span class="tag tag-type">A</span></td>
+                        <td><span class="tag tag-high">高</span></td>
+                        <td><div class="progress-cell"><div class="bar" style="--p:100%" role="meter" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="进度 100%"><span class="bar-fill"></span></div><span class="od-nowrap">100%</span></div></td>
+                        <td data-due>11月06日</td>
+                        <td><span class="status-pair"><i class="dot" data-tone="done"></i><span data-status-text>已验收</span></span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" aria-label="画板 2 销售视角">
+      <div class="sheet-label">
+        <strong>画板 2</strong>
+        <span>销售 何晓琳视角（目前首页是空的，要补内容）</span>
+        <span>1440 × 900</span>
+      </div>
+      <div class="frame frame-full">
+        <div class="app" data-board="sales">
+          <aside class="sidebar">
+            <div class="brand">
+              <svg class="mark" viewBox="0 0 22 22" aria-hidden="true">
+                <rect width="22" height="22" rx="6" fill="#4f46e5"/>
+                <path d="M6 11.2l3 3 7-7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="brand-name">研发工作台</span>
+            </div>
+            <nav class="nav" aria-label="销售菜单">
+              <p class="group-title">工作</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="home" aria-current="page">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-grid"/></svg>
+                <span class="nav-label">工作台</span>
+              </button>
+              <p class="group-title">协作</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="support">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-life"/></svg>
+                <span class="nav-label">支持中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="content">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-file"/></svg>
+                <span class="nav-label">内容需求</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="inbox">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bell"/></svg>
+                <span class="nav-label">消息中心</span>
+              </button>
+            </nav>
+          </aside>
+          <div class="maincol od-screen">
+            <header class="topbar">
+              <div class="od-row">
+                <button type="button" class="icon-btn" data-action="collapse" aria-pressed="false" aria-label="折叠侧栏">
+                  <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-panel"/></svg>
+                </button>
+                <nav class="crumbs" aria-label="面包屑">
+                  <span>研发工作台</span>
+                  <span aria-hidden="true">/</span>
+                  <span aria-current="page">工作台</span>
+                </nav>
+              </div>
+              <div class="od-row">
+                <button type="button" class="icon-btn" data-action="inbox" aria-label="消息中心，有未读">
+                  <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bell"/></svg>
+                  <span class="badge-dot" data-badge></span>
+                </button>
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">何</span>
+                  <span class="od-stat">
+                    <span class="who-name">何晓琳</span>
+                    <span class="who-role">销售</span>
+                  </span>
+                </div>
+              </div>
+            </header>
+            <div class="content od-scroll">
+              <div class="page-head od-row">
+                <div class="od-fill">
+                  <div class="od-row">
+                    <h1>早上好，何晓琳</h1>
+                    <span class="month">2026 年 11 月</span>
+                  </div>
+                  <p class="lede">查看你提交的支持单和内容需求进展。指标为本月累计，列表为最近提交。</p>
+                </div>
+                <button type="button" class="btn btn-primary" data-action="open-support">提交支持单</button>
+              </div>
+              <div class="od-grid metrics">
+                <button type="button" class="metric" data-action="filter" data-key="all" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-life"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="tickets">5</span>
+                    <span class="metric-label">我的支持单</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="filter" data-key="review" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="review">1</span>
+                    <span class="metric-label">待审核</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="filter" data-key="dev" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-gear"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="dev">2</span>
+                    <span class="metric-label">研发处理中</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="filter" data-key="closed" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-check"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap" data-count="closed">12</span>
+                    <span class="metric-label">已关闭</span>
+                  </span>
+                </button>
+              </div>
+              <p class="filter-note" data-note hidden></p>
+              <div class="split split-even">
+                <section class="panel" id="sales-support" aria-labelledby="sup-title">
+                  <div class="panel-hd"><h2 id="sup-title">我提交的支持单</h2></div>
+                  <ul class="feed" data-list="support">
+                    <li class="feed-row" data-queue="support" data-status="待审核" data-id="SP-2081">
+                      <span class="tid">SP-2081</span>
+                      <span class="od-truncate">报价单导出缺少税率列</span>
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span>待审核</span></span>
+                      <span class="meta-time od-nowrap">11月18日 09:24</span>
+                    </li>
+                    <li class="feed-row" data-queue="support" data-status="研发处理中" data-id="SP-2076">
+                      <span class="tid">SP-2076</span>
+                      <span class="od-truncate">客户门户偶发无法登录</span>
+                      <span class="status-pair"><i class="dot" data-tone="run"></i><span>研发处理中</span></span>
+                      <span class="meta-time od-nowrap">11月17日 16:40</span>
+                    </li>
+                    <li class="feed-row" data-queue="support" data-status="研发处理中" data-id="SP-2069">
+                      <span class="tid">SP-2069</span>
+                      <span class="od-truncate">合同 PDF 预览空白</span>
+                      <span class="status-pair"><i class="dot" data-tone="run"></i><span>研发处理中</span></span>
+                      <span class="meta-time od-nowrap">11月16日 11:12</span>
+                    </li>
+                    <li class="feed-row" data-queue="support" data-status="待补充" data-id="SP-2055">
+                      <span class="tid">SP-2055</span>
+                      <span class="od-truncate">重复线索合并咨询</span>
+                      <span class="status-pair"><i class="dot" data-tone="idle"></i><span>待补充</span></span>
+                      <span class="meta-time od-nowrap">11月14日 18:06</span>
+                    </li>
+                    <li class="feed-row" data-queue="support" data-status="已关闭" data-id="SP-2038">
+                      <span class="tid">SP-2038</span>
+                      <span class="od-truncate">拜访记录批量导出</span>
+                      <span class="status-pair"><i class="dot" data-tone="done"></i><span>已关闭</span></span>
+                      <span class="meta-time od-nowrap">11月11日 10:22</span>
+                    </li>
+                  </ul>
+                  <div class="empty" data-empty hidden>
+                    <p>最近提交里没有这一类单据。</p>
+                    <button type="button" class="btn btn-text" data-action="clear-filter">清除筛选</button>
+                  </div>
+                </section>
+                <section class="panel" id="sales-content" aria-labelledby="cnt-title">
+                  <div class="panel-hd"><h2 id="cnt-title">内容需求</h2></div>
+                  <ul class="feed">
+                    <li class="feed-row">
+                      <span class="tid">NR-331</span>
+                      <span class="od-truncate">11 月产品一页纸</span>
+                      <span class="status-pair"><i class="dot" data-tone="run"></i><span>制作中</span></span>
+                      <span class="meta-time od-nowrap">11月18日 08:40</span>
+                    </li>
+                    <li class="feed-row">
+                      <span class="tid">NR-328</span>
+                      <span class="od-truncate">华东渠道价格说明</span>
+                      <span class="status-pair"><i class="dot" data-tone="accept"></i><span>待审核</span></span>
+                      <span class="meta-time od-nowrap">11月17日 15:10</span>
+                    </li>
+                    <li class="feed-row">
+                      <span class="tid">NR-319</span>
+                      <span class="od-truncate">续费沟通稿更新</span>
+                      <span class="status-pair"><i class="dot" data-tone="block"></i><span>已退回</span></span>
+                      <span class="meta-time od-nowrap">11月15日 19:02</span>
+                    </li>
+                    <li class="feed-row">
+                      <span class="tid">NR-312</span>
+                      <span class="od-truncate">仓储客户上线案例</span>
+                      <span class="status-pair"><i class="dot" data-tone="draft"></i><span>草稿</span></span>
+                      <span class="meta-time od-nowrap">11月13日 11:28</span>
+                    </li>
+                    <li class="feed-row">
+                      <span class="tid">NR-305</span>
+                      <span class="od-truncate">官网功能对比表</span>
+                      <span class="status-pair"><i class="dot" data-tone="done"></i><span>已发布</span></span>
+                      <span class="meta-time od-nowrap">11月08日 17:46</span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" aria-label="画板 3 工程师视角">
+      <div class="sheet-label">
+        <strong>画板 3</strong>
+        <span>工程师 · 郑雅琴 · 首屏上半</span>
+      </div>
+      <div class="frame frame-half">
+        <div class="app" data-board="engineer">
+          <aside class="sidebar">
+            <div class="brand">
+              <svg class="mark" viewBox="0 0 22 22" aria-hidden="true">
+                <rect width="22" height="22" rx="6" fill="#4f46e5"/>
+                <path d="M6 11.2l3 3 7-7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="brand-name">研发工作台</span>
+            </div>
+            <nav class="nav" aria-label="工程师菜单">
+              <p class="group-title">工作</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="home" aria-current="page">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-grid"/></svg>
+                <span class="nav-label">工作台</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="mine">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-list"/></svg>
+                <span class="nav-label">我的计划与任务</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="team">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-users"/></svg>
+                <span class="nav-label">团队计划</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="open-create">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-plus"/></svg>
+                <span class="nav-label">新建任务</span>
+              </button>
+              <p class="group-title">审批与结算</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="accept">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-check"/></svg>
+                <span class="nav-label">验收中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="settle">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-card"/></svg>
+                <span class="nav-label">结算中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="points">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-star"/></svg>
+                <span class="nav-label">我的积分与结算</span>
+              </button>
+              <p class="group-title">协作</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="support">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-life"/></svg>
+                <span class="nav-label">支持中心</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="content">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-file"/></svg>
+                <span class="nav-label">内容需求</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="open-suggest">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bulb"/></svg>
+                <span class="nav-label">工作建议</span>
+              </button>
+              <button type="button" class="nav-btn" data-action="inbox">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bell"/></svg>
+                <span class="nav-label">消息中心</span>
+              </button>
+              <p class="group-title">设置</p>
+              <button type="button" class="nav-btn" data-action="nav" data-nav="settings">
+                <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-gear"/></svg>
+                <span class="nav-label">偏好设置</span>
+              </button>
+            </nav>
+          </aside>
+          <div class="maincol od-screen">
+            <header class="topbar">
+              <div class="od-row">
+                <button type="button" class="icon-btn" data-action="collapse" aria-pressed="false" aria-label="折叠侧栏">
+                  <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-panel"/></svg>
+                </button>
+                <nav class="crumbs" aria-label="面包屑">
+                  <span>研发工作台</span>
+                  <span aria-hidden="true">/</span>
+                  <span aria-current="page">工作台</span>
+                </nav>
+              </div>
+              <div class="od-row">
+                <button type="button" class="icon-btn" data-action="inbox" aria-label="消息中心，有未读">
+                  <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-bell"/></svg>
+                  <span class="badge-dot" data-badge></span>
+                </button>
+                <div class="who">
+                  <span class="avatar" aria-hidden="true">郑</span>
+                  <span class="od-stat">
+                    <span class="who-name">郑雅琴</span>
+                    <span class="who-role">工程师</span>
+                  </span>
+                </div>
+              </div>
+            </header>
+            <div class="content od-scroll">
+              <div class="page-head od-row">
+                <div class="od-fill">
+                  <div class="od-row">
+                    <h1>早上好，郑雅琴</h1>
+                    <span class="month">2026 年 11 月</span>
+                  </div>
+                  <p class="lede">本月进度只统计你自己的条目。完成率按条数，分数按权重另计。</p>
+                </div>
+                <button type="button" class="btn btn-primary" data-action="open-create">新建任务</button>
+              </div>
+              <div class="od-grid metrics metrics-3">
+                <button type="button" class="metric" data-action="eng-note" data-key="confirmed" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-check"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap">96 分</span>
+                    <span class="metric-label">已确认</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="eng-note" data-key="pending" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap">28 分</span>
+                    <span class="metric-label">待确认</span>
+                  </span>
+                </button>
+                <button type="button" class="metric" data-action="eng-note" data-key="expect" aria-pressed="false">
+                  <svg class="od-icon icon-16 metric-icon" aria-hidden="true"><use href="#i-pie"/></svg>
+                  <span class="od-stat">
+                    <span class="metric-num od-nowrap">124 分</span>
+                    <span class="metric-label">预计可得</span>
+                  </span>
+                </button>
+              </div>
+              <p class="filter-note" data-note hidden></p>
+              <section class="panel" aria-labelledby="my-progress">
+                <div class="panel-hd"><h2 id="my-progress">我的进度</h2></div>
+                <div class="team-body">
+                  <div class="ring-wrap">
+                    <svg class="ring" viewBox="0 0 84 84" role="img" aria-label="A 类完成率 75%">
+                      <circle cx="42" cy="42" r="28" fill="none" stroke="#e4e4e7" stroke-width="8"/>
+                      <circle cx="42" cy="42" r="28" fill="none" stroke="#4f46e5" stroke-width="8" stroke-linecap="round" stroke-dasharray="175.93" stroke-dashoffset="43.98" transform="rotate(-90 42 42)"/>
+                    </svg>
+                    <div class="ring-copy od-stat">
+                      <span class="ring-num od-nowrap">75%</span>
+                      <span class="ring-cap">A 类</span>
+                    </div>
+                  </div>
+                  <div class="bars">
+                    <div class="bar-line">
+                      <span class="bar-k">B 类</span>
+                      <div class="bar" style="--p:60%" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60" aria-label="B 类完成率 60%"><span class="bar-fill"></span></div>
+                      <span class="bar-v od-nowrap">60%</span>
+                    </div>
+                    <div class="bar-line">
+                      <span class="bar-k">C 类</span>
+                      <div class="bar" style="--p:40%" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40" aria-label="C 类完成率 40%"><span class="bar-fill"></span></div>
+                      <span class="bar-v od-nowrap">40%</span>
+                    </div>
+                    <div class="bar-line">
+                      <span class="bar-k">D 类</span>
+                      <div class="bar" style="--p:25%" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="25" aria-label="D 类完成率 25%"><span class="bar-fill"></span></div>
+                      <span class="bar-v od-nowrap">25%</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" aria-label="对话框状态">
+      <div class="sheet-label">
+        <strong>对话框状态</strong>
+        <span>新建任务已打开，无需点击</span>
+      </div>
+      <div class="frame frame-dialog">
+        <div class="dialog-stage">
+          <div class="ghost" aria-hidden="true">
+            <div class="ghost-side"></div>
+            <div class="ghost-main">
+              <div class="ghost-top"></div>
+              <div class="ghost-body">
+                <div class="ghost-block"></div>
+                <div class="ghost-block"></div>
+                <div class="ghost-block"></div>
+              </div>
+            </div>
+          </div>
+          <div class="mask">
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="static-title">
+              <div class="dlg-head">
+                <h2 id="static-title">新建任务</h2>
+                <span class="spacer" style="flex:1"></span>
+                <span class="icon-btn" aria-hidden="true">
+                  <svg class="od-icon icon-16"><use href="#i-close"/></svg>
+                </span>
+              </div>
+              <div class="dlg-body">
+                <div class="od-field">
+                  <span>任务标题</span>
+                  <div class="fake">验收逾期提醒</div>
+                </div>
+                <div class="od-field">
+                  <span>任务类型</span>
+                  <div class="fake">B 类</div>
+                </div>
+                <div class="od-field">
+                  <span>负责人</span>
+                  <div class="fake">郑雅琴</div>
+                </div>
+                <div class="od-field">
+                  <span>截止日期</span>
+                  <div class="fake">2026-11-28</div>
+                </div>
+                <div class="od-field">
+                  <span>优先级</span>
+                  <div class="choice-row">
+                    <span class="choice">高</span>
+                    <span class="choice" style="border-color:#4f46e5;background:#eef2ff">中</span>
+                    <span class="choice">低</span>
+                  </div>
+                </div>
+                <div class="od-field">
+                  <span>说明</span>
+                  <div class="fake" style="min-height:72px">逾期超过 3 个工作日时提醒经理。</div>
+                </div>
+              </div>
+              <div class="dlg-foot">
+                <span class="btn btn-ghost">取消</span>
+                <span class="btn btn-primary">创建任务</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="design-note">
+    <p>设计说明（不属于产品界面）</p>
+    <p>每个区域只有一个主按钮。快捷操作、「去验收」和「更多」都是次级或文字按钮；无权限的入口直接不画，销售侧栏只有工作台、支持中心、内容需求和消息中心。</p>
+    <p>指标卡可点：待验收、高风险、只看逾期会筛选列表；待发布结算给出那 1 笔说明；验收完成率会定位到团队进度。团队进度只按类型汇总，没有个人排名。</p>
+    <p>逾期同时用红色和「逾期」二字。驳回先在页内对话框确认，不用浏览器自带弹窗。通过之后，该行变为已验收并撤下操作按钮。</p>
+    <p>页内日期以 2026-11-18 为今天，因此 RW-1108（11月12日）逾期。工程师画板只保留首屏上半。销售画板不出现积分、分数、验收、结算。</p>
+  </div>
+
+  <dialog class="modal" id="dlg-create" aria-labelledby="create-title">
+    <form id="form-create" novalidate>
+      <div class="dlg-head">
+        <h2 id="create-title">新建任务</h2>
+        <span style="flex:1"></span>
+        <button type="button" class="icon-btn" data-action="close" data-target="dlg-create" aria-label="关闭">
+          <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <div class="summary" id="create-summary" hidden tabindex="-1"></div>
+        <div class="od-field">
+          <label for="f-title">任务标题</label>
+          <input class="input" id="f-title" name="title" data-autofocus autocomplete="off">
+          <p class="field-error" id="err-title" hidden></p>
+        </div>
+        <div class="od-field">
+          <label for="f-type">任务类型</label>
+          <select class="select" id="f-type" name="type">
+            <option value="">请选择</option>
+            <option>A 类</option>
+            <option>B 类</option>
+            <option>C 类</option>
+            <option>D 类</option>
+          </select>
+          <p class="field-error" id="err-type" hidden></p>
+        </div>
+        <div class="od-field">
+          <label for="f-owner">负责人</label>
+          <select class="select" id="f-owner" name="owner">
+            <option value="">请选择</option>
+            <option>张三</option>
+            <option>许国栋</option>
+            <option>林建华</option>
+            <option>郑雅琴</option>
+            <option>何晓琳</option>
+          </select>
+          <p class="field-error" id="err-owner" hidden></p>
+        </div>
+        <div class="od-field">
+          <label for="f-date">截止日期</label>
+          <input class="input" id="f-date" name="due" type="date" min="2026-11-01" max="2026-11-30">
+          <p class="field-error" id="err-date" hidden></p>
+        </div>
+        <fieldset class="od-field" style="border:0;padding:0;margin:0">
+          <legend style="font-size:14px;padding:0">优先级</legend>
+          <div class="choice-row">
+            <label class="choice"><input type="radio" name="priority" value="高">高</label>
+            <label class="choice"><input type="radio" name="priority" value="中">中</label>
+            <label class="choice"><input type="radio" name="priority" value="低">低</label>
+          </div>
+          <p class="field-error" id="err-priority" hidden></p>
+        </fieldset>
+        <div class="od-field">
+          <label for="f-note">说明</label>
+          <textarea class="textarea" id="f-note" name="note"></textarea>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn btn-ghost" data-action="close" data-target="dlg-create">取消</button>
+        <button type="button" class="btn btn-primary" data-action="save-create">创建任务</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="dlg-accept" aria-labelledby="accept-title">
+    <div class="dlg-head">
+      <h2 id="accept-title">验收任务</h2>
+      <span style="flex:1"></span>
+      <button type="button" class="icon-btn" data-action="close" data-target="dlg-accept" aria-label="关闭">
+        <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="dlg-body" id="accept-main">
+      <p id="accept-meta"></p>
+      <div class="od-field">
+        <label for="f-opinion">验收意见</label>
+        <textarea class="textarea" id="f-opinion"></textarea>
+      </div>
+    </div>
+    <div class="dlg-body" id="accept-confirm" hidden>
+      <p>确认驳回该任务？驳回后负责人需要重新提交，当前待验收记录会从你的队列拿下。</p>
+    </div>
+    <div class="dlg-foot" id="accept-actions">
+      <button type="button" class="btn btn-ghost" data-action="close" data-target="dlg-accept">取消</button>
+      <button type="button" class="btn btn-danger" data-action="reject">驳回</button>
+      <button type="button" class="btn btn-primary" data-action="pass">通过</button>
+    </div>
+    <div class="dlg-foot" id="accept-confirm-actions" hidden>
+      <button type="button" class="btn btn-ghost" data-action="reject-back">返回</button>
+      <button type="button" class="btn btn-danger" data-action="confirm-reject">确认驳回</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="dlg-support" aria-labelledby="support-title">
+    <form id="form-support" novalidate>
+      <div class="dlg-head">
+        <h2 id="support-title">提交支持单</h2>
+        <span style="flex:1"></span>
+        <button type="button" class="icon-btn" data-action="close" data-target="dlg-support" aria-label="关闭">
+          <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <div class="summary" id="support-summary" hidden tabindex="-1"></div>
+        <div class="od-field">
+          <label for="s-title">标题</label>
+          <input class="input" id="s-title" data-autofocus autocomplete="off">
+          <p class="field-error" id="err-s-title" hidden></p>
+        </div>
+        <div class="od-field">
+          <label for="s-level">紧急程度</label>
+          <select class="select" id="s-level">
+            <option value="">请选择</option>
+            <option>普通</option>
+            <option>加急</option>
+          </select>
+          <p class="field-error" id="err-s-level" hidden></p>
+        </div>
+        <div class="od-field">
+          <label for="s-desc">问题描述</label>
+          <textarea class="textarea" id="s-desc"></textarea>
+          <p class="field-error" id="err-s-desc" hidden></p>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn btn-ghost" data-action="close" data-target="dlg-support">取消</button>
+        <button type="button" class="btn btn-primary" data-action="save-support">提交</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="dlg-suggest" aria-labelledby="suggest-title">
+    <form id="form-suggest" novalidate>
+      <div class="dlg-head">
+        <h2 id="suggest-title">工作建议</h2>
+        <span style="flex:1"></span>
+        <button type="button" class="icon-btn" data-action="close" data-target="dlg-suggest" aria-label="关闭">
+          <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body">
+        <div class="od-field">
+          <label for="g-body">建议内容</label>
+          <textarea class="textarea" id="g-body" data-autofocus></textarea>
+          <p class="field-error" id="err-g-body" hidden></p>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn btn-ghost" data-action="close" data-target="dlg-suggest">取消</button>
+        <button type="button" class="btn btn-primary" data-action="save-suggest">提交</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="dlg-info" aria-labelledby="info-title">
+    <div class="dlg-head">
+      <h2 id="info-title">消息</h2>
+      <span style="flex:1"></span>
+      <button type="button" class="icon-btn" data-action="close" data-target="dlg-info" aria-label="关闭">
+        <svg class="od-icon icon-16" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="dlg-body">
+      <div id="info-lines"></div>
+      <div id="info-settings" hidden>
+        <label class="check" for="pref-mail">
+          <input type="checkbox" id="pref-mail" checked>
+          <span>接收新消息提醒</span>
+        </label>
+        <p class="hint">只影响提醒，不改变单据状态。</p>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-primary" data-action="close" data-target="dlg-info">知道了</button>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      var live = document.getElementById("live");
+      var nextId = 1181;
+      var nextSp = 2088;
+      var focusBack = new WeakMap();
+      var createFrom = null;
+      var acceptRow = null;
+      var activeFilter = new WeakMap();
+
+      function say(text) {
+        live.textContent = "";
+        live.textContent = text;
+      }
+
+      function boardOf(node) {
+        return node && node.closest ? node.closest("[data-board]") : null;
+      }
+
+      function openModal(id, trigger) {
+        var dlg = document.getElementById(id);
+        if (!dlg || typeof dlg.showModal !== "function") return;
+        focusBack.set(dlg, trigger || document.activeElement);
+        if (!dlg.open) dlg.showModal();
+        var auto = dlg.querySelector("[data-autofocus]");
+        if (auto) auto.focus();
+      }
+
+      function closeModal(id) {
+        var dlg = document.getElementById(id);
+        if (dlg && dlg.open) dlg.close();
+      }
+
+      document.querySelectorAll("dialog").forEach(function (dlg) {
+        dlg.addEventListener("close", function () {
+          var back = focusBack.get(dlg);
+          if (back && document.contains(back)) back.focus();
+        });
+      });
+
+      function closeMenus(except) {
+        document.querySelectorAll(".menu").forEach(function (menu) {
+          if (menu === except) return;
+          menu.hidden = true;
+          var btn = menu.parentElement && menu.parentElement.querySelector("[data-action='menu']");
+          if (btn) btn.setAttribute("aria-expanded", "false");
+        });
+      }
+
+      function setNote(board, text) {
+        var note = board.querySelector("[data-note]");
+        if (!note) return;
+        if (!text) {
+          note.hidden = true;
+          note.textContent = "";
+          return;
+        }
+        note.hidden = false;
+        note.textContent = text;
+      }
+
+      function rowMatch(row, key) {
+        if (!key || key === "all" || key === "rate" || key === "settle") return true;
+        if (key === "accept") return row.dataset.status === "待验收";
+        if (key === "risk") return row.dataset.risk === "high" && row.dataset.status === "待验收";
+        if (key === "overdue") return row.dataset.overdue === "true" && row.dataset.status === "待验收";
+        if (key === "review") return row.dataset.status === "待审核";
+        if (key === "dev") return row.dataset.status === "研发处理中";
+        if (key === "closed") return row.dataset.status === "已关闭";
+        return true;
+      }
+
+      function applyFilter(board, key) {
+        var rows = board.querySelectorAll("[data-queue='pending'], [data-queue='support']");
+        var shown = 0;
+        rows.forEach(function (row) {
+          var ok = rowMatch(row, key);
+          row.hidden = !ok;
+          if (ok) shown += 1;
+        });
+        var empty = board.querySelector("[data-empty]");
+        var hideList = key && key !== "rate" && key !== "settle" && shown === 0;
+        if (empty) empty.hidden = !hideList;
+        activeFilter.set(board, key || "");
+        board.querySelectorAll("[data-action='filter'], [data-action='eng-note']").forEach(function (btn) {
+          btn.setAttribute("aria-pressed", btn.dataset.key === key ? "true" : "false");
+        });
+      }
+
+      function refreshQueue(board) {
+        var rows = board.querySelectorAll("[data-queue='pending']");
+        var pending = 0;
+        var risk = 0;
+        rows.forEach(function (row) {
+          if (row.dataset.status === "待验收") {
+            pending += 1;
+            if (row.dataset.risk === "high") risk += 1;
+          }
+        });
+        var accept = board.querySelector("[data-count='accept']");
+        var riskEl = board.querySelector("[data-count='risk']");
+        var queue = board.querySelector("[data-count='queue']");
+        if (accept) accept.textContent = String(pending);
+        if (riskEl) riskEl.textContent = String(risk);
+        if (queue) queue.textContent = String(pending);
+      }
+
+      function markRow(id, status, tone) {
+        document.querySelectorAll("[data-id='" + id + "']").forEach(function (el) {
+          el.dataset.status = status;
+          if (status !== "待验收") el.dataset.overdue = "false";
+          el.querySelectorAll("[data-status-text]").forEach(function (node) {
+            node.textContent = status;
+          });
+          el.querySelectorAll(".dot").forEach(function (dot) {
+            dot.dataset.tone = tone;
+          });
+          if (status !== "待验收") {
+            var due = el.querySelector("[data-due]");
+            if (due && el.dataset.date) {
+              due.textContent = el.dataset.date;
+              due.classList.remove("is-late");
+            }
+            var riskTag = el.querySelector(".tag-high");
+            if (riskTag && el.dataset.queue === "pending") riskTag.remove();
+          }
+        });
+        var queueRow = document.querySelector("[data-queue='pending'][data-id='" + id + "']");
+        if (queueRow) {
+          var btn = queueRow.querySelector("[data-action='accept']");
+          if (btn) btn.remove();
+        }
+      }
+
+      function showAccept(row, trigger) {
+        acceptRow = row;
+        document.getElementById("accept-main").hidden = false;
+        document.getElementById("accept-confirm").hidden = true;
+        document.getElementById("accept-actions").hidden = false;
+        document.getElementById("accept-confirm-actions").hidden = true;
+        var late = row.dataset.overdue === "true" ? "，已逾期" : "";
+        document.getElementById("accept-meta").textContent =
+          row.dataset.id + " " + row.dataset.title + " · 负责人 " + row.dataset.owner + " · 截止 " + row.dataset.date + late;
+        document.getElementById("f-opinion").value = "";
+        openModal("dlg-accept", trigger);
+      }
+
+      function infoLines(title, lines) {
+        document.getElementById("info-title").textContent = title;
+        document.getElementById("info-settings").hidden = true;
+        var box = document.getElementById("info-lines");
+        box.hidden = false;
+        box.replaceChildren();
+        lines.forEach(function (line) {
+          var p = document.createElement("p");
+          p.textContent = line;
+          box.appendChild(p);
+        });
+      }
+
+      function openInfo(title, lines, trigger) {
+        infoLines(title, lines);
+        openModal("dlg-info", trigger);
+      }
+
+      var inbox = {
+        manager: [
+          "郑雅琴提交了 RW-1108 订单预占超时自动回滚，等待验收，11月12日已逾期。",
+          "林建华组有 1 笔 11 月结算单待发布。",
+          "张三留言：11 月口径按上次评审执行。"
+        ],
+        sales: [
+          "研发回复了 SP-2076：正在查客户门户登录失败日志。",
+          "NR-319 续费沟通稿已退回，请补充客户授权说明。"
+        ],
+        engineer: [
+          "许国栋尚未确认你提交的 RW-1133 消息未读数按会话聚合。",
+          "本月已确认 96 分，待确认 28 分，预计可得 124 分。"
+        ]
+      };
+
+      function clearBadge(board, trigger) {
+        var btn = trigger && trigger.closest ? trigger.closest("button") : null;
+        var host = btn || board;
+        var badge = host.querySelector ? host.querySelector("[data-badge]") : null;
+        if (!badge && board) {
+          var bell = board.querySelector(".icon-btn[data-action='inbox'] [data-badge]");
+          if (bell) bell.remove();
+        }
+        board.querySelectorAll("[data-badge]").forEach(function (dot) { dot.remove(); });
+        board.querySelectorAll("[data-action='inbox']").forEach(function (b) {
+          b.setAttribute("aria-label", "消息中心");
+        });
+      }
+
+      function showError(id, text) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (text) {
+          el.hidden = false;
+          el.textContent = text;
+        } else {
+          el.hidden = true;
+          el.textContent = "";
+        }
+      }
+
+      function validateCreate() {
+        var title = document.getElementById("f-title").value.trim();
+        var type = document.getElementById("f-type").value;
+        var owner = document.getElementById("f-owner").value;
+        var date = document.getElementById("f-date").value;
+        var priority = document.querySelector("#form-create input[name='priority']:checked");
+        var errors = [];
+        if (title.length < 2) {
+          showError("err-title", "请填写任务标题，至少 2 个字。");
+          errors.push({ id: "f-title", label: "任务标题" });
+        } else showError("err-title", "");
+        if (!type) {
+          showError("err-type", "请选择任务类型。");
+          errors.push({ id: "f-type", label: "任务类型" });
+        } else showError("err-type", "");
+        if (!owner) {
+          showError("err-owner", "请选择负责人。");
+          errors.push({ id: "f-owner", label: "负责人" });
+        } else showError("err-owner", "");
+        if (!date) {
+          showError("err-date", "请选择 2026 年 11 月内的截止日期。");
+          errors.push({ id: "f-date", label: "截止日期" });
+        } else showError("err-date", "");
+        if (!priority) {
+          showError("err-priority", "请选择优先级。");
+          errors.push({ id: "err-priority", label: "优先级" });
+        } else showError("err-priority", "");
+        var summary = document.getElementById("create-summary");
+        summary.replaceChildren();
+        if (!errors.length) {
+          summary.hidden = true;
+          return { title: title, type: type, owner: owner, date: date, priority: priority.value };
+        }
+        var lead = document.createElement("p");
+        lead.textContent = "还有 " + errors.length + " 项需要补完：";
+        summary.appendChild(lead);
+        errors.forEach(function (item) {
+          var a = document.createElement("a");
+          a.href = "#" + item.id;
+          a.textContent = item.label;
+          a.style.display = "block";
+          summary.appendChild(a);
+        });
+        summary.hidden = false;
+        summary.focus();
+        return null;
+      }
+
+      function formatDue(iso) {
+        var parts = iso.split("-");
+        if (parts.length !== 3) return iso;
+        return Number(parts[1]) + "月" + Number(parts[2]) + "日";
+      }
+
+      function tagClass(priority) {
+        if (priority === "高") return "tag tag-high";
+        if (priority === "低") return "tag tag-low";
+        return "tag tag-mid";
+      }
+
+      function saveCreate() {
+        var data = validateCreate();
+        if (!data) return;
+        var id = "RW-" + nextId++;
+        var due = formatDue(data.date);
+        var manager = document.querySelector("[data-board='manager']");
+        var tbody = manager.querySelector("[data-table='month']");
+        var tr = document.createElement("tr");
+        tr.dataset.id = id;
+        tr.dataset.status = "未开始";
+        tr.dataset.title = data.title;
+        tr.dataset.owner = data.owner;
+        tr.innerHTML =
+          "<td></td><td></td><td><span class='tag tag-type'></span></td><td><span></span></td>" +
+          "<td><div class='progress-cell'><div class='bar' style='--p:0%' role='meter' aria-valuenow='0' aria-valuemin='0' aria-valuemax='100'><span class='bar-fill'></span></div><span class='od-nowrap'>0%</span></div></td>" +
+          "<td></td><td><span class='status-pair'><i class='dot' data-tone='idle'></i><span data-status-text>未开始</span></span></td>";
+        tr.children[0].textContent = id + " " + data.title;
+        tr.children[1].textContent = data.owner;
+        tr.querySelector(".tag-type").textContent = data.type.replace(" 类", "");
+        var pri = tr.children[3].firstChild;
+        pri.className = tagClass(data.priority);
+        pri.textContent = data.priority;
+        tr.children[5].textContent = due;
+        tr.children[4].querySelector("[role='meter']").setAttribute("aria-label", "进度 0%");
+        tbody.insertBefore(tr, tbody.firstChild);
+        closeModal("dlg-create");
+        say("已创建 " + id + " " + data.title);
+        if (createFrom && createFrom.dataset.board === "engineer") {
+          setNote(createFrom, "已记下 " + id + " " + data.title + "，状态为未开始，尚未计入待确认分数。");
+        }
+        document.getElementById("form-create").reset();
+      }
+
+      function saveSupport() {
+        var title = document.getElementById("s-title").value.trim();
+        var level = document.getElementById("s-level").value;
+        var desc = document.getElementById("s-desc").value.trim();
+        var errors = [];
+        if (title.length < 2) {
+          showError("err-s-title", "请填写标题，至少 2 个字。");
+          errors.push("标题");
+        } else showError("err-s-title", "");
+        if (!level) {
+          showError("err-s-level", "请选择紧急程度。");
+          errors.push("紧急程度");
+        } else showError("err-s-level", "");
+        if (desc.length < 4) {
+          showError("err-s-desc", "请补充问题描述，至少 4 个字。");
+          errors.push("问题描述");
+        } else showError("err-s-desc", "");
+        var summary = document.getElementById("support-summary");
+        if (errors.length) {
+          summary.hidden = false;
+          summary.textContent = "请补完：" + errors.join("、");
+          summary.focus();
+          return;
+        }
+        summary.hidden = true;
+        var board = document.querySelector("[data-board='sales']");
+        var list = board.querySelector("[data-list='support']");
+        var id = "SP-" + nextSp++;
+        var li = document.createElement("li");
+        li.className = "feed-row";
+        li.dataset.queue = "support";
+        li.dataset.status = "待审核";
+        li.dataset.id = id;
+        li.innerHTML =
+          "<span class='tid'></span><span class='od-truncate'></span>" +
+          "<span class='status-pair'><i class='dot' data-tone='accept'></i><span>待审核</span></span>" +
+          "<span class='meta-time od-nowrap'>刚刚</span>";
+        li.children[0].textContent = id;
+        li.children[1].textContent = title + (level === "加急" ? "（加急）" : "");
+        list.insertBefore(li, list.firstChild);
+        var tickets = board.querySelector("[data-count='tickets']");
+        var review = board.querySelector("[data-count='review']");
+        tickets.textContent = String(Number(tickets.textContent) + 1);
+        review.textContent = String(Number(review.textContent) + 1);
+        applyFilter(board, activeFilter.get(board) || "");
+        closeModal("dlg-support");
+        document.getElementById("form-support").reset();
+        say("已提交 " + id);
+      }
+
+      function saveSuggest() {
+        var text = document.getElementById("g-body").value.trim();
+        if (text.length < 4) {
+          showError("err-g-body", "请写下具体建议，至少 4 个字。");
+          return;
+        }
+        showError("err-g-body", "");
+        document.getElementById("g-body").value = "";
+        closeModal("dlg-suggest");
+        say("工作建议已记下");
+      }
+
+      document.getElementById("form-create").addEventListener("submit", function (e) {
+        e.preventDefault();
+        saveCreate();
+      });
+      document.getElementById("form-support").addEventListener("submit", function (e) {
+        e.preventDefault();
+        saveSupport();
+      });
+      document.getElementById("form-suggest").addEventListener("submit", function (e) {
+        e.preventDefault();
+        saveSuggest();
+      });
+
+      document.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-action]");
+        var rowClick = e.target.closest("tr[data-id]");
+        if (!btn && rowClick && !e.target.closest("button")) {
+          openInfo(rowClick.dataset.id, [
+            rowClick.dataset.title,
+            "负责人 " + (rowClick.dataset.owner || "—"),
+            "状态 " + (rowClick.dataset.status || "—")
+          ], rowClick);
+          return;
+        }
+        if (!btn) {
+          closeMenus();
+          return;
+        }
+        var action = btn.dataset.action;
+        if (action !== "menu") closeMenus();
+        var board = boardOf(btn);
+
+        if (action === "collapse" && board) {
+          var collapsed = board.classList.toggle("is-collapsed");
+          btn.setAttribute("aria-pressed", collapsed ? "true" : "false");
+          btn.setAttribute("aria-label", collapsed ? "展开侧栏" : "折叠侧栏");
+          return;
+        }
+        if (action === "menu") {
+          var menu = document.getElementById(btn.getAttribute("aria-controls"));
+          var open = menu.hidden;
+          closeMenus();
+          menu.hidden = !open;
+          btn.setAttribute("aria-expanded", open ? "true" : "false");
+          return;
+        }
+        if (action === "filter" && board) {
+          var current = activeFilter.get(board) || "";
+          var key = current === btn.dataset.key ? "" : btn.dataset.key;
+          applyFilter(board, key);
+          var team = board.querySelector("[data-team]");
+          if (team) team.classList.remove("is-on");
+          if (key === "accept") setNote(board, "正在查看待验收。再点一次卡片可取消筛选。");
+          else if (key === "risk") setNote(board, "正在查看仍待验收的高风险事项。");
+          else if (key === "overdue") setNote(board, "正在只看逾期。");
+          else if (key === "settle") {
+            applyFilter(board, "");
+            btn.setAttribute("aria-pressed", "true");
+            activeFilter.set(board, "settle");
+            setNote(board, "待发布结算 1 笔：11 月工程组结算单，跟进人林建华，尚未发布。");
+          } else if (key === "rate") {
+            applyFilter(board, "");
+            btn.setAttribute("aria-pressed", "true");
+            activeFilter.set(board, "rate");
+            if (team) {
+              team.classList.add("is-on");
+              team.scrollIntoView({ block: "nearest" });
+            }
+            setNote(board, "验收完成率 78% 是全团队汇总。右侧环图是 A 类完成率 86%，两者分开统计。");
+          } else if (key === "all") setNote(board, "最近提交的支持单都列在左侧。");
+          else if (key === "review") setNote(board, "正在查看待审核。");
+          else if (key === "dev") setNote(board, "正在查看研发处理中。");
+          else if (key === "closed") setNote(board, "本月已关闭 12 条。最近列表里能看到的已关闭单据会留在下面。");
+          else setNote(board, "");
+          say(board.querySelector("[data-note]") ? board.querySelector("[data-note]").textContent : "已更新筛选");
+          return;
+        }
+        if (action === "clear-filter" && board) {
+          applyFilter(board, "");
+          setNote(board, "");
+          return;
+        }
+        if (action === "only-overdue" && board) {
+          applyFilter(board, "overdue");
+          setNote(board, "正在只看逾期。");
+          return;
+        }
+        if (action === "export" && board) {
+          var lines = ["单号,标题,负责人,截止,状态"];
+          board.querySelectorAll("[data-queue='pending']").forEach(function (row) {
+            if (row.hidden) return;
+            lines.push([row.dataset.id, row.dataset.title, row.dataset.owner, row.dataset.date, row.dataset.status].join(","));
+          });
+          var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = "2026-11-待处理.csv";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          say("已导出当前列表");
+          return;
+        }
+        if (action === "eng-note" && board) {
+          var map = {
+            confirmed: "已确认 96 分，来自经理已经点头的条目。",
+            pending: "待确认 28 分，还在等经理处理，尚未入账。",
+            expect: "预计可得 124 分，等于已确认 96 分加上待确认 28 分。"
+          };
+          var cur = activeFilter.get(board) || "";
+          var k = cur === btn.dataset.key ? "" : btn.dataset.key;
+          applyFilter(board, k);
+          setNote(board, k ? map[k] : "");
+          return;
+        }
+        if (action === "open-create") {
+          createFrom = board;
+          openModal("dlg-create", btn);
+          return;
+        }
+        if (action === "open-support") {
+          openModal("dlg-support", btn);
+          return;
+        }
+        if (action === "open-suggest") {
+          openModal("dlg-suggest", btn);
+          return;
+        }
+        if (action === "accept") {
+          showAccept(btn.closest("[data-queue='pending']"), btn);
+          return;
+        }
+        if (action === "inbox" && board) {
+          clearBadge(board, btn);
+          openInfo("消息中心", inbox[board.dataset.board] || [], btn);
+          return;
+        }
+        if (action === "nav" && board) {
+          var nav = btn.dataset.nav;
+          if (nav === "home") {
+            applyFilter(board, "");
+            setNote(board, "");
+            var scroller = board.querySelector(".content");
+            if (scroller) scroller.scrollTop = 0;
+            say("已回到工作台");
+            return;
+          }
+          if (nav === "accept") {
+            applyFilter(board, "accept");
+            setNote(board, "已定位到待验收。");
+            var title = board.querySelector("#pending-title, #my-progress");
+            if (title) title.scrollIntoView({ block: "nearest" });
+            if (board.dataset.board === "engineer") {
+              openInfo("验收中心", ["你名下等待经理确认的事项，会计入待确认 28 分。通过后才会变成已确认。"], btn);
+            }
+            return;
+          }
+          if (nav === "settle") {
+            if (board.dataset.board === "engineer") {
+              openInfo("结算中心", ["你的 11 月结算尚未发布。已确认 96 分，待确认 28 分。"], btn);
+            } else {
+              setNote(board, "待发布结算 1 笔：11 月工程组结算单，跟进人林建华，尚未发布。");
+              say("已定位待发布结算");
+            }
+            return;
+          }
+          if (nav === "points") {
+            openInfo("我的积分与结算", board.dataset.board === "engineer"
+              ? ["已确认 96 分，待确认 28 分，预计可得 124 分。", "结算单发布前，待确认分数不会入账。"]
+              : ["11 月待发布结算 1 笔。", "个人积分在结算单发布后入账，本页不展开每个人的名次。"], btn);
+            return;
+          }
+          if (nav === "mine") {
+            openInfo("我的计划与任务", board.dataset.board === "engineer"
+              ? ["本月在你名下、仍未关闭的条目会进入待确认。", "A 类完成率 75%。"]
+              : ["你本月要跟的，主要是左侧 6 条待验收。", "团队计划不在这张首页展开个人排名。"], btn);
+            return;
+          }
+          if (nav === "team") {
+            var teamPanel = board.querySelector("[data-team]");
+            if (teamPanel) {
+              teamPanel.classList.add("is-on");
+              teamPanel.scrollIntoView({ block: "nearest" });
+              setNote(board, "团队进度只按 A/B/C/D 汇总。");
+            } else {
+              openInfo("团队计划", ["工程师首页只展示你自己的进度，团队汇总在经理工作台。"], btn);
+            }
+            return;
+          }
+          if (nav === "support") {
+            if (board.dataset.board === "sales") {
+              document.getElementById("sales-support").scrollIntoView({ block: "nearest" });
+              say("已定位到我提交的支持单");
+              return;
+            }
+            openInfo("支持中心", [
+              "SP-2081 报价单导出缺少税率列 · 何晓琳 · 待审核",
+              "SP-2076 客户门户偶发无法登录 · 何晓琳 · 研发处理中"
+            ], btn);
+            return;
+          }
+          if (nav === "content") {
+            if (board.dataset.board === "sales") {
+              document.getElementById("sales-content").scrollIntoView({ block: "nearest" });
+              say("已定位到内容需求");
+              return;
+            }
+            openInfo("内容需求", [
+              "NR-331 11 月产品一页纸 · 制作中",
+              "NR-319 续费沟通稿更新 · 已退回"
+            ], btn);
+            return;
+          }
+          if (nav === "settings") {
+            document.getElementById("info-title").textContent = "偏好设置";
+            document.getElementById("info-lines").hidden = true;
+            document.getElementById("info-settings").hidden = false;
+            openModal("dlg-info", btn);
+            return;
+          }
+        }
+        if (action === "close") {
+          closeModal(btn.dataset.target);
+          return;
+        }
+        if (action === "reject") {
+          document.getElementById("accept-main").hidden = true;
+          document.getElementById("accept-confirm").hidden = false;
+          document.getElementById("accept-actions").hidden = true;
+          document.getElementById("accept-confirm-actions").hidden = false;
+          return;
+        }
+        if (action === "reject-back") {
+          document.getElementById("accept-main").hidden = false;
+          document.getElementById("accept-confirm").hidden = true;
+          document.getElementById("accept-actions").hidden = false;
+          document.getElementById("accept-confirm-actions").hidden = true;
+          return;
+        }
+        if (action === "confirm-reject" || action === "pass") {
+          if (!acceptRow) return;
+          var id = acceptRow.dataset.id;
+          var manager = document.querySelector("[data-board='manager']");
+          if (action === "pass") {
+            markRow(id, "已验收", "done");
+            say(id + " 已通过验收");
+          } else {
+            markRow(id, "进行中", "run");
+            say(id + " 已驳回，退回负责人");
+          }
+          refreshQueue(manager);
+          applyFilter(manager, activeFilter.get(manager) || "");
+          closeModal("dlg-accept");
+          return;
+        }
+        if (action === "save-create") saveCreate();
+        if (action === "save-support") saveSupport();
+        if (action === "save-suggest") saveSuggest();
+      });
+    })();
+  </script>
+</body>
+</html>
