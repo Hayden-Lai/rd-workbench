@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 import MonthAlloc from './MonthAlloc.vue';
 
 describe('month alloc', () => {
@@ -14,6 +15,7 @@ describe('month alloc', () => {
         startDate: '2026-12-15',
         dueDate: '2027-01-10',
       },
+      global: { plugins: [ElementPlus] },
     });
     expect(wrapper.text()).toContain('2026-12');
     expect(wrapper.text()).toContain('2027-01');
@@ -30,6 +32,7 @@ describe('month alloc', () => {
         startDate: '2026-12-15',
         dueDate: '2027-01-10',
       },
+      global: { plugins: [ElementPlus] },
     });
     expect(matched.text()).not.toContain('各月分摊人天合计必须等于总人天');
   });

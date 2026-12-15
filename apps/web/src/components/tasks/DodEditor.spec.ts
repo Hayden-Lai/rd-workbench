@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 import DodEditor, { type DodItem } from './DodEditor.vue';
+
+vi.mock('../../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
 
 describe('dod editor', () => {
   it('恢复模板覆盖当前条目', async () => {
@@ -9,6 +15,7 @@ describe('dod editor', () => {
     ];
     const wrapper = mount(DodEditor, {
       props: { modelValue: [] as DodItem[], template },
+      global: { plugins: [ElementPlus] },
     });
     expect(wrapper.text()).toContain('暂无 DoD 条目');
 
@@ -27,6 +34,7 @@ describe('dod editor', () => {
         modelValue: [{ deliverable: '代码', criteria: '通过', evidenceReq: 'PR' }],
         template: [],
       },
+      global: { plugins: [ElementPlus] },
     });
     const input = wrapper.findAll('input')[0];
     await input?.setValue('新交付物');

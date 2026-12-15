@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import ElementPlus from 'element-plus';
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
@@ -14,16 +15,21 @@ vi.mock('../api/tasks', () => ({
   createTask: vi.fn(),
   listOwnerOptions: vi.fn(),
 }));
+vi.mock('../utils/confirm', () => ({
+  confirmDanger: vi.fn(),
+  confirmAction: vi.fn(),
+}));
 
 import NewTaskView from './NewTaskView.vue';
-import DateRangePicker from '../components/form/DateRangePicker.vue';
 import { listWorkTypeOptions } from '../api/work-types';
 import { createTask, listOwnerOptions } from '../api/tasks';
+import { confirmDanger } from '../utils/confirm';
 import { useSessionStore } from '../stores/session';
 
 const mockedTypes = vi.mocked(listWorkTypeOptions);
 const mockedCreate = vi.mocked(createTask);
 const mockedOwnerOptions = vi.mocked(listOwnerOptions);
+const mockedConfirmDanger = vi.mocked(confirmDanger);
 
 const WORK_TYPES = [
   {
@@ -74,53 +80,80 @@ function mountView() {
     mustChangePassword: false,
   };
   session.permissions = ['task.create', 'mywork.view'];
-  return mount(NewTaskView, { global: { plugins: [pinia] } });
+  return mount(NewTaskView, {
+    global: { plugins: [pinia, ElementPlus] },
+    attachTo: document.body,
+  });
 }
 
-function extractMonth(text: string): string {
-  return text.match(/\d{4}-\d{2}/)?.[0] ?? '';
-}
-
-async function ensurePanelOpen(picker: VueWrapper): Promise<void> {
-  if (picker.find('.date-range-panel').exists()) {
-    return;
+async function openElSelect(
+  wrapper: VueWrapper,
+  selectIndex: number,
+): Promise<HTMLElement[]> {
+  const selects = wrapper.findAllComponents({ name: 'ElSelect' });
+  const select = selects[selectIndex];
+  if (!select) {
+    throw new Error(`找不到第 ${selectIndex} 个 el-select`);
   }
-  await picker.find('.date-range-trigger').trigger('click');
+  // 点击触发下拉
+  await select.find('.el-select__wrapper').trigger('click');
+  // 获取该 select 的 aria-controls，精确定位下拉菜单
+  const input = select.find('input');
+  const ariaControls = input.attributes('aria-controls');
+  if (!ariaControls) {
+    throw new Error('el-select 缺少 aria-controls 属性');
+  }
+  // 等待下拉菜单出现在 body 中
+  await vi.waitFor(() => {
+    const dropdown = document.getElementById(ariaControls);
+    expect(dropdown).toBeTruthy();
+    expect(dropdown?.querySelectorAll('.el-select-dropdown__item').length).toBeGreaterThan(0);
+  });
+  const dropdown = document.getElementById(ariaControls);
+  if (!dropdown) {
+    throw new Error('下拉菜单未找到');
+  }
+  return Array.from(
+    dropdown.querySelectorAll<HTMLElement>('.el-select-dropdown__item'),
+  );
+}
+
+async function clickOption(options: HTMLElement[], text: string): Promise<void> {
+  const target = options.find((option) =>
+    (option.textContent ?? '').trim().includes(text),
+  );
+  if (!target) {
+    throw new Error(`下拉中没有选项 ${text}`);
+  }
+  target.click();
   await flushPromises();
 }
 
-async function pickDate(picker: VueWrapper, dateStr: string): Promise<void> {
-  await ensurePanelOpen(picker);
+async function setElSelectValue(
+  wrapper: VueWrapper,
+  selectIndex: number,
+  text: string,
+): Promise<void> {
+  const options = await openElSelect(wrapper, selectIndex);
+  await clickOption(options, text);
+}
 
-  const targetMonth = dateStr.slice(0, 7);
-  const monthElement = picker.find('.date-range-month');
-  if (!monthElement.exists()) {
-    throw new Error('找不到日期范围面板的月份显示');
+async function setDateRange(
+  wrapper: VueWrapper,
+  start: string,
+  end: string,
+): Promise<void> {
+  const datePicker = wrapper.findComponent({ name: 'ElDatePicker' });
+  if (!datePicker.exists()) {
+    throw new Error('找不到日期选择器');
   }
-
-  let currentMonth = extractMonth(monthElement.text());
-  let guard = 0;
-  while (currentMonth !== targetMonth && guard < 24) {
-    if (currentMonth < targetMonth) {
-      await picker.find('.date-range-next').trigger('click');
-    } else {
-      await picker.find('.date-range-prev').trigger('click');
-    }
-    await flushPromises();
-    currentMonth = extractMonth(picker.find('.date-range-month').text());
-    guard += 1;
-  }
-
-  const dayButton = picker.find(`button[aria-label="${dateStr}"]`);
-  if (!dayButton.exists()) {
-    throw new Error(`日历面板中没有日期 ${dateStr}`);
-  }
-  await dayButton.trigger('click');
+  datePicker.vm.$emit('update:modelValue', [start, end]);
   await flushPromises();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  document.body.innerHTML = '';
   mockedTypes.mockResolvedValue(WORK_TYPES);
   mockedOwnerOptions.mockResolvedValue(OWNER_OPTIONS);
   mockedCreate.mockResolvedValue({
@@ -136,6 +169,7 @@ beforeEach(() => {
     ownerName: '爱丽丝',
     periodMonth: '2026-12',
   });
+  mockedConfirmDanger.mockResolvedValue(false);
 });
 
 describe('new task validation', () => {
@@ -143,44 +177,55 @@ describe('new task validation', () => {
     const wrapper = mountView();
     await flushPromises();
 
-    const selects = wrapper.findAll('select');
-    const priorityOptions = selects[1]?.findAll('option').map((option) => option.text());
-    expect(priorityOptions).toEqual(['P0', 'P1', 'P2', 'P3']);
+    const priorityOptions = await openElSelect(wrapper, 1);
+    const priorityLabels = priorityOptions
+      .map((option) => option.textContent?.trim() ?? '')
+      .filter(Boolean);
+    expect(priorityLabels).toEqual(['P0', 'P1', 'P2', 'P3']);
+    await clickOption(priorityOptions, 'P2');
 
-    await selects[0]?.setValue('B_S');
-    await wrapper.find('input').setValue('支持任务');
-
-    const picker = wrapper.findComponent(DateRangePicker);
-    await pickDate(picker, '2026-12-15');
-    await pickDate(picker, '2026-12-20');
+    await setElSelectValue(wrapper, 0, 'B_S');
+    await wrapper.get('input[placeholder="请输入任务标题"]').setValue('支持任务');
+    await setDateRange(wrapper, '2026-12-15', '2026-12-20');
 
     expect(wrapper.text()).toContain('请先完善 DoD 验收标准');
+
     const submit = wrapper
       .findAll('button')
       .find((button) => button.text() === '创建任务');
-    expect(submit?.attributes('disabled')).toBeDefined();
+    if (!submit) {
+      throw new Error('找不到创建任务按钮');
+    }
+    await submit.trigger('click');
+    await flushPromises();
+
+    expect(mockedCreate).not.toHaveBeenCalled();
   });
 
   it('选择工作类型带出 DoD；跨月合计正确后可提交', async () => {
     const wrapper = mountView();
     await flushPromises();
 
-    await wrapper.findAll('select')[0]?.setValue('A_S');
-    expect(wrapper.findAll('input').some((input) => input.element.value === '代码')).toBe(true);
+    await setElSelectValue(wrapper, 0, 'A_S');
+    expect(
+      wrapper
+        .findAll('input')
+        .some((input) => (input.element as HTMLInputElement).value === '代码'),
+    ).toBe(true);
 
-    await wrapper.find('input').setValue('跨月任务');
+    await wrapper.get('input[placeholder="请输入任务标题"]').setValue('跨月任务');
+    await setDateRange(wrapper, '2026-12-15', '2027-01-10');
+    await flushPromises();
 
-    const picker = wrapper.findComponent(DateRangePicker);
-    await pickDate(picker, '2026-12-15');
-    await pickDate(picker, '2027-01-10');
+    const numberInputs = wrapper.findAllComponents({ name: 'ElInputNumber' });
+    expect(numberInputs.length).toBeGreaterThanOrEqual(3);
 
-    const numberInputs = wrapper.findAll('input[type="number"]');
-    await numberInputs[0]?.setValue('5');
+    await numberInputs[0]?.find('input').setValue('5');
+    await flushPromises();
 
-    const allocInputs = wrapper.findAll('input[type="number"]').slice(1);
-    expect(allocInputs).toHaveLength(2);
-    await allocInputs[0]?.setValue('3');
-    await allocInputs[1]?.setValue('2');
+    const allocInputs = numberInputs.slice(1, 3);
+    await allocInputs[0]?.find('input').setValue('3');
+    await allocInputs[1]?.find('input').setValue('2');
     await flushPromises();
 
     const submit = wrapper
@@ -190,6 +235,7 @@ describe('new task validation', () => {
 
     await wrapper.find('form').trigger('submit');
     await flushPromises();
+
     expect(mockedCreate).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith('/tasks/9');
   });
@@ -200,32 +246,28 @@ describe('new task assignee', () => {
     const wrapper = mountView();
     await flushPromises();
 
-    const ownerSelect = wrapper.findAll('select')[2];
+    const ownerSelect = wrapper.findAllComponents({ name: 'ElSelect' })[2];
     if (!ownerSelect) {
       throw new Error('负责人下拉框未渲染');
     }
 
-    const options = ownerSelect.findAll('option').map((option) => option.text());
-    expect(options).toEqual(['爱丽丝', '鲍勃']);
-    expect(ownerSelect.element.value).toBe('7');
+    expect(ownerSelect.props('modelValue')).toBe(7);
+
+    const options = await openElSelect(wrapper, 2);
+    const labels = options
+      .map((option) => option.textContent?.trim() ?? '')
+      .filter(Boolean);
+    expect(labels).toEqual(['爱丽丝', '鲍勃']);
   });
 
   it('选择另一人后提交，createTask 收到该人 id', async () => {
     const wrapper = mountView();
     await flushPromises();
 
-    await wrapper.findAll('select')[0]?.setValue('A_S');
-    await wrapper.find('input').setValue('指派任务');
-
-    const picker = wrapper.findComponent(DateRangePicker);
-    await pickDate(picker, '2026-12-15');
-    await pickDate(picker, '2026-12-20');
-
-    const ownerSelect = wrapper.findAll('select')[2];
-    if (!ownerSelect) {
-      throw new Error('负责人下拉框未渲染');
-    }
-    await ownerSelect.setValue('8');
+    await setElSelectValue(wrapper, 0, 'A_S');
+    await wrapper.get('input[placeholder="请输入任务标题"]').setValue('指派任务');
+    await setDateRange(wrapper, '2026-12-15', '2026-12-20');
+    await setElSelectValue(wrapper, 2, '鲍勃');
 
     const submit = wrapper
       .findAll('button')
@@ -236,5 +278,83 @@ describe('new task assignee', () => {
     await flushPromises();
 
     expect(mockedCreate).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 8 }));
+  });
+});
+
+describe('new task field errors', () => {
+  it('页面打开时不显示必填错误，点击提交后显示', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('该字段为必填项');
+
+    const submit = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '创建任务');
+    if (!submit) {
+      throw new Error('找不到创建任务按钮');
+    }
+    await submit.trigger('click');
+    // 等待错误信息渲染
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('该字段为必填项');
+    });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('填写必填字段后错误消失', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const submit = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '创建任务');
+    if (!submit) {
+      throw new Error('找不到创建任务按钮');
+    }
+    await submit.trigger('click');
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('该字段为必填项');
+    });
+
+    const titleItem = wrapper.get('[data-testid="task-title-item"]');
+    expect(titleItem.text()).toContain('该字段为必填项');
+
+    await wrapper.get('input[placeholder="请输入任务标题"]').setValue('修复标题');
+    await flushPromises();
+
+    expect(titleItem.text()).not.toContain('该字段为必填项');
+  });
+});
+
+describe('new task dod editor', () => {
+  it('删除 DoD 条目需要二次确认', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await setElSelectValue(wrapper, 0, 'A_S');
+    await flushPromises();
+
+    expect(
+      wrapper
+        .findAll('input')
+        .some((input) => (input.element as HTMLInputElement).value === '代码'),
+    ).toBe(true);
+
+    const deleteButton = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '删除');
+    if (!deleteButton) {
+      throw new Error('找不到删除按钮');
+    }
+    await deleteButton.trigger('click');
+    await flushPromises();
+
+    expect(mockedConfirmDanger).toHaveBeenCalled();
+    expect(
+      wrapper
+        .findAll('input')
+        .some((input) => (input.element as HTMLInputElement).value === '代码'),
+    ).toBe(true);
   });
 });
