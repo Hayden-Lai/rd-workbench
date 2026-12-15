@@ -95,12 +95,18 @@ function asDemand(row: unknown): ContentDemand {
   return row as ContentDemand;
 }
 
+function normalizedStatus(status: string): string {
+  return status.toLowerCase();
+}
+
 function statusMeta(status: string) {
-  return STATUS_META[status] ?? { label: status, color: 'default' as const };
+  const key = normalizedStatus(status);
+  return STATUS_META[key] ?? { label: status, color: 'default' as const };
 }
 
 function statusDotClass(status: string): string {
-  const meta = STATUS_META[status];
+  const key = normalizedStatus(status);
+  const meta = STATUS_META[key];
   if (!meta) return 'status-dot-default';
   switch (meta.color) {
     case 'success':
@@ -203,36 +209,36 @@ function canReview(demand: ContentDemand): boolean {
   return (
     permissions.value.includes('content.request.review') &&
     demand.submitterId !== currentUserId.value &&
-    demand.status === 'submitted'
+    demand.status.toLowerCase() === 'submitted'
   );
 }
 
 function canAssign(demand: ContentDemand): boolean {
   return (
     permissions.value.includes('content.request.assign') &&
-    demand.status === 'pooled'
+    demand.status.toLowerCase() === 'pooled'
   );
 }
 
 function canClaim(demand: ContentDemand): boolean {
   return (
     permissions.value.includes('content.request.claim') &&
-    demand.status === 'pooled'
+    demand.status.toLowerCase() === 'pooled'
   );
 }
 
 function canWithdraw(demand: ContentDemand): boolean {
-  return demand.submitterId === currentUserId.value && demand.status === 'submitted';
+  return demand.submitterId === currentUserId.value && demand.status.toLowerCase() === 'submitted';
 }
 
 function canConfirmPublish(demand: ContentDemand): boolean {
-  return demand.submitterId === currentUserId.value && demand.status === 'published';
+  return demand.submitterId === currentUserId.value && demand.status.toLowerCase() === 'published';
 }
 
 function canDelete(demand: ContentDemand): boolean {
   return (
     permissions.value.includes('content.request.delete') &&
-    (demand.status === 'submitted' || demand.status === 'withdrawn')
+    (demand.status.toLowerCase() === 'submitted' || demand.status.toLowerCase() === 'withdrawn')
   );
 }
 

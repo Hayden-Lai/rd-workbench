@@ -22,30 +22,31 @@ const has = (code: string): boolean => props.permissions.includes(code);
 const isSubmitter = computed(
   () => props.demand.submitterId === props.currentUserId,
 );
+const normalizedStatus = computed(() => props.demand.status.toLowerCase());
 
 const canReview = computed(
   () =>
     has('content.request.review') &&
     !isSubmitter.value &&
-    props.demand.status === 'submitted',
+    normalizedStatus.value === 'submitted',
 );
 const canAssign = computed(
-  () => has('content.request.assign') && props.demand.status === 'pooled',
+  () => has('content.request.assign') && normalizedStatus.value === 'pooled',
 );
 const canClaim = computed(
-  () => has('content.request.claim') && props.demand.status === 'pooled',
+  () => has('content.request.claim') && normalizedStatus.value === 'pooled',
 );
 const canWithdraw = computed(
-  () => isSubmitter.value && props.demand.status === 'submitted',
+  () => isSubmitter.value && normalizedStatus.value === 'submitted',
 );
 const canConfirmPublish = computed(
-  () => isSubmitter.value && props.demand.status === 'published',
+  () => isSubmitter.value && normalizedStatus.value === 'published',
 );
 const canDelete = computed(
   () =>
     has('content.request.delete') &&
-    (props.demand.status === 'submitted' ||
-      props.demand.status === 'withdrawn'),
+    (normalizedStatus.value === 'submitted' ||
+      normalizedStatus.value === 'withdrawn'),
 );
 </script>
 
