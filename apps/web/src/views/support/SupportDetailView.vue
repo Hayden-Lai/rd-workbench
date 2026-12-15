@@ -58,9 +58,9 @@ const internalFields = computed(() => {
   if (!ticket.value || isSales.value) return [];
   return [
     { label: '处理人', value: assigneeLabel.value },
-    { label: '根因', value: ticket.value.rootCause ?? '—' },
-    { label: '动作', value: ticket.value.action ?? '—' },
-    { label: '验证', value: ticket.value.verification ?? '—' },
+    { label: '根因', value: ticket.value.rootCause ?? '尚未评估' },
+    { label: '动作', value: ticket.value.action ?? '尚未评估' },
+    { label: '验证', value: ticket.value.verification ?? '尚未评估' },
     { label: '内部备注', value: internalNote.value },
     { label: '关联任务', value: linkedTask.value },
   ];
@@ -79,7 +79,7 @@ const internalNote = computed(() => {
     .filter((note) => note.startsWith('内部备注：'))
     .map((note) => note.slice('内部备注：'.length).trim());
   if (notes.length > 0) return notes.join('；');
-  return ticket.value?.isInternal ? '内部支持' : '暂无';
+  return ticket.value?.isInternal ? '内部支持' : '暂无备注';
 });
 
 // 关联任务：从「生成 B 类任务 TS-B-xxxx」事件中取任务编号
@@ -252,14 +252,18 @@ onMounted(() => {
         </dl>
       </BaseCard>
 
-      <BaseCard v-if="!isSales && internalFields.length > 0" title="内部评估">
+      <section v-if="!isSales && internalFields.length > 0" class="internal-card" aria-label="内部评估">
+        <header class="internal-card-head">
+          <h2>内部评估</h2>
+          <span class="internal-card-badge">🔒 仅内部可见</span>
+        </header>
         <dl class="support-fields">
           <div v-for="field in internalFields" :key="field.label">
             <dt>{{ field.label }}</dt>
             <dd>{{ field.value }}</dd>
           </div>
         </dl>
-      </BaseCard>
+      </section>
 
       <BaseCard title="事件时间线">
         <SupportTimeline :events="events" :user-names="userNames" />
@@ -286,6 +290,33 @@ onMounted(() => {
 </template>
 
 <style scoped>
+
+.internal-card {
+  padding: 12px 14px;
+  border: 1px solid #fcd34d;
+  border-radius: var(--r-lg);
+  background: #fffbeb;
+  color: #1f2937;
+}
+.internal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.internal-card-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #92400e;
+}
+.internal-card-badge {
+  padding: 1px 8px;
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 11px;
+}
 .support-detail {
   display: flex;
   flex-direction: column;
