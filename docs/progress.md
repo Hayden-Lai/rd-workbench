@@ -501,3 +501,11 @@
 - 验证：box 上全新演示环境 demo_local.mjs 跑通，生成 4 个项目（任务 12/12/8/9 条，Wiki 项目已暂停）；demo_projects 连跑两次不重复；5 角色冒烟测试全部符合预期（销售 403）。
 - 未同步到用户电脑（用户在演示）。
 - 2026-12-15 17:15 用户确认设计稿 P-02 工作台、P-03 我的计划（用户原话「很行」）。按设计稿走正常流程：product 写规格（EP-01、EP-09）→ frontend 写代码 → reviewer 审 → 四项检查 → 5 角色截图。P-03 任务列表、P-04 任务详情设计稿仍在出（Open Design 多次只给方案不落文件，重试中），未确认前不写代码。
+
+### T-9 模板路线（12/15 17:47 起）
+- 2026-12-15 17:47 用户决定：直接抄成熟开源前端 pure-admin-thin 当底子（用户原话「先抄一份先啊」）。许可证 MIT（Copyright (c) 2020-present, pure-admin），LICENSE 保留在 apps/web/LICENSE-pure-admin-thin，署名见 docs/third-party/pure-admin-thin.md。方案记录在 docs/plan.md §19。任务列表和详情不再单独出设计稿。
+- 模板引入提交 399ce08。EP-01～EP-09 规格作废或待改写（假设旧外框）；旧外框 AppShell 及其规格、router/index.spec.ts（改为 index.legacy.spec.ts.txt）随外框替换退役。
+- TPL-01（DeepSeek frontend 角色，模板接线：路由、登录、会话、权限）：第 2 轮后仍有缺陷——LoginView.spec.ts 从 'vue-router' 导入 defineComponent（typecheck 错），user.spec.ts 登出用例断言 toBeUndefined 而实际为 null（测试失败）。原因：DeepSeek 写的测试文件有误，非规格问题。构建与 lint 此前的失败来自模板引入的机械配置（总管修），不算 DeepSeek 返工。
+- 总管机械修复（提交 97008ac）：① 路由模块 glob 把 rdw.spec.ts 当路由加载导致页面报错；② 未登录访问 /login 时启动恢复会话调 /api/auth/me 得 401，401 处理又整页跳 /login，形成无限刷新循环；改为在 /login 页跳过恢复。③ 张三（老板，权限为通配 '*'）因模板按 meta.roles 精确比较权限码，所有页面显示 403，改为把 '*' 展开为全部路由权限码；④ 侧栏隐藏模板自带的「异常页面」菜单。
+- 实际运行：5 个演示账号均能登录，5 角色截图在 /workspace/projects/rd-ui/shots-ep/base/。新前端只在 t9-ep 分支，未推送、未合并 main，未同步到用户电脑。
+- TPL-02：交 DeepSeek 只修上述两个测试文件。
