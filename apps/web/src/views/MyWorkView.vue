@@ -113,6 +113,41 @@ watch(month, () => {
 });
 
 onMounted(load);
+
+// 快捷标签：全部 / 进行中 / 待验收 / 已逾期 / 草稿，带数量
+type QuickKey = 'all' | 'active' | 'pending' | 'overdue' | 'draft';
+const quickFilter = ref<QuickKey>('all');
+const todayText = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+function isOverdue(task: Task): boolean {
+  return (
+    Boolean(task.dueDate) &&
+    task.dueDate < todayText &&
+    !['accepted', 'cancelled'].includes(task.status)
+  );
+}
+function matchQuick(task: Task, key: QuickKey): boolean {
+  if (key === 'all') return true;
+  if (key === 'overdue') return isOverdue(task);
+  return task.status === key;
+}
+const quickTabs = computed(() =>
+  (
+    [
+      ['all', '全部'],
+      ['active', '进行中'],
+      ['pending', '待验收'],
+      ['overdue', '已逾期'],
+      ['draft', '草稿'],
+    ] as Array<[QuickKey, string]>
+  ).map(([key, label]) => ({
+    key,
+    label,
+    count: tasks.value.filter((task) => matchQuick(task, key)).length,
+  })),
+);
+const visibleTasks = computed(() =>
+  tasks.value.filter((task) => matchQuick(task, quickFilter.value)),
+);
 </script>
 
 <template>
@@ -165,19 +200,79 @@ onMounted(load);
       <div class="task-panel">
         <p v-if="isBoss" class="boss-scope-hint">BOSS 视图：显示全部任务</p>
         <Tabs v-model="view" :tabs="tabs" />
+        <div class="quick-tabs" role="tablist" aria-label="任务快捷筛选">
+          <button
+            v-for="tab in quickTabs"
+            :key="tab.key"
+            type="button"
+            role="tab"
+            class="quick-tab"
+            :class="{ 'quick-tab--active': quickFilter === tab.key }"
+            :aria-selected="quickFilter === tab.key"
+            @click="quickFilter = tab.key"
+          >
+            <span class="quick-tab-dot" :data-key="tab.key" aria-hidden="true"></span>
+            {{ tab.label }}
+            <span class="quick-tab-count">{{ tab.count }}</span>
+          </button>
+        </div>
         <TaskList
           v-if="view === 'list'"
-          :tasks="tasks"
+          :tasks="visibleTasks"
           :loading="loading"
           @action="handleAction"
         />
-        <TaskBoard v-else :tasks="tasks" />
+        <TaskBoard v-else :tasks="visibleTasks" />
       </div>
     </template>
   </section>
 </template>
 
 <style scoped>
+
+.quick-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.quick-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.quick-tab--active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.quick-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 11px;
+  text-align: center;
+}
+.quick-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+.quick-tab-dot[data-key="active"] { border-color: #f59e0b; background: #f59e0b; }
+.quick-tab-dot[data-key="pending"] { border-color: #8b5cf6; background: #8b5cf6; }
+.quick-tab-dot[data-key="overdue"] { border-color: #ef4444; background: #ef4444; }
+.quick-tab-dot[data-key="draft"] { border-color: #6366f1; }
 .my-work {
   display: flex;
   flex-direction: column;
