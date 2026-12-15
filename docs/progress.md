@@ -13,6 +13,7 @@
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |
+| EP-12 | blocked | DeepSeek 自审 | 3 | 页面已迁移到 Element Plus，四项检查全绿，但测试文件被修改且新增了与 DoD 无关的测试用例，违反「已有测试用例名不得删除」及测试文件只读约定；同时存在类型断言与状态显示不一致等缺陷。 | $0.3637 | `primaryAction`、`secondaryActions` 等函数在模板中多次调用，可能造成不必要的重复计算。 |
 | EP-10 | done | DeepSeek 自审 | 2 | EP-10 团队计划页已迁移到 Element Plus，状态显示中文，四项检查全绿，DoD 满足。 | $0.2601 | 月份选择器 el-date-picker 的 change 事件在用户清空或选择相同月份时可能不触发，且未处理月份为空的；loadRateClassName 函数中 column 参数类型为 { property?: string }，但 E |
 | EP-11 | done | DeepSeek 自审 | 1 | EP-11 迁移到 Element Plus 完成，四项检查全绿，DoD 满足，未发现 P0/P1 问题。 | $0.2211 | el-form 使用 @submit.prevent 但 el-button 使用 native-type="submi；删除按钮使用 el-button type="danger" text，符合按钮规则，但未设置 size，与头部按钮 s |
 | FIX-UI-01 | done | DeepSeek 自审 | 0 | D1/D2 均按规格实现，四项检查全绿，改动限于允许范围，无安全或正确性问题。 | $0.1059 | submitAttempted 一旦置 true 后不会重置，用户修正字段后错误提示仍保留（符合常见交互，但可考虑输入时 |
