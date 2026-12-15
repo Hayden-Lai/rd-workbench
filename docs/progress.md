@@ -534,3 +534,15 @@
 | EP-09 | blocked | DeepSeek 自审 | 3 | 测试失败：分类筛选用例断言与实现行为不一致，需修复测试或实现使筛选后表格不包含被过滤任务。 | $0.4234 | — |
 
 | EP-04 | blocked | DeepSeek 自审 | 3 | EP-04 迁移基本完成，但测试失败（TaskDetailView.spec.ts 2 个用例失败 + 12 个未处理错误），不满足 D4「test 全绿」，需修复。 | $0.3825 | legacyClass 计算属性生成 tag-* 类名，但模板中同时使用 el-tag 的 type 和自定义类，可能产；el-pagination 使用 v-model:current-page 绑定 page，但 handlePageCh |
+
+### T-9 模板路线后续（12/15 19:00–22:40）
+- 清理：废弃工作树 rd-ep1、rd-ep2 已删除；t9-ep 已 rebase 到 github main（c0be9da），冲突只有 docs/cost-ledger/ledger.csv、docs/progress.md、docs/runs/LIVE.md，机械合并（两边都保留）。
+- TPL-02a（只改 LoginView.spec.ts）、TPL-02b（只改 user.spec.ts）：DeepSeek 各 0 轮返工通过，提交 a3009fb、cd9cc75。
+- EP-01 工作台：整任务 blocked（返工 3 轮；审核员把后端 Clock 规则套到前端、误判内容需求范围）。拆成 EP-01a（非销售）blocked（返工 3 轮；第 3 轮版本四项检查全绿，作为 WIP 提交 a57fe2f）→ EP-01a2 收尾：返工 2 轮通过，1e08c55。EP-01b 销售首页 blocked（返工 3 轮，同一个 TS2367 类型错误没改掉）→ EP-01b2 补类型写法说明后 0 轮通过，84d9141。原因：EP-01/EP-01b 属 DeepSeek 写法问题；审核员误判也占一部分。
+- EP-09 我的计划：两次运行都 blocked（第一次是新工作树没构建 packages/shared，属环境问题；第二次剩分类筛选用例）。第 3 轮版本作为 WIP 提交 acb1f1c。总管审阅发现：状态条写死了设计稿示意文字「版本 v2」「发票回传签名算法…」（虚构数据）；分类按钮文案与后端 category 代码 A/B/C/D/W4 对不上（原规格写错，规格问题）；状态 todo 显示英文。EP-09b 修正：0 轮通过，50b2ec6。
+- 核对「许国栋我的计划任务表为空、统计有 20.5 人天」：后端 /api/plans/my?month=2026-12 对许国栋返回 tasks=[]、plannedDays=0、standardCapacity=20.5。20.5 是容量不是已排人天，表格为空与数据一致，不是月份或筛选问题。张三同样为空。
+- 机械修复：模板的 apps/web/.env、.env.development、.env.production 被 .gitignore 忽略而漏提交，导致新工作树路由模式不对、页面报错；已补入（8dad2fe），无密钥。
+- EP-03 任务详情：blocked（返工 3 轮），WIP 提交 c56719a，剩 2 个失败用例。EP-03b 再修：blocked（返工 3 轮）。拆小：EP-03c（只改 1 行断言）流水线 blocked，因为同文件另一个遗留失败用例让 test 不全绿；其第 0 轮产物与规格逐字一致，总管单独验证该用例通过后合入 c68177f。EP-03d：blocked（返工 3 轮）。
+- EP-02 任务列表页签：blocked（返工 3 轮），WIP 提交 0b39811，浏览器渲染正常，MyWorkView.spec 7 个失败。EP-04 支持中心列表与新建：blocked（返工 3 轮），失败原因是任务详情遗留的 2 个失败用例拖累全量 test；WIP 提交 026b668（在 t9-ep-b），支持相关 23 个测试全过。两者已合入 t9-ep（合并提交 0dddd93、caa6a6b）。
+- 根因定位（总管在临时副本验证）：这些 spec 的 mount 配置里 stubs: { Teleport: true }，Element Plus 的 el-select/el-dropdown 依赖真 Teleport，打桩后在 jsdom 里递归更新。删掉该行后只剩 1 个失败（取消草稿断言多写了 undefined）。属于测试写法/测试环境问题，规格里建议了 teleport 打桩的写法。已开 TEST-ENV-01 交 DeepSeek 只改这 4 个测试文件。
+- 遗留：新建支持单页一打开就显示各字段「该字段为必填项」（校验错误在提交前就显示）；任务详情负责人显示「用户 15」而不是姓名；结算中心、我的积分默认月份是 12 月且无数据；设置页仍有 3 处 window.confirm。
