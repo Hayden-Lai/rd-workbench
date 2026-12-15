@@ -11,6 +11,7 @@
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
 | EP-12b | done | DeepSeek 自审 | 0 | EP-12b 最小修改正确：状态显示与操作按钮判断均做了大小写归一化，新增测试覆盖大写状态场景，四项检查全绿，未越界。 | $0.0847 | canDelete 中 demand.status.toLowerCase() 被调用两次，可读性略差。 |
+| EP-14 | done | DeepSeek 自审 | 0 | EP-14 个人中心已迁移到 Element Plus，DoD 全部满足，四项检查通过，测试覆盖了加载/错误/编辑/通知/改密等状态，未发现 P0/P1 问题。 | $0.1235 | 密码强度计算逻辑存在顺序问题：当密码长度 >=8 且同时含字母和数字时返回「强」，否则若长度 >=8 返回「弱」，最后才；测试中通过 document.body.querySelector 直接操作 Element Plus 弹窗内的 DOM |
 | EP-12 | blocked | DeepSeek 自审 | 3 | 页面已迁移到 Element Plus，四项检查全绿，但测试文件被修改且新增了与 DoD 无关的测试用例，违反「已有测试用例名不得删除」及测试文件只读约定；同时存在类型断言与状态显示不一致等缺陷。 | $0.3637 | `primaryAction`、`secondaryActions` 等函数在模板中多次调用，可能造成不必要的重复计算。 |
 | EP-13 | done | DeepSeek 自审 | 0 | EP-13 迁移到 Element Plus 完成，四项检查全绿，DoD 满足，无 P0/P1 问题。 | $0.1047 | el-card 使用 role="button" 和 tabindex="0" 模拟按钮，但 el-card 内部没有原；el-pagination 使用 layout="prev, pager, next"，未显示总数和每页条数选择，与原有 |
 | EP-10 | done | DeepSeek 自审 | 2 | EP-10 团队计划页已迁移到 Element Plus，状态显示中文，四项检查全绿，DoD 满足。 | $0.2601 | 月份选择器 el-date-picker 的 change 事件在用户清空或选择相同月份时可能不触发，且未处理月份为空的；loadRateClassName 函数中 column 参数类型为 { property?: string }，但 E |
