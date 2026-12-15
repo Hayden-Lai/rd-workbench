@@ -7,3 +7,5 @@ export { default as BaseLoading } from './BaseLoading.vue';
 export { default as BaseError } from './BaseError.vue';
 export { default as BaseModal } from './BaseModal.vue';
 export { default as BaseToast } from './BaseToast.vue';
+export { default as BaseSkeleton } from './BaseSkeleton.vue';
+export { default as PageHeader } from './PageHeader.vue';

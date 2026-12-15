@@ -1,65 +1,70 @@
 <script setup lang="ts">
-import { useThemeStore, THEME_OPTIONS } from '../../stores/theme';
+import { computed } from 'vue';
+import { useThemeStore } from '../../stores/theme';
 
 const themeStore = useThemeStore();
 
-function selectTheme(theme: string) {
-  themeStore.setTheme(theme);
+const isDark = computed(() => themeStore.theme === 'dark');
+const toggleLabel = computed(() => (isDark.value ? '切换到浅色' : '切换到深色'));
+
+function toggleTheme() {
+  themeStore.setTheme(isDark.value ? 'light' : 'dark');
 }
 </script>
 
 <template>
-  <div class="theme-switcher" role="group" aria-label="选择色调模板">
-    <button
-      v-for="option in THEME_OPTIONS"
-      :key="option.value"
-      type="button"
-      class="theme-switcher__option"
-      :class="{ 'theme-switcher__option--active': themeStore.theme === option.value }"
-      :aria-pressed="themeStore.theme === option.value"
-      :data-theme-option="option.value"
-      @click="selectTheme(option.value)"
+  <button
+    type="button"
+    class="theme-switcher"
+    :aria-label="toggleLabel"
+    :title="toggleLabel"
+    @click="toggleTheme"
+  >
+    <svg
+      v-if="isDark"
+      class="theme-switcher__icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
     >
-      {{ option.label }}
-    </button>
-  </div>
+      <path d="M20 12.5A8.5 8.5 0 1 1 11.5 4a7 7 0 0 0 8.5 8.5z" />
+      <path d="M17 3l.9 2.1L20 6l-2.1.9L17 9l-.9-2.1L14 6l2.1-.9z" />
+    </svg>
+    <svg v-else class="theme-switcher__icon" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path
+        d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+      />
+    </svg>
+  </button>
 </template>
 
 <style scoped>
 .theme-switcher {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-card);
-}
-
-.theme-switcher__option {
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--fg-2);
   transition:
     background var(--motion) var(--ease),
     color var(--motion) var(--ease);
 }
 
-.theme-switcher__option:hover {
+.theme-switcher:hover {
   background: var(--surface-2);
   color: var(--fg);
 }
 
-.theme-switcher__option--active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
+.theme-switcher__icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 </style>

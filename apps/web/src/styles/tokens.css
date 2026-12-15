@@ -1,36 +1,50 @@
-/* tokens.css —— 设计令牌（来自 docs/design/proto/tokens.css） */
+/* tokens.css —— 设计令牌（UI-01：现代 SaaS 中性灰 + 单一主色） */
 
 :root {
-  --bg: #f6f7f2;
+  color-scheme: light;
+
+  /* 基础表面与文字 */
+  --bg: #f8fafc;
   --surface: #ffffff;
-  --surface-warm: #edf2ec;
-  --fg: #1c2420;
-  --fg-2: #3b4741;
-  --muted: #626e67;
-  --meta: #2d6b5a;
-  --border: #dfe5de;
-  --border-soft: #eef1ea;
-  --accent: #2d6b5a;
+  --surface-warm: #f1f5f9;
+  --fg: #18181b;
+  --fg-2: #3f3f46;
+  --muted: #71717a;
+  --meta: #2563eb;
+
+  /* 边框与主色 */
+  --border: #e4e4e7;
+  --border-soft: #f4f4f5;
+  --accent: #2563eb;
   --accent-on: #ffffff;
-  --accent-hover: color-mix(in oklab, var(--accent), black 10%);
-  --accent-active: color-mix(in oklab, var(--accent), black 16%);
-  --success: #3d8a5c;
-  --warn: #c98a2b;
-  --danger: #bf4341;
-  --font-display: "Ant Sans", "Alibaba PuHuiTi", "PingFang SC", Inter, system-ui, sans-serif;
-  --font-body: "Ant Sans", "Alibaba PuHuiTi", Inter, system-ui, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --danger-on: #ffffff;
+  --accent-hover: #1d4ed8;
+  --accent-active: #1e40af;
+
+  /* 状态色 */
+  --success: #16a34a;
+  --warn: #d97706;
+  --danger: #dc2626;
+
+  /* 字体 */
+  --font-display: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-body: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* 字号与行高 */
   --text-xs: 12px;
   --text-sm: 14px;
   --text-base: 16px;
   --text-lg: 18px;
-  --text-xl: 22px;
-  --text-2xl: 32px;
-  --text-3xl: 48px;
-  --text-4xl: 64px;
-  --leading-body: 1.52;
-  --leading-tight: 1.08;
-  --tracking-display: -0.02em;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 28px;
+  --text-4xl: 36px;
+  --leading-body: 1.6;
+  --leading-tight: 1.25;
+  --tracking-display: -0.01em;
+
+  /* 间距 */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -39,88 +53,102 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
-  --section-y-desktop: 96px;
-  --section-y-tablet: 68px;
-  --section-y-phone: 48px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-pill: 9999px;
-  --elev-flat: none;
-  --elev-ring: 0 0 0 1px var(--border);
-  --elev-raised: 0 18px 48px rgba(28, 36, 32, 0.10);
-  --focus-ring: 0 0 0 4px rgba(45, 107, 90, 0.20);
-  --motion-fast: 140ms;
-  --motion-base: 220ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --container-max: 1200px;
-  --container-gutter-desktop: 36px;
-  --container-gutter-tablet: 24px;
-  --container-gutter-phone: 16px;
+  --section-y-desktop: 24px;
+  --section-y-tablet: 24px;
+  --section-y-phone: 20px;
 
-  /* 图表分类色：雾青 / 灰蓝 / 麦金 / 陶土 */
-  --chart-a: #2d6b5a;
-  --chart-b: #5f7f96;
-  --chart-c: #9a854a;
-  --chart-d: #b27a54;
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 9999px;
+
+  /* 阴影与焦点 */
+  --elev-flat: 0 0 0 0 transparent;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.25);
+
+  /* 动效 */
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 容器 */
+  --container-max: 1440px;
+  --container-gutter-desktop: 24px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 20px;
+
+  /* 图表分类色 */
+  --chart-a: #2563eb;
+  --chart-b: #0891b2;
+  --chart-c: #f59e0b;
+  --chart-d: #ef4444;
 
   /* 登录页主视觉与扫码纸面 */
-  --login-bg: #e8f0e9;
-  --login-bg-2: #f6f2e8;
-  --login-ink: #1c2420;
-  --login-muted: #5e6b64;
+  --login-bg: #eef2f7;
+  --login-bg-2: #f8fafc;
+  --login-ink: #18181b;
+  --login-muted: #64748b;
   --qr-paper: #ffffff;
-  --qr-ink: #1c2420;
+  --qr-ink: #18181b;
 
-  /* 色调模板色板：用于切换器里的双色小样 */
-  --sw-mist: #2d6b5a;
-  --sw-mist-bg: #e8f0e9;
-  --sw-sand: #6b4f3a;
-  --sw-sand-bg: #efe5d5;
-  --sw-indigo: #4d5f9e;
-  --sw-indigo-bg: #e8edf8;
-  --sw-night: #7cc7e8;
-  --sw-night-bg: #0f161f;
+  /* 旧的色彩切换器已合并为明暗两套，保留变量避免残留样式丢失 */
+  --sw-light: #2563eb;
+  --sw-light-bg: #eff6ff;
+  --sw-dark: #0f172a;
+  --sw-dark-bg: #0b1120;
 }
 
 :root {
-  --surface-2: color-mix(in oklab, var(--surface), var(--surface-warm) 60%);
-  --surface-3: color-mix(in oklab, var(--surface-warm), var(--border-soft) 45%);
-  --faint: var(--muted);
-  --border-strong: color-mix(in oklab, var(--border), var(--fg) 15%);
-  --accent-soft: color-mix(in oklab, var(--accent), var(--surface) 93%);
-  --accent-border: color-mix(in oklab, var(--accent), var(--surface) 68%);
-  --accent-border-strong: color-mix(in oklab, var(--accent), var(--surface) 50%);
-  --accent-on-dark: var(--accent);
-  --sidebar: color-mix(in oklab, var(--surface), var(--surface-warm) 92%);
+  --surface-2: #f4f4f5;
+  --surface-3: #e4e4e7;
+  --faint: #a1a1aa;
+  --border-strong: #d4d4d8;
+
+  --accent-soft: #eff6ff;
+  --accent-border: #bfdbfe;
+  --accent-border-strong: #93c5fd;
+  --accent-on-dark: #ffffff;
+
+  --sidebar: var(--surface);
   --sidebar-raised: var(--accent-soft);
   --sidebar-fg: var(--fg);
-  --sidebar-muted: color-mix(in oklab, var(--muted), var(--fg) 20%);
-  --state-success: #1f6b43;
-  --state-warn: #8a5a12;
-  --state-danger: #9c3a38;
-  --success-soft: color-mix(in oklab, var(--success), var(--surface) 88%);
-  --success-border: color-mix(in oklab, var(--success), var(--surface) 68%);
-  --warn-soft: color-mix(in oklab, var(--warn), var(--surface) 88%);
-  --warn-border: color-mix(in oklab, var(--warn), var(--surface) 64%);
-  --danger-soft: color-mix(in oklab, var(--danger), var(--surface) 90%);
-  --danger-border: color-mix(in oklab, var(--danger), var(--surface) 72%);
+  --sidebar-muted: var(--muted);
+
+  --state-success: #15803d;
+  --state-warn: #b45309;
+  --state-danger: #b91c1c;
+
+  --success-soft: #f0fdf4;
+  --success-border: #bbf7d0;
+  --warn-soft: #fffbeb;
+  --warn-border: #fde68a;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+
   --cat-a: var(--chart-a);
   --cat-b: var(--chart-b);
   --cat-c: var(--chart-c);
   --cat-d: var(--chart-d);
-  --font-sans: "PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",var(--font-body);
-  --font-serif: var(--font-display);
-  --r-sm: 8px;
-  --r-md: 10px;
-  --r-lg: 16px;
-  --r-xl: 24px;
+
+  --font-sans: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+
+  --r-sm: var(--radius-sm);
+  --r-md: var(--radius-md);
+  --r-lg: var(--radius-lg);
+  --r-xl: 16px;
+
   --focus: var(--focus-ring);
   --focus-dark: var(--focus-ring);
   --ease: var(--ease-standard);
   --motion: var(--motion-base);
   --shadow-ink: var(--fg);
-  --shadow-card: 0 1px 2px color-mix(in oklab, var(--shadow-ink), transparent 95%);
-  --shadow-pop: 0 16px 40px color-mix(in oklab, var(--shadow-ink), transparent 86%);
-  --scrim: color-mix(in oklab, var(--shadow-ink), transparent 60%);
+
+  /* 卡片无阴影，仅保留弹层阴影 */
+  --shadow-card: 0 0 0 0 transparent;
+  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --scrim: rgba(15, 23, 42, 0.45);
 }

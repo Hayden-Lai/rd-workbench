@@ -1,30 +1,44 @@
 import { defineStore } from 'pinia';
 
 export const THEME_STORAGE_KEY = 'rdw-theme';
-export const DEFAULT_THEME = 'default';
+export const DEFAULT_THEME = 'light';
 
 export const THEME_OPTIONS = [
-  { value: 'default', label: '雾青' },
-  { value: 'indigo', label: '靛蓝' },
-  { value: 'sand', label: '暖砂' },
-  { value: 'night', label: '夜墨' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
 ] as const;
 
 export type ThemeValue = (typeof THEME_OPTIONS)[number]['value'];
 
-function readStoredTheme(): string {
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored && THEME_OPTIONS.some((option) => option.value === stored)) {
-      return stored;
-    }
-  } catch {
-    // localStorage 不可用时回退到默认主题
-  }
-  return DEFAULT_THEME;
+const LEGACY_THEME_MAP: Record<string, ThemeValue | undefined> = {
+  default: 'light',
+  indigo: 'light',
+  sand: 'light',
+  night: 'dark',
+};
+
+function isThemeValue(value: string): value is ThemeValue {
+  return value === 'light' || value === 'dark';
 }
 
-function applyTheme(theme: string): void {
+function normalizeStoredTheme(value: string | null | undefined): ThemeValue {
+  if (isThemeValue(value ?? '')) {
+    return value as ThemeValue;
+  }
+  return LEGACY_THEME_MAP[value ?? ''] ?? DEFAULT_THEME;
+}
+
+function readStoredTheme(): ThemeValue {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    return normalizeStoredTheme(stored);
+  } catch {
+    // localStorage 不可用时回退到浅色主题
+    return DEFAULT_THEME;
+  }
+}
+
+function applyTheme(theme: ThemeValue): void {
   document.documentElement.dataset.theme = theme;
 }
 
@@ -34,16 +48,19 @@ export const useThemeStore = defineStore('theme', {
   }),
   actions: {
     setTheme(theme: string) {
-      if (!THEME_OPTIONS.some((option) => option.value === theme)) {
+      const normalized: ThemeValue | undefined = isThemeValue(theme)
+        ? theme
+        : LEGACY_THEME_MAP[theme];
+      if (!normalized) {
         return;
       }
-      this.theme = theme;
+      this.theme = normalized;
       try {
-        localStorage.setItem(THEME_STORAGE_KEY, theme);
+        localStorage.setItem(THEME_STORAGE_KEY, normalized);
       } catch {
         // localStorage 不可用时仅应用内存状态
       }
-      applyTheme(theme);
+      applyTheme(normalized);
     },
     initTheme() {
       const stored = readStoredTheme();

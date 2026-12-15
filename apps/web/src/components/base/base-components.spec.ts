@@ -10,6 +10,8 @@ import BaseLoading from './BaseLoading.vue';
 import BaseError from './BaseError.vue';
 import BaseModal from './BaseModal.vue';
 import BaseToast from './BaseToast.vue';
+import BaseSkeleton from './BaseSkeleton.vue';
+import PageHeader from './PageHeader.vue';
 
 const TeleportStub = defineComponent({
   name: 'TeleportStub',
@@ -316,6 +318,33 @@ describe('base components A', () => {
       await wrapper.vm.$nextTick();
       expect(wrapper.emitted('close')).toHaveLength(1);
       expect(wrapper.emitted('update:visible')?.[0]).toEqual([false]);
+    });
+  });
+
+  describe('BaseSkeleton', () => {
+    it('渲染指定行数', () => {
+      const wrapper = mount(BaseSkeleton, {
+        props: { lines: 3 },
+      });
+      expect(wrapper.findAll('.base-skeleton__line')).toHaveLength(3);
+    });
+  });
+
+  describe('PageHeader', () => {
+    it('渲染标题', () => {
+      const wrapper = mount(PageHeader, {
+        props: { title: '页面标题' },
+      });
+      expect(wrapper.find('.page-header__title').text()).toBe('页面标题');
+    });
+
+    it('渲染说明与右侧操作插槽', () => {
+      const wrapper = mount(PageHeader, {
+        props: { title: '页面标题', description: '说明文字' },
+        slots: { actions: '<button>新建任务</button>' },
+      });
+      expect(wrapper.find('.page-header__description').text()).toBe('说明文字');
+      expect(wrapper.find('.page-header__actions').text()).toContain('新建任务');
     });
   });
 });

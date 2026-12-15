@@ -6,6 +6,7 @@ import type { Router } from 'vue-router';
 import AppShell from './AppShell.vue';
 import { createAppRouter } from '../router';
 import { useSessionStore } from '../stores/session';
+import { THEME_STORAGE_KEY, useThemeStore } from '../stores/theme';
 
 vi.mock('../api/notifications', () => ({
   getUnreadCount: vi.fn(),
@@ -16,6 +17,8 @@ import { getUnreadCount } from '../api/notifications';
 const mockedUnread = vi.mocked(getUnreadCount);
 
 beforeEach(() => {
+  localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
   mockedUnread.mockResolvedValue({ count: 3 });
 });
 
@@ -128,5 +131,53 @@ describe('topbar notification badge', () => {
     const many = await mountAppShell(ALL_PERMISSIONS);
     await flushPromises();
     expect(many.wrapper.find('.app-shell__badge').text()).toBe('99+');
+  });
+});
+
+describe('theme switching', () => {
+  it('主题切换在 light/dark 间切换并写入 data-theme', async () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
+    const themeStore = useThemeStore();
+    themeStore.initTheme();
+
+    const switcher = wrapper.get('.theme-switcher');
+    expect(themeStore.theme).toBe('light');
+    expect(switcher.attributes('aria-label')).toBe('切换到深色');
+
+    await switcher.trigger('click');
+    expect(themeStore.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+
+    await switcher.trigger('click');
+    expect(themeStore.theme).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  });
+
+  it('旧值 night 映射为 dark', async () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'night');
+    const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
+    const themeStore = useThemeStore();
+    themeStore.initTheme();
+
+    expect(themeStore.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(wrapper.find('.theme-switcher').attributes('aria-label')).toBe('切换到浅色');
+  });
+});
+
+describe('sidebar collapse', () => {
+  it('侧栏折叠按钮切换折叠类并写入 localStorage', async () => {
+    localStorage.setItem('rdw-sidebar-collapsed', 'false');
+    const { wrapper } = await mountAppShell(ALL_PERMISSIONS);
+
+    expect(wrapper.find('.app-shell').classes()).not.toContain('app-shell--collapsed');
+
+    await wrapper.get('.app-shell__collapse-btn').trigger('click');
+
+    expect(wrapper.find('.app-shell').classes()).toContain('app-shell--collapsed');
+    expect(localStorage.getItem('rdw-sidebar-collapsed')).toBe('true');
   });
 });

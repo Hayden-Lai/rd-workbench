@@ -84,8 +84,7 @@ onBeforeUnmount(() => {
 .toast {
   position: fixed;
   top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 24px;
   z-index: 1100;
   display: inline-flex;
   align-items: center;
@@ -96,7 +95,7 @@ onBeforeUnmount(() => {
   border-radius: var(--r-md);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  font-size: 12.5px;
+  font-size: 12.75px;
   line-height: 1.5;
 }
 

@@ -53,12 +53,12 @@ const emit = defineEmits<{
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 23px;
-  padding: 0 8px;
-  border-radius: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--fg-2);
   white-space: nowrap;
@@ -95,13 +95,13 @@ const emit = defineEmits<{
 }
 
 .tag-sm {
-  height: 19px;
-  padding: 0 6px;
-  font-size: 10px;
+  height: 20px;
+  padding: 0 8px;
+  font-size: 11px;
 }
 
 .tag-md {
-  height: 23px;
+  height: 24px;
 }
 
 .tag-round {
@@ -114,7 +114,7 @@ const emit = defineEmits<{
   justify-content: center;
   width: 14px;
   height: 14px;
-  margin-right: -2px;
+  margin-right: -4px;
   border-radius: 3px;
   color: currentColor;
   opacity: 0.7;

@@ -172,12 +172,16 @@ function getSortIndicator(column: DataTableColumn): string {
 
 .data-table-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12.75px;
   line-height: 1.6;
 }
 
 .data-table-th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
@@ -225,7 +229,6 @@ function getSortIndicator(column: DataTableColumn): string {
 }
 
 .data-table-tr {
-  border-bottom: 1px solid var(--border-soft);
   transition: background var(--motion) var(--ease);
   cursor: pointer;
 }
@@ -236,8 +239,13 @@ function getSortIndicator(column: DataTableColumn): string {
 
 .data-table-td {
   padding: 10px 12px;
+  border-bottom: 1px solid var(--border-soft);
   color: var(--fg);
   text-align: left;
+}
+
+.data-table-tr:last-child .data-table-td {
+  border-bottom: 0;
 }
 
 .data-table-td--center {

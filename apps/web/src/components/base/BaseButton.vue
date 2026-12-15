@@ -72,7 +72,7 @@ function handleClick(event: MouseEvent) {
   padding: 0 13px;
   border: 1px solid transparent;
   border-radius: var(--r-md);
-  font-size: 12.75px;
+  font-size: 13px;
   font-weight: 550;
   line-height: 1;
   white-space: nowrap;
@@ -116,14 +116,14 @@ function handleClick(event: MouseEvent) {
 }
 
 .btn-danger {
-  background: var(--surface);
-  border-color: var(--danger-border);
-  color: var(--state-danger);
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--danger-on);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-  border-color: var(--state-danger);
+  background: color-mix(in oklab, var(--danger), black 12%);
+  border-color: color-mix(in oklab, var(--danger), black 12%);
 }
 
 .btn-ghost {
@@ -159,7 +159,7 @@ function handleClick(event: MouseEvent) {
   height: 32px;
   padding: 0 10px;
   font-size: 12px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
 }
 
 .btn-md {
