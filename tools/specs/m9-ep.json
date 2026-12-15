@@ -1515,5 +1515,122 @@
     "install": false,
     "checks": true,
     "max_rework": 3
+  },
+  "EP-03c": {
+    "title": "EP-03c 任务详情：只修 1 个测试断言",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/TaskDetailView.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/EP-03c.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/views/TaskDetailView.spec.ts",
+      "apps/web/src/components/tasks/TaskDetailProps.vue",
+      "apps/web/src/components/tasks/TaskDetailProps.spec.ts"
+    ],
+    "instructions": "严格按 docs/specs/EP-03c.md 做最小修改，不重写。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。docs/runs/** 是流水线写的，不算越界。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "pending 用例通过，只改了那一行断言",
+        "verify": "测试/diff"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "test(web): 任务详情修正「暂未提交证据」误命中的断言（EP-03c）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "check_overrides": {
+      "test": "pnpm --filter @rdw/web exec vitest run src/views/TaskDetailView.spec.ts src/components/tasks/TaskDetailProps.spec.ts"
+    }
+  },
+  "EP-03d": {
+    "title": "EP-03d 任务详情：行内编辑用例 ElSelect 递归更新",
+    "role": "frontend",
+    "model": "pro",
+    "thinking": true,
+    "sensitive": "",
+    "agents": [
+      "apps/web/AGENTS.md"
+    ],
+    "allowed": [
+      "apps/web/src/views/TaskDetailView.spec.ts",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/components/tasks/TaskDetailProps.vue",
+      "apps/web/src/components/tasks/TaskDetailProps.spec.ts"
+    ],
+    "deny": [
+      "apps/api/**",
+      "packages/**",
+      "apps/web/package.json",
+      "pnpm-lock.yaml",
+      "apps/web/src/router/**",
+      "apps/web/src/stores/**",
+      "apps/web/src/layouts/**",
+      "apps/web/src/api/**",
+      "apps/web/src/layout/**"
+    ],
+    "context": [
+      "docs/specs/EP-03d.md",
+      "apps/web/AGENTS.md",
+      "apps/web/src/views/TaskDetailView.vue",
+      "apps/web/src/views/TaskDetailView.spec.ts",
+      "apps/web/src/components/tasks/TaskDetailProps.vue",
+      "apps/web/src/components/tasks/TaskDetailProps.spec.ts"
+    ],
+    "instructions": "严格按 docs/specs/EP-03d.md 做最小修改，不重写。只写允许范围内的文件，已有测试用例名不得删除，不用 any/@ts-ignore/v-html/window.prompt/window.confirm。docs/runs/** 是流水线写的，不算越界。",
+    "dod": [
+      {
+        "id": "D1",
+        "text": "行内编辑用例通过且无 Unhandled Errors，未用 stub 掩盖",
+        "verify": "测试/审阅"
+      }
+    ],
+    "extra_checks": [],
+    "post_cmds": [],
+    "generated": [
+      "docs/cost-ledger/**",
+      "docs/reviews/**",
+      "docs/progress.md",
+      "docs/tasks.json",
+      "docs/api/openapi.yaml",
+      "packages/shared/src/api-types.gen.ts"
+    ],
+    "commit": "fix(web): 任务详情行内编辑测试的递归更新（EP-03d）",
+    "install": false,
+    "checks": true,
+    "max_rework": 3,
+    "check_overrides": {
+      "test": "pnpm --filter @rdw/web exec vitest run src/views/TaskDetailView.spec.ts src/components/tasks/TaskDetailProps.spec.ts"
+    }
   }
 }
