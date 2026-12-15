@@ -25,7 +25,7 @@ const canView = computed(() => hasPermission('support.view'));
 const canCreate = computed(() => hasPermission('support.create'));
 const isSales = computed(() => sessionStore.roles.includes('sales_ops'));
 
-const activeTab = ref<'mine' | 'all'>('mine');
+const activeTab = ref<'mine' | 'all'>(isSales.value ? 'mine' : 'all');
 const items = ref<SupportTicket[]>([]);
 const page = ref(1);
 const pageSize = ref(20);

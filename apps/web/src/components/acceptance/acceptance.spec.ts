@@ -116,8 +116,68 @@ describe('batch exclude notice', () => {
     await batchButton?.trigger('click');
     await flushPromises();
 
+    expect(mockedBatch).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('确认批量通过已选的 2 项任务？');
+
+    const confirm = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '确认通过');
+    await confirm?.trigger('click');
+    await flushPromises();
+
     expect(mockedBatch).toHaveBeenCalledWith(['1', '2']);
     expect(wrapper.text()).toContain('已排除 2 项自己的任务');
+  });
+
+  it('点击批量通过未确认不调用 batchPass，确认后调用一次', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    const batchButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('批量通过'));
+    await batchButton?.trigger('click');
+    await flushPromises();
+
+    expect(mockedBatch).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('确认批量通过已选的 2 项任务？');
+
+    const confirm = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '确认通过');
+    await confirm?.trigger('click');
+    await flushPromises();
+
+    expect(mockedBatch).toHaveBeenCalledTimes(1);
+    expect(mockedBatch).toHaveBeenCalledWith(['1', '2']);
+  });
+});
+
+describe('pass confirmation', () => {
+  it('点击行内通过未确认不调用 passTask，确认后调用一次', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const passButton = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '通过');
+    expect(passButton).toBeDefined();
+    await passButton?.trigger('click');
+    await flushPromises();
+
+    expect(mockedPost).not.toHaveBeenCalledWith('/acceptance/1/accept', { body: {} });
+    expect(wrapper.text()).toContain('确认通过任务 T-1 任务一 的验收？');
+
+    const confirm = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '确认通过');
+    expect(confirm).toBeDefined();
+    await confirm?.trigger('click');
+    await flushPromises();
+
+    expect(mockedPost).toHaveBeenCalledTimes(1);
+    expect(mockedPost).toHaveBeenCalledWith('/acceptance/1/accept', { body: {} });
   });
 });
 

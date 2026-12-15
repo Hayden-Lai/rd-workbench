@@ -83,6 +83,24 @@ describe('support list roles', () => {
       expect.objectContaining({ scope: 'all' }),
     );
   });
+
+  it('非销售角色默认打开内部支持并请求 scope=all', async () => {
+    mountView(['engineer'], ['support.view']);
+    await flushPromises();
+
+    expect(mockedList).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'all' }),
+    );
+  });
+
+  it('销售角色默认打开我提交的支持单并请求 scope=mine', async () => {
+    mountView(['sales_ops'], ['support.view']);
+    await flushPromises();
+
+    expect(mockedList).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'mine' }),
+    );
+  });
 });
 
 describe('support list states', () => {

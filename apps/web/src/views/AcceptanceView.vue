@@ -4,6 +4,7 @@ import BaseButton from '../components/base/BaseButton.vue';
 import BaseEmpty from '../components/base/BaseEmpty.vue';
 import BaseError from '../components/base/BaseError.vue';
 import BaseLoading from '../components/base/BaseLoading.vue';
+import BaseModal from '../components/base/BaseModal.vue';
 import AcceptanceQueueTable from '../components/acceptance/AcceptanceQueueTable.vue';
 import RejectDialog from '../components/acceptance/RejectDialog.vue';
 import EvidenceDialog from '../components/acceptance/EvidenceDialog.vue';
@@ -40,6 +41,11 @@ const evidenceData = ref<{
   attachments: AcceptanceAttachment[];
 } | null>(null);
 
+const passConfirmVisible = ref(false);
+const passConfirmTarget = ref<AcceptanceQueueItem | null>(null);
+const batchConfirmVisible = ref(false);
+const pendingBatchIds = ref<string[]>([]);
+
 const visibleItems = computed(() => {
   const keyword = search.value.trim().toLowerCase();
   if (!keyword) return items.value;
@@ -48,6 +54,11 @@ const visibleItems = computed(() => {
       item.taskNo.toLowerCase().includes(keyword) ||
       item.title.toLowerCase().includes(keyword),
   );
+});
+
+const passConfirmText = computed(() => {
+  const target = passConfirmTarget.value;
+  return target ? `确认通过任务 ${target.taskNo} ${target.title} 的验收？` : '';
 });
 
 function messageOf(cause: unknown): string {
@@ -69,7 +80,15 @@ async function load(): Promise<void> {
   }
 }
 
-async function handlePass(taskId: string): Promise<void> {
+function openPassConfirm(taskId: string): void {
+  actionError.value = '';
+  const target = visibleItems.value.find((item) => item.taskId === taskId) ?? null;
+  if (!target) return;
+  passConfirmTarget.value = target;
+  passConfirmVisible.value = true;
+}
+
+async function executePass(taskId: string): Promise<void> {
   actionError.value = '';
   try {
     await passTask(taskId);
@@ -80,16 +99,38 @@ async function handlePass(taskId: string): Promise<void> {
   }
 }
 
-async function handleBatch(): Promise<void> {
+async function confirmPass(): Promise<void> {
+  const target = passConfirmTarget.value;
+  if (!target) return;
+  passConfirmVisible.value = false;
+  passConfirmTarget.value = null;
+  await executePass(target.taskId);
+}
+
+function openBatchConfirm(): void {
   if (selectedIds.value.length === 0) return;
   actionError.value = '';
+  pendingBatchIds.value = [...selectedIds.value];
+  batchConfirmVisible.value = true;
+}
+
+async function executeBatchPass(taskIds: string[]): Promise<void> {
+  actionError.value = '';
   try {
-    const result = await batchPass(selectedIds.value);
+    const result = await batchPass(taskIds);
     notice.value = `已通过 ${result.accepted} 项，已排除 ${result.excludedSelf} 项自己的任务`;
     await load();
   } catch (cause) {
     actionError.value = messageOf(cause);
   }
+}
+
+async function confirmBatchPass(): Promise<void> {
+  const taskIds = [...pendingBatchIds.value];
+  pendingBatchIds.value = [];
+  batchConfirmVisible.value = false;
+  if (taskIds.length === 0) return;
+  await executeBatchPass(taskIds);
 }
 
 function openReject(taskId: string): void {
@@ -158,7 +199,7 @@ onMounted(load);
           variant="primary"
           size="sm"
           :disabled="selectedIds.length === 0"
-          @click="handleBatch"
+          @click="openBatchConfirm"
         >
           批量通过{{ selectedIds.length > 0 ? `（${selectedIds.length}）` : '' }}
         </BaseButton>
@@ -173,12 +214,62 @@ onMounted(load);
         v-else
         :items="visibleItems"
         :selected-ids="selectedIds"
-        @pass="handlePass"
+        @pass="openPassConfirm"
         @reject="openReject"
         @view-evidence="openEvidence"
         @selection-change="selectedIds = $event"
       />
     </template>
+
+    <BaseModal
+      v-model:visible="passConfirmVisible"
+      title="通过验收"
+    >
+      <p class="confirm-text">{{ passConfirmText }}</p>
+      <template #footer>
+        <BaseButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          @click="passConfirmVisible = false"
+        >
+          取消
+        </BaseButton>
+        <BaseButton
+          type="button"
+          variant="primary"
+          size="sm"
+          @click="confirmPass"
+        >
+          确认通过
+        </BaseButton>
+      </template>
+    </BaseModal>
+
+    <BaseModal
+      v-model:visible="batchConfirmVisible"
+      title="批量通过验收"
+    >
+      <p class="confirm-text">确认批量通过已选的 {{ pendingBatchIds.length }} 项任务？</p>
+      <template #footer>
+        <BaseButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          @click="batchConfirmVisible = false"
+        >
+          取消
+        </BaseButton>
+        <BaseButton
+          type="button"
+          variant="primary"
+          size="sm"
+          @click="confirmBatchPass"
+        >
+          确认通过
+        </BaseButton>
+      </template>
+    </BaseModal>
 
     <RejectDialog
       :visible="rejectVisible"
@@ -254,5 +345,10 @@ onMounted(load);
   background: var(--danger-soft);
   color: var(--state-danger);
   font-size: 11px;
+}
+
+.confirm-text {
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 </style>

@@ -81,7 +81,7 @@ async function loadQueue(): Promise<void> {
   try {
     const result = await getQueue({ status: 'pending', pageSize: 10 });
     queueItems.value = result.items;
-    queueTotal.value = result.total;
+    queueTotal.value = Number.isFinite(result.total) ? result.total : result.items.length;
   } catch {
     queueError.value = true;
     queueItems.value = [];
