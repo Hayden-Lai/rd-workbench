@@ -144,3 +144,6 @@
 | 12-16 01:14 | EP-17 | reviewer | 1 | 打回 | 检查未过：test；页面已迁移到 Element Plus，但 WorkTypesView.spec.ts 中「默认类型无编辑/删除」用例因下拉菜单残留导致断言失败，test 检查未通过，需修复测试或组件渲染逻辑。 |
 | 12-16 01:17 | EP-17 | reviewer | 2 | 打回 | 检查未过：test；WorkTypesView 迁移后 3 个测试失败，根因是测试辅助函数与 Element Plus 下拉菜单渲染/可见性不匹配，需修复测试或组件交互；OrgUnitsView 迁移基本符合要求。 |
 | 12-16 01:21 | EP-17 | reviewer | 3 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：el-table 插槽 row 类型未收窄导致 TS2345；WorkTypesView 测试因下拉菜单残留导致断言失败。需修复后重跑四项检查。 |
+| 12-16 01:09 | EP-18 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；四项检查中 lint、typecheck、test 均失败，DoD D2 未满足；测试文件被修改且新增用例与实现不匹配，存在类型错误与未使用变量。 |
+| 12-16 01:13 | EP-18 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：ParamsView 模板中 el-table-column 作用域插槽的 row 类型标注与 Element Plus 的 DefaultRow 不兼容，且测试期望的校验错误未渲染。需修复类型标注 |
+| 12-16 01:16 | EP-18 | reviewer | 2 | 通过 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 |
