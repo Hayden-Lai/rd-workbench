@@ -814,3 +814,10 @@ SELECT count(*)::int AS depth
 10. `apps/api/test/projects-gantt.spec.ts` 存在，第 7 节列出的 11 个用例全部通过。
 11. 没有修改第 8 节列出的任何不准动的文件。
 12. 已有测试 `projects-read.spec.ts`、`projects-write.spec.ts`、`projects-members.spec.ts` 全部通过，行为未改变。
+
+## 10 测试数据注意事项（规格补充，返工根因）
+
+1. 上一轮 11 个用例全部 skipped 的真实原因：测试在 beforeAll 里 `INSERT INTO org_unit (name) ...` 没有给 type 列，触发「null value in column "type" of relation "org_unit" violates not-null constraint」，整个 describe 失败。**不是 resetDb 的问题**，`resetDb` 在 test/helpers/test-db.ts 里确实存在，保持原有导入写法即可。
+2. org_unit 表的 type 列 NOT NULL。插入组织时必须写成：`INSERT INTO org_unit (type, name) VALUES ('group', '研发一组') RETURNING id`（写法与 apps/api/test/projects-read.spec.ts 第 134 行一致）。
+3. 其它表插入测试数据前，先对照已有 projects-read.spec.ts / projects-members.spec.ts 的插入语句，把所有 NOT NULL 列都填上。
+

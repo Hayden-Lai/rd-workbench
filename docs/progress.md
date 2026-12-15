@@ -474,3 +474,14 @@
 - PRJ-02C（17:03–17:26 流水线）：流水线判 blocked（返工 3 轮，$0.6287）。原因分类：第 0 轮 DeepSeek 输出无文件块；第 1 轮 DeepSeek 失误（lint/严格类型）；第 2、3 轮审核员误判——称 member-options/options 静态路由被 :id 遮蔽（实际代码已声明在 :id 之前，且测试覆盖两接口并通过）、称 :id/tasks 缺 @RequirePerm（控制器类级已有 project.view）。
   - 总管处置：取 DeepSeek 第 3 轮输出（docs/runs/PRJ-02C/r3-backend-response.md，全量文件块）原样写回工作树（apply_resp.py，未改一行），重跑 openapi-merge/gen:api、lint/typecheck/build、apitest projects-members/read/write、openapi projects 全过；全量 api 测试 14 失败 = 既有基线。审阅后合入。P2 备注：member-options 对每个候选人单独取权限上下文（N+1），团队规模小可接受。
 - PRJ-03A 完成/重开/状态日志（18:24–18:47）：通过 c0be9da，返工 3 轮。原因分类：第 0、1 轮 规格缺陷（规格没禁止 projects.yaml 用 $ref 指向 #/paths/...，openapi-typescript 生成 paths[...]["schema"] 导致 api-types.gen.ts 类型错误；02B 第 0 轮同因）+ DeepSeek 失误（未使用变量、reopen 原因用例）；第 2 轮 DeepSeek 失误（测试数组下标严格类型）。已在 03B/04B 指令里加 $ref 禁令（62d9b87）。
+
+### PRJ-03B（35b1478）
+- 通过；返工原因类别：DeepSeek 严格类型 / 未用变量（流水线内返工，已在 LIVE.md）。
+
+### PRJ-04A（97d4a97）
+- 通过。
+
+### PRJ-04B 第 1 次（blocked，b8b4ad6）
+- 3 轮返工均因 projects-gantt 11 个用例全部 skipped。
+- 返工原因类别：**规格缺失**（规格没写 org_unit.type NOT NULL，测试插入组织漏 type）+ **审核员误判**（把原因判成 resetDb 不存在，写手跟着改错方向）。
+- 处理：规格补 §10 测试数据注意事项，重跑。
