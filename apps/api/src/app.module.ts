@@ -20,6 +20,7 @@ import { PeriodModule } from './modules/period/period.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { PointsModule } from './modules/points/points.module';
 import { ProfileModule } from './modules/profile/profile.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { SettlementModule } from './modules/settlement/settlement.module';
@@ -67,6 +68,7 @@ import { WorkTypesModule } from './modules/work-types/work-types.module';
     PlansModule,
     PointsModule,
     ProfileModule,
+    ProjectsModule,
     WorkTypesModule,
     NotificationsModule,
   ],

@@ -446,3 +446,8 @@
   - 第 0、1 轮：工具缺陷（总管写的 openapi_proj_check.sh 用 grep "/projects" 误命中 AI 路由行里的绝对路径 /workspace/projects/…，检查假失败）。已改为只匹配「- METHOD /projects…」行。
   - 第 2、3 轮：规格缺陷（列表字段清单漏了 show_points，与 6.2 口径矛盾）+ 审核员误判（参数化 ILIKE + 转义被判为 P0 注入）。
   - 处理：规格 §10 补第 9、10 条；review-checklist 加 LIKE 口径与「超规格建议只算 P2」；按规格缺陷重跑（第三次尝试）。
+
+- PRJ-02A 第三次尝试（15:56–16:08）：第 0 轮打回（DeepSeek 失误：lint 4 个未使用变量）；第 1 轮四项检查、projects read 18 例、openapi projects 全部通过，审核员 DoD 6 项全判 met，但 findings 仍报「escapeLike 未转义反斜杠（P0）」「列表缺分页字段（P1）」。
+  - 总管复核：escapeLike 实际代码第一步就是 replace(/\\/g,'\\\\')，参数化 + ESCAPE '\' 正确，P0 为审核员误判（审核员读转义后的 diff 看错）；分页字段不在规格内（规格 §9-7 列表只要 { items }，项目数量少），属超规格建议。原因分类：审核员误判。
+  - 处置：在第 2 轮写手调用期间停止流水线（工作树为第 1 轮已过检查的版本），总管本人重跑 lint/typecheck/build、apitest projects-read（18/18 通过）、openapi_proj_check（通过）、全量 api 测试（14 失败 = 既有基线 14，无新增），逐文件审阅 project-access/service/controller/repository 后合入。代码全部由 DeepSeek backend 角色编写，总管未改一行。
+  - PRJ-02A 累计费用见 ledger（三次尝试合计约 $1.6）。

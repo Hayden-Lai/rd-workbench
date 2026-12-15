@@ -3700,6 +3700,282 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /projects:
+    get:
+      operationId: listProjects
+      tags:
+        - projects
+      summary: 项目列表
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 按项目状态精确筛选。
+          schema:
+            type: string
+            enum:
+              - active
+              - paused
+              - completed
+              - cancelled
+        - name: keyword
+          in: query
+          required: false
+          description: 按项目名称或编码模糊筛选。
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - code
+                        - name
+                        - description
+                        - difficulty
+                        - priority
+                        - status
+                        - pm_id
+                        - pm_name
+                        - member_count
+                        - task_total
+                        - task_accepted
+                        - progress
+                        - plan_start
+                        - plan_end
+                        - can_manage
+                        - show_points
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        code:
+                          type: string
+                        name:
+                          type: string
+                        description:
+                          type: string
+                        difficulty:
+                          type: string
+                          enum:
+                            - S
+                            - M
+                            - L
+                            - XL
+                        priority:
+                          type: string
+                          enum:
+                            - P0
+                            - P1
+                            - P2
+                            - P3
+                        status:
+                          type: string
+                          enum:
+                            - active
+                            - paused
+                            - completed
+                            - cancelled
+                        pm_id:
+                          type: integer
+                          format: int64
+                        pm_name:
+                          type: string
+                        member_count:
+                          type: integer
+                        task_total:
+                          type: integer
+                        task_accepted:
+                          type: integer
+                        progress:
+                          type: integer
+                        plan_start:
+                          type:
+                            - string
+                            - "null"
+                          format: date
+                        plan_end:
+                          type:
+                            - string
+                            - "null"
+                          format: date
+                        can_manage:
+                          type: boolean
+                        show_points:
+                          type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /projects/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 项目 ID。
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    get:
+      operationId: getProject
+      tags:
+        - projects
+      summary: 获取项目详情
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - code
+                  - name
+                  - description
+                  - difficulty
+                  - priority
+                  - status
+                  - pm_id
+                  - pm_name
+                  - member_count
+                  - task_total
+                  - task_accepted
+                  - progress
+                  - plan_start
+                  - plan_end
+                  - can_manage
+                  - deliverables
+                  - paused_at
+                  - created_at
+                  - show_points
+                  - members
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  code:
+                    type: string
+                  name:
+                    type: string
+                  description:
+                    type: string
+                  difficulty:
+                    type: string
+                    enum:
+                      - S
+                      - M
+                      - L
+                      - XL
+                  priority:
+                    type: string
+                    enum:
+                      - P0
+                      - P1
+                      - P2
+                      - P3
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - paused
+                      - completed
+                      - cancelled
+                  pm_id:
+                    type: integer
+                    format: int64
+                  pm_name:
+                    type: string
+                  member_count:
+                    type: integer
+                  task_total:
+                    type: integer
+                  task_accepted:
+                    type: integer
+                  progress:
+                    type: integer
+                  plan_start:
+                    type:
+                      - string
+                      - "null"
+                    format: date
+                  plan_end:
+                    type:
+                      - string
+                      - "null"
+                    format: date
+                  can_manage:
+                    type: boolean
+                  deliverables:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - text
+                        - done
+                      properties:
+                        text:
+                          type: string
+                        done:
+                          type: boolean
+                  paused_at:
+                    type:
+                      - string
+                      - "null"
+                    format: date-time
+                  created_at:
+                    type: string
+                    format: date-time
+                  show_points:
+                    type: boolean
+                  members:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - user_id
+                        - display_name
+                        - member_role
+                        - is_pm
+                        - open_task_count
+                      properties:
+                        user_id:
+                          type: integer
+                          format: int64
+                        display_name:
+                          type: string
+                        member_role:
+                          type: string
+                          enum:
+                            - member
+                            - observer
+                        is_pm:
+                          type: boolean
+                        open_task_count:
+                          type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /roles:
     get:
       summary: 角色列表
