@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-19 | blocked | DeepSeek 自审 | 3 | EP-19 迁移基本完成，但 typecheck 与 test 检查失败（失败根因在允许范围外的 OrgUnitsView/WorkTypesView，非本任务改动导致），且 InitView 恢复默认新增了 confirmDanger 二 | $0.3592 | el-table 作用域插槽中大量使用 unknown 类型守卫，可读性较差；建议直接为 el-table 提供泛型数据；submitForm 中 payload 构造逻辑可简化：原代码用展开运算符处理 apiKey，现改为 if 判断，功能；测试中通过 document.body.querySelector 查找输入框和表单，依赖全局 DOM，可能与其他测试相 |
 | EP-17 | blocked | DeepSeek 自审 | 3 | typecheck 与 test 均失败：el-table 插槽 row 类型未收窄导致 TS2345；WorkTypesView 测试因下拉菜单残留导致断言失败。需修复后重跑四项检查。 | $0.4230 | OrgUnitsView 中 el-table 的 rowClassName 使用 row.depth 判断子行，但 e；WorkTypesView 中 el-table 的多个插槽重复使用 { row } 且未收窄类型，建议统一收窄，避免后 |
 | EP-18 | done | DeepSeek 自审 | 2 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 | $0.2936 | asParamItem 使用类型断言 row as ParamItem，虽然模板中 row 来自 el-table 的 ；日历格子由 button 改为 div + role=button，键盘支持仅处理 Enter，未处理 Space；对可 |
 | EP-15 | done | DeepSeek 自审 | 1 | EP-15 迁移到 Element Plus 完成，四项检查全绿，DoD 满足；测试文件虽在允许范围内但未删除已有用例，新增用例覆盖了搜索、空态、错误重试与中文角色显示。 | $0.2153 | roleLabel 的 ROLE_CODE_LABELS 为前端硬编码映射，若后端新增角色代码会回退显示原始 code；；主角色/KPI 角色/组织仍为数字输入框，未迁移为下拉选择；规格未明确要求，且原实现即如此，仅作建议。 |

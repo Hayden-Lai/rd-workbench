@@ -130,3 +130,7 @@
 | 12-16 01:09 | EP-18 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；四项检查中 lint、typecheck、test 均失败，DoD D2 未满足；测试文件被修改且新增用例与实现不匹配，存在类型错误与未使用变量。 |
 | 12-16 01:13 | EP-18 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败：ParamsView 模板中 el-table-column 作用域插槽的 row 类型标注与 Element Plus 的 DefaultRow 不兼容，且测试期望的校验错误未渲染。需修复类型标注 |
 | 12-16 01:16 | EP-18 | reviewer | 2 | 通过 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 |
+| 12-16 01:28 | EP-19 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；AiSettingsView 存在 v-for 与 v-if 混用、el-table 插槽行类型未标注导致的类型错误，以及测试失败；InitView 基本符合要求但需确认按钮规则。 |
+| 12-16 01:30 | EP-19 | reviewer | 1 | 打回 | 检查未过：typecheck、test；AiSettingsView.vue 中 el-table-column 作用域插槽的 row 类型标注导致 vue-tsc 类型检查失败；测试失败来自 WorkTypesView.spec.ts（不在本任务写入范围），需确认是否为本任务改 |
+| 12-16 01:33 | EP-19 | reviewer | 2 | 打回 | 检查未过：typecheck、test；EP-19 迁移本身基本完成，但 typecheck 与 test 失败，且失败根因不在本任务允许修改的文件内，需确认是否由本任务引入或需扩大范围修复。 |
+| 12-16 01:36 | EP-19 | reviewer | 3 | 打回 | 检查未过：typecheck、test；EP-19 迁移基本完成，但 typecheck 与 test 检查失败（失败根因在允许范围外的 OrgUnitsView/WorkTypesView，非本任务改动导致），且 InitView 恢复默认新增了 confirmDanger 二 |
