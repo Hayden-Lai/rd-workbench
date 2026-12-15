@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| PRJ-05C | blocked | DeepSeek 自审 | 3 | PRJ-05C 前端实现基本符合规格，但测试失败（show_points=false 用例断言错误）且存在超范围改动（docs/runs/LIVE.md、docs/runs/PRJ-05C/r0-frontend-prompt.md），Do | $0.3186 | 页面中 `formatDateTime` 和 `formatDateOnly` 函数重复实现了时间格式化逻辑，且使用了 ；任务页签中 `router-link` 使用了 `:to="`/tasks/${row.id}`"`，但任务详情路由可能 |
 | FIX-UI-04 | done | DeepSeek 自审 | 1 | 实现符合规格：补齐 15 个状态映射、新增 contentStatusLabel 归一化函数、追加 4 个测试用例，四项检查全绿，未超范围。 | $0.1368 | — |
 | PRJ-05B | blocked | DeepSeek 自审 | 3 | 四项检查通过，但 API 客户端类型与契约不一致、详情页为占位实现，且存在超范围写入 docs/runs 的违规，DoD 未完全满足。 | $0.3179 | 状态筛选在前端进行（filteredProjects），但 listProjects 支持 status 参数，可考虑将 |
 | FIX-UI-03 | done | DeepSeek 自审 | 2 | FIX-UI-03 最小修改正确：新增 effectiveOwnerOptions 计算属性在 owner-options 不可用且当前用户为负责人时注入当前用户姓名，测试覆盖该场景，四项检查全绿，无越界改动。 | $0.1836 | effectiveOwnerOptions 中追加的当前用户对象 orgUnitName 固定为 null、roles  |

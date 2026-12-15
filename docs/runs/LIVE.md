@@ -168,3 +168,7 @@
 | 12-16 02:47 | PRJ-05B | 总管复核 | 3 | 通过 | 审核员误判 blocked；原样写回 + DeepSeek 修搜索空态；72b5272 |
 | 12-16 02:49 | FIX-UI-04 | reviewer | 0 | 打回 | 检查未过：lint；实现基本符合规格，但 lint 检查失败（未使用的 ContentDemandStatus 导入），必须修复后才能合入。 |
 | 12-16 02:51 | FIX-UI-04 | reviewer | 1 | 通过 | 实现符合规格：补齐 15 个状态映射、新增 contentStatusLabel 归一化函数、追加 4 个测试用例，四项检查全绿，未超范围。 |
+| 12-16 02:56 | PRJ-05C | reviewer | 0 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，DoD D3 未满足；测试文件 mock 路径错误导致模块解析失败，且测试中 mock 了自身被测模块，需修正。 |
+| 12-16 03:00 | PRJ-05C | frontend | 1 | 打回 | 写手输出没有文件块 |
+| 12-16 03:03 | PRJ-05C | reviewer | 2 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，DoD D3 未满足；测试文件 mock 路径错误导致模块解析失败，且测试中 mock 了自身被测模块，需修正。 |
+| 12-16 03:06 | PRJ-05C | reviewer | 3 | 打回 | 检查未过：test；PRJ-05C 前端实现基本符合规格，但测试失败（show_points=false 用例断言错误）且存在超范围改动（docs/runs/LIVE.md、docs/runs/PRJ-05C/r0-frontend-prompt.md），Do |
