@@ -76,3 +76,7 @@
 | 12-15 21:08 | EP-03b | reviewer | 1 | 打回 | 检查未过：test；测试仍失败且存在 12 个 Unhandled Errors，D1/D2 未满足；修改测试断言放宽了原有检查，且未解决 ElSelect/ElDropdown 递归更新根因。 |
 | 12-15 21:14 | EP-03b | reviewer | 2 | 打回 | 检查未过：test；测试仍失败：ElSelect stub 未提供 ElOption 上下文导致 ElementPlusError，且 ElDropdown stub 未渲染默认插槽导致 findComponent 找不到；当前改动未满足 D1/D2。 |
 | 12-15 21:18 | EP-03b | reviewer | 3 | 打回 | 检查未过：test；测试仍失败且存在 Unhandled Error，DoD 未满足；根因是 ElDropdown stub 未提供 provide 的 contentRef，且测试断言被修改以迁就实现。 |
+| 12-15 20:04 | EP-09 | reviewer | 0 | 打回 | 检查未过：lint、typecheck、test；四项检查中 lint/typecheck/test 均失败，且存在超范围写入 docs/runs/EP-09/r0-frontend-prompt.md，DoD 未满足。 |
+| 12-15 20:09 | EP-09 | reviewer | 1 | 打回 | 检查未过：typecheck、test；typecheck 与 test 均失败，且 MyPlanTab 测试断言与实现文案不一致，DoD 未满足。 |
+| 12-15 20:14 | EP-09 | reviewer | 2 | 打回 | 检查未过：typecheck；typecheck 失败（@rdw/shared 模块解析错误），且 diff 包含允许范围外的 docs/runs/EP-09/r0-frontend-prompt.md 文件，违反写入范围。 |
+| 12-15 20:19 | EP-09 | reviewer | 3 | 打回 | 检查未过：typecheck；typecheck 失败（@rdw/shared 模块解析错误），D4 未满足；且 diff 包含允许范围外的 docs/runs/EP-09/r0-frontend-prompt.md，违反写入范围。 |
