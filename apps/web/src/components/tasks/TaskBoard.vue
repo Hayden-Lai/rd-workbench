@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseTag from '../base/BaseTag.vue';
 import type { Task } from '../../api/tasks';
 
 const props = defineProps<{
@@ -28,7 +26,11 @@ function tasksOf(status: string): Task[] {
         <span class="board-column-count">{{ tasksOf(column.key).length }}</span>
       </header>
       <div class="board-cards">
-        <BaseEmpty v-if="tasksOf(column.key).length === 0" description="暂无任务" />
+        <el-empty
+          v-if="tasksOf(column.key).length === 0"
+          description="暂无任务"
+          :image-size="60"
+        />
         <RouterLink
           v-for="task in tasksOf(column.key)"
           :key="task.id"
@@ -37,7 +39,9 @@ function tasksOf(status: string): Task[] {
         >
           <span class="board-card-title">{{ task.title }}</span>
           <span class="board-card-meta">{{ task.taskNo }} · {{ task.dueDate }}</span>
-          <BaseTag color="info" size="sm">{{ task.priority }}</BaseTag>
+          <el-tag size="small" type="info" class="board-tag">
+            {{ task.priority }}
+          </el-tag>
         </RouterLink>
       </div>
     </section>
@@ -89,6 +93,7 @@ function tasksOf(status: string): Task[] {
   border-radius: var(--r-md);
   background: var(--surface);
   color: var(--fg);
+  text-decoration: none;
 }
 
 .board-card:hover {
@@ -103,5 +108,9 @@ function tasksOf(status: string): Task[] {
 .board-card-meta {
   font-size: 10px;
   color: var(--muted);
+}
+
+.board-tag {
+  align-self: flex-start;
 }
 </style>

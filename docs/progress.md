@@ -10,6 +10,7 @@
 ## 任务记录
 | 任务 | 状态 | 审核方式 | 返工 | 审核意见摘要 | 费用 | P2 待办 |
 |---|---|---|---|---|---|---|
+| EP-20 | done | DeepSeek 自审 | 0 | 两个组件已按要求迁移到 Element Plus，不再引用手写 base/form 组件；四项检查全绿，DoD 满足。 | $0.0774 | 测试中通过全局注册 ElementPlus 插件来适配组件，符合任务要求（不要 stub Teleport），但全局注册 |
 | PRJ-04B | done | DeepSeek 自审 | 1 | PRJ-04B 实现符合规格与 DoD，四项检查及专项检查全部通过，未发现 P0/P1 问题。 | $0.2624 | getGantt 中先调用 getAccess 再调用 findDetailBase，存在两次查询项目可见性，略有冗余。；LIST_GANTT_TASKS_SQL 使用 JOIN app_user 获取 owner_name，若 owner  |
 | PRJ-04A | done | DeepSeek 自审 | 2 | PRJ-04A 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.3823 | assertProjectLinkValid 中 status-only 模式对 paused 项目返回 422，但 f |
 | PRJ-03B | done | DeepSeek 自审 | 2 | PRJ-03B 实现符合规格，四项检查与专项测试全部通过，DoD 均满足，无 P0/P1 问题。 | $0.5271 | — |

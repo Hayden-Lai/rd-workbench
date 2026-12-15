@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import BaseButton from '../base/BaseButton.vue';
-import BaseEmpty from '../base/BaseEmpty.vue';
-import FormTextarea from '../form/FormTextarea.vue';
 import { ApiError } from '../../api/client';
 import { submitEvidence, type Evidence } from '../../api/evidence';
 
@@ -59,9 +56,11 @@ async function submit(): Promise<void> {
     </header>
 
     <template v-if="canSubmit">
-      <FormTextarea
+      <label class="evidence-label" for="evidence-text">证据说明</label>
+      <el-input
+        id="evidence-text"
         v-model="text"
-        label="证据说明"
+        type="textarea"
         :rows="4"
         placeholder="请填写 ≥50 字的证据说明"
       />
@@ -69,25 +68,31 @@ async function submit(): Promise<void> {
       <p v-if="error" class="evidence-error" role="alert">{{ error }}</p>
 
       <div class="evidence-actions">
-        <BaseButton
-          type="button"
-          variant="primary"
-          size="sm"
+        <el-button
+          type="primary"
+          size="small"
           :disabled="disabled"
           :loading="submitting"
           @click="submit"
         >
           提交证据
-        </BaseButton>
+        </el-button>
       </div>
     </template>
 
-    <BaseEmpty v-if="evidence.length === 0" description="暂未提交证据" />
+    <el-empty v-if="evidence.length === 0" description="暂未提交证据" />
     <ul v-else class="evidence-list">
       <li v-for="item in evidence" :key="item.id">
         <div class="evidence-version">
           V{{ item.version }}
-          <span v-if="item.isLate" class="evidence-late">迟交</span>
+          <el-tag
+            v-if="item.isLate"
+            type="danger"
+            size="small"
+            class="evidence-late-tag"
+          >
+            迟交
+          </el-tag>
         </div>
         <p class="evidence-time">{{ item.submittedAt }}</p>
         <p class="evidence-text">{{ item.text }}</p>
@@ -128,6 +133,12 @@ async function submit(): Promise<void> {
   color: var(--state-danger);
 }
 
+.evidence-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+
 .evidence-error {
   padding: 6px 9px;
   border: 1px solid var(--danger-border);
@@ -146,6 +157,9 @@ async function submit(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
 .evidence-list li {
@@ -160,8 +174,7 @@ async function submit(): Promise<void> {
   color: var(--muted);
 }
 
-.evidence-late {
-  color: var(--state-danger);
+.evidence-late-tag {
   margin-left: 5px;
 }
 
@@ -175,5 +188,9 @@ async function submit(): Promise<void> {
   margin-top: 3px;
   font-size: 11.5px;
   white-space: pre-wrap;
+}
+
+:deep(.el-textarea) {
+  width: 100%;
 }
 </style>

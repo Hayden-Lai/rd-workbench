@@ -152,3 +152,4 @@
 | 12-16 01:40 | FIX-UI-02 | reviewer | 0 | 打回 | DoD D2 与任务实际范围矛盾（要求 WorkTypesView 测试，但允许写入范围只有 UsersView 与 users.spec.ts），且新增测试断言不够严谨，需修正。 |
 | 12-16 01:42 | FIX-UI-02 | reviewer | 1 | 打回 | 检查未过：test；任务卡 DoD 与写入范围自相矛盾：D2 要求修改 WorkTypesView 测试，但允许写入范围只有 UsersView.vue 和 users.spec.ts，且当前全量 test 因 WorkTypesView.spec.ts 失败 |
 | 12-16 01:44 | FIX-UI-02 | reviewer | 2 | 通过 | 修改符合 FIX-UI-02 规格：UsersView 增加 group_leader 中文映射，测试新增用例验证主角色与 KPI 角色显示中文，四项检查全绿，无越界改动。 |
+| 12-16 01:51 | EP-20 | reviewer | 0 | 通过 | 两个组件已按要求迁移到 Element Plus，不再引用手写 base/form 组件；四项检查全绿，DoD 满足。 |

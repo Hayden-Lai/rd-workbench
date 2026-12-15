@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 
 vi.mock('../../api/evidence', () => ({
   submitEvidence: vi.fn(),
@@ -22,6 +23,10 @@ const created: Evidence = {
   isLate: false,
 };
 
+const global = {
+  plugins: [ElementPlus],
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedSubmit.mockResolvedValue(created);
@@ -31,6 +36,7 @@ describe('evidence panel', () => {
   it('49 字禁用、50 字可提交', async () => {
     const wrapper = mount(EvidencePanel, {
       props: { taskId: '9', canSubmit: true },
+      global,
     });
     await wrapper.find('textarea').setValue('证'.repeat(49));
     expect(wrapper.text()).toContain('49/50');
@@ -52,6 +58,7 @@ describe('evidence panel', () => {
   it('列表显示版本号、提交时间与文字', () => {
     const wrapper = mount(EvidencePanel, {
       props: { taskId: '9', evidence: [created], canSubmit: false },
+      global,
     });
     expect(wrapper.text()).toContain('V1');
     expect(wrapper.text()).toContain(created.submittedAt);
@@ -61,6 +68,7 @@ describe('evidence panel', () => {
   it('canSubmit 为 false 时不显示表单与提交按钮', () => {
     const wrapper = mount(EvidencePanel, {
       props: { taskId: '9', evidence: [created], canSubmit: false },
+      global,
     });
     expect(wrapper.find('textarea').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('提交证据');

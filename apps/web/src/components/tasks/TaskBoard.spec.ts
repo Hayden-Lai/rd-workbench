@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 import TaskBoard from './TaskBoard.vue';
 import type { Task } from '../../api/tasks';
 
@@ -17,7 +18,10 @@ const task = (id: number, status: string): Task => ({
   periodMonth: '2026-12',
 });
 
-const global = { stubs: { RouterLink: { template: '<a><slot /></a>' } } };
+const global = {
+  plugins: [ElementPlus],
+  stubs: { RouterLink: { template: '<a><slot /></a>' } },
+};
 
 describe('TaskBoard', () => {
   it('按状态分列，空列显示空态', () => {
