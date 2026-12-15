@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import BaseButton from '../components/base/BaseButton.vue';
-import BaseCard from '../components/base/BaseCard.vue';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
-import FormInput from '../components/form/FormInput.vue';
+import { ElMessage } from 'element-plus';
 import { ApiError } from '../api/client';
 import {
   changePassword,
@@ -22,14 +17,12 @@ const error = ref('');
 
 const editing = ref(false);
 const saving = ref(false);
-const profileNotice = ref('');
 const form = reactive({ displayName: '', email: '', phone: '' });
 
 const oldPassword = ref('');
 const newPassword = ref('');
 const confirmPassword = ref('');
 const changingPassword = ref(false);
-const passwordNotice = ref('');
 
 const prefs = reactive<NotificationPrefs>({
   quietHoursEnabled: false,
@@ -38,7 +31,8 @@ const prefs = reactive<NotificationPrefs>({
   channels: { inApp: true, wecom: false },
 });
 const prefsSaving = ref(false);
-const prefsNotice = ref('');
+
+const profileData = computed(() => profile.value);
 
 const strength = computed(() => {
   const value = newPassword.value;
@@ -50,9 +44,11 @@ const strength = computed(() => {
   }
   return '中';
 });
+
 const passwordMismatch = computed(
   () => confirmPassword.value.length > 0 && confirmPassword.value !== newPassword.value,
 );
+
 const canChangePassword = computed(
   () =>
     oldPassword.value.length > 0 &&
@@ -63,6 +59,14 @@ const canChangePassword = computed(
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '操作失败，请稍后重试';
+}
+
+function updateQuietStart(value: unknown): void {
+  prefs.quietStart = typeof value === 'string' && value ? value : null;
+}
+
+function updateQuietEnd(value: unknown): void {
+  prefs.quietEnd = typeof value === 'string' && value ? value : null;
 }
 
 async function load(): Promise<void> {
@@ -76,7 +80,9 @@ async function load(): Promise<void> {
     form.phone = data.phone ?? '';
     Object.assign(prefs, data.notificationPrefs);
   } catch (cause) {
-    error.value = messageOf(cause);
+    const message = messageOf(cause);
+    error.value = message;
+    ElMessage.error(message);
   } finally {
     loading.value = false;
   }
@@ -88,13 +94,11 @@ function startEdit(): void {
   form.email = profile.value.email ?? '';
   form.phone = profile.value.phone ?? '';
   editing.value = true;
-  profileNotice.value = '';
 }
 
 async function saveProfile(): Promise<void> {
   if (saving.value) return;
   saving.value = true;
-  profileNotice.value = '';
   try {
     const updated = await updateProfile({
       displayName: form.displayName,
@@ -103,9 +107,12 @@ async function saveProfile(): Promise<void> {
     });
     profile.value = updated;
     editing.value = false;
-    profileNotice.value = '保存成功';
+    error.value = '';
+    ElMessage.success('保存成功');
   } catch (cause) {
-    error.value = messageOf(cause);
+    const message = messageOf(cause);
+    error.value = message;
+    ElMessage.error(message);
   } finally {
     saving.value = false;
   }
@@ -114,7 +121,6 @@ async function saveProfile(): Promise<void> {
 async function submitPassword(): Promise<void> {
   if (!canChangePassword.value) return;
   changingPassword.value = true;
-  passwordNotice.value = '';
   try {
     await changePassword({
       oldPassword: oldPassword.value,
@@ -123,9 +129,12 @@ async function submitPassword(): Promise<void> {
     oldPassword.value = '';
     newPassword.value = '';
     confirmPassword.value = '';
-    passwordNotice.value = '密码已修改，请重新登录';
+    error.value = '';
+    ElMessage.success('密码已修改，请重新登录');
   } catch (cause) {
-    error.value = messageOf(cause);
+    const message = messageOf(cause);
+    error.value = message;
+    ElMessage.error(message);
   } finally {
     changingPassword.value = false;
   }
@@ -134,7 +143,6 @@ async function submitPassword(): Promise<void> {
 async function savePrefs(): Promise<void> {
   if (prefsSaving.value) return;
   prefsSaving.value = true;
-  prefsNotice.value = '';
   try {
     const saved = await updateNotificationPrefs({
       quietHoursEnabled: prefs.quietHoursEnabled,
@@ -143,9 +151,12 @@ async function savePrefs(): Promise<void> {
       channels: { inApp: true, wecom: prefs.channels.wecom },
     });
     Object.assign(prefs, saved);
-    prefsNotice.value = '偏好已保存';
+    error.value = '';
+    ElMessage.success('偏好已保存');
   } catch (cause) {
-    error.value = messageOf(cause);
+    const message = messageOf(cause);
+    error.value = message;
+    ElMessage.error(message);
   } finally {
     prefsSaving.value = false;
   }
@@ -161,122 +172,165 @@ onMounted(load);
       <p class="profile-subtitle">资料、密码与通知偏好</p>
     </header>
 
-    <BaseLoading v-if="loading" size="lg" text="个人资料加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="load" />
-    <BaseEmpty v-else-if="!profile" description="暂无个人资料" />
+    <el-skeleton v-if="loading" class="profile-skeleton" :rows="4" animated />
+
+    <el-result
+      v-else-if="error"
+      icon="error"
+      title="加载失败"
+      :sub-title="error"
+    >
+      <template #extra>
+        <el-button type="primary" @click="load">重试</el-button>
+      </template>
+    </el-result>
+
+    <el-empty v-else-if="!profileData" description="暂无个人资料" />
 
     <template v-else>
-      <BaseCard title="个人资料">
-        <dl class="profile-grid">
-          <div><dt>用户名</dt><dd>{{ profile.username }}</dd></div>
-          <div><dt>姓名</dt><dd>{{ profile.displayName }}</dd></div>
-          <div><dt>邮箱</dt><dd>{{ profile.email ?? '—' }}</dd></div>
-          <div><dt>电话</dt><dd>{{ profile.phone ?? '—' }}</dd></div>
-          <div><dt>主角色 ID</dt><dd>{{ profile.primaryRoleId ?? '—' }}</dd></div>
-          <div><dt>KPI 角色 ID</dt><dd>{{ profile.kpiRoleId ?? '—' }}</dd></div>
-          <div><dt>组织 ID</dt><dd>{{ profile.orgUnitId ?? '—' }}</dd></div>
-          <div><dt>企微账号</dt><dd>{{ profile.wecomUserid ?? '—' }}</dd></div>
-        </dl>
+      <div v-if="profileData" class="profile-content">
+        <el-card class="profile-card" shadow="never">
+          <template #header>
+            <div class="card-header">
+              <span>个人资料</span>
+              <el-button @click="startEdit">编辑资料</el-button>
+            </div>
+          </template>
 
-        <div v-if="editing" class="profile-edit">
-          <FormInput v-model="form.displayName" label="姓名" />
-          <FormInput v-model="form.email" label="邮箱" type="email" />
-          <FormInput v-model="form.phone" label="电话" />
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="用户名">
+              {{ profileData.username }}
+            </el-descriptions-item>
+            <el-descriptions-item label="姓名">
+              {{ profileData.displayName }}
+            </el-descriptions-item>
+            <el-descriptions-item label="邮箱">
+              {{ profileData.email ?? '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="电话">
+              {{ profileData.phone ?? '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="主角色 ID">
+              {{ profileData.primaryRoleId ?? '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="KPI 角色 ID">
+              {{ profileData.kpiRoleId ?? '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="组织 ID">
+              {{ profileData.orgUnitId ?? '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="企微账号">
+              {{ profileData.wecomUserid ?? '—' }}
+            </el-descriptions-item>
+          </el-descriptions>
+        </el-card>
+
+        <el-card class="profile-card" shadow="never">
+          <template #header>
+            <span>修改密码</span>
+          </template>
+
+          <el-form label-width="80px">
+            <el-form-item label="旧密码">
+              <el-input v-model="oldPassword" type="password" show-password />
+            </el-form-item>
+            <el-form-item label="新密码">
+              <el-input v-model="newPassword" type="password" show-password />
+            </el-form-item>
+            <el-form-item label="确认新密码">
+              <el-input v-model="confirmPassword" type="password" show-password />
+            </el-form-item>
+          </el-form>
+
+          <p class="password-strength">密码强度：{{ strength }}</p>
+
+          <el-alert
+            v-if="passwordMismatch"
+            class="password-alert"
+            title="两次输入的新密码不一致"
+            type="error"
+            :closable="false"
+            show-icon
+          />
+
           <div class="profile-actions">
-            <BaseButton type="button" variant="secondary" size="sm" @click="editing = false">
-              取消
-            </BaseButton>
-            <BaseButton
-              type="button"
-              variant="primary"
-              size="sm"
-              :loading="saving"
-              @click="saveProfile"
+            <el-button
+              type="primary"
+              :disabled="!canChangePassword"
+              :loading="changingPassword"
+              @click="submitPassword"
             >
-              保存
-            </BaseButton>
+              修改密码
+            </el-button>
           </div>
-        </div>
-        <div v-else class="profile-actions">
-          <BaseButton type="button" variant="secondary" size="sm" @click="startEdit">
-            编辑资料
-          </BaseButton>
-        </div>
-        <p v-if="profileNotice" class="profile-notice">{{ profileNotice }}</p>
-      </BaseCard>
+        </el-card>
 
-      <BaseCard title="修改密码">
-        <div class="password-grid">
-          <FormInput v-model="oldPassword" label="旧密码" type="password" />
-          <FormInput v-model="newPassword" label="新密码" type="password" />
-          <FormInput v-model="confirmPassword" label="确认新密码" type="password" />
-        </div>
-        <p class="password-strength">密码强度：{{ strength }}</p>
-        <p v-if="passwordMismatch" class="profile-error" role="alert">
-          两次输入的新密码不一致
-        </p>
-        <div class="profile-actions">
-          <BaseButton
-            type="button"
-            variant="primary"
-            size="sm"
-            :disabled="!canChangePassword"
-            :loading="changingPassword"
-            @click="submitPassword"
-          >
-            修改密码
-          </BaseButton>
-        </div>
-        <p v-if="passwordNotice" class="profile-notice">{{ passwordNotice }}</p>
-      </BaseCard>
+        <el-card class="profile-card" shadow="never">
+          <template #header>
+            <span>通知偏好</span>
+          </template>
 
-      <BaseCard title="通知偏好">
-        <label class="prefs-checkbox">
-          <input v-model="prefs.quietHoursEnabled" type="checkbox" />
-          <span>开启免打扰</span>
-        </label>
-        <div class="prefs-times">
-          <label>
-            <span>开始</span>
-            <input
-              v-model="prefs.quietStart"
-              type="time"
-              :disabled="!prefs.quietHoursEnabled"
-            />
-          </label>
-          <label>
-            <span>结束</span>
-            <input
-              v-model="prefs.quietEnd"
-              type="time"
-              :disabled="!prefs.quietHoursEnabled"
-            />
-          </label>
-        </div>
-        <div class="prefs-channels">
-          <label class="prefs-checkbox">
-            <input type="checkbox" checked disabled />
-            <span>站内通知</span>
-          </label>
-          <label class="prefs-checkbox prefs-checkbox--disabled">
-            <input v-model="prefs.channels.wecom" type="checkbox" disabled />
-            <span>企微渠道（未启用）</span>
-          </label>
-        </div>
-        <div class="profile-actions">
-          <BaseButton
-            type="button"
-            variant="primary"
-            size="sm"
-            :loading="prefsSaving"
-            @click="savePrefs"
-          >
-            保存偏好
-          </BaseButton>
-        </div>
-        <p v-if="prefsNotice" class="profile-notice">{{ prefsNotice }}</p>
-      </BaseCard>
+          <el-form label-width="80px">
+            <el-form-item label="开启免打扰">
+              <el-switch v-model="prefs.quietHoursEnabled" />
+            </el-form-item>
+            <el-form-item label="开始">
+              <el-time-picker
+                :model-value="prefs.quietStart ?? ''"
+                format="HH:mm"
+                value-format="HH:mm"
+                :disabled="!prefs.quietHoursEnabled"
+                placeholder="选择时间"
+                @update:model-value="updateQuietStart"
+              />
+            </el-form-item>
+            <el-form-item label="结束">
+              <el-time-picker
+                :model-value="prefs.quietEnd ?? ''"
+                format="HH:mm"
+                value-format="HH:mm"
+                :disabled="!prefs.quietHoursEnabled"
+                placeholder="选择时间"
+                @update:model-value="updateQuietEnd"
+              />
+            </el-form-item>
+            <el-form-item label="通知渠道">
+              <el-checkbox :model-value="true" disabled>站内通知</el-checkbox>
+              <el-checkbox :model-value="prefs.channels.wecom" disabled>
+                企微渠道（未启用）
+              </el-checkbox>
+            </el-form-item>
+          </el-form>
+
+          <div class="profile-actions">
+            <el-button type="primary" :loading="prefsSaving" @click="savePrefs">
+              保存偏好
+            </el-button>
+          </div>
+        </el-card>
+      </div>
     </template>
+
+    <el-dialog v-model="editing" title="编辑资料" width="480px">
+      <el-form label-width="80px">
+        <el-form-item label="姓名">
+          <el-input v-model="form.displayName" />
+        </el-form-item>
+        <el-form-item label="邮箱">
+          <el-input v-model="form.email" type="email" />
+        </el-form-item>
+        <el-form-item label="电话">
+          <el-input v-model="form.phone" />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="editing = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveProfile">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -284,104 +338,46 @@ onMounted(load);
 .profile-view {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: var(--space-4);
 }
 
 .profile-head h1 {
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.profile-subtitle {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.profile-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
   margin: 0;
-}
-
-.profile-grid dt {
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.profile-grid dd {
-  margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: var(--text-xl);
   color: var(--fg);
 }
 
-.profile-edit,
-.password-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 10px;
+.profile-subtitle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.profile-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.password-strength {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.password-alert {
+  margin-top: var(--space-3);
 }
 
 .profile-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 7px;
-  margin-top: 9px;
-}
-
-.profile-notice {
-  margin-top: 7px;
-  font-size: 10.5px;
-  color: var(--state-success);
-}
-
-.profile-error {
-  margin-top: 6px;
-  font-size: 10.5px;
-  color: var(--state-danger);
-}
-
-.password-strength {
-  margin-top: 7px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.prefs-checkbox {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--fg-2);
-}
-
-.prefs-checkbox--disabled {
-  color: var(--faint);
-}
-
-.prefs-times {
-  display: flex;
-  gap: 12px;
-  margin-top: 9px;
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.prefs-times input {
-  height: 28px;
-  margin-left: 5px;
-  padding: 0 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--fg);
-}
-
-.prefs-channels {
-  display: flex;
-  gap: 16px;
-  margin-top: 10px;
+  margin-top: var(--space-4);
 }
 </style>
