@@ -39,3 +39,7 @@
 | 12-15 19:30 | EP-01 | reviewer | 1 | 打回 | EP-01 大部分 DoD 已满足，但存在一个 P0 级问题：DashboardView.vue 中 currentMonthText() 直接使用 new Date()，违反根规则 AGENTS.md 第 4.5 条（业务代码不得直接 n |
 | 12-15 19:32 | EP-01 | reviewer | 2 | 打回 | EP-01 大部分 DoD 已满足，但存在一个 P0 级问题：新增的 docs/runs/EP-01/r0-frontend-prompt.md 文件不在允许写入范围内，且包含 7050 行提示词内容，违反任务卡硬性规则。 |
 | 12-15 19:36 | EP-01 | reviewer | 3 | 打回 | EP-01 大部分 DoD 已满足，但存在一个 P0（销售首页内容需求列表未按“我的”范围过滤，可能泄露他人数据）和一个 P1（新增 clock.ts 违反根规则“业务代码不得直接 new Date()”且与任务卡要求矛盾），需修复后合入。 |
+| 12-15 19:41 | EP-01a | frontend | 0 | 打回 | 写手输出没有文件块 |
+| 12-15 19:45 | EP-01a | reviewer | 1 | 打回 | 检查未过：typecheck、build；typecheck 与 build 因 RoleMetrics.vue 导入了 @element-plus/icons-vue 不存在的 Inbox 图标而失败，需替换为真实存在的图标；其余 DoD 基本满足。 |
+| 12-15 19:47 | EP-01a | reviewer | 2 | 打回 | 整体迁移方向正确，Element Plus 组件替换到位，但存在测试与 DoD 矛盾、销售角色行为被改变、以及若干可访问性与交互缺陷，需修复后合入。 |
+| 12-15 19:50 | EP-01a | reviewer | 3 | 打回 | 整体迁移到 Element Plus 且四项检查通过，但存在测试与 DoD 矛盾（销售角色行为被改变）、角色判定逻辑与规格不一致、以及若干可访问性/健壮性问题，需修复后再合入。 |
