@@ -149,3 +149,6 @@
 | 12-16 01:16 | EP-18 | reviewer | 2 | 通过 | 两个设置页面已迁移到 Element Plus，按钮规则与中文状态显示符合要求，四项检查全绿，已有用例保留并适配。 |
 | 12-16 01:26 | EP-17b | reviewer | 0 | 打回 | 检查未过：test；测试仍失败：OrgUnitsView 的「创建小组带 parent_id」找不到可见的「新建小组」下拉项，WorkTypesView 的「默认类型无编辑/删除」断言失败。当前可见性过滤逻辑未正确识别 Element Plus 下拉菜单的可见 |
 | 12-16 01:30 | EP-17b | reviewer | 1 | 通过 | EP-17b 最小修改符合 DoD：typecheck 与全量 test 均通过，测试只统计可见下拉项，未越界、未用 any/@ts-ignore、未 stub Teleport。 |
+| 12-16 01:40 | FIX-UI-02 | reviewer | 0 | 打回 | DoD D2 与任务实际范围矛盾（要求 WorkTypesView 测试，但允许写入范围只有 UsersView 与 users.spec.ts），且新增测试断言不够严谨，需修正。 |
+| 12-16 01:42 | FIX-UI-02 | reviewer | 1 | 打回 | 检查未过：test；任务卡 DoD 与写入范围自相矛盾：D2 要求修改 WorkTypesView 测试，但允许写入范围只有 UsersView.vue 和 users.spec.ts，且当前全量 test 因 WorkTypesView.spec.ts 失败 |
+| 12-16 01:44 | FIX-UI-02 | reviewer | 2 | 通过 | 修改符合 FIX-UI-02 规格：UsersView 增加 group_leader 中文映射，测试新增用例验证主角色与 KPI 角色显示中文，四项检查全绿，无越界改动。 |

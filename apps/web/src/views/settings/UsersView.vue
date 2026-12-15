@@ -44,6 +44,7 @@ const ROLE_CODE_LABELS: Record<string, string> = {
   boss: 'BOSS',
   manager: '经理',
   leader: '组长',
+  group_leader: '组长',
   engineer: '工程师',
   sales_ops: '销售',
 };
