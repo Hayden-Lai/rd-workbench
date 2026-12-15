@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import BaseEmpty from '../base/BaseEmpty.vue';
-import BaseLoading from '../base/BaseLoading.vue';
 import type { SettlementRow } from '../../api/settlement';
 
 withDefaults(
@@ -14,84 +12,58 @@ withDefaults(
 
 <template>
   <div class="settlement-table">
-    <BaseLoading v-if="loading" text="结算行加载中..." />
-    <BaseEmpty v-else-if="rows.length === 0" description="暂无结算行" />
-    <div v-else class="settlement-table-wrap">
-      <table class="settlement-table-grid">
-        <thead>
-          <tr>
-            <th>用户</th>
-            <th>A 分</th>
-            <th>B 分</th>
-            <th>C 分</th>
-            <th>D 分</th>
-            <th>总分</th>
-            <th>A 完成率</th>
-            <th>A 占比</th>
-            <th>反馈</th>
-            <th>KPI 原始</th>
-            <th>KPI 封顶</th>
-            <th>KPI 结算</th>
-            <th>规则版本</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td>{{ row.userId }}</td>
-            <td>{{ row.aPoints }}</td>
-            <td>{{ row.bPoints }}</td>
-            <td>{{ row.cPoints }}</td>
-            <td>{{ row.dPoints }}</td>
-            <td class="total">{{ row.totalPoints }}</td>
-            <td>{{ row.aRate }}%</td>
-            <td>{{ row.aShare }}%</td>
-            <td>{{ row.feedback }}</td>
-            <td>{{ row.kpiRaw }}</td>
-            <td>{{ row.kpiCapped }}</td>
-            <td>{{ row.kpiScore }}</td>
-            <td>{{ row.ruleVersionNo }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <el-skeleton
+      v-if="loading"
+      :rows="5"
+      animated
+      class="settlement-table-loading"
+    />
+
+    <el-empty v-else-if="rows.length === 0" description="暂无结算行" />
+
+    <el-table v-else :data="rows" size="small" border>
+      <el-table-column prop="userId" label="用户" width="80" />
+      <el-table-column prop="aPoints" label="A 分" width="80" align="right" />
+      <el-table-column prop="bPoints" label="B 分" width="80" align="right" />
+      <el-table-column prop="cPoints" label="C 分" width="80" align="right" />
+      <el-table-column prop="dPoints" label="D 分" width="80" align="right" />
+
+      <el-table-column label="总分" width="90" align="right">
+        <template #default="{ row }">
+          <span class="settlement-table-total">{{ row.totalPoints }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="A 完成率" width="100" align="right">
+        <template #default="{ row }">{{ row.aRate }}%</template>
+      </el-table-column>
+
+      <el-table-column label="A 占比" width="90" align="right">
+        <template #default="{ row }">{{ row.aShare }}%</template>
+      </el-table-column>
+
+      <el-table-column prop="feedback" label="反馈" width="90" />
+      <el-table-column prop="kpiRaw" label="KPI 原始" width="100" align="right" />
+      <el-table-column prop="kpiCapped" label="KPI 封顶" width="100" align="right" />
+      <el-table-column prop="kpiScore" label="KPI 结算" width="100" align="right" />
+      <el-table-column prop="ruleVersionNo" label="规则版本" width="90" />
+    </el-table>
   </div>
 </template>
 
 <style scoped>
-.settlement-table-wrap {
-  overflow-x: auto;
+.settlement-table {
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
 }
 
-.settlement-table-grid {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11px;
+.settlement-table-loading {
+  padding: var(--space-3);
 }
 
-.settlement-table-grid th {
-  padding: 8px 9px;
-  text-align: left;
-  font-size: 10px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.settlement-table-grid td {
-  padding: 8px 9px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg-2);
-}
-
-.settlement-table-grid tr:last-child td {
-  border-bottom: 0;
-}
-
-.total {
+.settlement-table-total {
   font-weight: 600;
   color: var(--fg);
 }
