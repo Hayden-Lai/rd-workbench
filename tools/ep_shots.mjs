@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const req = createRequire('/workspace/projects/rd-ep/package.json');
 const { chromium } = req('playwright-core');
-const BASE = 'http://127.0.0.1:5191';
+const BASE = process.env.SHOT_BASE || 'http://127.0.0.1:5191';
 const [batch, pathsArg, usersArg] = process.argv.slice(2);
 const paths = (pathsArg || '/').split(',');
 const users = (usersArg || 'demo_boss,hw_manager,hw_leader1,hw_eng5,hw_sales').split(',');
