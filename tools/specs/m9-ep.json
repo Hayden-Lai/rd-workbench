@@ -1628,9 +1628,6 @@
     "commit": "fix(web): 任务详情行内编辑测试的递归更新（EP-03d）",
     "install": false,
     "checks": true,
-    "max_rework": 3,
-    "check_overrides": {
-      "test": "pnpm --filter @rdw/web exec vitest run src/views/TaskDetailView.spec.ts src/components/tasks/TaskDetailProps.spec.ts"
-    }
+    "max_rework": 3
   }
 }
