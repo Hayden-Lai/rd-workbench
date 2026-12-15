@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
@@ -33,11 +34,13 @@ function suggestion(overrides: Partial<Suggestion> = {}): Suggestion {
 }
 
 function mountView() {
-  return mount(SuggestionsView);
+  return mount(SuggestionsView, {
+    global: { plugins: [ElementPlus] },
+  });
 }
 
 function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
-  return wrapper.findAll('button').find((button) => button.text() === text);
+  return wrapper.findAll('button').find((button) => button.text().trim() === text);
 }
 
 beforeEach(() => {

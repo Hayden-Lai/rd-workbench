@@ -32,14 +32,24 @@ function formatTime(value: string): string {
 function handleClick(): void {
   emit('read', props.notification.id);
 }
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    handleClick();
+  }
+}
 </script>
 
 <template>
-  <button
-    type="button"
+  <el-card
     class="notification-item"
     :class="{ 'notification-item--unread': unread }"
+    shadow="never"
+    role="button"
+    tabindex="0"
     @click="handleClick"
+    @keydown="handleKeydown"
   >
     <span v-if="unread" class="notification-dot" aria-label="未读"></span>
     <span class="notification-content">
@@ -47,20 +57,17 @@ function handleClick(): void {
       <span class="notification-body">{{ notification.body }}</span>
       <span class="notification-time">{{ formatTime(notification.createdAt) }}</span>
     </span>
-  </button>
+  </el-card>
 </template>
 
 <style scoped>
 .notification-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
   width: 100%;
-  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
-  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease);
 }
 
 .notification-item:hover {
@@ -69,6 +76,18 @@ function handleClick(): void {
 
 .notification-item--unread {
   background: var(--accent-soft);
+}
+
+.notification-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.notification-item :deep(.el-card__body) {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
 }
 
 .notification-dot {
