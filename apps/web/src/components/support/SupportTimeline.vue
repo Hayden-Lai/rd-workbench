@@ -3,9 +3,14 @@ import BaseEmpty from '../base/BaseEmpty.vue';
 import BaseTag from '../base/BaseTag.vue';
 import type { SupportEvent } from '../../api/support';
 
-defineProps<{
+const props = defineProps<{
   events: SupportEvent[];
+  userNames?: Record<number, string>;
 }>();
+
+function operatorLabel(id: number): string {
+  return props.userNames?.[id] ?? `用户 ${id}`;
+}
 
 const EVENT_LABEL: Record<string, string> = {
   created: '创建',
@@ -61,7 +66,7 @@ function formatTime(value: string): string {
             </span>
             <span class="timeline-time">{{ formatTime(event.createdAt) }}</span>
           </div>
-          <p class="timeline-meta">操作人：用户 {{ event.operatorId }}</p>
+          <p class="timeline-meta">操作人：{{ operatorLabel(event.operatorId) }}</p>
           <p v-if="event.note" class="timeline-note">{{ event.note }}</p>
         </div>
       </li>

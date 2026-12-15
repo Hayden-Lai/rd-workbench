@@ -13,11 +13,13 @@ import SupportActions from '../../components/support/SupportActions.vue';
 import { usePermission } from '../../composables/usePermission';
 import { useSessionStore } from '../../stores/session';
 import { ApiError } from '../../api/client';
+import { listOwnerOptions } from '../../api/tasks';
 import {
   approveTier,
   confirmSupportTicket,
   evaluateTier,
   getSupportEvents,
+  listSupportTickets,
   getSupportTicket,
   reopenSupportTicket,
   submitSupportAcceptance,
@@ -33,6 +35,10 @@ const { hasPermission } = usePermission();
 
 const ticket = ref<SupportTicket | null>(null);
 const events = ref<SupportEvent[]>([]);
+// 用户 id → 姓名（用于显示处理人、时间线操作人）
+const userNames = ref<Record<number, string>>({});
+// 详情接口不返回提交人姓名，从列表接口补齐
+const listSubmitterName = ref('');
 const loading = ref(true);
 const actionLoading = ref(false);
 const error = ref('');
@@ -51,20 +57,70 @@ const currentUser = computed(() => ({
 const internalFields = computed(() => {
   if (!ticket.value || isSales.value) return [];
   return [
-    { label: '处理人', value: ticket.value.assigneeId ?? '—' },
+    { label: '处理人', value: assigneeLabel.value },
     { label: '根因', value: ticket.value.rootCause ?? '—' },
     { label: '动作', value: ticket.value.action ?? '—' },
     { label: '验证', value: ticket.value.verification ?? '—' },
-    {
-      label: '内部备注',
-      value: ticket.value.isInternal ? '内部支持' : '—',
-    },
-    {
-      label: '关联任务',
-      value: ticket.value.isDuplicate ? '重复单' : '—',
-    },
+    { label: '内部备注', value: internalNote.value },
+    { label: '关联任务', value: linkedTask.value },
   ];
 });
+
+const assigneeLabel = computed(() => {
+  const id = ticket.value?.assigneeId;
+  if (id == null) return '尚未分配';
+  return userNames.value[id] ?? `用户 ${id}`;
+});
+
+// 内部备注保存在事件时间线中，以「内部备注：」开头
+const internalNote = computed(() => {
+  const notes = events.value
+    .map((event) => event.note ?? '')
+    .filter((note) => note.startsWith('内部备注：'))
+    .map((note) => note.slice('内部备注：'.length).trim());
+  if (notes.length > 0) return notes.join('；');
+  return ticket.value?.isInternal ? '内部支持' : '暂无';
+});
+
+// 关联任务：从「生成 B 类任务 TS-B-xxxx」事件中取任务编号
+const linkedTask = computed(() => {
+  for (const event of events.value) {
+    const matched = (event.note ?? '').match(/生成 B 类任务\s+(\S+)/);
+    if (matched) return matched[1];
+  }
+  return ticket.value?.isDuplicate ? '重复单' : '尚未生成';
+});
+
+const submitterLabel = computed(() => {
+  if (ticket.value?.submitterName) return ticket.value.submitterName;
+  if (listSubmitterName.value) return listSubmitterName.value;
+  if (isSales.value && ticket.value?.submitterId === sessionStore.user?.id) {
+    return sessionStore.user?.displayName ?? '—';
+  }
+  return '—';
+});
+
+async function loadSubmitterName(): Promise<void> {
+  if (isSales.value) return;
+  try {
+    const result = await listSupportTickets({ scope: 'all', pageSize: 100 });
+    const row = result.items.find((item) => String(item.id) === ticketId.value);
+    listSubmitterName.value = row?.submitterName ?? '';
+  } catch {
+    // 取不到时保持原显示
+  }
+}
+
+async function loadUserNames(): Promise<void> {
+  try {
+    const options = await listOwnerOptions();
+    const map: Record<number, string> = {};
+    for (const option of options) map[option.id] = option.displayName;
+    userNames.value = map;
+  } catch {
+    // 无权限时退回显示「用户 id」
+  }
+}
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : '加载支持单失败，请稍后重试';
@@ -149,7 +205,11 @@ function handleReopen(): void {
   void run(() => reopenSupportTicket(ticketId.value, '销售申请重开'));
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  if (!isSales.value) void loadUserNames();
+  void loadSubmitterName();
+});
 </script>
 
 <template>
@@ -188,7 +248,7 @@ onMounted(load);
             <dt>档位</dt>
             <dd><SupportTierTag :tier="ticket.tier" /></dd>
           </div>
-          <div class="field-wide"><dt>提交人</dt><dd>{{ ticket.submitterName || '—' }}</dd></div>
+          <div class="field-wide"><dt>提交人</dt><dd>{{ submitterLabel }}</dd></div>
         </dl>
       </BaseCard>
 
@@ -202,7 +262,7 @@ onMounted(load);
       </BaseCard>
 
       <BaseCard title="事件时间线">
-        <SupportTimeline :events="events" />
+        <SupportTimeline :events="events" :user-names="userNames" />
       </BaseCard>
 
       <BaseCard title="操作">
