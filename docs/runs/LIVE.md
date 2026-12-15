@@ -110,3 +110,4 @@
 | 12-16 00:25 | EP-10 | reviewer | 2 | 通过 | EP-10 团队计划页已迁移到 Element Plus，状态显示中文，四项检查全绿，DoD 满足。 |
 | 12-16 00:22 | EP-11 | reviewer | 0 | 打回 | 检查未过：test；测试失败 6 个用例，根因是测试辅助函数 openElSelect 未正确等待下拉渲染、DodEditor 测试未注册 Element Plus 且删除确认 mock 未生效，以及 NewTaskView 的必填错误提示未按测试预期渲染。 |
 | 12-16 00:25 | EP-11 | reviewer | 1 | 通过 | EP-11 迁移到 Element Plus 完成，四项检查全绿，DoD 满足，未发现 P0/P1 问题。 |
+| 12-16 00:31 | EP-13 | reviewer | 0 | 通过 | EP-13 迁移到 Element Plus 完成，四项检查全绿，DoD 满足，无 P0/P1 问题。 |

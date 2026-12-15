@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
 
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 
@@ -48,6 +49,12 @@ const ITEMS: NotificationItem[] = [
   },
 ];
 
+function mountView() {
+  return mount(NotificationsView, {
+    global: { plugins: [ElementPlus] },
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedList.mockResolvedValue({ items: ITEMS, page: 1, pageSize: 20, total: 2 });
@@ -58,7 +65,7 @@ beforeEach(() => {
 
 describe('notifications', () => {
   it('渲染列表、点击已读、全部已读、空态与轮询', async () => {
-    const wrapper = mount(NotificationsView);
+    const wrapper = mountView();
     await flushPromises();
     expect(wrapper.text()).toContain('证据提交提醒');
     expect(wrapper.text()).toContain('周期变更待审批');
@@ -72,22 +79,25 @@ describe('notifications', () => {
 
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === '全部已读')
+      .find((button) => button.text().trim() === '全部已读')
       ?.trigger('click');
     await flushPromises();
     expect(mockedReadAll).toHaveBeenCalled();
     expect(wrapper.text()).toContain('未读 0 条');
 
     mockedList.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
-    const empty = mount(NotificationsView);
+    const empty = mountView();
     await flushPromises();
     expect(empty.text()).toContain('暂无消息');
+
+    wrapper.unmount();
+    empty.unmount();
   });
 
   it('每 30 秒刷新未读计数', async () => {
     vi.useFakeTimers();
     try {
-      const wrapper = mount(NotificationsView);
+      const wrapper = mountView();
       await vi.advanceTimersByTimeAsync(0);
       expect(mockedUnread).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(30000);

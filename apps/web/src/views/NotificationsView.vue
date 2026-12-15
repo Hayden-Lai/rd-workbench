@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import BaseButton from '../components/base/BaseButton.vue';
-import BaseEmpty from '../components/base/BaseEmpty.vue';
-import BaseError from '../components/base/BaseError.vue';
-import BaseLoading from '../components/base/BaseLoading.vue';
-import Pagination from '../components/table/Pagination.vue';
 import NotificationItem from '../components/notify/NotificationItem.vue';
 import { ApiError } from '../api/client';
 import {
@@ -121,21 +116,22 @@ onUnmounted(() => {
         <h1>消息中心</h1>
         <p class="notifications-subtitle">未读 {{ unreadCount }} 条</p>
       </div>
-      <BaseButton
-        type="button"
-        variant="secondary"
-        size="sm"
+      <el-button
+        size="small"
         :disabled="unreadCount === 0 || marking"
         :loading="marking"
         @click="handleReadAll"
       >
         全部已读
-      </BaseButton>
+      </el-button>
     </header>
 
-    <BaseLoading v-if="loading" size="lg" text="消息加载中..." />
-    <BaseError v-else-if="error" retryable :description="error" @retry="loadList" />
-    <BaseEmpty v-else-if="items.length === 0" description="暂无消息" />
+    <el-skeleton v-if="loading" :rows="5" animated />
+    <div v-else-if="error" class="notifications-state">
+      <el-alert type="error" :closable="false" :title="error" />
+      <el-button size="small" @click="loadList">重试</el-button>
+    </div>
+    <el-empty v-else-if="items.length === 0" description="暂无消息" />
 
     <template v-else>
       <div class="notifications-list">
@@ -147,11 +143,12 @@ onUnmounted(() => {
         />
       </div>
 
-      <Pagination
-        :page="page"
+      <el-pagination
+        :current-page="page"
         :page-size="pageSize"
         :total="total"
-        @update:page="handlePageChange"
+        layout="prev, pager, next"
+        @current-change="handlePageChange"
       />
     </template>
   </section>
@@ -186,5 +183,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.notifications-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 </style>
